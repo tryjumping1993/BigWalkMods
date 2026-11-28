@@ -263,6 +263,7 @@ namespace Bwm
             site.yaw = def.Yaw;
             File.WriteAllText(siteFile, JsonUtility.ToJson(site, true));
             if (!ground.At(site.x, site.z, out float y)) throw new Exception("The site " + site.x + ", " + site.z + " is over a hole in the terrain");
+            if (def.FixedHeight.HasValue) y = def.FixedHeight.Value;      // a puzzle inside the island
             Debug.Log("[BWM] Site: " + Sdk.F(site.x) + ", " + Sdk.F(y) + ", " + Sdk.F(site.z) + " yaw " + Sdk.F(site.yaw));
 
             GameObject root = scene.GetRootGameObjects().FirstOrDefault(g => g.name == name);
@@ -280,7 +281,7 @@ namespace Bwm
             foreach (PuzzleDef other in Defs())
             {
                 string otherFile = Path.Combine(Application.dataPath, "Puzzles", other.Name, "site.json");
-                if (other.Name == name || other.PuzzleType == 2 || !File.Exists(otherFile)) continue;
+                if (other.Name == name || other.PuzzleType == 2 || other.Underground || !File.Exists(otherFile)) continue;      // (a cavern takes no ground)
                 Site s = JsonUtility.FromJson<Site>(File.ReadAllText(otherFile));
                 builder.OtherSites.Add(new Vector3(s.x, s.z, other.Footprint.magnitude / 2f));
                 foreach (Vector3 extra in other.ExtraSites) builder.OtherSites.Add(extra);

@@ -35,6 +35,11 @@ namespace Bwm
         // like its site
         public virtual System.Collections.Generic.IEnumerable<Vector3> ExtraSites => System.Array.Empty<Vector3>();
 
+        // A puzzle inside the island (the Crystal Cavern): its root stands at FixedHeight (metres above the sea), not on
+        // the ground over it, and the island's build does not level its site, clear it or tread a path to it
+        public virtual bool Underground => false;
+        public virtual float? FixedHeight => null;
+
         public abstract void Build(PuzzleBuilder b);
     }
 

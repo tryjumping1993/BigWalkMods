@@ -306,7 +306,8 @@ namespace WinterWalk
             // (Until 2026-11-23 every physics query found nothing from a few seconds after this until the culling's first
             // pass: 24 rocks in the list had no height, and a collider at a NaN position does that while it is switched on.
             // Load now leaves such entries out.)
-            if (Diag.On.Value) { checkAt = 0; checkFrom = Time.unscaledTime + CheckDelay; floating = moved = bodies = bare = buried = inTunnel = bareStanding = 0; worstFloat.Clear(); worstMoved.Clear(); worstBuried.Clear(); worstBare.Clear(); worstTunnel.Clear(); }
+            // (always, not only with the debug log on: the check is also what takes rocks out of the tunnels)
+            if (!SkipCheck) { checkAt = 0; removed = 0; checkFrom = Time.unscaledTime + CheckDelay; floating = moved = bodies = bare = buried = inTunnel = bareStanding = 0; worstFloat.Clear(); worstMoved.Clear(); worstBuried.Clear(); worstBare.Clear(); worstTunnel.Clear(); }
             else StartCulling();
             string Ms(double v) => v.ToString("0", CultureInfo.InvariantCulture);
             Plugin.L.LogInfo("Winter Walk: dressed the island with " + made + " copies (" + missing + " missing) in "
@@ -350,6 +351,10 @@ namespace WinterWalk
             Plugin.L.LogInfo("Winter Walk: dressing drawn by distance: " + Tiers);
         }
 
+        public static bool SkipCheck;            // for tests: no check of the copies (and so no rocks taken out of tunnels)
+        public static bool KeepTunnelRocks;      // for tests: leave rocks that reach into a tunnel where they are
+        public static int removed;
+
         void CheckStep()
         {
             if (holder == null) { checkAt = -1; return; }
@@ -368,6 +373,19 @@ namespace WinterWalk
                 bool standing = e.kind.StartsWith("tree:") || e.kind.StartsWith("fir:");
                 if (!standing && c.GetComponentInChildren<Rigidbody>(true) != null) bodies++;
                 float bottom, top;
+                // in the mine's bore, or on its open track: it goes (MineDriver.InBore)
+                if (!KeepTunnelRocks)
+                {
+                    bool inBore;
+                    if (standing) inBore = MineDriver.InBore(new Vector3(at.x - 0.4f, at.y, at.z - 0.4f), new Vector3(at.x + 0.4f, at.y + 2f, at.z + 0.4f));
+                    else
+                    {
+                        Renderer own = c.GetComponentInChildren<Renderer>();
+                        Bounds ob = own != null ? own.bounds : new Bounds(at, Vector3.one);
+                        inBore = MineDriver.InBore(ob.min, ob.max);
+                    }
+                    if (inBore) { c.gameObject.SetActive(false); removed++; inTunnel++; continue; }
+                }
                 if (standing) { bottom = at.y; top = at.y + 2f; }
                 else
                 {
@@ -383,6 +401,10 @@ namespace WinterWalk
                         string wn = wall.name;
                         if (wn != "Rail Tunnels" && wn != "Rail Portals" && !wn.StartsWith("Mine Walls") && wn != "Mine Sheds" && wn != "Mine Portals") continue;
                         inTunnel++;
+                        // ...and it goes: a rock standing in the mine's bore or a rail tunnel is taken away on every PC (the
+                        // same rocks everywhere: the check is the same). A mantrip's rider drove through granite boulders
+                        // (the recording of 2026-11-28); until then they were only counted.
+                        if (!KeepTunnelRocks) { c.gameObject.SetActive(false); removed++; }
                         float size = b.extents.magnitude * 2f;
                         Keep(worstTunnel, size, () => e.kind + " (" + size.ToString("0.0", CultureInfo.InvariantCulture) + " m) at " + Diag.V(at) + " through '" + wn + "'");
                         break;
@@ -422,6 +444,25 @@ namespace WinterWalk
             }
             if (checkAt < n) return;
             checkAt = -1;
+            // ...and whatever of the dressing the mine's own rays meet in the bore (MineDriver.SweepBore: the room a
+            // mantrip needs, the whole line round). The boxes above miss a rock whose first renderer is small or whose
+            // corner is all that reaches in: three were still met on 2026-11-28. Every copy is switched on here.
+            if (!KeepTunnelRocks)
+            {
+                var own = new HashSet<IntPtr>();
+                for (int i = 0; i < n; i++) if (copies[i] != null) own.Add(copies[i].Pointer);
+                int swept = 0;
+                MineDriver.SweepBore(hit =>
+                {
+                    Transform t = hit.collider != null ? hit.collider.transform : null;
+                    if (t == null || !t.IsChildOf(h)) return;
+                    while (t != null && !own.Contains(t.Pointer)) t = t.parent;
+                    if (t != null && t.gameObject.activeSelf) { t.gameObject.SetActive(false); swept++; }
+                }, out int spans, out int rays);
+                removed += swept; inTunnel += swept;
+                if (spans > 0) Plugin.L.LogInfo("Winter Walk: the mine's bore swept for dressing: " + rays + " rays over " + spans + " spans, " + swept + " copies taken away");
+            }
+            if (removed > 0) Plugin.L.LogInfo("Winter Walk: " + removed + " rocks that reached into the mine or a rail tunnel were taken away");
             string msg = "dressing check: " + n + " copies; " + floating + " float 0.6 m or more above what is under them, " + buried + " rocks lie wholly under the ground or something else, " + inTunnel + " rocks reach into a rail tunnel or the mine, " + moved + " moved since placed, " + bodies + " rocks carry a physics body, " + bare + " have nothing under them (" + bareStanding + " of them trees or firs)";
             // (a normal check finds a handful over nothing; thousands means physics queries were finding nothing, as they
             // did while a collider at a NaN position was switched on: see Load)

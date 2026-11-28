@@ -40,6 +40,40 @@ namespace WinterWalk
         public static string State = "not loaded";
 
         readonly List<Transform> trips = new List<Transform>();
+        // Whether a box (a rock's, a log's, a bush's) reaches into the mine's bore or onto its open track: within 1.5 m of
+        // the line's middle, between its floor and its roof. The Dresser asks for every copy it has made: the rocks that
+        // touch a tunnel's wall it finds itself, but a log or a bush lying in a tunnel's mouth touches no wall (two were
+        // still in the way in the recording of 2026-11-28).
+        static readonly List<Vector3> boreLine = new List<Vector3>();
+        static readonly Dictionary<long, List<int>> boreCells = new Dictionary<long, List<int>>();
+        internal static bool InBore(Vector3 min, Vector3 max)
+        {
+            if (boreLine.Count == 0) return false;
+            if (boreCells.Count == 0)
+                for (int i = 0; i < boreLine.Count; i++)
+                {
+                    long key = ((long)(int)Math.Floor(boreLine[i].x / 8f) << 32) ^ (uint)(int)Math.Floor(boreLine[i].z / 8f);
+                    if (!boreCells.TryGetValue(key, out List<int> list)) boreCells[key] = list = new List<int>();
+                    list.Add(i);
+                }
+            int x0 = (int)Math.Floor((min.x - 1.6f) / 8f), x1 = (int)Math.Floor((max.x + 1.6f) / 8f), z0 = (int)Math.Floor((min.z - 1.6f) / 8f), z1 = (int)Math.Floor((max.z + 1.6f) / 8f);
+            if (x1 - x0 > 12 || z1 - z0 > 12) return false;      // (a cliff of rock: the wall check has those)
+            for (int cx = x0; cx <= x1; cx++)
+                for (int cz = z0; cz <= z1; cz++)
+                {
+                    if (!boreCells.TryGetValue(((long)cx << 32) ^ (uint)cz, out List<int> list)) continue;
+                    foreach (int i in list)
+                    {
+                        Vector3 p = boreLine[i];
+                        float nx = p.x < min.x ? min.x : p.x > max.x ? max.x : p.x, nz = p.z < min.z ? min.z : p.z > max.z ? max.z : p.z;
+                        float dx = nx - p.x, dz = nz - p.z;
+                        if (dx * dx + dz * dz > 1.5f * 1.5f) continue;
+                        if (max.y > p.y + 0.15f && min.y < p.y + 1.7f) return true;
+                    }
+                }
+            return false;
+        }
+
         readonly List<Vector3> points = new List<Vector3>();      // the line as built, for telling who is underground
         readonly List<int> kinds = new List<int>();
         readonly List<Vector3> loop = new List<Vector3>();        // the line with its waits, against time
@@ -70,7 +104,7 @@ namespace WinterWalk
             if (tripRoot == null) return false;
             if (file == null) file = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "WinterIsle.mineline");
             if (!File.Exists(file)) { State = "no WinterIsle.mineline beside the plugin"; tripRoot = null; return false; }
-            points.Clear(); kinds.Clear(); lamps.Clear();
+            points.Clear(); kinds.Clear(); lamps.Clear(); boreLine.Clear(); boreCells.Clear();
             var stops = new List<int>();
             foreach (string text in File.ReadAllLines(file))
             {
@@ -85,6 +119,7 @@ namespace WinterWalk
                 if (parts[4] == "1") stops.Add(points.Count);
                 points.Add(new Vector3(float.Parse(parts[0], CultureInfo.InvariantCulture), float.Parse(parts[1], CultureInfo.InvariantCulture), float.Parse(parts[2], CultureInfo.InvariantCulture)));
                 kinds.Add(int.Parse(parts[3], CultureInfo.InvariantCulture));
+                if (kinds[kinds.Count - 1] != 2) boreLine.Add(points[points.Count - 1]);      // (not the hall)
             }
             trips.Clear();
             for (int i = 0; ; i++)
@@ -314,8 +349,11 @@ namespace WinterWalk
             if (rooms.Count == 0 && Time.unscaledTime >= nextRoomLook)
             {
                 nextRoomLook = Time.unscaledTime + 5f;
-                GameObject room = GameObject.Find("Indoors Pizzeria");
-                if (room != null) rooms.Add(room.transform);
+                foreach (string roomName in new[] { "Indoors Pizzeria", "Indoors Crystal Cavern", "Indoors Crystal Passage" })
+                {
+                    GameObject room = GameObject.Find(roomName);
+                    if (room != null) rooms.Add(room.transform);
+                }
             }
             for (int i = 0; i < rooms.Count; i++)
             {
@@ -349,6 +387,111 @@ namespace WinterWalk
             }
         }
 
+        // A gate lets a mantrip through. The gourds open the gates for walkers, but the mantrips run whatever the tower
+        // holds, and with the mine shut they drove through closed plank gates at every tunnel mouth (the rider's view in
+        // the recording of 2026-11-28). Each gate is now out of the way while a mantrip is within GateReach of it, and
+        // back when it has passed. Four times a second, from the places the mantrips were last set at.
+        public static float GateReach = 16f;
+
+        // Rays through the room a mantrip and its riders need, the whole line round (not the hall): from each point to
+        // the next at three heights in the middle and 0.9 m either side, and 1 m across the bore each way at two heights.
+        // That room is clear of the mine's own timber sets (posts 1.2 m from the middle, caps at 1.37 m), so whatever
+        // a ray meets is something standing in the bore.
+        internal static void SweepBore(Action<RaycastHit> met, out int spans, out int rays)
+        {
+            spans = 0; rays = 0;
+            int n = boreLine.Count;
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 a = boreLine[i], along = boreLine[(i + 1) % n] - a;
+                float length = along.magnitude;
+                if (length < 0.2f || length > 6f) continue;      // (the gap where the hall is)
+                Vector3 dir = along / length;
+                float rl = (float)Math.Sqrt(dir.x * dir.x + dir.z * dir.z);
+                if (rl < 1e-4f) continue;
+                var right = new Vector3(dir.z / rl, 0f, -dir.x / rl);
+                spans++;
+                foreach (float up in new[] { 0.45f, 0.9f, 1.3f })
+                    foreach (float across in new[] { -0.9f, 0f, 0.9f })
+                    {
+                        rays++;
+                        foreach (RaycastHit hit in Physics.RaycastAll(a + Vector3.up * up + right * across, dir, length, ~0, QueryTriggerInteraction.Ignore)) met(hit);
+                    }
+                foreach (float up in new[] { 0.5f, 1.15f })
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        rays++;
+                        foreach (RaycastHit hit in Physics.RaycastAll(a + Vector3.up * up, right * side, 1f, ~0, QueryTriggerInteraction.Ignore)) met(hit);
+                    }
+            }
+        }
+
+        // For testing (set?path=WinterWalk.MineDriver.TestAudit&value=true, then get ...Audit, or the log): is anything
+        // solid standing in the bore? Whatever SweepBore's rays meet that is not the track, a mantrip, a gate or a
+        // player is counted by name, with the first places. Run it with every dressing cell switched on
+        // (Dresser.NearAll, NearMid and NearFar = 99999) and the gates open or shut as wanted. Things with no collider
+        // (grass, a light's stake) it cannot find: those the build leaves out by rule, and a recorded lap
+        // (tools\record\ride_full.py, lap_sheets.py) is the check. The post of a mouth's timber frame stood in the
+        // bore through three recorded laps, in three frames of 2,900 each: hence this.
+        public static bool TestAudit;
+        public static string Audit = "not run";
+        void RunAudit()
+        {
+            var count = new Dictionary<string, int>();
+            var first = new Dictionary<string, string>();
+            Transform tripsAt = tripRoot != null ? tripRoot.transform : null, gatesAt = gates != null ? gates.transform : null;
+            SweepBore(hit =>
+            {
+                Collider c = hit.collider;
+                if (c == null || c.name == "Mine Track") return;
+                Transform t = c.transform;
+                if ((tripsAt != null && t.IsChildOf(tripsAt)) || (gatesAt != null && t.IsChildOf(gatesAt))) return;
+                if (t.root.name.StartsWith("PlayerCharacter", StringComparison.Ordinal)) return;
+                string name = t.root.name + "/" + c.name;
+                int had = count.TryGetValue(name, out int before) ? before : 0;
+                count[name] = had + 1;
+                if (had == 0) first[name] = Diag.V(hit.point);
+                else if (had < 6) first[name] += "; " + Diag.V(hit.point);
+            }, out int spans, out int rays);
+            var text = new System.Text.StringBuilder();
+            text.Append("mine audit: ").Append(spans).Append(" spans of the line, ").Append(rays).Append(" rays; ");
+            if (count.Count == 0) text.Append("nothing solid stands in the bore");
+            else
+            {
+                text.Append(count.Count).Append(" kinds of thing in the bore:");
+                foreach (KeyValuePair<string, int> kv in count) text.Append(" [").Append(kv.Key).Append(" x").Append(kv.Value).Append(" at ").Append(first[kv.Key]).Append("]");
+            }
+            Audit = text.ToString();
+            Plugin.L.LogInfo("Winter Walk: " + Audit);
+        }
+        readonly List<Transform> gateList = new List<Transform>();
+        readonly List<Vector3> gateAt = new List<Vector3>();
+        void GatesForTrips()
+        {
+            if (gates == null) return;
+            if (gateList.Count == 0 || gateList[0] == null)
+            {
+                gateList.Clear(); gateAt.Clear();
+                Transform root = gates.transform;
+                for (int i = 0; i < root.childCount; i++) { Transform g = root.GetChild(i); gateList.Add(g); gateAt.Add(g.position); }
+            }
+            var near = new List<Vector3>(trips.Count);
+            foreach (Transform trip in trips) if (trip != null) near.Add(trip.position);
+            float reach = GateReach * GateReach;
+            for (int i = 0; i < gateList.Count; i++)
+            {
+                bool clear = true;
+                Vector3 g = gateAt[i];
+                foreach (Vector3 t in near)
+                {
+                    float dx = t.x - g.x, dy = t.y - g.y, dz = t.z - g.z;
+                    if (dx * dx + dy * dy + dz * dz < reach) { clear = false; break; }
+                }
+                GameObject go = gateList[i].gameObject;
+                if (go.activeSelf != clear) go.SetActive(clear);
+            }
+        }
+
         // While the mine is closed the mantrips stand still: they are placed once, not every frame (each placing is
         // several calls into the game and moves colliders), and the tower is asked four times a second
         bool parked;
@@ -372,12 +515,14 @@ namespace WinterWalk
                     if (!Find()) return;
                 }
                 if (!dressed && Time.unscaledTime >= nextDress && Setup.Turn()) { nextDress = Time.unscaledTime + 10f; Dress(); }
+                if (TestAudit) { TestAudit = false; RunAudit(); }
                 if (Time.unscaledTime >= nextOpenCheck)
                 {
                     nextOpenCheck = Time.unscaledTime + 0.25f;
                     Open = ForceOpen || TowerComplete();
                     if (ForceOpen) State = "open (forced open for testing)";
                     if (gates != null && gates.activeSelf == Open) gates.SetActive(!Open);
+                    if (!Open) GatesForTrips();
                 }
                 // The mantrips always run, and whoever comes upon one can ride it, whatever the towers hold: the gourds only
                 // open the mine's gates (the user, 2026-11-24). Before that they stood still until the mine opened.

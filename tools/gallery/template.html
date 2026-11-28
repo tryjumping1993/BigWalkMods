@@ -123,7 +123,7 @@ function go(i, v, quiet) {
   if (p.where) facts.push(['On the island at', p.where]);
   $('facts').replaceChildren(...facts.map(([k, val]) => { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = val; d.append(k + ': ', b); return d; }));
   $('tabs').replaceChildren(...p.views.map((key, n) => {
-    const b = document.createElement('button'); b.className = 'tab'; b.type = 'button'; b.textContent = VIEW_NAMES[key] || key;
+    const b = document.createElement('button'); b.className = 'tab'; b.type = 'button'; b.textContent = (p.labels && p.labels[key]) || VIEW_NAMES[key] || key;
     b.addEventListener('click', () => show(n)); return b;
   }));
   document.querySelectorAll('.pick').forEach((b, n) => b.setAttribute('aria-current', n === at ? 'true' : 'false'));
@@ -139,7 +139,7 @@ function show(v) {
   view = (v + p.views.length) % p.views.length;
   const key = p.views[view];
   $('shot').src = 'img/' + p.id + '-' + key + '.jpg';
-  $('shot').alt = p.title + ', ' + (VIEW_NAMES[key] || key).toLowerCase();
+  $('shot').alt = p.title + ', ' + ((p.labels && p.labels[key]) || VIEW_NAMES[key] || key).toLowerCase();
   [...$('tabs').children].forEach((b, n) => b.setAttribute('aria-pressed', n === view ? 'true' : 'false'));
 }
 build();

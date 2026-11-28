@@ -222,6 +222,14 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // narrow throats and wide pitches: from a third to one and a half times the run's usual width
     static float RunHalf(int run, float along) => (run == 1 ? 20f : 14f) * (0.35f + 1.2f * Mathf.PerlinNoise(along * 0.0065f + run * 3.1f, 0.5f))
         + 8f * Smooth((along - (SkiRadius - 330f)) / 170f);
+    // Where the ski lodge and its hut stand, beside run 1's foot (section 12 builds them there)
+    public static (Vector2 lodge, Vector2 hut) LodgeSpots()
+    {
+        Vector2 runMid = RunCentre(1, SkiRadius - 110f, out float runHalf), runNext = RunCentre(1, SkiRadius - 104f, out _);
+        Vector2 runDir = (runNext - runMid).normalized, runSide = new Vector2(runDir.y, -runDir.x);
+        Vector2 lodge = runMid + runSide * (Mathf.Min(runHalf, 24f) + 17f) + runDir * 14f;
+        return (lodge, lodge + runDir * 16f + runSide * 4f);
+    }
     public static Vector2 RunCentre(int run, float along, out float half)
     {
         float centre = RunOffset(run, along);
@@ -834,8 +842,11 @@ public sealed class WinterIslePuzzle : PuzzleDef
         Color Pick(int n) { int run = n / 3 % 5; return run == 4 ? gold : run % 2 == 0 ? red : green; }      // runs of three: red, green, red, green, gold (so their light on the snow keeps its colour)
         var stakes = new MeshBuilder();
         var stakeColor = new Color(0.2f, 0.17f, 0.14f);
+        int bulbsCut = 0;
         void Bulb(Vector3 world, float stake)
         {
+            // (none where the ground is left out for the mine, nor in its bore: its stake would stand in a tunnel)
+            if (WinterIsleMine.InCut(new Vector2(world.x, world.z)) || WinterIsleMine.InBore(world - Vector3.up * stake, 1.7f, 1.5f)) { bulbsCut++; return; }
             if (stake > 0.05f) Kit.AddBox(stakes, new Vector3(world.x - root.x, world.y - stake - root.y, world.z - root.z), new Vector3(0.035f, stake - 0.03f, 0.035f), stakeColor);
             bulbs.Add((world, Pick(bulbs.Count)));
         }
@@ -977,6 +988,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         mesh.bounds = new Bounds(new Vector3((X0 + X1) / 2f - root.x, 300f - root.y, (Z0 + Z1) / 2f - root.z), new Vector3(X1 - X0 + 200f, 1400f, Z1 - Z0 + 200f));
         Piece lights = b.MeshPiece("Tiny Lights", mesh, b.ShaderMaterial("BWM/TinyLight", "Tiny Lights"), false);
         lights.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        if (bulbsCut > 0) Debug.Log("[BWM] Winter Isle lights: " + bulbsCut + " bulbs left out in the mine's cuts and bore");
         Piece stakePiece = b.MeshPiece("Tiny Light Stakes", stakes.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Bare", m => m.SetFloat("_SnowLine", 2f)), false);
         stakePiece.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
@@ -1860,6 +1872,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
             structures.Add((WinterIsleMine.Stations[station], (station == 0 ? WinterIsleMine.TowerStationRadius : WinterIsleMine.StationRadius) + 1f));
         for (float t = 0f; t <= 1f; t += 0.004f) structures.Add((Vector2.Lerp(GondolaBottom, GondolaTop, t), 10f));      // a lift line cut through the forest
         structures.Add((SkiLiftBottom, 16f));
+        // the lodge and its hut (LodgeSpots): they can be walked into now, so nothing is planted in them. Until
+        // 2026-11-28 they were solid blocks and the firs along the run's edge stood inside them unseen.
+        { var (lodgeAt, hutAt) = LodgeSpots(); structures.Add((lodgeAt, 20f)); structures.Add((hutAt, 13f)); }
+        structures.Add((CrystalCavernPuzzle.MouthWorld + new Vector2(2f, 0f), 9f));      // the Crystal Cavern's mouth: nothing planted in it
         structures.Add((SkiLiftTop, 13f));
         if (rail)      // the summit lift's stations and line
         {
@@ -2030,8 +2046,12 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     Vector2 g = At(k);
                     bump *= !Free(g, 0f) ? 0f : !Free(g, 2f) ? 0.35f : !Free(g, 4f) ? 0.7f : 1f;
                     if (bump <= drift[k]) continue;
+                    // (onto the ground as it is now, not onto what it was before the drifts: this runs from the dressing,
+                    // after the houses' ground is settled and the mine's sheds are heaped over, and "preDrift + bump" put
+                    // each cell near a big rock back to its old height. Beside a shed on its 25 m bank that dug a pit
+                    // to the old ground, whose side stood in the mine's bore at -2857, -2339: found by the bore's audit)
+                    height[k] += bump - drift[k];
                     drift[k] = bump;
-                    height[k] = preDrift[k] + bump;
                 }
         }
         // The mine's line, routed under the finished ground; nothing is planted over its sheds
@@ -2065,6 +2085,60 @@ public sealed class WinterIslePuzzle : PuzzleDef
             }
             WinterIsleMine.FindRoute(p => p.x < X0 || p.x > X1 || p.y < Z0 || p.y > Z1 ? float.NaN : HeightAt(p), MineAvoid, X0, Z0, X1, Z1, MineShut, MineCeiling);
             foreach (var kept in WinterIsleMine.KeptClear()) structures.Add(kept);
+            // A cabin gives way to the mine. The hamlet is placed before the line is routed, and a line leaves its station
+            // straight on: at -708, -849 a tunnel's mouth stood in a cabin's corner (the user, 2026-11-28: "one of the mine
+            // entrances overlapping with a cabin"). Any cabin within 6 m (plus its own half-diagonal) of the line where it
+            // is in the open or in a shed is not built.
+            int cabinsBefore = cabins.Count;
+            cabins.RemoveAll(c =>
+            {
+                foreach (var kept in WinterIsleMine.KeptClear()) if ((kept.at - c.at).magnitude < c.size.magnitude * 0.5f + 6f) return true;
+                return false;
+            });
+            // ...and others are found in their place, well clear of the whole line (22 m)
+            var refill = new System.Random(4407);
+            int moved = cabinsBefore - cabins.Count;
+            for (int tries = 0; tries < 8000 && cabins.Count < cabinsBefore; tries++)
+            {
+                float a = (float)refill.NextDouble() * Mathf.PI * 2f, d = 45f + (float)refill.NextDouble() * 90f;
+                Vector2 p = Plaza + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d;
+                int k = Cell_(p);
+                if (!(height[k] > 1.5f) || Slope(k) > 0.14f || PathDistance(p) > 20f || !Free(p, -6f)) continue;
+                bool fits = WinterIsleMine.LineDistance(p) >= 22f;
+                foreach (Vector3 site in b.OtherSites) if ((p - new Vector2(site.x, site.y)).magnitude < site.z + 7f) fits = false;
+                foreach (Vector3 post in new RadioSilencePuzzle().KeepClearSites) if ((p - new Vector2(post.x, post.y)).magnitude < post.z + 7f) fits = false;
+                foreach (var c in cabins) if ((c.at - p).magnitude < 17f) fits = false;
+                if (!fits) continue;
+                Vector2 toward = new Vector2(PathDistance(p + Vector2.left * 3f) - PathDistance(p + Vector2.right * 3f), PathDistance(p + Vector2.down * 3f) - PathDistance(p + Vector2.up * 3f));
+                float facing = toward.sqrMagnitude > 0.01f ? Mathf.Atan2(toward.x, toward.y) * Mathf.Rad2Deg : 0f;
+                var size = new Vector2(5.5f + (float)refill.NextDouble() * 2.5f, 6.5f + (float)refill.NextDouble() * 3f);
+                cabins.Add((p, facing, size));
+                structures.Add((p, size.magnitude * 0.5f + 9f));
+                Block(p, size.magnitude * 0.5f + 4f);
+            }
+            Debug.Log("[BWM] Winter Isle: " + moved + " of " + cabinsBefore + " cabins stood on the mine's line and were moved; the hamlet has " + cabins.Count);
+            { int crossings = WinterIsleMine.SelfCrossings(out string crossAt); Debug.Log("[BWM] Winter Isle mine: the line comes within its own bore at " + crossings + " places" + (crossings > 0 ? " (" + crossAt + ")" : "")); }
+            // A house's ground is lowered to its lowest point, so none of it stands above the floor inside (a cabin's
+            // floor is 0.3 m over its foot, which is the lowest ground under it: a mound of snow lay in every room).
+            void Settle(Vector2 at, float radius)
+            {
+                int r = Mathf.CeilToInt((radius + 7f) / Cell), centre = Cell_(at);
+                float low = float.MaxValue;
+                for (int pass = 0; pass < 2; pass++)
+                    for (int oj = -r; oj <= r; oj++)
+                        for (int oi = -r; oi <= r; oi++)
+                        {
+                            int i = centre % row + oi, j = centre / row + oj;
+                            if (i < 0 || j < 0 || i > nx || j > nz) continue;
+                            int k = j * row + i;
+                            if (float.IsNaN(height[k])) continue;
+                            float d = (At(k) - at).magnitude;
+                            if (pass == 0) { if (d <= radius) low = Mathf.Min(low, height[k]); }
+                            else if (low < float.MaxValue) height[k] = Mathf.Min(height[k], low - 0.1f + Mathf.Max(0f, d - radius) * 0.5f);
+                        }
+            }
+            foreach (var c in cabins) Settle(c.at, c.size.magnitude * 0.5f + 1.5f);
+            { var (lodgeAt, hutAt) = LodgeSpots(); Settle(lodgeAt, 12.5f); Settle(hutAt, 5.5f); }
             // where the tunnel runs in a shed, the ground is heaped over its roof: a low bank of snow with gentle sides
             // ...but not into the stations: the banks ran 10 m out from each tunnel mouth and met over the 16 m of open
             // track between them, so every station lay buried under 1.5 to 2.5 m of ground (found 2026-11-24)
@@ -2104,6 +2178,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 + ") and at most " + Sdk.F(worstUnder) + " m under it (at " + Sdk.F(underAt.x) + ", " + Sdk.F(underAt.z) + ")");
         }
         CloseCoast("the mine's snow banks");
+        WinterIsleMine.MarkCuts(HeightAt);      // (the ground is final from here: where it would stand in a shed's bore it is left out)
+        CrystalCavernPuzzle.MarkCuts(HeightAt);  // ...and in the mouth of the Crystal Cavern
         // Woods: a few dense stands that the trails run through (alternately fir and birch), so that a walker is
         // sometimes among close trunks instead of always in the open
         var woods = new List<(Vector2 at, float radius, bool birch)>();
@@ -2518,7 +2594,9 @@ public sealed class WinterIslePuzzle : PuzzleDef
                         List<int> lt = lumpTris[region];
                         int rings = length > 2.6f ? 6 : 5;
                         const int segments = 18;      // (round: a ten-sided drift showed its straight edges at a walker's feet)
-                        int first = lv.Count;
+                        // (not over the mine's cuts: the ground is left out there, and a drift would hang in the bore)
+                        int first = lv.Count, firstRim = lumpRims[region].Count;
+                        bool overCut = WinterIsleMine.InCut(p);
                         lv.Add(On(p, tall));
                         for (int r = 1; r <= rings; r++)
                             for (int sg = 0; sg < segments; sg++)
@@ -2527,13 +2605,15 @@ public sealed class WinterIslePuzzle : PuzzleDef
                                 float downwind = Mathf.Cos(a) * length * 0.5f * (Mathf.Cos(a) > 0f ? 1.45f : 0.6f), sideways = Mathf.Sin(a) * width * 0.5f;
                                 float wobble = 0.85f + 0.3f * Mathf.PerlinNoise(p.x * 0.7f + Mathf.Cos(a) * 1.3f, p.y * 0.7f + Mathf.Sin(a) * 1.3f);
                                 Vector2 q = p + (wind * downwind + cross * sideways) * (t * wobble);
+                                if (WinterIsleMine.InCut(q)) overCut = true;
                                 float c = Mathf.Max(0f, Mathf.Cos(t * Mathf.PI * 0.5f));      // (never below 0: its square root is taken for a ridge)
                                 float soft = (1f - t * t) * (1f - t * t);      // a heap runs out flat into the ground, with no lip
                                 if (r == rings) lumpRims[region].Add(lv.Count);
                                 lv.Add(On(q, tall * (ridge ? c * Mathf.Sqrt(c) : soft) - (r == rings ? 0.07f : 0f)));
                             }
-                        for (int sg = 0; sg < segments; sg++) { lt.Add(first); lt.Add(first + 1 + (sg + 1) % segments); lt.Add(first + 1 + sg); }
-                        for (int r = 1; r < rings; r++)
+                        if (overCut) { lv.RemoveRange(first, lv.Count - first); lumpRims[region].RemoveRange(firstRim, lumpRims[region].Count - firstRim); }
+                        else for (int sg = 0; sg < segments; sg++) { lt.Add(first); lt.Add(first + 1 + (sg + 1) % segments); lt.Add(first + 1 + sg); }
+                        for (int r = 1; r < rings && !overCut; r++)
                             for (int sg = 0; sg < segments; sg++)
                             {
                                 int a = first + 1 + (r - 1) * segments + sg, bb = first + 1 + (r - 1) * segments + (sg + 1) % segments;
@@ -2541,7 +2621,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                                 lt.Add(a); lt.Add(bb); lt.Add(c);
                                 lt.Add(bb); lt.Add(d); lt.Add(c);
                             }
-                        lumps++;
+                        if (!overCut) lumps++;
                     }
                     float patch = Mathf.PerlinNoise(p.x * 0.05f + 5.9f, p.y * 0.05f + 77.3f);
                     // the wrack line: a band of driftwood and pebbles where the last high water left them
@@ -2633,6 +2713,14 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 mr.sharedMaterial = scatterModels[sm].grass ? grassMaterial : litterMaterial;
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
+            // Nothing of it where the ground is left out for the mine or the cavern's mouth, nor in the mine's bore or on
+            // its open track: a tussock stood in the air in a tunnel's mouth at -2400, -1226, where the ground it grew
+            // on had been cut away (the lap recorded on 2026-11-28). Taken out here, after all are placed, so the
+            // build's run of random numbers is what it was.
+            // (2.2 m from the line's middle, and rooted up to 2 m under the track: a tussock 0.6 m below the floor at a
+            // mouth still stood up through it over the rail)
+            int scatterCut = scatterPlaces.RemoveAll(s => WinterIsleMine.InCut(new Vector2(s.at.x, s.at.z)) || WinterIsleMine.InBore(s.at, 2.2f, 2f));
+            Debug.Log("[BWM] Winter Isle scatter: " + scatterCut + " places left out in the mine's cuts, its bore and the cavern's mouth");
             // WinterIsle.scatter: "BWSC", version, the models' names, then each place: model, position, turn, scale
             string scatterFile = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "..", "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.scatter"));
             using (var w = new System.IO.BinaryWriter(System.IO.File.Create(scatterFile)))
@@ -2771,20 +2859,16 @@ public sealed class WinterIslePuzzle : PuzzleDef
         // 10. The hamlet's cabins, and lanterns along the trails
         var cabinMesh = new MeshBuilder();
         var glowMesh = new MeshBuilder();
-        var cabinColliders = new GameObject("Cabin Walls");
-        cabinColliders.transform.SetParent(b.Root.transform, false);
         int seedCabin = 0;
         foreach (var cabin in cabins)
         {
             float ground = Mathf.Min(HeightAt(cabin.at), Mathf.Min(HeightAt(cabin.at + Vector2.one * 3f), HeightAt(cabin.at - Vector2.one * 3f)));
             var foot = new Vector3(cabin.at.x - root.x, ground - root.y, cabin.at.y - root.z);
-            Kit.AddCabin(cabinMesh, glowMesh, foot, cabin.size, cabin.yaw, ++seedCabin);
-            Lamp(root + Kit.AddPorchLamp(cabinMesh, glowMesh, foot, cabin.size, cabin.yaw), 0.7f);
-            var box = new GameObject("Cabin");
-            box.transform.SetParent(cabinColliders.transform, false);
-            box.transform.localPosition = foot + Vector3.up * 1.8f;
-            box.transform.localRotation = Quaternion.Euler(0f, cabin.yaw, 0f);
-            box.AddComponent<BoxCollider>().size = new Vector3(cabin.size.x, 3.6f, cabin.size.y);
+            // (each cabin was one solid box until 2026-11-28; now it is hollow, furnished, and solid part by part)
+            var one = new MeshBuilder();      // each in its own mesh, so the lamps inside light it (a mesh takes four lights)
+            Kit.FitCabin(b, Kit.AddCabin(one, glowMesh, foot, cabin.size, cabin.yaw, ++seedCabin), "Hamlet " + seedCabin, root);
+            Lamp(root + Kit.AddPorchLamp(one, glowMesh, foot, cabin.size, cabin.yaw), 0.7f);
+            b.MeshPiece("Cabin Hamlet " + seedCabin, one.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), false);
         }
         // Lanterns: a waymark now and then, not a street. Close together near the plaza and the hamlet, further
         // apart out on the trails, on whichever side, and never two near each other where trails share a stretch.
@@ -3619,14 +3703,17 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 var lodgeGlow = new MeshBuilder();
                 float faceRun = Mathf.Atan2(-runSide.x, -runSide.y) * Mathf.Rad2Deg;
                 Vector3 lodgeFoot = Ground3(lodge);
-                Kit.AddCabin(furniture, lodgeGlow, lodgeFoot, new Vector2(12f, 18f), faceRun, 4401);
-                Lamp(root + Kit.AddPorchLamp(furniture, lodgeGlow, lodgeFoot, new Vector2(12f, 18f), faceRun));
+                var lodgeMesh = new MeshBuilder();
+                Kit.FitCabin(b, Kit.AddCabin(lodgeMesh, lodgeGlow, lodgeFoot, new Vector2(12f, 18f), faceRun, 4401), "Lodge", root);
+                Lamp(root + Kit.AddPorchLamp(lodgeMesh, lodgeGlow, lodgeFoot, new Vector2(12f, 18f), faceRun));
+                b.MeshPiece("Cabin Lodge", lodgeMesh.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), false);
                 Quaternion lt = Quaternion.Euler(0f, faceRun, 0f);
                 var warm = new Color(1f, 0.72f, 0.36f);
                 for (int wi = -3; wi <= 3; wi++)
                 {
                     if (wi == -1) continue;      // the door
-                    Kit.AddGlow(lodgeGlow, lodgeFoot + lt * new Vector3(wi * 1.6f, 1.6f, 9.03f), new Vector3(1.1f, 1.2f, 0.06f), faceRun, warm, wi * 0.13f + 0.5f);
+                    // (the two left of the door stand 0.5 m further left: the doorway is open now, 1.2 m wide at -2.16)
+                    Kit.AddGlow(lodgeGlow, lodgeFoot + lt * new Vector3(wi * 1.6f - (wi < -1 ? 0.5f : 0f), 1.6f, 9.03f), new Vector3(1.1f, 1.2f, 0.06f), faceRun, warm, wi * 0.13f + 0.5f);
                     Kit.AddGlow(lodgeGlow, lodgeFoot + lt * new Vector3(wi * 1.0f, 4.6f, 9.03f), new Vector3(0.7f, 0.9f, 0.06f), faceRun, warm, wi * 0.17f + 0.2f);
                 }
                 Kit.AddBox(furniture, lodgeFoot + lt * new Vector3(0f, 0f, 12f), new Vector3(14f, 0.35f, 5.5f), new Color(0.42f, 0.29f, 0.18f), faceRun);      // the deck
@@ -3635,7 +3722,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     Kit.AddBox(furniture, lodgeFoot + lt * new Vector3(bi * 4f, 0.35f, 13.5f), new Vector3(3f, 0.45f, 0.5f), new Color(0.36f, 0.24f, 0.15f), faceRun);      // benches
                     Kit.AddBox(furniture, lodgeFoot + lt * new Vector3(bi * 4f, 0.8f, 13.5f), new Vector3(1.4f, 0.08f, 0.9f), new Color(0.36f, 0.24f, 0.15f), faceRun);
                 }
-                Kit.AddCabin(furniture, lodgeGlow, Ground3(lodge + runDir * 16f + runSide * 4f), new Vector2(5f, 6f), faceRun + 12f, 4402);
+                var hutMesh = new MeshBuilder();
+                Kit.FitCabin(b, Kit.AddCabin(hutMesh, lodgeGlow, Ground3(lodge + runDir * 16f + runSide * 4f), new Vector2(5f, 6f), faceRun + 12f, 4402), "Lodge Hut", root);
+                b.MeshPiece("Cabin Lodge Hut", hutMesh.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), false);
+                Debug.Log("[BWM] Winter Isle: the lodge stands " + Sdk.F(WinterIsleMine.LineDistance(lodge)) + " m from the mine's line, its hut " + Sdk.F(WinterIsleMine.LineDistance(lodge + runDir * 16f + runSide * 4f)) + " m");
                 b.MeshPiece("Lodge Windows", lodgeGlow.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); }), false);
             }
             b.MeshPiece("Piste Furniture", furniture.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), false);

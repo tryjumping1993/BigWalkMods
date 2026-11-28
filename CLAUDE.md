@@ -268,6 +268,90 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   fallback. `game 'set?path=WinterWalk.MineDriver.ForceOpen&value=true'` opens it for testing, as
   `GondolaDriver.ForceOpen` does the gondola; `game 'mat?x&y&z&r&name=Text'` lists what the game draws near a
   point (materials, textures, lights), which is how the game's tunnels were matched.
+- **Nothing stands in the mine's bore** (the user, 2026-11-28: "another instance of the mine being blocked by geometry.
+  Clear out all instances of this"). **The check is `MineDriver.TestAudit`**, not a look at a video: with every
+  dressing cell switched on (`Dresser.NearAll`, `NearMid`, `NearFar` = 99999; wait 40 s), `set?path=WinterWalk.MineDriver.TestAudit&value=true`
+  casts 62,000 rays through the room a mantrip and its riders need, the whole 9.7 km round (`SweepBore`: point to point
+  at three heights in the middle and 0.9 m either side, and across the bore), and `get?path=WinterWalk.MineDriver.Audit`
+  must say "nothing solid stands in the bore". Three recorded laps were looked over at every tenth or fifteenth frame
+  and a timber post standing in the bore was in all three, in three frames of 2,900. What has no collider (grass, a
+  light's stake) the build leaves out by rule, and a lap is the check for it: `tools\record\ride_full.py <name> [seconds]`
+  (770 s; 10 parts in `Z:\Temp\claude\BigWalkMods\videos\` and a csv of frame, time and place), then
+  `tools\record\lap_sheets.py <name>` (every 15th frame of the lap, and every second frame round each change between
+  daylight and tunnel, which is where things from the surface get in). What had stood in it, each fixed at its source:
+  1. **The island's ground in a shed or a tunnel's mouth** (the ground is heaped over a shed's roof, but not near a
+     station, and a heap's sides slope): `WinterIsleMine.MarkCuts`, called once the ground is final, leaves the ground's
+     cells out wherever it stands within a shed's height across the bore, or is above it at one sample and below it at
+     the next (`InCut`, which the ground's mesh, the scatter, the drifts and the lights' stakes ask; 266 rows, 545 cells).
+  2. **A pit beside a shed, its side standing in the bore** (-2857, -2339). The drifts against big rocks (`Bank`, called
+     by the dressing) wrote `preDrift[k] + bump`: each cell near a big rock went back to its height from before the
+     houses' ground was settled and the sheds heaped over. Beside a shed on its bank that dug a hole down to the old
+     ground, 22 m deep. It now adds the drift to the ground as it is. (The same bug cut notches in the west cliff's top
+     in every earlier build.) **Any step that runs after the heaps must change heights, never restore them.**
+  3. **The gates**, shut while the mine is closed, in a running mantrip's face: `MineDriver.GatesForTrips` holds each
+     open while a mantrip is within `GateReach` 16 m.
+  4. **The line crossing itself** (one tunnel's lining across another's bore at three places): `FindRoute` marks the cells
+     each leg has used and a later leg pays to come near them away from its own ends; the build prints "the line comes
+     within its own bore at N places" (`SelfCrossings`: 0).
+  5. **The posts of the mouths' timber frames.** A gate and its frame ("Mine Portals") stand 4 m inside each mouth and
+     were turned as the mouth is: on a curve a post came through the lining. They are now square to the tunnel where
+     they stand, the posts 0.4 m clear of the lining. (The frames, with their name boards and light strings, are inside
+     the rock where nobody sees them: they were meant for the mouths. Not put right.)
+  6. **The dressing.** The Dresser's check always runs: it switches off every rock whose box touches a tunnel's wall, every
+     copy inside the bore (`MineDriver.InBore`), and at the end, while every copy is still switched on, every copy the
+     bore's rays meet (125 in all; `Dresser.removed`, `KeepTunnelRocks`). The first renderer's box alone missed three.
+  7. **The scatter, the drifts and the lights' stakes**, laid on ground that is then cut away: none over a cut, none
+     within 2.2 m of the line's middle from 2 m under the track to its roof (`WinterIsleMine.InBore`; 127 scatter places).
+  Also: the wall round a mouth stands 4 cm inside the tube's end (3 cm before it, the slit between them was a white
+  hairline round every opening). **Known and left:** where the land falls away faster than the line may (grade 0.14)
+  the "tunnel" is a shed on a bank the build heaps up, at -2857, -2340 some 25 m above the old shore: 13,388 grid
+  points are raised for 1,130 m of shed. It is closed and clear inside; from outside it is a white shed on a steep
+  grey bank. The mine's line changed on 2026-11-28 (9,667 m).
+- **Every house can be walked into** (the user, 2026-11-28: "all of the houses around the winter isle can be entered
+  and they feature cozy christmas decorations and a few pieces of furniture one might expect to find in a cabin").
+  `Kit.AddCabin` builds a hollow log cabin (walls 0.22 m, an open doorway with a ramp, a plank floor 0.3 m up, a
+  fireplace with stockings, a tree with presents, a bed, a table and stools, an armchair, a rug, a shelf, garlands,
+  coloured lights on the tie beams; in a big house a long table with benches) and returns a `CabinInside`;
+  `Kit.FitCabin` gives it box colliders ("Cabin <name> n"), PuzzleSeats and lamps for `RoomLights`
+  ("Room Light Cabin <name> ...": one, the hearth's, and two more in a big house). Thirteen houses: nine in the hamlet,
+  the lodge and its hut, the airport's terminal, the mine's lamp house. Each is its own mesh ("Cabin Hamlet n"...): a
+  mesh drawn forward takes four lights, and as one mesh the hamlet shared four. Inside, colours are `Kit.Dry` (no
+  snow). The island lowers the ground under each house to its lowest point (`Settle`: the snow stood above the floors),
+  keeps trees out of the lodge and its hut (structures), and moves any hamlet cabin that stands on the mine's line to
+  a place 22 m or more from it (3 of 9: "one of the mine entrances overlapping with a cabin"). Looked at inside and
+  out with `Z:\Temp\claude\BigWalkMods\videos\cabin_probe2.py`-style sheets (four sides and two views inside from the
+  lamp's place, which `find?name=Room Light Cabin` lists). Not tried: sitting on the cabins' seats with a real player.
+- **The Crystal Cavern** (`CrystalCavernPuzzle.cs`, `unity\Assets\PuzzleScripts\CrystalShots.cs`,
+  `winterwalk\CrystalDriver.cs`; the user, 2026-11-28: "a secret, beautiful crystal cavern that hollows out the backside
+  of the mountain and has a puzzle in the middle that involves players shooting out certain crystals in a certain
+  order"). A chamber 92 x 80 m and 38 m high inside the mountain's west side (centre -2392, -2356, floor at 116 m, 135 m
+  of rock over the middle), reached by a 57 m passage from a mouth behind a curtain of icicles at -2488, -2355
+  (`tools\sites\cavernsite.py` found the place; no path or sign leads there, only a few pale shards in the snow below).
+  It is the only puzzle under the ground: `PuzzleDef.Underground` (other puzzles' site searches ignore it) and
+  `FixedHeight` (its root is not put on the ground). The rock is a field (negative in air: dome, grottos, four
+  pillars, the passage) made into a mesh by surface nets on a 1.5 m grid, every face wound towards the air, with the
+  light of some 125 crystals worked out at build time into the vertex colours and drawn by `BWM/Mine`; the crystals are
+  `BWM/Crystal` (they glow; they are not lights). So the cavern looks the same at any hour, and a great crystal that is
+  shot out goes dark while its glow stays on the rock. The island leaves its ground out in the mouth
+  (`CrystalCavernPuzzle.MarkCuts`, through `WinterIsleMine.InCut`) and plants nothing within 9 m of it; the hood of
+  rock over the mouth spreads 2.4 m wider at its feet than the cut, whose whole 1.5 m cells showed as a square hole
+  beside it. **The puzzle** (one or more players, no clock, nothing lost but the row): the altar on the mound shows
+  five of the seven great crystals' colours in a row, read from the mound with one to five pips before the sockets (a
+  back of rock stands on the passage's side: from there the row read backwards); a player takes a crystal lance from
+  the rack, aims and presses use. The right crystal goes dark, one already out does nothing, any other relights them
+  all. Each PC judges its own player's shot (`CrystalDriver`: a ray from the camera; a great crystal's collider is
+  "Crystal Target k") and hands it to `CrystalShots.Report`: the host judges at once, a client's goes to the host as
+  a `SyncedEvent`; the host publishes the state ("running|order|done|misses|won") and each beam as `SyncedString`s.
+  A won puzzle can be played again (the SDK's `Win()` does nothing the second time). **A held item stands upright a
+  third of a metre before its holder's eyes, its pivot half a metre below them:** the lance is 34 cm (the first, 82 cm,
+  stood across the middle of the view), and its beam is a cone from 1.2 cm to 7 cm so it looks an even line to its
+  shooter. Inside, `CrystalDriver.Cave` (0..1, from the "Indoors Crystal ..." boxes) takes the mist and four fifths of
+  the sky's light away, and the same boxes stop the snowfall (`MineDriver`). Tests: `CrystalDriver.TestShot` k (fires at
+  great crystal k from where the player is; -1 straight ahead), `BeamSeconds`, `State`, `Shots`;
+  `get?path=CrystalShots.State`; `tools\record\cavern.py [way] [hall] [puzzle]` records the way in, the chamber and
+  the puzzle. Tested with one player on 2026-11-28: a lance picked up and fired with the game's own input, the row
+  shot out in order to the win, a wrong crystal, one shot twice. Not tested: a second player (their shots reach the
+  host as an event; their beams). It is not on the puzzle variety page (that page is the review of the 29 reworked).
 - **Skiing** (`winterwalk\SkiDriver.cs`): walking up to a rack (any object named "Ski Rack..." or "Board Rack..."
   beside the first) puts gear on; on anything whose collider is named "Piste Sheet" the player glides, steering by
   where they look; past a kicker's lip they fly (gravity, until the sheet comes back up). The island's sheet, its
