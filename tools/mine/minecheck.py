@@ -31,7 +31,7 @@ def ground(x, z):
 
 
 print(n, 'line points,', sum(1 for p in mine if p[3] == 0), 'in the open')
-for s in [i for i, p in enumerate(mine) if p[4]]:
+for s in [i for i, p in enumerate(mine) if p[4] == 1]:      # (2 is the halt at the Crystal Cavern's junction, in a tunnel)
     p = mine[s]
     if p[3] != 0:
         continue

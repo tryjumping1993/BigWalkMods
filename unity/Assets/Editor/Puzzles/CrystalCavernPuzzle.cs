@@ -118,8 +118,216 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
     };
     static readonly Vector2[] Pillars = { new Vector2(15f, 21f), new Vector2(-17f, 23f), new Vector2(20f, -20f), new Vector2(-14f, -25f) };
 
-    // The field: negative in the cave's air, positive in rock
+    // ================= the way down to the mine (2026-11-28) =================
+    // The user: "expand the caverns to link up with the mine at one point. Light the path from the big cavern to the mine
+    // with crystals." From the south-east grotto out through its east wall (level), over the mine's line (50 m above it),
+    // down a corkscrew on the line's far side (two turns, a ramp of 1 in 4; widened half way down into a middle grotto),
+    // into a lower grotto beside the line, and a neck to the plate at the end of the adit the island's mine builds
+    // (WinterIsleMine.Junction...). The island's build picks the junction (the straight tunnel nearest MineTarget) and
+    // writes it to unity/Land/WinterIsle.mine: build WinterIsle first, and this pack again whenever the line changes.
+    // tools\sites\descent.py lays the same out from the files and prints its clearances.
+    public static Vector3 MineTarget => new Vector3(Centre.x + 50f, Floor - 55f, Centre.y - 58f);
+    const float ScrewRadius = 17f, ScrewFromLine = 29f, ScrewSlope = 0.28f, ScrewTop = -4f;      // (a ramp of 1 in 3.6, two turns: at 1 in 4 it took three, 365 m)
+    struct Node { public Vector3 c; public float w, h; public bool calm; }      // c: the floor's middle; calm: walls without wobble
+    static readonly List<Node> nodes = new List<Node>();
+    static readonly Dictionary<long, List<int>> nodeGrid = new Dictionary<long, List<int>>();
+    struct Room { public Vector3 at, half, ax; public float floor; }            // ax: its long way, level
+    static readonly List<Room> rooms = new List<Room>();
+    static Vector3 plateLocal, plateInto, plateAcross, screwCentre, middleAt, lowerAt;
+    static float floorJ;
+    static bool hasDescent;
+    const float NodeCell = 8f;
+    static long NodeKey(int x, int y, int z) => ((long)x * 73856093L) ^ ((long)y * 19349663L) ^ ((long)z * 83492791L);
+
+    // Lays the way down out from the junction the island chose; returns a line for the build's log. Fails the build where
+    // the way would come within 4 m of the line elsewhere or within 3.5 m of the cave's floor above it.
+    static string DesignDescent(Vector3 rootPos)
+    {
+        nodes.Clear(); nodeGrid.Clear(); rooms.Clear(); hasDescent = false;
+        if (!WinterIsleMine.LoadJunction()) throw new Exception("Crystal Cavern: unity/Land/WinterIsle.mine names no junction with the mine: build WinterIsle first");
+        plateLocal = WinterIsleMine.JunctionPlate - rootPos;
+        plateInto = WinterIsleMine.JunctionInto.normalized;
+        plateAcross = new Vector3(plateInto.z, 0f, -plateInto.x);
+        floorJ = plateLocal.y;
+        Vector3 lineAt = plateLocal - plateInto * (WinterIsleMine.HalfWidth - 0.05f + WinterIsleMine.JunctionDepth);
+        screwCentre = lineAt + plateInto * ScrewFromLine; screwCentre.y = 0f;
+        float r = ScrewRadius;
+        Vector3 tip = new Vector3(Grottos[1].at.x + Grottos[1].half.x * 0.83f, 0.3f, Grottos[1].at.z);      // the south-east grotto's east end, on its floor
+        float bottomAngle = Mathf.Atan2(-plateInto.z, -plateInto.x);                                        // the corkscrew's foot faces the line
+        float towards = Mathf.Atan2(tip.z - screwCentre.z, tip.x - screwCentre.x);                          // ...and its top the grotto
+        float drop = ScrewTop - floorJ, total = float.MaxValue;
+        int sense = 1;
+        foreach (int sg in new[] { 1, -1 })
+        {
+            float t = Mathf.Repeat((bottomAngle - towards) * sg, 2f * Mathf.PI);
+            while (drop / (t * r * 0.92f) > ScrewSlope) t += 2f * Mathf.PI;
+            if (t < total) { total = t; sense = sg; }
+        }
+        float topAngle = bottomAngle - sense * total;
+        Vector3 Ring(float a, float y, float out_ = 0f) => new Vector3(screwCentre.x + (r + out_) * Mathf.Cos(a), y, screwCentre.z + (r + out_) * Mathf.Sin(a));
+        Vector3 Tangent(float a) => new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a)) * sense;
+        Vector3 top = Ring(topAngle, ScrewTop);
+        void Add(Vector3 c, float w, float h, bool calm = false) => nodes.Add(new Node { c = c, w = w, h = h, calm = calm });
+        // in: level out of the grotto, then a curve down that meets the corkscrew along its run
+        Vector3 exitDir = new Vector3(top.x - tip.x, 0f, top.z - tip.z).normalized;
+        for (float s = -5f; s <= 4f; s += 1f) Add(tip + exitDir * s, 2.8f, 4.6f);
+        Vector3 p0 = tip + exitDir * 4f, p1 = p0 + exitDir * 7f, p2 = top - Tangent(topAngle) * 8f, p3 = top;
+        int inSteps = Mathf.CeilToInt((p3 - p0).magnitude + 4f);
+        for (int i = 1; i <= inSteps; i++)
+        {
+            float u = (float)i / inSteps, v = 1f - u;
+            Vector3 q = v * v * v * p0 + 3f * v * v * u * p1 + 3f * v * u * u * p2 + u * u * u * p3;
+            q.y = Mathf.Lerp(0.3f, ScrewTop, Smooth(u));
+            Add(q, 2.7f, 4.4f);
+        }
+        int inCount = nodes.Count;
+        // the corkscrew: level for its last eighth (the lower grotto's floor), widened half way into the middle grotto
+        float length = total * r;
+        int screwSteps = Mathf.CeilToInt(length);
+        float uMid = 0.5f, bestMid = float.MaxValue, awayAngle = bottomAngle + Mathf.PI;      // where it is farthest from the line
+        for (int k = -6; k <= 6; k++)
+        {
+            float u = (awayAngle + k * 2f * Mathf.PI - topAngle) / (sense * total);
+            if (u > 0.2f && u < 0.8f && Mathf.Abs(u - 0.5f) < bestMid) { bestMid = Mathf.Abs(u - 0.5f); uMid = u; }
+        }
+        float YAt(float u) => Mathf.Lerp(ScrewTop, floorJ, Mathf.Min(1f, u / 0.92f));
+        for (int i = 1; i <= screwSteps; i++)
+        {
+            float u = (float)i / screwSteps;
+            float bump = Smooth(1f - Mathf.Abs(u - uMid) * length / 11f);
+            Add(Ring(topAngle + sense * total * u, YAt(u), 2.6f * bump), 2.6f + 3.4f * bump, 4.3f + 3.2f * bump);
+        }
+        middleAt = Ring(topAngle + sense * total * uMid, YAt(uMid), 2.6f);
+        Vector3 foot = nodes[nodes.Count - 1].c;
+        // the neck: level, from the foot to 0.8 m past the plate (what of it lies past the plate is left out: see Face)
+        Vector3 neckEnd = plateLocal - plateInto * 0.8f; neckEnd.y = floorJ;
+        float neckLength = new Vector3(neckEnd.x - foot.x, 0f, neckEnd.z - foot.z).magnitude;
+        for (float s = 1f; s < neckLength; s += 1f)
+        {
+            Vector3 q = Vector3.Lerp(foot, neckEnd, s / neckLength); q.y = floorJ;
+            bool calm = (q - plateLocal).magnitude < 5f;
+            Add(q, calm ? 1.8f : 2.4f, calm ? 3.2f : 4f, calm);
+        }
+        Add(neckEnd, 1.8f, 3.2f, true);
+        // the lower grotto: round the foot and the level run into it, its long way along the line, its floor the neck's
+        lowerAt = foot - Tangent(bottomAngle) * 4f + plateInto * 1.5f;
+        rooms.Add(new Room { at = lowerAt + Vector3.up * 2.8f, half = new Vector3(8.5f, 4.4f, 5f), ax = plateAcross, floor = floorJ });
+        // where each segment may matter
+        for (int i = 0; i + 1 < nodes.Count; i++)
+        {
+            Node a = nodes[i], bb = nodes[i + 1];
+            float pad = Mathf.Max(a.w, bb.w) * 1.3f + 1.5f, up = Mathf.Max(a.h, bb.h) + 1.5f;
+            Vector3 lo = Vector3.Min(a.c, bb.c) - new Vector3(pad, 1.5f, pad), hi = Vector3.Max(a.c, bb.c) + new Vector3(pad, up, pad);
+            for (int x = Mathf.FloorToInt(lo.x / NodeCell); x <= Mathf.FloorToInt(hi.x / NodeCell); x++)
+                for (int y = Mathf.FloorToInt(lo.y / NodeCell); y <= Mathf.FloorToInt(hi.y / NodeCell); y++)
+                    for (int z = Mathf.FloorToInt(lo.z / NodeCell); z <= Mathf.FloorToInt(hi.z / NodeCell); z++)
+                    {
+                        long key = NodeKey(x, y, z);
+                        if (!nodeGrid.TryGetValue(key, out List<int> list)) nodeGrid[key] = list = new List<int>();
+                        list.Add(i);
+                    }
+        }
+        hasDescent = true;
+
+        // ---- clearances: the build fails on any ----
+        string lineFile = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "..", "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.mineline"));
+        if (!System.IO.File.Exists(lineFile)) throw new Exception("Crystal Cavern: no " + lineFile + ": build WinterIsle first");
+        var linePoints = new List<Vector3>();
+        foreach (string row in System.IO.File.ReadAllLines(lineFile))
+        {
+            string[] f = row.Split(' ');
+            if (f.Length < 4 || f[0] == "L" || f[0].StartsWith("#")) continue;
+            if (f[3] == "2") continue;      // (the hall)
+            linePoints.Add(new Vector3(float.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture) - 0.17f,
+                float.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture)) - rootPos);
+        }
+        float leastLine = float.MaxValue; Vector3 leastWay = Vector3.zero, leastMine = Vector3.zero;
+        foreach (Node nd in nodes)
+        {
+            Vector3 flatToPlate = nd.c - plateLocal; flatToPlate.y = 0f;
+            if (flatToPlate.magnitude < 9f) continue;                      // the neck and the lower grotto meet the line there
+            Vector3 pc = nd.c + Vector3.up * (nd.h * 0.45f);
+            foreach (Vector3 lp in linePoints)
+            {
+                if (Mathf.Abs(lp.x - pc.x) > 30f || Mathf.Abs(lp.z - pc.z) > 30f) continue;
+                float rock = (pc - (lp + Vector3.up * 0.9f)).magnitude - (nd.w * 1.15f + 0.3f) - 1.6f;
+                if (rock < leastLine) { leastLine = rock; leastWay = nd.c; leastMine = lp; }
+            }
+        }
+        foreach (Room rm in rooms)
+            foreach (Vector3 lp in linePoints)
+            {
+                Vector3 d = lp - rm.at; d.y = 0f;
+                float rock = d.magnitude - Mathf.Max(rm.half.x, rm.half.z) - 1.6f - 0.8f;
+                Vector3 flatToPlate = lp - plateLocal; flatToPlate.y = 0f;
+                if (flatToPlate.magnitude > 12f && Mathf.Abs(lp.y - rm.floor) < 8f && rock < leastLine) { leastLine = rock; leastWay = rm.at; leastMine = lp; }
+            }
+        if (leastLine < 4f)
+            throw new Exception("Crystal Cavern: the way down comes within " + leastLine.ToString("0.0") + " m of rock of the mine's line (at " + leastWay + ", the line at " + leastMine + ")");
+        for (int i = inCount; i < nodes.Count; i++)
+        {
+            Vector3 above = nodes[i].c + Vector3.up * (nodes[i].h + 3.5f);
+            if (above.y > -7f && CaveField(above) < 0f) throw new Exception("Crystal Cavern: the way down comes within 3.5 m of the cave's floor at " + nodes[i].c);
+        }
+        float walked = 0f;
+        for (int i = 1; i < nodes.Count; i++) walked += (nodes[i].c - nodes[i - 1].c).magnitude;
+        return "the way down to the mine: " + walked.ToString("0") + " m (a corkscrew of " + (total / (2f * Mathf.PI)).ToString("0.00") + " turns, radius " + r + ", from "
+            + ScrewTop + " to " + floorJ.ToString("0.0") + " m about the floor, a ramp of " + (drop / (length * 0.92f)).ToString("0.00") + "), " + rooms.Count + " lower grotto, "
+            + leastLine.ToString("0.0") + " m of rock at least between it and the line elsewhere";
+    }
+
+    // Negative in the way down's air: a tube of upright ellipses with flat floors through the nodes, and the rooms
+    static float Descent(Vector3 p)
+    {
+        float best = 1e6f;
+        if (nodeGrid.TryGetValue(NodeKey(Mathf.FloorToInt(p.x / NodeCell), Mathf.FloorToInt(p.y / NodeCell), Mathf.FloorToInt(p.z / NodeCell)), out List<int> list))
+        {
+            float wobble = -1f;
+            foreach (int i in list)
+            {
+                Node a = nodes[i], bb = nodes[i + 1];
+                Vector3 ab = bb.c - a.c;
+                float t = Mathf.Clamp01(Vector3.Dot(p - a.c, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f));
+                Vector3 c = a.c + ab * t;
+                float w = Mathf.Lerp(a.w, bb.w, t), h = Mathf.Lerp(a.h, bb.h, t);
+                if (!(a.calm && bb.calm)) { if (wobble < 0f) wobble = Fbm(p * 0.3f, 71); w *= 1f + (wobble - 0.5f) * 0.3f; }
+                float dx = p.x - c.x, dz = p.z - c.z, dy = p.y - (c.y + 0.35f * h);
+                float across = Mathf.Sqrt(dx * dx + dz * dz) / w, upDown = dy / (0.65f * h);
+                float d = Mathf.Max((Mathf.Sqrt(across * across + upDown * upDown) - 1f) * w, c.y - p.y);
+                if (d < best) best = d;
+            }
+        }
+        foreach (Room rm in rooms)
+        {
+            Vector3 q = p - rm.at;
+            float reach = Mathf.Max(rm.half.x, rm.half.z) + 3f;
+            if (Mathf.Abs(q.y) > rm.half.y + 3f || q.x * q.x + q.z * q.z > reach * reach) continue;
+            float along = q.x * rm.ax.x + q.z * rm.ax.z, side = q.x * rm.ax.z - q.z * rm.ax.x;
+            float k = Mathf.Sqrt(along * along / (rm.half.x * rm.half.x) + q.y * q.y / (rm.half.y * rm.half.y) + side * side / (rm.half.z * rm.half.z));
+            float d = Mathf.Max((k - 1f) * rm.half.y + (Fbm(p * 0.25f, 83) - 0.5f) * 1.6f, rm.floor - p.y);
+            best = SMin(best, d, 2f);
+        }
+        return best;
+    }
+    // The cave's rock faces on the mine's side of the plate, near it: left out (the plate, the adit and the tunnel are the island's)
+    static bool BehindPlate(Vector3 g)
+    {
+        if (!hasDescent) return false;
+        Vector3 q = g - plateLocal;
+        float across = Vector3.Dot(q, plateInto);
+        return across < 0f && across > -6.5f && Mathf.Abs(Vector3.Dot(q, plateAcross)) < 6.5f && q.y > -2.5f && q.y < 6.5f;
+    }
+
+    // The field: negative in the cave's air, positive in rock (deep under the chamber's floor only the way down is air)
     static float Field(Vector3 p)
+    {
+        float cave = p.y < -6f ? -p.y : CaveField(p);
+        if (hasDescent) cave = SMin(cave, Descent(p), 2.2f);
+        return cave;
+    }
+
+    // The chamber, its grottos, pillars and the passage in from the mouth
+    static float CaveField(Vector3 p)
     {
         float k = Mathf.Sqrt(p.x * p.x / (A * A) + p.y * p.y / (H * H) + p.z * p.z / (B * B));
         float dome = (k - 1f) * H + (Fbm(p * 0.07f, 11) - 0.5f) * 10f + (Fbm(p * 0.21f, 23) - 0.5f) * 3.2f;
@@ -281,6 +489,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         Vector3 rootPos = b.Root.transform.position;
         lamps.Clear();
         Vector3 eye = new Vector3(0f, 0.6f + 1.3f, 0f);      // a player's eyes on the mound
+        string descentNote = DesignDescent(rootPos);
 
         // ---- 1. where the crystals are (they are the lamps: the rock is lit from them) ----
         var crystalMesh = new MeshBuilder();         // every crystal that is only scenery
@@ -363,10 +572,70 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             stars++;
         }
 
+        // the way down: a crystal every 6 m on alternate walls, pale teal, every fourth bigger and in one of the great
+        // crystals' seven colours; more in the grottos; two at the plate, which the mantrips' riders see through the adit
+        var descentLights = new List<(Vector3 at, Color colour, float range, float power)>();
+        int descentCrystals = 0;
+        {
+            var dr = new System.Random(4411);
+            float Rd(float lo, float hi) => lo + (hi - lo) * (float)dr.NextDouble();
+            void Crystal(Vector3 from, Vector3 dir, float size, Color colour, int lesser, float power, float range, bool light)
+            {
+                if (Field(from) >= 0f || !Trace(from, dir.normalized, 10f, out Vector3 hit, out Vector3 normal)) return;
+                Cluster(crystalMesh, hit, normal, size, colour, dr, lesser);
+                lamps.Add(new Lamp { at = hit + normal * size * 0.6f, colour = colour, power = power, range = range });
+                if (light) descentLights.Add((hit + normal * 1.3f, colour, range * 0.8f, 0.9f));
+                descentCrystals++;
+            }
+            float walkedSoFar = 0f, nextAt = 7f;
+            int marker = 0;
+            for (int i = 1; i < nodes.Count; i++)
+            {
+                walkedSoFar += (nodes[i].c - nodes[i - 1].c).magnitude;
+                if (walkedSoFar < nextAt) continue;
+                nextAt += 6f;
+                Vector3 c = nodes[i].c;
+                if ((c - plateLocal).magnitude < 3f) continue;
+                Vector3 dir = nodes[Mathf.Min(i + 1, nodes.Count - 1)].c - nodes[Mathf.Max(i - 1, 0)].c; dir.y = 0f; dir.Normalize();
+                Vector3 sideDir = new Vector3(dir.z, 0f, -dir.x) * (marker % 2 == 0 ? 1f : -1f);
+                bool big = marker % 4 == 3;
+                Color colour = big ? Bright(Hues[(marker / 4) % Targets], 0.85f) : Bright(new Color(0.45f, 1f, 0.9f), Rd(0.6f, 0.85f));
+                Crystal(c + Vector3.up * 1.4f, sideDir + Vector3.up * Rd(0.05f, 0.45f), big ? Rd(1.4f, 2.0f) : Rd(0.55f, 1.0f), colour, big ? 6 : 4, big ? 1.4f : 0.8f, big ? 13f : 9f, marker % 3 == 0);
+                marker++;
+            }
+            for (int k = 0; k < 6; k++)      // the middle grotto's walls
+            {
+                float a = k * Mathf.PI / 3f + 0.4f;
+                Crystal(middleAt + Vector3.up * 2.2f, new Vector3(Mathf.Cos(a), Rd(0.1f, 0.7f), Mathf.Sin(a)), Rd(1.0f, 1.9f), Bright(Hues[(k * 3) % Targets], 0.8f), 6, 1.2f, 12f, k % 2 == 0);
+            }
+            for (int k = 0; k < 7; k++)      // the lower grotto's
+            {
+                float a = k * Mathf.PI * 2f / 7f + 0.2f;
+                Crystal(lowerAt + Vector3.up * 2.0f, new Vector3(Mathf.Cos(a), Rd(0.0f, 0.8f), Mathf.Sin(a)), Rd(1.0f, 2.2f), k == 3 ? Bright(new Color(0.75f, 0.92f, 1f), 1.2f) : Bright(Hues[(k * 2 + 1) % Targets], 0.8f), 7, 1.3f, 13f, k % 2 == 1);
+            }
+            foreach (int sideSign in new[] { 1, -1 })      // either side of the opening, on the cave's side of the plate
+                Crystal(plateLocal + plateInto * 1.6f + Vector3.up * 1.5f, plateAcross * sideSign + Vector3.up * 0.15f, 0.8f, Bright(new Color(0.45f, 1f, 0.9f), 0.9f), 4, 1.0f, 8f, sideSign > 0);
+            descentLights.Add((lowerAt + Vector3.up * 3.2f, new Color(0.6f, 0.9f, 1f), 13f, 1.2f));
+            descentLights.Add((middleAt + Vector3.up * 3.5f, new Color(0.7f, 0.85f, 1f), 13f, 1.1f));
+            descentLights.Add((plateLocal + plateInto * 1.5f + Vector3.up * 2.2f, new Color(0.45f, 1f, 0.9f), 7f, 1.0f));
+        }
+
         // ---- 2. the rock: surface nets over the field ----
         const float V = 1.5f;
-        float x0 = MouthX, y0 = -3f, z0 = -58.5f;
-        int nx = Mathf.CeilToInt((57f - x0) / V), ny = Mathf.CeilToInt((51f - y0) / V), nz = Mathf.CeilToInt((58.5f - z0) / V);
+        // (the chamber's own grid, grown on the same points to take in the way down)
+        float x0 = MouthX, y0 = -3f, z0 = -58.5f, x1 = 57f, y1 = 51f, z1 = 58.5f;
+        foreach (Node nd in nodes)
+        {
+            float pad = nd.w * 1.3f + 3f;
+            x1 = Mathf.Max(x1, nd.c.x + pad); z0 = Mathf.Min(z0, nd.c.z - pad); z1 = Mathf.Max(z1, nd.c.z + pad); y0 = Mathf.Min(y0, nd.c.y - 3f);
+        }
+        foreach (Room rm in rooms)
+        {
+            float pad = Mathf.Max(rm.half.x, rm.half.z) + 4f;
+            x1 = Mathf.Max(x1, rm.at.x + pad); z0 = Mathf.Min(z0, rm.at.z - pad); z1 = Mathf.Max(z1, rm.at.z + pad); y0 = Mathf.Min(y0, rm.floor - 3f);
+        }
+        y0 = -3f - Mathf.Ceil((-3f - y0) / V) * V; z0 = -58.5f - Mathf.Ceil((-58.5f - z0) / V) * V;
+        int nx = Mathf.CeilToInt((x1 - x0) / V), ny = Mathf.CeilToInt((y1 - y0) / V), nz = Mathf.CeilToInt((z1 - z0) / V);
         var f = new float[nx + 1, ny + 1, nz + 1];
         for (int i = 0; i <= nx; i++)
             for (int j = 0; j <= ny; j++)
@@ -406,6 +675,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         {
             if (!has[i0, j0, k0] || !has[i1, j1, k1] || !has[i2, j2, k2] || !has[i3, j3, k3]) return;
             Vector3 a = cell[i0, j0, k0], bb = cell[i1, j1, k1], c = cell[i2, j2, k2], d = cell[i3, j3, k3];
+            if (BehindPlate((a + bb + c + d) * 0.25f)) return;
             Rock(rock, a, bb, c, air); Rock(rock, a, c, d, air);
             quads++;
         }
@@ -467,7 +737,8 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         var rockRenderer = rockPiece.Go.GetComponent<MeshRenderer>();
         if (rockRenderer != null) rockRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
         Debug.Log("[BWM] Crystal Cavern: rock of " + quads + " faces on a " + nx + " x " + ny + " x " + nz + " grid, " + spikes + " spikes, lit by " + lamps.Count + " crystals ("
-            + scenery + " clusters in the chamber, " + along + " along the passage), " + stars + " sparks");
+            + scenery + " clusters in the chamber, " + along + " along the passage, " + descentCrystals + " on the way down), " + stars + " sparks");
+        Debug.Log("[BWM] Crystal Cavern: " + descentNote);
 
         // ---- 3. the crystals ----
         Material crystal = b.ShaderMaterial("BWM/Crystal", "Cavern Crystal");
@@ -723,5 +994,10 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         hall.Transform.localScale = new Vector3(112f, 58f, 106f);
         Piece way = b.Empty("Indoors Crystal Passage", (PassageIn + MouthX) * 0.5f - 1f, -3f, 4f, false);
         way.Transform.localScale = new Vector3(MouthX - PassageIn > 0f ? 1f : PassageIn - MouthX - 2f, 14f, 26f);
+        // the way down: its lights, and a box round the corkscrew and the grottos (its face towards the line 7 m off it)
+        for (int i = 0; i < descentLights.Count; i++) RoomLight("Descent " + (i + 1), descentLights[i].at, descentLights[i].colour, descentLights[i].range, descentLights[i].power);
+        Piece down = b.Empty("Indoors Crystal Descent", screwCentre.x, screwCentre.z, (ScrewTop + floorJ) * 0.5f, false);
+        down.Transform.localScale = new Vector3(2f * ScrewRadius + 10f, ScrewTop - floorJ + 12f, 2f * ScrewRadius + 10f);
+        down.Transform.rotation = b.Root.transform.rotation * Quaternion.LookRotation(plateInto, Vector3.up);
     }
 }

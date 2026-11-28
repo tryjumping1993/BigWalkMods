@@ -33,7 +33,7 @@ namespace WinterWalk
         static GameObject root;
         static readonly Transform[] beams = new Transform[4], sparks = new Transform[4];
         static readonly float[] beamUntil = new float[4];
-        static Transform hall, way;
+        static Transform hall, way, down;
         static readonly List<Prop> lances = new List<Prop>();
         static float nextLook, nextLances, nextFire, nextInside, inside;
         static int useAction = -1, beamAt, beamSeen = -1;
@@ -82,7 +82,7 @@ namespace WinterWalk
         static void Find()
         {
             root = GameObject.Find("CrystalCavern");
-            hall = null; way = null; lances.Clear(); beamSeen = -1;
+            hall = null; way = null; down = null; lances.Clear(); beamSeen = -1;
             for (int i = 0; i < 4; i++) { beams[i] = null; sparks[i] = null; beamUntil[i] = 0f; }
             if (root == null) { State = "no Crystal Cavern pack loaded"; return; }
             Transform t = root.transform;
@@ -92,6 +92,7 @@ namespace WinterWalk
                 string n = c.name;
                 if (n == "Indoors Crystal Cavern") hall = c;
                 else if (n == "Indoors Crystal Passage") way = c;
+                else if (n == "Indoors Crystal Descent") down = c;      // (the way down to the mine)
                 else if (n.StartsWith("Crystal Beam ", StringComparison.Ordinal) && int.TryParse(n.Substring(13), out int b) && b >= 1 && b <= 4) beams[b - 1] = c;
                 else if (n.StartsWith("Crystal Spark ", StringComparison.Ordinal) && int.TryParse(n.Substring(14), out int s) && s >= 1 && s <= 4) sparks[s - 1] = c;
             }
@@ -193,7 +194,7 @@ namespace WinterWalk
                 {
                     nextInside = now + 0.2f;
                     Vector3 at = camT.position;
-                    inside = InBox(hall, at) || InBox(way, at) ? 1f : 0f;
+                    inside = InBox(hall, at) || InBox(way, at) || InBox(down, at) ? 1f : 0f;
                 }
                 float step = Time.unscaledDeltaTime / 1.5f;
                 Cave = inside > Cave ? Math.Min(inside, Cave + step) : Math.Max(inside, Cave - step);

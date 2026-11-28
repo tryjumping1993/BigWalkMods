@@ -303,10 +303,17 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   7. **The scatter, the drifts and the lights' stakes**, laid on ground that is then cut away: none over a cut, none
      within 2.2 m of the line's middle from 2 m under the track to its roof (`WinterIsleMine.InBore`; 127 scatter places).
   Also: the wall round a mouth stands 4 cm inside the tube's end (3 cm before it, the slit between them was a white
-  hairline round every opening). **Known and left:** where the land falls away faster than the line may (grade 0.14)
-  the "tunnel" is a shed on a bank the build heaps up, at -2857, -2340 some 25 m above the old shore: 13,388 grid
-  points are raised for 1,130 m of shed. It is closed and clear inside; from outside it is a white shed on a steep
-  grey bank. The mine's line changed on 2026-11-28 (9,667 m).
+  hairline round every opening). **The route keeps to ground that covers it** (the user, 2026-11-28, of the west coast's shed on a 25 m bank: "rework
+  that"): `FindRoute`'s legs pay `BankCost` (5) a metre for each cell whose lowest ground (it and its eight neighbours,
+  the sea as 0) lies more than 1 m below the floor the grade holds the line at from either end (a station's floor, or
+  the hall's, less 0.14 a metre), so near a high station the line keeps to high ground; and the ground ahead of a
+  station (80 m out) belongs to the leg leaving it, behind it to the leg coming in (a leg swung round a station's front
+  and the next ran through it at the same level; a self-crossing now fails the build). The build lists every shed
+  standing on a bank over 4 m ("points of shed; N of them on a bank over 4 m"): on 2026-11-28 the worst was 7 m beside
+  the south-east coast's station (-976, -2247; the old line ran there too), three just over 4 m, and the west coast's
+  25 m bank is gone (its inlet is natural slope to the beach again). **Cross-cuts** go only to a side with ground at
+  least Crown + 4 m over their whole 12 m (one beside a cove came out of the cliff's face, and its inside showed on the
+  snow as a black arch). The line is 10,982 m (9,667 before) with 814 m of shed (1,130 before).
 - **Every house can be walked into** (the user, 2026-11-28: "all of the houses around the winter isle can be entered
   and they feature cozy christmas decorations and a few pieces of furniture one might expect to find in a cabin").
   `Kit.AddCabin` builds a hollow log cabin (walls 0.22 m, an open doorway with a ramp, a plank floor 0.3 m up, a
@@ -352,6 +359,30 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   the puzzle. Tested with one player on 2026-11-28: a lance picked up and fired with the game's own input, the row
   shot out in order to the win, a wrong crystal, one shot twice. Not tested: a second player (their shots reach the
   host as an event; their beams). It is not on the puzzle variety page (that page is the review of the 29 reworked).
+- **The way down to the mine** (the user, 2026-11-28: "expand the caverns to link up with the mine at one point. Light
+  the path from the big cavern to the mine with crystals"): from the south-east grotto's east end, level, then over the
+  mine's line (50 m above it), down a corkscrew on the line's far side (radius 17 m, two turns, a ramp of 0.28, its
+  centre 29 m from the line), widened half way into a middle grotto, into a lower grotto beside the line, and a neck to
+  the plate at the end of a 4 m lined adit from the tunnel's wall: 261 m in all, a crouch only through the tunnel's
+  window. The island's build picks the junction (`WinterIsleMine.ChooseJunction`: the straight tunnel nearest
+  `CrystalCavernPuzzle.MineTarget`, clear of stations, sheds and bends for 28 m each way, the adit on the side away from
+  the chamber; no cross-cut within 40 m) and writes it to `unity/Land/WinterIsle.mine` as a "J" line; the cavern's
+  build reads it (`LoadJunction`) and lays the way out (`DesignDescent`). **Build order: WinterIsle, then CrystalCavern
+  (and TheTree, IslandGear, AdventTrail); the cavern again whenever the line changes.** The cave's rock faces on the
+  mine's side of the plate are left out (`BehindPlate`), so none of its rock stands in the adit or the tunnel (the bore
+  audit counts the cavern's colliders too); the cavern's build fails where the way comes within 4 m of rock of the line
+  elsewhere or within 3.5 m of the cave's floor above it. The mantrips halt 7 s at the junction (stop 2 in
+  `WinterIsle.mineline`: MineDriver stops at any stop, the tools count only 1 as a station). Crystals every 6 m on
+  alternate walls (pale teal, every fourth in one of the great crystals' colours), more in the grottos, two flanking the
+  plate's opening (seen through the adit from a halted mantrip), a miners' lamp on the plate and one in the adit (mine
+  lamps: real lights from MineDriver), room lights along the way; the box "Indoors Crystal Descent" (in CrystalDriver's
+  and MineDriver's lists) takes the sky's light away. Walked with `tools\perf\walk.ps1` both ways on 2026-11-28 (up
+  238 m in 267 s at a median 1.6 m/s, down 224 m in 162 s, no rescue). `tools\sites\descent.py` lays the same out from
+  the files (clearances, and the path's points for walking and recording); `tools\record\cavern.py down` records it.
+  **A test player teleported into the adit while a mantrip halted there ended up seated in it**, and `sit?stand` did
+  nothing while it moved (Riders seats whoever stands in a mantrip as it sets off): park test players in the lower
+  grotto. The real lights at the junction (room lights within 70 m, the mine's lamp pool) follow the player's own
+  camera, so stills taken there with the player elsewhere show the mine's surfaces black.
 - **Skiing** (`winterwalk\SkiDriver.cs`): walking up to a rack (any object named "Ski Rack..." or "Board Rack..."
   beside the first) puts gear on; on anything whose collider is named "Piste Sheet" the player glides, steering by
   where they look; past a kicker's lip they fly (gravity, until the sheet comes back up). The island's sheet, its

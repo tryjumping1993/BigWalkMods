@@ -116,7 +116,7 @@ namespace WinterWalk
                     continue;
                 }
                 if (parts.Length < 5) continue;
-                if (parts[4] == "1") stops.Add(points.Count);
+                if (parts[4] != "0") stops.Add(points.Count);      // (1 a station or the hall, 2 the halt at the Crystal Cavern's junction)
                 points.Add(new Vector3(float.Parse(parts[0], CultureInfo.InvariantCulture), float.Parse(parts[1], CultureInfo.InvariantCulture), float.Parse(parts[2], CultureInfo.InvariantCulture)));
                 kinds.Add(int.Parse(parts[3], CultureInfo.InvariantCulture));
                 if (kinds[kinds.Count - 1] != 2) boreLine.Add(points[points.Count - 1]);      // (not the hall)
@@ -349,7 +349,7 @@ namespace WinterWalk
             if (rooms.Count == 0 && Time.unscaledTime >= nextRoomLook)
             {
                 nextRoomLook = Time.unscaledTime + 5f;
-                foreach (string roomName in new[] { "Indoors Pizzeria", "Indoors Crystal Cavern", "Indoors Crystal Passage" })
+                foreach (string roomName in new[] { "Indoors Pizzeria", "Indoors Crystal Cavern", "Indoors Crystal Passage", "Indoors Crystal Descent" })
                 {
                     GameObject room = GameObject.Find(roomName);
                     if (room != null) rooms.Add(room.transform);

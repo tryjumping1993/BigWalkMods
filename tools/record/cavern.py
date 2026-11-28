@@ -1,7 +1,8 @@
 """Records the Crystal Cavern from the running game (bwm.ps1 play): the way in, the chamber, and the puzzle played
 through with test shots. Frames are the companion's 'shot'; the videos go to Z:\\Temp\\claude\\BigWalkMods\\videos\\.
 
-  python cavern.py [way] [hall] [puzzle] [stills]        (the three videos with no argument; stills: the gallery's)
+  python cavern.py [way] [hall] [puzzle] [down] [stills]  (the three videos with no argument; down: the way down to the
+                                                          mine, after tools/sites/descent.py; stills: the gallery's)
 
 The outside camera is one no player has. The player stands where the scene wants the sky and the lamps to be:
 Winter Walk goes by the player's own camera (outside: snowfall and daylight; inside: none).
@@ -126,6 +127,45 @@ def puzzle():
     sc.encode()
 
 
+def down():
+    """The way down to the mine: from the south-east grotto along the crystals, round the corkscrew, through the lower
+    grotto and the adit into the mine's tunnel. The path is tools/sites/descent.py's (run it first). The player is
+    moved along every 50 m so the lights near the camera are lit (Winter Walk lights what is near the player's own)."""
+    import os
+    nodes = [tuple(float(v) for v in l.split()) for l in open(r"Z:\Temp\claude\BigWalkMods\descent-nodes.txt")]
+    J = None
+    for row in open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "unity", "Land", "WinterIsle.mine")):
+        q = row.split()
+        if q and q[0] == "J":
+            J = [float(v) for v in q[1:]]
+    plate = (J[1], J[2], J[3]); into = (J[4], 0.0, J[5])
+    line = (plate[0] - into[0] * 5.4, plate[1], plate[2] - into[2] * 5.4)
+    sc = Scene("cavern_down", 24)
+    steps = int((len(nodes) - 1) / 0.8)
+    for i in range(steps + 1):
+        f = i * 0.8
+        k = min(int(f), len(nodes) - 2)
+        u = f - k
+        cam = lerp(nodes[k], nodes[k + 1], u)
+        ahead = nodes[min(len(nodes) - 1, k + 9)]
+        if i % 60 == 0:
+            stay = nodes[min(k, len(nodes) - 16)]          # (never into the adit: a halting mantrip seats whoever stands there)
+            g("teleport?x=%.2f&y=%.2f&z=%.2f" % (stay[0], stay[1] + 1.0, stay[2])); time.sleep(2.5); g("time?hour=13")
+        sc.shot((cam[0], cam[1] + 1.7, cam[2]), (ahead[0], ahead[1] + 1.5, ahead[2]), 78)
+    # through the plate and the adit to the tunnel, then a look along it
+    a = (plate[0] + into[0] * 0.5, plate[1] + 1.4, plate[2] + into[2] * 0.5)
+    bpt = (line[0] + into[0] * 0.6, line[1] + 1.0, line[2] + into[2] * 0.6)
+    for i in range(1, 41):
+        t = ease(i / 40.0)
+        p = lerp(a, bpt, t)
+        sc.shot(p, (line[0] - into[0] * 2, line[1] + 0.9, line[2] - into[2] * 2), 75)
+    for i in range(1, 31):
+        t = ease(i / 30.0)
+        look = lerp((line[0] - into[0] * 2, line[1] + 0.9, line[2] - into[2] * 2), (line[0] + into[2] * 12, line[1] + 0.9, line[2] - into[0] * 12), t)
+        sc.shot(bpt, look, 75)
+    sc.encode()
+
+
 def stills():
     """The gallery's pictures of the cavern (tools/gallery/raw/CrystalCavern-<view>.png, the gallery's view names)."""
     import os, shutil
@@ -163,5 +203,5 @@ if __name__ == "__main__":
     which = sys.argv[1:] or ["way", "hall", "puzzle"]
     g("active?name=GameOverlay&on=0"); g("render?awake=1")
     for name in which:
-        {"way": way, "hall": hall, "puzzle": puzzle, "stills": stills}[name]()
+        {"way": way, "hall": hall, "puzzle": puzzle, "stills": stills, "down": down}[name]()
     g("active?name=GameOverlay&on=1")

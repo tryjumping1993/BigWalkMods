@@ -2117,7 +2117,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 Block(p, size.magnitude * 0.5f + 4f);
             }
             Debug.Log("[BWM] Winter Isle: " + moved + " of " + cabinsBefore + " cabins stood on the mine's line and were moved; the hamlet has " + cabins.Count);
-            { int crossings = WinterIsleMine.SelfCrossings(out string crossAt); Debug.Log("[BWM] Winter Isle mine: the line comes within its own bore at " + crossings + " places" + (crossings > 0 ? " (" + crossAt + ")" : "")); }
+            { int crossings = WinterIsleMine.SelfCrossings(out string crossAt); Debug.Log("[BWM] Winter Isle mine: the line comes within its own bore at " + crossings + " places" + (crossings > 0 ? " (" + crossAt + ")" : "")); if (crossings > 0) throw new System.Exception("Winter Isle mine: the line runs through its own bore at " + crossAt); }
             // A house's ground is lowered to its lowest point, so none of it stands above the floor inside (a cabin's
             // floor is 0.3 m over its foot, which is the lowest ground under it: a mound of snow lay in every room).
             void Settle(Vector2 at, float radius)
@@ -2147,6 +2147,29 @@ public sealed class WinterIslePuzzle : PuzzleDef
             {
                 foreach (Vector3 st in stationTrack) { float sdx = q.x - st.x, sdz = q.y - st.z; if (sdx * sdx + sdz * sdz < within * within) return true; }
                 return false;
+            }
+            // How high each shed stands over the ground it was built on (before the banks): a shed at the ground's level is
+            // heaped over 3.2 m deep; one whose floor stands above the ground sits on a bank of fill. Banks over 4 m are listed.
+            {
+                int shedPoints = 0, onFill = 0;
+                var worst = new List<(float bank, Vector2 at)>();
+                foreach (var shed in WinterIsleMine.ShedRoofs())
+                {
+                    shedPoints++;
+                    float natural = HeightAt(shed.at);
+                    if (float.IsNaN(natural)) natural = 0f;
+                    float bank = shed.roof + 0.9f - natural;
+                    if (bank <= 4f) continue;
+                    onFill++;
+                    bool merged = false;
+                    for (int w = 0; w < worst.Count; w++)
+                        if ((worst[w].at - shed.at).magnitude < 40f) { if (bank > worst[w].bank) worst[w] = (bank, shed.at); merged = true; break; }
+                    if (!merged) worst.Add((bank, shed.at));
+                }
+                worst.Sort((a, b2) => b2.bank.CompareTo(a.bank));
+                var text = new System.Text.StringBuilder("[BWM] Winter Isle mine: " + shedPoints + " points of shed; " + onFill + " of them on a bank over 4 m");
+                for (int w = 0; w < worst.Count && w < 8; w++) text.Append(w == 0 ? ": " : "; ").Append(Sdk.F(worst[w].bank)).Append(" m at ").Append(Sdk.F(worst[w].at.x)).Append(", ").Append(Sdk.F(worst[w].at.y));
+                Debug.Log(text.ToString());
             }
             int bermed = 0;
             foreach (var shed in WinterIsleMine.ShedRoofs())

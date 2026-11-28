@@ -30,6 +30,7 @@ public static class WinterIsleMine
     public const float HallRadius = 26f, RingRadius = 12f, HallHeight = 13f, PillarRadius = 5f;
     public const float StationRadius = 9f, TowerStationRadius = 24f;      // the level ground at a station (the tower's holds the mining yard too)
     public const float LowestFloor = 1.6f, Cover = 3.4f, Grade = 0.14f;
+    const float BankCost = 5f;      // the route's cost for each metre the ground lies below the floor the grade holds the line at
     public const int Trips = 12;
 
     public static Vector2 Hub => WinterIslePuzzle.Summit;
@@ -43,6 +44,13 @@ public static class WinterIsleMine
     static readonly List<int> lineKind = new List<int>();
     static readonly List<bool> lineCut = new List<bool>();
     static readonly List<int> stops = new List<int>();
+    // Where the Crystal Cavern's way down meets the line (ChooseJunction, 2026-11-28): the line's point, the side the cave
+    // is on (+1 the line's right, -1 its left), the way from the line into the cave, and the middle of the floor at the
+    // adit's far end, where a plate faces the cave and the cave's rock begins. The mantrips halt there (stop 2 in the
+    // line's file). -1: none.
+    public static int Junction = -1, JunctionSide;
+    public static Vector3 JunctionInto, JunctionPlate;
+    public const float JunctionDepth = 4f;          // the adit's length, from the tunnel's wall to the plate
     static readonly HashSet<long> cutCells = new HashSet<long>();
     static readonly List<Vector3> lampPlaces = new List<Vector3>();
     const float Step = 2f;
@@ -155,6 +163,23 @@ public static class WinterIsleMine
             gh[k] = heightAt(p);
             bad[k] = !float.IsNaN(gh[k]) && avoid(p);
         }
+        // The lowest ground over each cell and its eight neighbours (the sea counting as 0): a tunnel's cover is the lowest
+        // ground across its width, and on a 6 m grid a line along a cliff's brink saw only the ground inland of it
+        var ghMin = new float[gx * gz];
+        for (int k = 0; k < gh.Length; k++)
+        {
+            int ci = k % gx, cj = k / gx;
+            float least = float.MaxValue;
+            for (int oj = -1; oj <= 1; oj++)
+                for (int oi = -1; oi <= 1; oi++)
+                {
+                    int ni = ci + oi, nj = cj + oj;
+                    if (ni < 0 || nj < 0 || ni >= gx || nj >= gz) continue;
+                    float v = gh[nj * gx + ni];
+                    least = Mathf.Min(least, float.IsNaN(v) ? 0f : v);
+                }
+            ghMin[k] = least;
+        }
         var closed = new bool[gx * gz];
         // Ground within 12 m of a leg already routed: later legs keep off it. Where the next station lies back the way
         // the line came, the leg out of a station turned round beyond Loop and ran back along the leg in, 2 to 5 m from
@@ -183,6 +208,14 @@ public static class WinterIsleMine
         {
             bool hasStart = !float.IsNaN(startStation.x), hasEnd = !float.IsNaN(endStation.x);
             int s = CellOf(start), e = CellOf(end);
+            // The floor the grade holds the line at near each end: a station's floor is its ground, the hall's is Floor,
+            // and the floor falls no faster than Grade from either. Where the ground under a cell is lower than that, the
+            // tunnel there is a shed on a bank the build heaps up: across an inlet beside the west cliff's station, 125 m
+            // from it, the floor stood at 30 m over ground at 5 to 11 m and the bank was 25 m high (2026-11-28). Such
+            // ground costs by how far it falls short, so the line keeps to high ground until it may go down.
+            float startFloor = hasStart ? gh[CellOf(startStation)] : Floor, endFloor = hasEnd ? gh[CellOf(endStation)] : Floor;
+            if (float.IsNaN(startFloor)) startFloor = Floor;
+            if (float.IsNaN(endFloor)) endFloor = Floor;
             for (int k = 0; k < cost.Length; k++) { cost[k] = float.MaxValue; from[k] = -1; }
             var open = new SortedSet<(float cost, int cell)> { (0f, s) };
             cost[s] = 0f;
@@ -207,7 +240,15 @@ public static class WinterIsleMine
                     if (ownStart && Vector2.Dot(q - startStation, startDir) < 9f) weight += 200f;
                     if (ownEnd && Vector2.Dot(q - endStation, endDir) > -9f) weight += 200f;
                     if (byStation[nk] && !ownStart && !ownEnd) weight += 200f;
+                    // ...and the ground ahead of a station (80 m out) is the next leg's, the ground behind it the last leg's: a leg
+                    // into the mine tower's station swung round in front of it, 37 m out, before coming in from behind, and the
+                    // leg out ran through it at the same level (2026-11-28, -1091, -1302; another round the station at -869, -2249)
+                    if (hasEnd && (q - endStation).sqrMagnitude < 80f * 80f && Vector2.Dot(q - endStation, endDir) > 9f) weight += 200f;
+                    if (hasStart && (q - startStation).sqrMagnitude < 80f * 80f && Vector2.Dot(q - startStation, startDir) < -9f) weight += 200f;
                     if (taken[nk] && (q - start).sqrMagnitude > 30f * 30f && (q - end).sqrMagnitude > 30f * 30f) weight += 160f;
+                    float held = Mathf.Max(LowestFloor, Mathf.Max(startFloor - Grade * (q - start).magnitude, endFloor - Grade * (q - end).magnitude));
+                    float shortfall = held - ghMin[nk] - 1f;
+                    if (shortfall > 0f) weight += BankCost * shortfall;
                     float c2 = top.cost + (k < 4 ? 1f : 1.41421f) * weight;
                     if (c2 < cost[nk]) { cost[nk] = c2; from[nk] = top.cell; open.Add((c2, nk)); }
                 }
@@ -395,7 +436,34 @@ public static class WinterIsleMine
             Tower = here + lineRight[at] * (sign * 8f);
             TowerFacing = -lineRight[at] * sign;
         }
+        ChooseJunction();
     }
+    // The straight tunnel nearest the cave's way down (CrystalCavernPuzzle.MineTarget), clear of stations, sheds and bends
+    // for 28 m each way; the adit leaves it on the side away from the chamber
+    static void ChooseJunction()
+    {
+        Junction = -1;
+        int count = line.Count;
+        Vector3 target = CrystalCavernPuzzle.MineTarget;
+        float best = float.MaxValue;
+        for (int k = 0; k < count; k++)
+        {
+            bool fits = true;
+            for (int o = -14; o <= 14 && fits; o++) { int i = (k + o + count) % count; if (lineKind[i] != 1 || lineCut[i]) fits = false; }
+            if (!fits || Vector2.Dot(lineRight[(k + count - 6) % count], lineRight[(k + 6) % count]) < 0.995f) continue;
+            float dx = line[k].x - target.x, dz = line[k].z - target.z, d = dx * dx + dz * dz;
+            if (d < best) { best = d; Junction = k; }
+        }
+        if (Junction < 0 || best > 30f * 30f)
+            throw new Exception("Winter Isle mine: no straight tunnel within 30 m of the Crystal Cavern's way down (" + (Junction < 0 ? "none at all" : Mathf.Sqrt(best).ToString("0.0", CultureInfo.InvariantCulture) + " m") + ")");
+        Vector2 at = new Vector2(line[Junction].x, line[Junction].z), r = lineRight[Junction];
+        JunctionSide = Vector2.Dot(CrystalCavernPuzzle.Centre - at, r) > 0f ? -1 : 1;
+        JunctionInto = new Vector3(r.x, 0f, r.y) * JunctionSide;
+        JunctionPlate = line[Junction] + JunctionInto * (HalfWidth - 0.05f + JunctionDepth);
+        Debug.Log("[BWM] Winter Isle mine: the Crystal Cavern's way down meets the line at point " + Junction + " (" + F(line[Junction].x) + ", " + F(line[Junction].y) + ", " + F(line[Junction].z)
+            + "), " + F(Mathf.Sqrt(best)) + " m from where it was wanted; the mantrips halt there");
+    }
+
     static int StopOfStation(int station, List<Vector2> stopPlaces)
     {
         int best = 0; float bestD = float.MaxValue;
@@ -554,11 +622,14 @@ public static class WinterIsleMine
 
     public static void Save()
     {
-        File.WriteAllLines(LandFile, new[] { F(Tower.x) + " " + F(Tower.y) + " " + F(TowerFacing.x) + " " + F(TowerFacing.y) });
+        var landLines = new List<string> { F(Tower.x) + " " + F(Tower.y) + " " + F(TowerFacing.x) + " " + F(TowerFacing.y) };
+        if (Junction >= 0)      // the Crystal Cavern's build reads where its way down meets the line (LoadJunction)
+            landLines.Add("J " + Junction + " " + F(JunctionPlate.x) + " " + F(JunctionPlate.y) + " " + F(JunctionPlate.z) + " " + F(JunctionInto.x) + " " + F(JunctionInto.z));
+        File.WriteAllLines(LandFile, landLines);
         var text = new StringBuilder("# the line: x y z kind(0 open, 1 tunnel, 2 hall) stop; lamps: L x y z\n");
         foreach (Vector3 lamp in lampPlaces) text.Append("L ").Append(F(lamp.x)).Append(' ').Append(F(lamp.y)).Append(' ').Append(F(lamp.z)).Append('\n');
         for (int k = 0; k < line.Count; k++)
-            text.Append(F(line[k].x)).Append(' ').Append(F(line[k].y + 0.17f)).Append(' ').Append(F(line[k].z)).Append(' ').Append(lineKind[k]).Append(' ').Append(stops.Contains(k) ? 1 : 0).Append('\n');
+            text.Append(F(line[k].x)).Append(' ').Append(F(line[k].y + 0.17f)).Append(' ').Append(F(line[k].z)).Append(' ').Append(lineKind[k]).Append(' ').Append(stops.Contains(k) ? 1 : k == Junction ? 2 : 0).Append('\n');
         Directory.CreateDirectory(Path.GetDirectoryName(LineFile));
         File.WriteAllText(LineFile, text.ToString());
     }
@@ -572,6 +643,24 @@ public static class WinterIsleMine
         Tower = new Vector2(float.Parse(parts[0], CultureInfo.InvariantCulture), float.Parse(parts[1], CultureInfo.InvariantCulture));
         TowerFacing = new Vector2(float.Parse(parts[2], CultureInfo.InvariantCulture), float.Parse(parts[3], CultureInfo.InvariantCulture));
         return true;
+    }
+
+    // For the Crystal Cavern's build: where the island's last build put the junction (the plate's floor, the way into the cave)
+    public static bool LoadJunction()
+    {
+        Junction = -1;
+        if (!File.Exists(LandFile)) return false;
+        foreach (string row in File.ReadAllLines(LandFile))
+        {
+            string[] p = row.Split(' ');
+            if (p.Length < 7 || p[0] != "J") continue;
+            float N(int i) => float.Parse(p[i], CultureInfo.InvariantCulture);
+            Junction = int.Parse(p[1], CultureInfo.InvariantCulture);
+            JunctionPlate = new Vector3(N(2), N(3), N(4));
+            JunctionInto = new Vector3(N(5), 0f, N(6));
+            return true;
+        }
+        return false;
     }
 
     static readonly Color Rock = new Color(0.78f, 0.72f, 0.64f), Coal = new Color(0.13f, 0.13f, 0.15f), Ballast = new Color(0.55f, 0.5f, 0.45f);
@@ -637,6 +726,11 @@ public static class WinterIsleMine
             long key = LampKey(lamp.x, lamp.z);
             if (!lampGrid.TryGetValue(key, out List<Vector3> list)) lampGrid[key] = list = new List<Vector3>();
             list.Add(lamp);
+        }
+        if (Junction >= 0)      // in the adit to the Crystal Cavern, and on the face of the plate at its far end (real lights: MineDriver)
+        {
+            lamps.Add(line[Junction] + JunctionInto * (HalfWidth + 1.6f) + Vector3.up * 1.2f);
+            lamps.Add(JunctionPlate + JunctionInto * 0.35f + Vector3.up * 2.6f);
         }
         foreach (Vector3 lamp in lamps) GridLamp(lamp);
         Color Lit(Vector3 w, Color albedo, float day = 0f)
@@ -791,7 +885,7 @@ public static class WinterIsleMine
         }
 
         Material mineMaterial = b.ShaderMaterial("BWM/Mine", "Mine");
-        Vector2[] main = Profile(HalfWidth, WallHeight, Crown), small = Profile(1.1f, 1.0f, 1.4f);
+        Vector2[] main = Profile(HalfWidth, WallHeight, Crown), small = Profile(1.1f, 1.0f, 1.4f), adit = Profile(1.35f, 1.05f, 1.5f);
         int crossCuts = 0, sets = 0, runs = 0, sheds = 0;
         float leastCover = float.MaxValue, lowest = float.MaxValue, tunnelLength = 0f;
         var shed = new MeshBuilder();
@@ -818,18 +912,35 @@ public static class WinterIsleMine
             var rights = new List<Vector3>();
             for (int k = from; k <= to; k++) { centres.Add(line[Wrap(k)]); rights.Add(Side(Wrap(k))); }
             // cross-cuts: a short dead end to a coal face, alternately left and right, where there is deep rock and light
+            int jr = -1;      // the Crystal Cavern's junction, if it is in this run: no cross-cut within 40 m of it
+            for (int ring = 0; ring <= ringCount; ring++) if (Wrap(from + ring) == Junction) jr = ring;
             var cuts = new List<(int ring, int side)>();
             for (int ring = 30; ring < ringCount - 30; ring += 56)
             {
                 int i = Wrap(from + ring);
                 float over = heightAt(Flat(i)) - line[i].y;
                 bool straight = Vector2.Dot(lineRight[Wrap(i - 4)], lineRight[Wrap(i + 4)]) > 0.995f;
-                if (LitStretch(i) && over > 9f && straight && !lineCut[i]) cuts.Add((ring, cuts.Count % 2 == 0 ? -1 : 1));
+                if (!(LitStretch(i) && over > 9f && straight && !lineCut[i] && (jr < 0 || Mathf.Abs(ring - jr) > 20))) continue;
+                // ...on a side with ground over the whole cross-cut: one beside a cove came out of the cliff's face 10 m from the
+                // line, and from outside its inside showed as a black arch on the snow (2026-11-28, -943, -2256)
+                bool Covered(int side)
+                {
+                    for (float d = 0f; d <= 12f; d += 1.5f)
+                    {
+                        float g = heightAt(Flat(i) + lineRight[i] * (side * (HalfWidth + d)));
+                        if (float.IsNaN(g) || g - line[i].y < Crown + 4f) return false;
+                    }
+                    return true;
+                }
+                int want = cuts.Count % 2 == 0 ? -1 : 1;
+                if (Covered(want)) cuts.Add((ring, want));
+                else if (Covered(-want)) cuts.Add((ring, -want));
             }
             bool Open(int ring, int k)
             {
                 foreach (var cut in cuts)
                     if ((ring == cut.ring || ring == cut.ring - 1) && (cut.side < 0 ? k <= 1 : k >= main.Length - 3)) return true;
+                if (jr >= 0 && (ring == jr || ring == jr - 1) && (JunctionSide < 0 ? k <= 1 : k >= main.Length - 3)) return true;
                 return false;
             }
             var mb = new MeshBuilder();
@@ -849,6 +960,21 @@ public static class WinterIsleMine
                 Heap(mb, mouth + into * 6f - across * 0.5f, 0.5f, 0.4f, 340 + crossCuts);
                 Lamp(mb, mouth + into * 5f + Vector3.up * 1.2f, 60 + crossCuts);
                 crossCuts++;
+            }
+            // the way into the Crystal Cavern: a window in the wall like a cross-cut's, a lined adit 4 m long, and at its far
+            // end a plate 6 m wide and 3.9 m high facing the cave, whose rock begins there (the cavern's build leaves out
+            // every face of its own on this side of the plate, so nothing of it stands in the adit or the tunnel)
+            if (jr >= 0)
+            {
+                Vector3 into = JunctionInto, mouth = line[Junction] + into * (HalfWidth - 0.05f);
+                Vector3 across = new Vector3(into.z, 0f, -into.x);
+                Bulkhead(mb, mouth, across, adit, 2.3f, WallHeight + 0.45f, Rock * 0.9f, 0f, mouth - into + Vector3.up * 0.7f);
+                var cc = new List<Vector3>(); var cr = new List<Vector3>();
+                for (int k = 0; k <= 2; k++) { cc.Add(mouth + into * (k * JunctionDepth / 2f)); cr.Add(across); }
+                Tube(mb, cc, cr, adit, 777, null, ring => 0f, false);
+                Bulkhead(mb, mouth + into * JunctionDepth, across, adit, 3.0f, 3.9f, Rock * 0.9f, 0f, mouth + into * (JunctionDepth + 3f) + Vector3.up * 1.5f);
+                Lamp(mb, line[Junction] + into * (HalfWidth + 1.6f) + Vector3.up * 1.3f, 777);
+                Lamp(mb, JunctionPlate + into * 0.35f + Vector3.up * 2.75f, 778);      // ...and one on the plate's face, the miners' at the breakthrough
             }
             // each end: a wall round the mouth, and a gate just inside a mouth that opens to the air
             foreach (bool atStart in new[] { true, false })
