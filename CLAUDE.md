@@ -809,7 +809,7 @@ into it. The system for them (2026-11-29):
   to its mouth's wall, never left in the band of its roof (`WinterIsleMine.InFrontOfMouth`); thin rail tunnel whose bank
   would be under 4 m is heaped over rather than galleried (4 of 16 on 2026-11-29); a station mouth's wall is plain dressed
   stone, 4.4 m each side and 2.5 m under the floor; nothing of the dressing within 6 m of a cut (`cutNear`); built stone
-  takes `Kit.SetStone` (BWM/Snowy's `_StoneTex`, `tools\stonetex.py`, triplanar in metres, a neutral shade colour
+  takes `Kit.SetStone` (`small` for a puzzle's pack: 512 px; each pack carries its own copy of every texture, and at 2048 px the plinth added 3.4 MB to each of 28 packs) (BWM/Snowy's `_StoneTex`, `tools\stonetex.py`, triplanar in metres, a neutral shade colour
   `_StoneShade` instead of the snow's lilac); inside a pad puzzle's flat the island draws its ground 4 cm under the pad's
   top (each build writes `padTop` into its `site.json`; `PuzzleBuilder.PadTops`). Counts on 2026-11-29 after the fixes:
   L3 0, L6 6 of 56; L1 about 560 and L2 about 700, nearly all where a rail tunnel opens onto a trestle over the western
@@ -955,7 +955,7 @@ the user and friends, who must all have the same packs and SDK version.
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
   Winter Walk also patches `GameRefs.Light.ExactPath` (`SdkSpeedups.cs`, Circle lamps' place) with Harmony.
 - **Game folder:** `Z:\SteamLibrary\steamapps\common\Big Walk` (moved from G:'s Steam library on 2026-11-23: G: is a
-  USB hard disk and a cold start waited a minute on it). A players' install (2026.11.28-3b75040, updated in place by each release's own Install.cmd) is in it, so a plain
+  USB hard disk and a cold start waited a minute on it). A players' install (2026.11.29-fc14430, updated in place by each release's own Install.cmd) is in it, so a plain
   Steam start runs that; `play`/`launch` still load the dev profile. Tools find the folder through Steam's library list
   (`Find-Game` in `tools\install\Install-Common.ps1`); `World.GameData` (the Unity side) names it.
 - **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
