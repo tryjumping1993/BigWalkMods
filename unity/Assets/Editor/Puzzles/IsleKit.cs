@@ -26,7 +26,7 @@ public static class IsleKit
     public static Material Snowy(PuzzleBuilder b) => b.ShaderMaterial("BWM/Snowy", "Snowy");
     // painted things that never take snow (bells, baubles, signs)
     public static Material Bare(PuzzleBuilder b) => b.ShaderMaterial("BWM/Snowy", "Bare", m => m.SetFloat("_SnowLine", 2f));
-    public static Material DressedStone(PuzzleBuilder b) => b.ShaderMaterial("BWM/Snowy", "Dressed Stone", m => Kit.SetStone(m));
+    public static Material DressedStone(PuzzleBuilder b) => b.ShaderMaterial("BWM/Snowy", "Dressed Stone", m => Kit.SetStone(m, 1f, true));
     public static Material Fir(PuzzleBuilder b) => b.ShaderMaterial("BWM/Fir", "Fir", m => Kit.SetTreeMaps(m, "FirBark"));
 
     // The start corner at (cx, cz) facing 'yaw': a post with the start switch and the live lamp on its front, a

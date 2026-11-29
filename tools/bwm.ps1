@@ -82,7 +82,8 @@ function Update-BwmTreeMaps {
 function Update-BwmStoneMaps {
     $script = Join-Path $Repo 'tools\stonetex.py'
     $file = Join-Path $Repo 'unity\Assets\Textures\Stone\StoneBlocks.png'
-    if ((Test-Path $file) -and (Get-Item $file).LastWriteTimeUtc -ge (Get-Item $script).LastWriteTimeUtc) { return }
+    $small = Join-Path $Repo 'unity\Assets\Textures\Stone\StoneBlocksSmall.png'
+    if ((Test-Path $file) -and (Test-Path $small) -and (Get-Item $file).LastWriteTimeUtc -ge (Get-Item $script).LastWriteTimeUtc) { return }
     $p = Start-Process -FilePath python -ArgumentList ('"' + $script + '"') -PassThru -NoNewWindow
     $null = $p.Handle
     Set-BwmAffinity $p

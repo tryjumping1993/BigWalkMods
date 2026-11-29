@@ -1217,9 +1217,11 @@ namespace Bwm
         // Dressed stone on a BWM/Snowy material (tools/stonetex.py's StoneBlocks.png, laid on in world metres from three
         // sides by the shader): for built stone whose upright faces were one flat colour (rail portals, hoods and
         // galleries, mine sheds, plinths). 'amount' 0..1; the shade on it is a neutral grey-blue, not the snow's.
-        public static void SetStone(Material m, float amount = 1f)
+        // ('small': the 512 px copy, for a puzzle's pack: every pack carries its own copy of its textures)
+        public static void SetStone(Material m, float amount = 1f, bool small = false)
         {
-            const string assetPath = "Assets/Textures/Stone/StoneBlocks.png";
+            string assetPath = small ? "Assets/Textures/Stone/StoneBlocksSmall.png" : "Assets/Textures/Stone/StoneBlocks.png";
+            int size = small ? 512 : 2048;
             if (!System.IO.File.Exists(System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", assetPath))))
             {
                 Debug.LogWarning("[BWM] " + assetPath + " is missing: run python tools/stonetex.py (bwm.ps1 build does)");
@@ -1228,7 +1230,7 @@ namespace Bwm
             UnityEditor.AssetDatabase.ImportAsset(assetPath);
             var importer = (UnityEditor.TextureImporter)UnityEditor.AssetImporter.GetAtPath(assetPath);
             if (importer.sRGBTexture || !importer.mipmapEnabled || importer.wrapMode != TextureWrapMode.Repeat || importer.filterMode != FilterMode.Trilinear
-                || importer.anisoLevel != 8 || importer.maxTextureSize != 2048 || importer.textureCompression != UnityEditor.TextureImporterCompression.CompressedHQ)
+                || importer.anisoLevel != 8 || importer.maxTextureSize != size || importer.textureCompression != UnityEditor.TextureImporterCompression.CompressedHQ)
             {
                 importer.textureType = UnityEditor.TextureImporterType.Default;
                 importer.sRGBTexture = false;      // a multiplier around 0.5, not a colour
@@ -1236,7 +1238,7 @@ namespace Bwm
                 importer.wrapMode = TextureWrapMode.Repeat;
                 importer.filterMode = FilterMode.Trilinear;
                 importer.anisoLevel = 8;
-                importer.maxTextureSize = 2048;
+                importer.maxTextureSize = size;
                 importer.textureCompression = UnityEditor.TextureImporterCompression.CompressedHQ;
                 importer.SaveAndReimport();
             }

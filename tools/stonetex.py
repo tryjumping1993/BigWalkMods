@@ -74,7 +74,10 @@ def main():
     img = np.clip(value * 255, 0, 255).astype(np.uint8)
     os.makedirs(OUT, exist_ok=True)
     Image.fromarray(img, "L").convert("RGB").save(os.path.join(OUT, "StoneBlocks.png"), optimize=True)
-    print("StoneBlocks.png: %d px over %.0f m, mean %.3f" % (SIZE, METRES, value.mean()))
+    # a small copy for the puzzles' packs (each pack carries its own copy of every texture it uses: at 2048 px the start
+    # corner's plinth added 3.4 MB to each of 28 packs)
+    Image.fromarray(img, "L").convert("RGB").resize((512, 512), Image.LANCZOS).save(os.path.join(OUT, "StoneBlocksSmall.png"), optimize=True)
+    print("StoneBlocks.png: %d px over %.0f m, mean %.3f (and StoneBlocksSmall.png, 512 px)" % (SIZE, METRES, value.mean()))
     if a.preview:
         os.makedirs(a.preview, exist_ok=True)
         base = np.array([0.52, 0.5, 0.48])
