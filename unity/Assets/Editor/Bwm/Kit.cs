@@ -619,6 +619,40 @@ namespace Bwm
         // A colour for a face under cover: BWM/Snowy puts no snow where the vertex colour's alpha is 0
         public static Color Dry(Color c) => new Color(c.r, c.g, c.b, 0f);
 
+        // A box swept along a run of points (a shed's walls, a hood's roof): across from x0 to x1 along each point's
+        // level right, and from bottom[k] to top[k] at point k. Each point's right is the mitre of the two segments that
+        // meet there, so the faces either side of a bend share their corners: boxes laid one per segment left a wedge
+        // open on the outside of every bend (WinterIsleSeams L3; a player's F8 mark at a rail portal). 'caps' closes the
+        // run's two ends.
+        public static void SweepBox(MeshBuilder mb, IList<Vector3> points, float x0, float x1, IList<float> bottom, IList<float> top, Color color, bool caps = true)
+        {
+            int n = points.Count;
+            if (n < 2) return;
+            var right = new Vector3[n];
+            for (int k = 0; k < n; k++)
+            {
+                Vector3 a = points[Mathf.Max(k - 1, 0)], z = points[Mathf.Min(k + 1, n - 1)];
+                Vector3 seg = k + 1 < n ? points[k + 1] - points[k] : points[k] - points[k - 1];
+                Vector3 avg = new Vector3(z.x - a.x, 0f, z.z - a.z).normalized, s = new Vector3(seg.x, 0f, seg.z).normalized;
+                Vector3 r = Vector3.Cross(Vector3.up, avg).normalized, rs = Vector3.Cross(Vector3.up, s).normalized;
+                right[k] = r / Mathf.Max(0.67f, Vector3.Dot(r, rs));      // the mitre keeps the walls' thickness on a bend
+            }
+            Vector3 P(int k, float x, float y) => new Vector3(points[k].x, y, points[k].z) + right[k] * x;
+            for (int k = 0; k + 1 < n; k++)
+            {
+                var low = new[] { P(k, x0, bottom[k]), P(k, x1, bottom[k]), P(k + 1, x1, bottom[k + 1]), P(k + 1, x0, bottom[k + 1]) };
+                var high = new[] { P(k, x0, top[k]), P(k, x1, top[k]), P(k + 1, x1, top[k + 1]), P(k + 1, x0, top[k + 1]) };
+                for (int i = 0; i < 4; i++)
+                {
+                    if (i == 0 && (k > 0 || !caps)) continue;          // the face at point k: only at the run's start
+                    if (i == 2 && (k + 2 < n || !caps)) continue;      // the face at point k + 1: only at its end
+                    mb.Quad(low[i], low[(i + 1) % 4], high[(i + 1) % 4], high[i], color);
+                }
+                mb.Tri(high[0], high[3], high[2], color); mb.Tri(high[0], high[2], high[1], color);
+                mb.Tri(low[0], low[1], low[2], color); mb.Tri(low[0], low[2], low[3], color);
+            }
+        }
+
         public static void AddBox(MeshBuilder mb, Vector3 foot, Vector3 size, Color color, float yaw = 0f)
         {
             Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
@@ -1178,6 +1212,37 @@ namespace Bwm
                 importer.SaveAndReimport();
             }
             return UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+        }
+
+        // Dressed stone on a BWM/Snowy material (tools/stonetex.py's StoneBlocks.png, laid on in world metres from three
+        // sides by the shader): for built stone whose upright faces were one flat colour (rail portals, hoods and
+        // galleries, mine sheds, plinths). 'amount' 0..1; the shade on it is a neutral grey-blue, not the snow's.
+        public static void SetStone(Material m, float amount = 1f)
+        {
+            const string assetPath = "Assets/Textures/Stone/StoneBlocks.png";
+            if (!System.IO.File.Exists(System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", assetPath))))
+            {
+                Debug.LogWarning("[BWM] " + assetPath + " is missing: run python tools/stonetex.py (bwm.ps1 build does)");
+                return;
+            }
+            UnityEditor.AssetDatabase.ImportAsset(assetPath);
+            var importer = (UnityEditor.TextureImporter)UnityEditor.AssetImporter.GetAtPath(assetPath);
+            if (importer.sRGBTexture || !importer.mipmapEnabled || importer.wrapMode != TextureWrapMode.Repeat || importer.filterMode != FilterMode.Trilinear
+                || importer.anisoLevel != 8 || importer.maxTextureSize != 2048 || importer.textureCompression != UnityEditor.TextureImporterCompression.CompressedHQ)
+            {
+                importer.textureType = UnityEditor.TextureImporterType.Default;
+                importer.sRGBTexture = false;      // a multiplier around 0.5, not a colour
+                importer.mipmapEnabled = true;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.filterMode = FilterMode.Trilinear;
+                importer.anisoLevel = 8;
+                importer.maxTextureSize = 2048;
+                importer.textureCompression = UnityEditor.TextureImporterCompression.CompressedHQ;
+                importer.SaveAndReimport();
+            }
+            m.SetTexture("_StoneTex", UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath));
+            m.SetFloat("_StoneAmount", amount);
+            m.SetFloat("_StoneScale", 4f);
         }
 
         // The tree textures on a BWM/Fir material: the fronds atlas, and the bark ('bark': "FirBark" or "BirchBark")

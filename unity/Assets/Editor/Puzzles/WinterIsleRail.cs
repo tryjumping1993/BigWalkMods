@@ -35,6 +35,7 @@ public sealed class RailLine
     public int[] Kind = new int[0];          // 0 on the ground (benched), 1 tunnel, 2 trestle
     public float[] Inside = new float[0];    // in a tunnel: metres from its nearest mouth
     public bool[] Thin = new bool[0];        // in a tunnel under too little ground: the ground is cut away and it is roofed in stone
+    public bool[] Heaped = new bool[0];      // ...or, where the bank needed is low, the island heaps ground over it instead (no cut, no gallery)
     public int Trains;
     public int N => P.Count;
     public int W(int i) => Closed ? ((i % N) + N) % N : Mathf.Clamp(i, 0, N - 1);
@@ -62,7 +63,7 @@ public static class WinterIsleRail
     public static readonly List<Vector2> Stops = new List<Vector2>();
     static readonly List<RailLine> pointLine = new List<RailLine>();
     static readonly List<int> pointIndex = new List<int>();
-    static readonly HashSet<long> cutCells = new HashSet<long>();
+    static readonly HashSet<long> portalCells = new HashSet<long>(), thinCells = new HashSet<long>();
     static readonly Dictionary<long, List<int>> buckets = new Dictionary<long, List<int>>();
     const float Bucket = 32f;
 
@@ -170,7 +171,7 @@ public static class WinterIsleRail
     // the island). With some hysteresis, no stretch shorter than 28 m, and never a tunnel or trestle at a station
     public static void Classify(Func<Vector2, float> ground)
     {
-        cutCells.Clear();
+        portalCells.Clear(); thinCells.Clear(); openBuckets = null;
         foreach (RailLine l in Lines)
         {
             int n = l.N;
@@ -204,9 +205,11 @@ public static class WinterIsleRail
                 for (int i = 1; i < n + (l.Closed ? 1 : 0); i++) { int a = l.W(i), b = l.W(i - 1); if (l.Kind[a] == 1) l.Inside[a] = Mathf.Min(l.Inside[a], l.Inside[b] + 4f); }
                 for (int i = n - 2 + (l.Closed ? 1 : 0); i >= 0; i--) { int a = l.W(i), b = l.W(i + 1); if (l.Kind[a] == 1) l.Inside[a] = Mathf.Min(l.Inside[a], l.Inside[b] + 4f); }
             }
-            // the ground is left out over each tunnel's first 14 m (the portal's stone hood covers the hole)
-            foreach (var (mouth, dir) in Mouths(l))
-                for (int k = 0; k < 4; k++) Cut(l, l.W(mouth + dir * k));
+            // the ground is left out over each tunnel's first 14 m, from just behind the face of its headwall (the portal's
+            // stone hood covers the hole; the cut's 1.5 m steps lie inside the headwall's 2.8 m depth). It used to reach
+            // 3.5 m out in front of the mouth while the headwall reached 2.7 m: steep facets of the bank were left standing
+            // in the opening as spikes (a player's F8 mark at -722, -967)
+            foreach (var (mouth, dir) in Mouths(l)) PortalCut(l, mouth, dir);
             // ...and wherever the ground over a tunnel is too thin to clear its roof across the whole bore: the classing
             // above keeps a tunnel going while the ground over its middle is 7.5 m up and folds dips shorter than 28 m into
             // it, so on a hillside or in a dip the ground ran through the bore and blocked the line (players, 2026-11-21).
@@ -227,19 +230,99 @@ public static class WinterIsleRail
             }
             for (int i = 0; i < n; i++)
                 if (thin[i]) for (int d = -1; d <= 1; d++) { int j = l.W(i + d); if (l.Kind[j] == 1) l.Thin[j] = true; }
-            for (int i = 0; i < n; i++) if (l.Thin[i]) Cut(l, i);
+            l.Heaped = new bool[n];
+            for (int i = 0; i < n; i++) if (l.Thin[i]) Cut(l, i, thinCells);
         }
+    }
+
+    // Where a thin stretch of tunnel is heaped over instead of roofed in stone (the island decides, once the ground is
+    // nearly final: HeapGalleries in WinterIslePuzzle): its cut is taken back and it is built as an ordinary tunnel
+    public static void SetHeaped(RailLine l, int i) { l.Heaped[i] = true; }
+    public static void RecutThin()
+    {
+        thinCells.Clear();
+        foreach (RailLine l in Lines)
+            for (int i = 0; i < l.N; i++) if (l.Thin[i] && !l.Heaped[i]) Cut(l, i, thinCells);
+    }
+    // The roof's top over thin point i (what the ground must cover by half a metre where it is heaped over)
+    public static float GalleryRoofTop(RailLine l, int i) => l.P[i].y + TunnelHigh + 0.2f + 1.3f;
+    // Every tunnel mouth: its first point inside the tunnel, and the level way into it (for the island's aprons)
+    public static IEnumerable<(Vector3 at, Vector2 inward)> PortalMouths()
+    {
+        foreach (RailLine l in Lines)
+            foreach (var (mouth, dir) in Mouths(l))
+            {
+                Frame(l, mouth, out Vector3 Fw, out _, out _);
+                Vector3 f = new Vector3(Fw.x, 0f, Fw.z).normalized * dir;
+                yield return (l.P[mouth], new Vector2(f.x, f.z));
+            }
+    }
+    // Whether p lies within 'reach' of any point of open track (on the ground or a trestle), in plan
+    static Dictionary<long, List<Vector2>> openBuckets;
+    public static bool NearOpenTrack(Vector2 p, float reach)
+    {
+        if (openBuckets == null)
+        {
+            openBuckets = new Dictionary<long, List<Vector2>>();
+            foreach (RailLine l in Lines)
+                for (int i = 0; i < l.N; i++)
+                {
+                    if (l.Kind[i] == 1) continue;
+                    long k = ((long)Mathf.FloorToInt(l.P[i].x / 16f) << 32) ^ (uint)Mathf.FloorToInt(l.P[i].z / 16f);
+                    if (!openBuckets.TryGetValue(k, out var list)) openBuckets[k] = list = new List<Vector2>();
+                    list.Add(l.Flat(i));
+                }
+        }
+        int bx = Mathf.FloorToInt(p.x / 16f), bz = Mathf.FloorToInt(p.y / 16f);
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+                if (openBuckets.TryGetValue(((long)(bx + dx) << 32) ^ (uint)(bz + dz), out var list))
+                    foreach (Vector2 q in list) if ((q - p).sqrMagnitude < reach * reach) return true;
+        return false;
+    }
+
+    // A portal's cut: every 1.5 m cell whose middle lies in the hood's footprint (across the bore and a metre beyond,
+    // along the tunnel's first four points and 2 m on), but not in front of the headwall's front face less 0.75 m
+    static void PortalCut(RailLine l, int mouth, int dir)
+    {
+        Frame(l, mouth, out Vector3 Fw, out _, out _);
+        Vector3 flatF = new Vector3(Fw.x, 0f, Fw.z).normalized * dir;
+        Vector2 f0 = new Vector2(flatF.x, flatF.z), m0 = l.Flat(mouth);
+        var pts = new List<Vector2>();
+        for (int k = 0; k <= 4; k++) pts.Add(l.Flat(l.W(mouth + dir * k)));
+        Vector2 lastDir = (pts[4] - pts[3]).normalized;
+        pts[4] -= lastDir * 1.5f;      // (the hood ends at the fourth point: the cut stops a cell short of it)
+        float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+        foreach (Vector2 p in pts) { minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x); minZ = Mathf.Min(minZ, p.y); maxZ = Mathf.Max(maxZ, p.y); }
+        float reach = TunnelHalf + 3f;
+        for (int cz = Mathf.FloorToInt((minZ - reach) / 1.5f); cz <= Mathf.FloorToInt((maxZ + reach) / 1.5f); cz++)
+            for (int cx = Mathf.FloorToInt((minX - reach) / 1.5f); cx <= Mathf.FloorToInt((maxX + reach) / 1.5f); cx++)
+            {
+                Vector2 c = new Vector2((cx + 0.5f) * 1.5f, (cz + 0.5f) * 1.5f);
+                if (Vector2.Dot(c - m0, f0) < -1.95f) continue;      // in front of the headwall (its front face is 2.7 m out)
+                float across = float.MaxValue;
+                bool beyond = false;
+                for (int k = 0; k + 1 < pts.Count; k++)
+                {
+                    Vector2 a = pts[k], ab = pts[k + 1] - a;
+                    float raw = Vector2.Dot(c - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-4f), t = Mathf.Clamp01(raw);
+                    float dist = (c - (a + ab * t)).magnitude;
+                    if (dist < across) { across = dist; beyond = k + 2 == pts.Count && raw > 1f; }
+                }
+                if (beyond) continue;      // past the hood's end
+                if (across <= TunnelHalf + 1f) portalCells.Add(CutKey(c));
+            }
     }
     // Ground a tunnel needs over its roof, across the whole bore, before it is left alone (the mesh between grid
     // points and the crags on steep ground can stand about a metre off the grid's own heights)
     const float CoverNeeded = 2f;
     // leave the ground out round point j of a line, across the bore and a metre beyond (a stone hood covers it)
-    static void Cut(RailLine l, int j)
+    static void Cut(RailLine l, int j, HashSet<long> into)
     {
         Vector2 c = l.Flat(j), along = (l.Flat(j + 1) - l.Flat(j - 1)).normalized, side = new Vector2(along.y, -along.x);
         for (float a = -2f; a <= 2.01f; a += 1f)
             for (float s = -TunnelHalf - 1f; s <= TunnelHalf + 1.01f; s += 0.75f)
-                cutCells.Add(CutKey(c + along * a + side * s));
+                into.Add(CutKey(c + along * a + side * s));
     }
     // each tunnel mouth: its first point inside, and which way the tunnel runs from it
     static IEnumerable<(int mouth, int dir)> Mouths(RailLine l)
@@ -252,7 +335,13 @@ public static class WinterIsleRail
         }
     }
     static long CutKey(Vector2 p) => ((long)Mathf.FloorToInt(p.x / 1.5f) << 32) ^ (uint)Mathf.FloorToInt(p.y / 1.5f);
-    public static bool InCut(Vector2 p) => cutCells.Count > 0 && cutCells.Contains(CutKey(p));
+    public static bool InCut(Vector2 p) { long k = CutKey(p); return portalCells.Contains(k) || thinCells.Contains(k); }
+    // the middles of every cell left out (for keeping the dressing off the holes)
+    public static IEnumerable<Vector2> CutCells()
+    {
+        foreach (var set in new[] { portalCells, thinCells })
+            foreach (long k in set) yield return new Vector2(((int)(k >> 32) + 0.5f) * 1.5f, ((int)(uint)k + 0.5f) * 1.5f);
+    }
 
     // How the ground near point g (of Line, all lines' points together) is benched to the line: the half-width of the
     // level bed and the width of its banks, and how strongly (1 on the ground; fading over a tunnel's first 12 m, so the
@@ -281,6 +370,38 @@ public static class WinterIsleRail
         mb.Tri(high[0], high[3], high[2], col); mb.Tri(high[0], high[2], high[1], col);
         mb.Tri(low[0], low[1], low[2], col); mb.Tri(low[0], low[2], low[3], col);
     }
+    // A plate 'depth' deep standing across a mouth, its middle at 'centre' (the bed's height), 'wide' each side and from
+    // 'bottom' to 'top' over the bed, with the lining's profile 'hole' (across, up: left foot, over the arch, right foot)
+    // as its opening. Both faces drawn both ways, the opening's reveal and the plate's edges closed.
+    static void ArchPlate(MeshBuilder mb, Vector3 centre, Vector3 R, Vector3 F, float wide, float bottom, float top, float depth, List<Vector2> hole, Color col)
+    {
+        int m = hole.Count;
+        if (m > 1 && hole[m - 1] == hole[0]) m--;      // (the ring is closed by its first point again)
+        void T(Vector3 a, Vector3 b, Vector3 c) { mb.Tri(a, b, c, col); mb.Tri(a, c, b, col); }
+        void Qd(Vector3 a, Vector3 b, Vector3 c, Vector3 d) { T(a, b, c); T(a, c, d); }
+        foreach (float o in new[] { -depth * 0.5f, depth * 0.5f })
+        {
+            Vector3 V(float x, float y) => centre + F * o + R * x + Vector3.up * y;
+            Vector3 tl = V(-wide, top), tr = V(wide, top), bl = V(-wide, bottom), br = V(wide, bottom);
+            int apex = 0;
+            for (int k = 1; k < m; k++) if (hole[k].y > hole[apex].y) apex = k;
+            for (int k = 0; k < apex; k++) T(tl, V(hole[k].x, hole[k].y), V(hole[k + 1].x, hole[k + 1].y));
+            T(tl, V(hole[apex].x, hole[apex].y), tr);
+            for (int k = apex; k + 1 < m; k++) T(tr, V(hole[k].x, hole[k].y), V(hole[k + 1].x, hole[k + 1].y));
+            Vector3 h0 = V(hole[0].x, hole[0].y), hm = V(hole[m - 1].x, hole[m - 1].y);
+            T(bl, h0, tl); T(bl, V(hole[0].x, bottom), h0);
+            Qd(V(hole[0].x, bottom), V(hole[m - 1].x, bottom), hm, h0);
+            T(br, tr, hm); T(br, hm, V(hole[m - 1].x, bottom));
+        }
+        Vector3 Fr(float x, float y) => centre - F * (depth * 0.5f) + R * x + Vector3.up * y;
+        Vector3 Bk(float x, float y) => centre + F * (depth * 0.5f) + R * x + Vector3.up * y;
+        for (int k = 0; k + 1 < m; k++)      // the opening's reveal
+            Qd(Fr(hole[k].x, hole[k].y), Fr(hole[k + 1].x, hole[k + 1].y), Bk(hole[k + 1].x, hole[k + 1].y), Bk(hole[k].x, hole[k].y));
+        Qd(Fr(-wide, bottom), Fr(-wide, top), Bk(-wide, top), Bk(-wide, bottom));      // its edges
+        Qd(Fr(wide, bottom), Fr(wide, top), Bk(wide, top), Bk(wide, bottom));
+        Qd(Fr(-wide, top), Fr(wide, top), Bk(wide, top), Bk(-wide, top));
+    }
+
     static void Frame(RailLine l, int i, out Vector3 Fw, out Vector3 R, out Vector3 U)
     {
         Fw = (l.P[l.W(i + 1)] - l.P[l.W(i - 1)]).normalized;
@@ -399,11 +520,16 @@ public static class WinterIsleRail
                 tunnelPoints++;
                 Frame(l, i, out Vector3 F0, out Vector3 R0, out Vector3 U0);
                 Frame(l, j, out Vector3 F1, out Vector3 R1, out Vector3 U1);
+                Vector3 pi = l.P[i], pj = l.P[j];
+                // the segment through a mouth starts inside the headwall (1.3 m out from the mouth's point, the plate's
+                // middle), not at the open point 4 m out: the lining stood out in front of the headwall
+                if (l.Kind[i] != 1) { Vector3 o = pi - pj; o.y = 0f; pi = pj + o.normalized * 1.3f; R0 = R1; U0 = U1; }
+                if (l.Kind[j] != 1) { Vector3 o = pj - pi; o.y = 0f; pj = pi + o.normalized * 1.3f; R1 = R0; U1 = U0; }
                 float lit = 0.4f + 0.6f * Mathf.Exp(-Mathf.Pow(((sinceLamp % 10) - 5f) / 2.4f, 2f));
                 for (int k = 0; k + 1 < ring.Count; k++)
                 {
-                    Vector3 a0 = l.P[i] + R0 * ring[k].x + U0 * ring[k].y, b0 = l.P[i] + R0 * ring[k + 1].x + U0 * ring[k + 1].y;
-                    Vector3 a1 = l.P[j] + R1 * ring[k].x + U1 * ring[k].y, b1 = l.P[j] + R1 * ring[k + 1].x + U1 * ring[k + 1].y;
+                    Vector3 a0 = pi + R0 * ring[k].x + U0 * ring[k].y, b0 = pi + R0 * ring[k + 1].x + U0 * ring[k + 1].y;
+                    Vector3 a1 = pj + R1 * ring[k].x + U1 * ring[k].y, b1 = pj + R1 * ring[k + 1].x + U1 * ring[k + 1].y;
                     Color c = stone * (0.85f + 0.15f * Mathf.PerlinNoise(i * 0.37f, k * 0.91f)) * lit;
                     tunnel.Quad(L(a0), L(b0), L(b1), L(a1), c);
                     tunnel.Quad(L(a0), L(a1), L(b1), L(b0), c);      // both ways: seen from inside, and from outside where it shows
@@ -422,28 +548,41 @@ public static class WinterIsleRail
             {
                 Frame(l, mouth, out Vector3 Fw, out _, out _);
                 Vector3 flatF = new Vector3(Fw.x, 0f, Fw.z).normalized * dir, Rr = Vector3.Cross(Vector3.up, flatF).normalized;      // flatF points into the tunnel
-                float firstTop = l.P[mouth].y + TunnelHigh + 1.5f;
+                // the hood over the tunnel's first four points, swept in one piece (boxes laid one per 4 m segment left
+                // wedges open on the outside of a bend): walls each side up to the ground beside it, and a roof
+                var hoodPts = new List<Vector3>(); var segTop = new float[4];
+                for (int k = 0; k <= 4; k++) hoodPts.Add(l.P[l.W(mouth + dir * k)]);
                 for (int k = 0; k < 4; k++)
                 {
-                    Vector3 a = l.P[l.W(mouth + dir * k)], z = l.P[l.W(mouth + dir * (k + 1))], mid = (a + z) * 0.5f;
-                    Vector3 f = new Vector3(z.x - a.x, 0f, z.z - a.z).normalized, r = Vector3.Cross(Vector3.up, f).normalized;
+                    Vector3 a = hoodPts[k], z = hoodPts[k + 1], mid = (a + z) * 0.5f;
+                    Vector3 r = Vector3.Cross(Vector3.up, new Vector3(z.x - a.x, 0f, z.z - a.z).normalized).normalized;
                     float top = Mathf.Max(a.y, z.y) + TunnelHigh + 1.5f;
                     for (float s = -TunnelHalf - 3.5f; s <= TunnelHalf + 3.51f; s += 1.75f)
                         foreach (Vector3 q in new[] { a, mid, z })
                             top = Mathf.Max(top, Ground(new Vector2(q.x + r.x * s, q.z + r.z * s)) + 0.4f);
-                    if (k == 0) firstTop = top;
-                    float baseY = Mathf.Min(a.y, z.y) - 0.6f, half = (z - a).magnitude * 0.5f + 0.15f;
-                    foreach (int sx in new[] { -1, 1 })
-                        OBox(portal, L(new Vector3(mid.x, (baseY + top) * 0.5f, mid.z) + r * (sx * (TunnelHalf + 1.9f))), r, Vector3.up, f, 1.6f, (top - baseY) * 0.5f, half, stone * (0.9f + 0.05f * k));
-                    float roofLow = Mathf.Max(a.y, z.y) + TunnelHigh + 0.2f;
-                    OBox(portal, L(new Vector3(mid.x, (roofLow + top) * 0.5f, mid.z)), r, Vector3.up, f, TunnelHalf + 3.5f, (top - roofLow) * 0.5f, half, stone * 0.88f);
+                    segTop[k] = top;
                 }
+                {
+                    var local = new List<Vector3>(); var wallLow = new List<float>(); var roofLow = new List<float>(); var tops = new List<float>();
+                    for (int k = 0; k <= 4; k++)
+                    {
+                        local.Add(L(hoodPts[k]));
+                        wallLow.Add(hoodPts[k].y - 1.6f - root.y);      // (2.6 m down reached into the mine where it runs under a portal: 3.95 m under the rails)
+                        roofLow.Add(hoodPts[k].y + TunnelHigh + 0.2f - root.y);
+                        tops.Add((k == 0 ? segTop[0] : k == 4 ? segTop[3] : Mathf.Max(segTop[k - 1], segTop[k])) - root.y);
+                    }
+                    Kit.SweepBox(portal, local, -TunnelHalf - 3.5f, -TunnelHalf - 0.3f, wallLow, tops, stone * 0.92f);
+                    Kit.SweepBox(portal, local, TunnelHalf + 0.3f, TunnelHalf + 3.5f, wallLow, tops, stone * 0.92f);
+                    Kit.SweepBox(portal, local, -TunnelHalf - 3.5f, TunnelHalf + 3.5f, roofLow, tops, stone * 0.88f);
+                }
+                float firstTop = segTop[0];
                 Vector3 face = l.P[mouth] - flatF * 1.3f;
-                float faceBase = l.P[mouth].y - 0.6f, faceTop = firstTop + 0.6f, lintelLow = l.P[mouth].y + TunnelHigh;
-                foreach (int sx in new[] { -1, 1 })
-                    OBox(portal, L(new Vector3(face.x, (faceBase + faceTop) * 0.5f, face.z) + Rr * (sx * (TunnelHalf + 1.9f))), Rr, Vector3.up, flatF, 1.9f, (faceTop - faceBase) * 0.5f, 1.4f, stone);
-                OBox(portal, L(new Vector3(face.x, (lintelLow + faceTop) * 0.5f, face.z)), Rr, Vector3.up, flatF, TunnelHalf + 0.05f, (faceTop - lintelLow) * 0.5f, 1.4f, stone * 0.92f);
+                float faceTop = firstTop + 0.6f, lintelLow = l.P[mouth].y + TunnelHigh;
+                // the headwall: one plate 2.8 m deep with the lining's own arch as its opening (a rectangular opening left
+                // the spandrels over the arch open into the hood's hollow, a slit of daylight), down 2.6 m below the bed
+                ArchPlate(portal, L(face), Rr, flatF, TunnelHalf + 3.8f, -1.6f, faceTop - l.P[mouth].y, 2.8f, ring, stone);
                 OBox(portal, L(new Vector3(face.x, faceTop + 0.2f, face.z) - flatF * 0.2f), Rr, Vector3.up, flatF, TunnelHalf + 4.2f, 0.2f, 1.8f, dark);
+                WinterIsleSeams.Opening("rail portal", l.P[mouth] - flatF * 2.7f, flatF, TunnelHalf - 0.6f, l.P[mouth].y + 0.35f, l.P[mouth].y + TunnelHigh - 0.5f, 4f, 2.7f + 12f);
                 OBox(portal, L(new Vector3(face.x, lintelLow + 0.9f, face.z) - flatF * 1.45f), Rr, Vector3.up, flatF, 1.6f, 0.4f, 0.05f, cream);      // a name board
                 Vector3 pl = new Vector3(face.x, lintelLow + 1.9f, face.z) - Rr * (TunnelHalf + 2.6f) - flatF * 1.5f, pr = new Vector3(face.x, lintelLow + 1.9f, face.z) + Rr * (TunnelHalf + 2.6f) - flatF * 1.5f;
                 Kit.LightString(b, "Rail Portal Lights " + (portals + 1), new List<Vector3> { L(pl), L(pr) }, 0.4f, 0.4f, false, false, 700 + portals);
@@ -452,25 +591,48 @@ public static class WinterIsleRail
             // snow galleries where the ground over a tunnel is thin (Classify cut it away there): a stone roof over the bore
             // and a wall each side up to the ground on that side, so the hole in the hillside is closed and nothing stands in
             // the bore (the portals' own hoods cover each tunnel's first 16 m)
+            // (each run of gallery swept in one piece; where the island heaped ground over a thin stretch, none is built)
+            var galRun = new List<int>();
+            void EmitGallery()
+            {
+                if (galRun.Count >= 2)
+                {
+                    // (a point further each way, while still in the tunnel: each thin point's cut reaches 2 m past it)
+                    int before = l.W(galRun[0] - 1), after = l.W(galRun[galRun.Count - 1] + 1);
+                    if (l.Kind[before] == 1 && before != galRun[0]) galRun.Insert(0, before);
+                    if (l.Kind[after] == 1 && after != galRun[galRun.Count - 1]) galRun.Add(after);
+                    var local = new List<Vector3>(); var wallLow = new List<float>(); var roofLow = new List<float>(); var roofTop = new List<float>();
+                    var topL = new List<float>(); var topR = new List<float>();
+                    for (int g = 0; g < galRun.Count; g++)
+                    {
+                        Vector3 p = l.P[galRun[g]];
+                        Vector3 r = Right(l, galRun[g]);
+                        float rl = p.y + TunnelHigh + 0.2f, rt = rl + 1.3f;
+                        local.Add(L(p)); wallLow.Add(p.y - 1.6f - root.y); roofLow.Add(rl - root.y); roofTop.Add(rt - root.y);
+                        foreach (int sx in new[] { -1, 1 })
+                        {
+                            float top = rt;
+                            for (float s = TunnelHalf - 1f; s <= TunnelHalf + 3.51f; s += 1.5f)
+                                top = Mathf.Max(top, Ground(new Vector2(p.x + r.x * s * sx, p.z + r.z * s * sx)) + 0.4f);
+                            (sx < 0 ? topL : topR).Add(top - root.y);
+                        }
+                    }
+                    Kit.SweepBox(portal, local, -TunnelHalf - 3.5f, -TunnelHalf - 0.3f, wallLow, topL, stone * 0.9f);
+                    Kit.SweepBox(portal, local, TunnelHalf + 0.3f, TunnelHalf + 3.5f, wallLow, topR, stone * 0.9f);
+                    Kit.SweepBox(portal, local, -TunnelHalf - 3.5f, TunnelHalf + 3.5f, roofLow, roofTop, stone * 0.86f);
+                    galleries += galRun.Count - 1;
+                }
+                galRun.Clear();
+            }
             for (int i = 0; i < l.N - (l.Closed ? 0 : 1); i++)
             {
                 int i1 = l.W(i + 1);
-                if (!(l.Thin[i] || l.Thin[i1]) || l.Kind[i] != 1 || l.Kind[i1] != 1 || Mathf.Min(l.Inside[i], l.Inside[i1]) < 16f) continue;
-                Vector3 a = l.P[i], z = l.P[i1], mid = (a + z) * 0.5f;
-                Vector3 f = new Vector3(z.x - a.x, 0f, z.z - a.z).normalized, r = Vector3.Cross(Vector3.up, f).normalized;
-                float roofLow = Mathf.Max(a.y, z.y) + TunnelHigh + 0.2f, roofTop = roofLow + 1.3f;
-                float baseY = Mathf.Min(a.y, z.y) - 0.6f, half = (z - a).magnitude * 0.5f + 0.15f;
-                foreach (int sx in new[] { -1, 1 })
-                {
-                    float top = roofTop;
-                    for (float s = TunnelHalf - 1f; s <= TunnelHalf + 3.51f; s += 1.5f)
-                        foreach (Vector3 q in new[] { a, mid, z })
-                            top = Mathf.Max(top, Ground(new Vector2(q.x + r.x * s * sx, q.z + r.z * s * sx)) + 0.4f);
-                    OBox(portal, L(new Vector3(mid.x, (baseY + top) * 0.5f, mid.z) + r * (sx * (TunnelHalf + 1.9f))), r, Vector3.up, f, 1.6f, (top - baseY) * 0.5f, half, stone * 0.9f);
-                }
-                OBox(portal, L(new Vector3(mid.x, (roofLow + roofTop) * 0.5f, mid.z)), r, Vector3.up, f, TunnelHalf + 3.5f, (roofTop - roofLow) * 0.5f, half, stone * 0.86f);
-                galleries++;
+                bool gallery = (l.Thin[i] && !l.Heaped[i] || l.Thin[i1] && !l.Heaped[i1]) && l.Kind[i] == 1 && l.Kind[i1] == 1 && Mathf.Min(l.Inside[i], l.Inside[i1]) >= 16f;
+                if (!gallery) { EmitGallery(); continue; }
+                if (galRun.Count == 0) galRun.Add(i);
+                galRun.Add(i1);
             }
+            EmitGallery();
             // stations: a platform beside each track (each side of a single track), a shelter on each, lamps and lights,
             // ramps at the platforms' ends
             for (int s = 0; s < l.Stops.Count; s++)
@@ -535,7 +697,7 @@ public static class WinterIsleRail
         b.MeshPiece("Rail Steel", steel.ToMesh(), bare, false);
         if (bents > 0) b.MeshPiece("Rail Trestles", trestle.ToMesh(), snowy, true);
         if (tunnelPoints > 0) b.MeshPiece("Rail Tunnels", tunnel.ToMesh(), b.ShaderMaterial("BWM/Mine", "Rail Tunnel"), true);
-        if (portals > 0) b.MeshPiece("Rail Portals", portal.ToMesh(), snowy, true);
+        if (portals > 0) b.MeshPiece("Rail Portals", portal.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Rail Stone", m => Kit.SetStone(m)), true);
         b.MeshPiece("Rail Platforms", station.ToMesh(), snowy, true);
         b.MeshPiece("Rail Lamps", glow.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); }), false);
         // the host's orders travel to everyone through this script's synced text (see RailControl.cs)

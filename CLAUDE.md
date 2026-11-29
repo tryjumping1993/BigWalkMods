@@ -233,18 +233,20 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   search keeps new puzzles off it. So after adding or moving a puzzle, rebuild `WinterIsle` too: that is what
   clears its trees and lays its path. `TheTreePuzzle.cs` is the gourd tower in the plaza
   (`WinterIslePuzzle.Plaza`), one plinth per puzzle.
-- **The lowlands' trees are thinner by a third** (the user, 2026-11-24: "decrease the overall tree density in the
-  lowlands by 33% to accommodate walking around"): `WinterIsleDressing.Thinned` leaves out one tree in three on ground
-  below 45 m (fading out by 65 m, where the trees have a gap of their own below the mountain's forest): our firs,
-  spruces, pines and birches, the saplings under them, the stands across the trails, and the game's dead trees; not
-  bushes, logs or rocks, and not the wall of firs right along a ski run. Which trees go is decided by each place's
-  own number, and the build's run of random numbers goes on as if the tree stood, so nothing else on the island moved
-  (the old and new lists compared: 6,105 of 18,133 trees below 45 m gone, 33.7 %; no
-  entry added or moved). **The "ski forest" is most of the lowland's woods:** `Land.Forest` (`SkiForest`) has no outer
-  edge, so east of the mountain it plants everything above 16 m, twice over; leaving it out of the thinning left out
-  1,539 trees of 18,000. The same 100 m straight through the wood at -900, -1512 to -1612 (`tools\perf\walk.ps1`,
-  walking): 116 s and stuck five times before, 91 s and three times after. Rebuild Island Gear after the island
-  (its firework posts read the dressing).
+- **The lowlands' trees are thinner by two thirds** (the user, 2026-11-24: "decrease the overall tree density in the
+  lowlands by 33% to accommodate walking around"; 2026-11-28: "lowering the tree density further in the lowland", half
+  of what was left): `WinterIsleDressing.Thinned` (`Thinning` 2/3) leaves out two trees in three on ground below 45 m
+  (fading out by 65 m, where the trees have a gap of their own below the mountain's forest): our firs, spruces, pines and
+  birches, the saplings under them, the stands across the trails, the game's dead trees, and since 2026-11-29 its fallen
+  logs and stumps (with the trees gone they were what fenced a walker in); not bushes or rocks, and not the wall of firs
+  right along a ski run. Which go is decided by each place's own number (the test is monotone: whatever went at a third
+  is still gone), and the build's run of random numbers goes on as if the tree stood, so nothing else on the island
+  moved. **The "ski forest" is most of the lowland's woods:** `Land.Forest` (`SkiForest`) has no outer edge, so east of
+  the mountain it plants everything above 16 m, twice over. The same 100 m straight through the wood at -900, -1512 to
+  -1612 (`tools\perf\walk.ps1`, walking): 116 s and stuck five times with every tree, 91 s and three at a third (2026-11-24),
+  82 s and twice on 2026-11-29 before the second thinning, then 114 s and seven times with two thirds gone but the logs
+  left: stuck at the same seven logs on two walks. Rebuild Island Gear and Advent Trail after the island (they read the
+  dressing).
 - **The mine** (`WinterIsleMine.cs`, built by the island's pack): one low single-track line (2.9 m wide, 1.75 m
   high: a seated rider clears it, on foot it is a crouch) that runs under the whole island and surfaces at about
   thirteen stations, plus one big hall under the summit. The stations are placed and the line routed by the
@@ -646,7 +648,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   `Room Light <n> <hex colour> <range> <intensity>` that `winterwalk\RoomLights.cs` turns into point lights within
   70 m of the camera. Pictures and surfaces (brick, oak, beadboard, steel, the signs, cats, chalkboards, ovens...) are
   one 4096 atlas with a normal map and gloss in alpha, `tools\pizzeria_art.py` (layout and each surface's real repeat
-  size in `CastIronAtlas.json`); the user's logo (`toolsrt\cast-iron-logo.png`) is also a decal centred on its
+  size in `CastIronAtlas.json`); the user's logo (`tools\art\cast-iron-logo.png`) is also a decal centred on its
   lettering, `tools\pizzeria_logo.py`. Those PNGs are not committed: `bwm.ps1 build` regenerates them when a script is
   newer. Glass and the window's logo use `BWM/Picture` with `_AlphaMode` 1 (alpha is opacity, transparent queue).
   The outer walls stop 2 cm short of the rooms' wall planes: coplanar faces z-fight in the game. Seats at the bar,
@@ -777,6 +779,41 @@ started, and how many GB the game had read by then and how fast: a few tens of M
 cached, see "Start-up" below). F8 (`MarkKey`) marks a moment with a screenshot and both counts;
 `game 'set?path=WinterWalk.DiagDriver.TestMark&value=true'` does it without a keyboard. Players send
 `Send-Logs.cmd` (in the zip) output: one zip on their Desktop. Config `[Debug]` in `bwm.winterwalk.cfg`.
+
+## Edges where the ground meets what is built (visual bugs)
+
+The players' F8 marks of 2026-11-28 were nearly all one kind of fault: the island's ground meeting something built
+into it. The system for them (2026-11-29):
+- **Each mark names what it shows:** `Diag.Crosshair` logs every collider on the ray from the screen's middle (any
+  layer, triggers too) with its renderer, mesh, material and shader, and every renderer whose box that ray enters within
+  60 m (meshes with no collider). `DiagDriver.TestMark` runs it without a keyboard.
+- **The ledger:** `tools\bugs\marks.py` collects marks from session logs (ours, or a player's unpacked Send-Logs) into
+  `docs\visual-bugs\ledger.json` (pose, hour, probe, screenshot copied small to `shots\bugs\`; category, cause, fix and
+  status written by hand). `reshoot.py [keys] --tag day|after [--probe]` shoots each mark again from its logged pose
+  (teleporting the player there first: the sky and lamps go by the player's camera); `sheet.py --tag after` lays them
+  out; `build.py` writes the page for the artifact "Winter Isle Visual Bugs" (`shots\bugs-site\`).
+- **The build's checks** (`WinterIsleSeams`, run at the end of the island's build; every find in `logs\seams.tsv`,
+  `tools\bugs\seams.py` matches them to the ledger's marks, `spots.py --check L1 --top 8` shoots the biggest clusters):
+  L1 a cut edge of the ground with nothing built beside it reaching its height; L2 ground within the band of a shed's,
+  platform's or hood's top (neither clearly over nor under); L3 wedges between boxes laid one per segment (generators
+  report through `BoxJoint`); L4 a steep facet of ground on a cut's edge with nothing beside it, a spike, a bad height;
+  L5 untextured upright faces by piece; L6 ground standing in a tunnel's opening (`Opening`, registered by each mouth).
+  Each was first run on the unfixed island and found its mark (2, 5, 7, 8, 9) before its counts were trusted.
+- **The seam sweep:** `tools\bugs\sweep.py [rail] [mine]` shoots every rail and mine mouth from two sides into contact
+  sheets (`shots\bugs\sweep-*.jpg`), the mouths read from the line files. Look at them after any change to cuts, portals
+  or sheds.
+- **The rules that came out of it:** a cut stops inside whatever covers it (a portal's cut by cell middles behind its
+  headwall's face, `PortalCut`; sheds swept one point past each end of their cut rows); a rail portal is one arched
+  plate (`ArchPlate`) with the lining starting inside it and a level apron at bench height up to and 2.5 m behind it;
+  hoods, galleries and sheds are swept in one piece (`Kit.SweepBox`, mitred, no wedges); ground over a shed is heaped up
+  to its mouth's wall, never left in the band of its roof (`WinterIsleMine.InFrontOfMouth`); thin rail tunnel whose bank
+  would be under 4 m is heaped over rather than galleried (4 of 16 on 2026-11-29); a station mouth's wall is plain dressed
+  stone, 4.4 m each side and 2.5 m under the floor; nothing of the dressing within 6 m of a cut (`cutNear`); built stone
+  takes `Kit.SetStone` (BWM/Snowy's `_StoneTex`, `tools\stonetex.py`, triplanar in metres, a neutral shade colour
+  `_StoneShade` instead of the snow's lilac); inside a pad puzzle's flat the island draws its ground 4 cm under the pad's
+  top (each build writes `padTop` into its `site.json`; `PuzzleBuilder.PadTops`). Counts on 2026-11-29 after the fixes:
+  L3 0, L6 6 of 56; L1 about 560 and L2 about 700, nearly all where a rail tunnel opens onto a trestle over the western
+  cliffs (the headwall's skirt cannot reach ground that far down): left for the island's shrink, which rebuilds them.
 
 ## Measuring performance
 

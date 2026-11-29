@@ -94,7 +94,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         (new[] { new Vector3(-1460f, 22f, -1330f), new Vector3(-1310f, 44f, -1380f), new Vector3(-1160f, 30f, -1350f) }, 90f),
     };
     public static readonly Vector2 Lake = new Vector2(-822f, -1012f);
-    public const float LakeRadius = 32f, LakeLevel = 1f;
+    public const float LakeRadius = 32f, LakeLevel = 1f, LakeShore = 1.75f;
     static readonly Vector2[] Gorge = { new Vector2(-868f, -712f), new Vector2(-815f, -668f), new Vector2(-760f, -660f), new Vector2(-718f, -632f), new Vector2(-690f, -596f) };
     const float GorgeDepth = 9f;
     // The creek's bed: (x, floor height, z), falling all the way from the high valley to the sea
@@ -635,9 +635,17 @@ public sealed class WinterIslePuzzle : PuzzleDef
         float toCreek = ToLine(p, Creek, out float bed);
         if (toCreek < 17f && y > bed) y = Mathf.Lerp(bed, y, Smooth((toCreek - 3.5f) / 12f));
 
-        // the lake's hollow
+        // the lake's hollow: its bed under the ice 0.35 m lower than the ice's top (the ice is what players walk on), and
+        // round it a low shore that rises to LakeShore within 6 m: the ground's shader paints everything under about 1.35 m
+        // as the sea's wet shingle, and the lake at 1 m had a dark ring round it (a player's F8 mark at -833, -1025)
         float toLake = (p - Lake).magnitude;
         if (toLake < LakeRadius + 18f) y = Mathf.Lerp(LakeLevel, y, Smooth((toLake - LakeRadius) / 18f));
+        if (toLake < LakeRadius + 24f)
+        {
+            float rim = Mathf.Lerp(LakeShore, LakeLevel, Smooth((toLake - LakeRadius - 6f) / 18f));
+            float shore = Mathf.Lerp(LakeLevel - 0.35f, rim, Smooth((toLake - LakeRadius - 1f) / 5f));      // (it meets the ice's top at the ice's edge, R + 3)
+            y = toLake < LakeRadius + 3f ? shore : Mathf.Max(y, shore);
+        }
         return y;
     }
 
@@ -1319,6 +1327,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         if (!rail) Debug.LogWarning("[BWM] Winter Isle: no railway (unity/Land/WinterIsle.rail: run tools\\railroute.py)");
         var sites = new List<Vector2>();
         var flats = new List<(Vector2 at, float radius, float blend)> { (Plaza, PlazaRadius, 16f), (Summit, SummitRadius, 14f), (GondolaBottom, 10f, 9f) };
+        var flatPad = new Dictionary<int, float>();      // flat -> the top of its puzzle's pad over the flat's level (PuzzleBuilder.PadTops)
         // the mine's portals: where each tunnel's line meets the mountainside, with a level apron outside
         {
             Vector2 Bearing(float a) => new Vector2(Mathf.Cos(a), Mathf.Sin(a));
@@ -1380,6 +1389,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 if (hq > 0f) drop = Mathf.Max(drop, Mathf.Abs(hq - centre));
             }
             flats.Add((at, site.z + 2f, Mathf.Clamp(drop * 1.5f, 10f, 36f)));
+            if (b.PadTops.TryGetValue(at, out float padTop)) flatPad[flats.Count - 1] = padTop;
         }
         if (rail) flats.Add((WinterIsleRail.TowerSpot(out _), 8f, 6f));      // the train tower's ground, beside the Plaza Halt
         var level = new float[flats.Count];
@@ -1888,8 +1898,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
             Vector2 finishAt = PisteFinish(out _, out _);
             for (float t = 0f; t <= 1f; t += 0.02f) structures.Add((Vector2.Lerp(SkiLiftBottom, finishAt, t), 6f));      // a clear way from the finish to the lift
         }
+        bool[] cutNear = null;      // (set once the cuts are final: within 6 m of a cell the ground is left out of)
         bool Free(Vector2 p, float margin)      // clear of paths, the plaza, the lake, structures and every puzzle site
         {
+            if (cutNear != null && cutNear[Cell_(p)]) return false;      // nothing over or beside a hole in the ground (trees stood 49 m over the void there)
             if (PathDistance(p) < 3.5f + margin || (p - Plaza).magnitude < PlazaRadius + margin || (p - Lake).magnitude < LakeRadius + 6f + margin) return false;
             if (MountainHeight(p) > 4f && Piste(p) > 0.3f) return false;      // the pistes are kept clear; the ribs between them take rocks and trees
             foreach (var s in structures) if ((p - s.at).magnitude < s.radius + margin) return false;
@@ -2184,12 +2196,129 @@ public sealed class WinterIslePuzzle : PuzzleDef
                         int sk = sj * row + si;
                         if (float.IsNaN(height[sk])) continue;
                         Vector2 sp = At(sk);
-                        if (InStation(sp, 6.5f)) continue;
+                        // (right up to the mouth's wall, but never out over the open track: kept 6.5 m off the station's track
+                        // until 2026-11-29, the heap stopped short of every mouth and its sloping side met the shed's roof in
+                        // facets, the ground through the roof here and cut away there, players' F8 marks at -753, -990 and
+                        // -871, -2239)
+                        // (and not 2.5 m off the station's track either: that left a strip right behind the mouth's wall in
+                        // the band of the shed's bore, which MarkCuts then cut, a pit behind the wall at -569, -750)
+                        if (WinterIsleMine.InFrontOfMouth(sp)) continue;
                         float wanted = need - Mathf.Max(0f, (sp - shed.at).magnitude - 4.5f) * 0.55f + (Mathf.PerlinNoise(sp.x * 0.08f, sp.y * 0.08f) - 0.5f) * 0.4f;
                         if (wanted > height[sk]) { height[sk] = wanted; bermed++; }
                     }
             }
             Debug.Log("[BWM] Winter Isle: ground heaped over the mine's sheds at " + bermed + " points");
+            // Each station mouth's apron: level with the station's floor from 6 m out to 1.5 m behind the mouth's wall,
+            // 3 m wider than the bore each side. The 3 m grid ramped from the flat up to the heap across the wall's plane,
+            // and up to half a metre of snow stood in the track's way at most mouths (WinterIsleSeams L6, 2026-11-29)
+            {
+                int mineAproned = 0;
+                foreach (var (m, outwards, floor, shed) in WinterIsleMine.StationMouths())
+                {
+                    // (behind the wall only where a shed starts at the mouth: its cut and roof take the rise to the heap;
+                    // in a mouth with rock over it the lowered strip let the hillside's slope down into the bore)
+                    float behind = shed ? -1.5f : 0.3f;
+                    Vector2 across = new Vector2(outwards.y, -outwards.x);
+                    int ci = Mathf.RoundToInt((m.x - X0) / Cell), cj = Mathf.RoundToInt((m.y - Z0) / Cell);
+                    for (int nj = -4; nj <= 4; nj++)
+                        for (int ni = -4; ni <= 4; ni++)
+                        {
+                            int i2 = ci + ni, j2 = cj + nj;
+                            if (i2 < 0 || j2 < 0 || i2 > nx || j2 > nz) continue;
+                            int k2 = j2 * row + i2;
+                            if (!(height[k2] > floor - 0.05f)) continue;
+                            Vector2 d = At(k2) - m;
+                            float outAlong = Vector2.Dot(d, outwards), side = Mathf.Abs(Vector2.Dot(d, across));
+                            if (outAlong < behind || outAlong > 6f || side > WinterIsleMine.HalfWidth + 3f) continue;
+                            height[k2] = floor - 0.05f; mineAproned++;
+                        }
+                }
+                Debug.Log("[BWM] Winter Isle mine: the mouths' aprons lowered " + mineAproned + " points of ground to the floor");
+            }
+            // The railway's thin stretches of tunnel (Classify roofed them as stone galleries over a cut): where the bank
+            // they need is low, the ground is heaped over them as over the mine's sheds and they are built as ordinary
+            // tunnel. A gallery's walls stood 0.4 m out of the snow as flat stone (a player's F8 mark at -675, -1017).
+            // Deeper dips keep their gallery. Not within a tunnel's first 16 m (the portal's hood), nor near open track.
+            if (rail)
+            {
+                int heapedRuns = 0, galleryRuns = 0, raised = 0; float worstHeap = 0f;
+                void Decide(RailLine l, List<int> run)
+                {
+                    float most = 0f;
+                    foreach (int i in run)
+                    {
+                        float need = WinterIsleRail.GalleryRoofTop(l, i) + 0.6f, lowest = float.MaxValue;
+                        Vector2 c = l.Flat(i), along = (l.Flat(i + 1) - l.Flat(i - 1)).normalized, side = new Vector2(along.y, -along.x);
+                        for (float s = -WinterIsleRail.TunnelHalf - 3.5f; s <= WinterIsleRail.TunnelHalf + 3.51f; s += 1.5f)
+                        {
+                            float g = HeightAt(c + side * s);
+                            lowest = Mathf.Min(lowest, float.IsNaN(g) ? 0f : g);
+                        }
+                        most = Mathf.Max(most, need - lowest);
+                    }
+                    if (most > 4f) { galleryRuns++; return; }
+                    heapedRuns++; worstHeap = Mathf.Max(worstHeap, most);
+                    foreach (int i in run)
+                    {
+                        WinterIsleRail.SetHeaped(l, i);
+                        float need = WinterIsleRail.GalleryRoofTop(l, i) + 0.6f;
+                        Vector2 c = l.Flat(i);
+                        int ci = Mathf.RoundToInt((c.x - X0) / Cell), cj = Mathf.RoundToInt((c.y - Z0) / Cell);
+                        for (int dj = -7; dj <= 7; dj++)
+                            for (int di = -7; di <= 7; di++)
+                            {
+                                int i2 = ci + di, j2 = cj + dj;
+                                if (i2 < 0 || j2 < 0 || i2 > nx || j2 > nz) continue;
+                                int k2 = j2 * row + i2;
+                                if (float.IsNaN(height[k2])) continue;
+                                Vector2 sp = At(k2);
+                                if (WinterIsleRail.NearOpenTrack(sp, 9f)) continue;
+                                float d = (sp - c).magnitude;
+                                float wanted = need - Mathf.Max(0f, d - WinterIsleRail.TunnelHalf - 4.5f) * 0.55f + (Mathf.PerlinNoise(sp.x * 0.08f, sp.y * 0.08f) - 0.5f) * 0.4f;
+                                if (wanted > height[k2]) { height[k2] = wanted; raised++; }
+                            }
+                    }
+                }
+                foreach (RailLine l in WinterIsleRail.Lines)
+                {
+                    var run = new List<int>();
+                    bool Gallery(int i) => l.Thin[i] && l.Kind[i] == 1 && l.Inside[i] >= 16f;
+                    int first = 0;
+                    if (l.Closed) { while (first < l.N && Gallery(first)) first++; if (first == l.N) first = 0; }
+                    for (int s = 0; s <= l.N; s++)
+                    {
+                        int i = l.Closed ? l.W(first + s) : s;
+                        if (s < l.N && Gallery(i)) { run.Add(i); continue; }
+                        if (run.Count > 0) { Decide(l, run); run = new List<int>(); }
+                    }
+                }
+                WinterIsleRail.RecutThin();
+                // Each portal's apron: the bench carried level right up to the headwall and 2.5 m behind it, 2.5 m wider
+                // than the bore each side. The bench fades over a tunnel's first 12 m, so the 3 m grid's points at the face
+                // still held the hillside, and the fine ground between them and the bench stood as near-vertical facets
+                // across the opening (players' F8 mark at -722, -967; the seam sweep found them at most portals)
+                int aproned = 0;
+                foreach (var (at, inward) in WinterIsleRail.PortalMouths())
+                {
+                    Vector2 m = new Vector2(at.x, at.z), across = new Vector2(inward.y, -inward.x);
+                    float bench = at.y - WinterIsleRail.BenchBelow;
+                    int ci = Mathf.RoundToInt((m.x - X0) / Cell), cj = Mathf.RoundToInt((m.y - Z0) / Cell);
+                    for (int nj = -5; nj <= 5; nj++)
+                        for (int ni = -5; ni <= 5; ni++)
+                        {
+                            int i2 = ci + ni, j2 = cj + nj;
+                            if (i2 < 0 || j2 < 0 || i2 > nx || j2 > nz) continue;
+                            int k2 = j2 * row + i2;
+                            if (!(height[k2] > bench)) continue;
+                            Vector2 d = At(k2) - m;
+                            float along = Vector2.Dot(d, inward), side = Mathf.Abs(Vector2.Dot(d, across));
+                            if (along < -7f || along > 2.5f || side > WinterIsleRail.TunnelHalf + 2.5f) continue;
+                            height[k2] = bench; aproned++;
+                        }
+                }
+                Debug.Log("[BWM] Winter Isle railway: the portals' aprons lowered " + aproned + " points of ground to the bench");
+                Debug.Log("[BWM] Winter Isle railway: " + heapedRuns + " thin stretches of tunnel heaped over (banks up to " + Sdk.F(worstHeap) + " m, " + raised + " points raised), " + galleryRuns + " left as stone galleries");
+            }
             float worstOver = 0f, worstUnder = 0f; Vector3 overAt = Vector3.zero, underAt = Vector3.zero;
             foreach (Vector3 st in stationTrack)
             {
@@ -2203,6 +2332,25 @@ public sealed class WinterIslePuzzle : PuzzleDef
         CloseCoast("the mine's snow banks");
         WinterIsleMine.MarkCuts(HeightAt);      // (the ground is final from here: where it would stand in a shed's bore it is left out)
         CrystalCavernPuzzle.MarkCuts(HeightAt);  // ...and in the mouth of the Crystal Cavern
+        {
+            // the grid's cells within 6 m of a cut, which the dressing keeps off (Free)
+            cutNear = new bool[count];
+            int near = 0;
+            foreach (var cells in new[] { WinterIsleMine.CutCells(), WinterIsleRail.CutCells() })
+                foreach (Vector2 c in cells)
+                {
+                    int ci = Mathf.RoundToInt((c.x - X0) / Cell), cj = Mathf.RoundToInt((c.y - Z0) / Cell);
+                    for (int nj = -3; nj <= 3; nj++)
+                        for (int ni = -3; ni <= 3; ni++)
+                        {
+                            int i2 = ci + ni, j2 = cj + nj;
+                            if (i2 < 0 || j2 < 0 || i2 > nx || j2 > nz) continue;
+                            int k2 = j2 * row + i2;
+                            if (!cutNear[k2] && (At(k2) - c).magnitude < 6f) { cutNear[k2] = true; near++; }
+                        }
+                }
+            Debug.Log("[BWM] Winter Isle: " + near + " points of ground within 6 m of a cut, kept clear of dressing");
+        }
         // Woods: a few dense stands that the trails run through (alternately fir and birch), so that a walker is
         // sometimes among close trunks instead of always in the open
         var woods = new List<(Vector2 at, float radius, bool birch)>();
@@ -2382,11 +2530,24 @@ public sealed class WinterIslePuzzle : PuzzleDef
             int k = cj * row + ci;
             var p = new Vector2(X0 + fi * Cell / Sub, Z0 + fj * Cell / Sub);
             fineIndex[f] = verts.Count;
-            verts.Add(new Vector3(p.x - root.x, HeightIn(ci, cj, tx, tz) - root.y, p.y - root.z));
+            float y = HeightIn(ci, cj, tx, tz);
+            // in a site whose puzzle stands on a pad, the ground is drawn 4 cm under the pad's top (the pad's edge stood
+            // 0.25-0.3 m out of the snow, its sides and its own snow showing: a player's F8 mark at Midnight Finale); the
+            // height grid (and so every puzzle's root) keeps the flat's level
+            foreach (var fp in flatPad)
+            {
+                var fl = flats[fp.Key];
+                float d = (p - fl.at).magnitude;
+                if (d < fl.radius + fl.blend) y += (fp.Value - 0.04f) * (1f - Smooth((d - fl.radius) / fl.blend));
+            }
+            verts.Add(new Vector3(p.x - root.x, y - root.y, p.y - root.z));
             uvs.Add(Vector2.Lerp(Vector2.Lerp(under[k], under[k + 1], tx), Vector2.Lerp(under[k + row], under[k + row + 1], tx), tz));
             colors.Add(Color.Lerp(Color.Lerp(tint[k], tint[k + 1], tx), Color.Lerp(tint[k + row], tint[k + row + 1], tx), tz));
             return fineIndex[f];
         }
+        int fineCols = nx * Sub, fineRows = nz * Sub;
+        var fineKept = new bool[fineCols * fineRows];
+        var fineCut = new bool[fineCols * fineRows];
         for (int j = 0; j < nz; j++)
             for (int i = 0; i < nx; i++)
             {
@@ -2396,12 +2557,19 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     {
                         int fi = i * Sub + si, fj = j * Sub + sj;
                         Vector2 fineAt = new Vector2(X0 + (fi + 0.5f) * Cell / Sub, Z0 + (fj + 0.5f) * Cell / Sub);
-                        if (WinterIsleMine.InCut(fineAt) || WinterIsleRail.InCut(fineAt)) continue;      // the mine's open cuts, the railway's portals
+                        if (WinterIsleMine.InCut(fineAt) || WinterIsleRail.InCut(fineAt)) { fineCut[fj * fineCols + fi] = true; continue; }      // the mine's open cuts, the railway's portals
+                        fineKept[fj * fineCols + fi] = true;
                         int a = Vertex(fi, fj, i, j), bb = Vertex(fi + 1, fj, i, j), c = Vertex(fi, fj + 1, i, j), d = Vertex(fi + 1, fj + 1, i, j);
                         tris.Add(a); tris.Add(c); tris.Add(bb);
                         tris.Add(bb); tris.Add(c); tris.Add(d);
                     }
             }
+        {
+            // the ground as drawn, for the build's checks of its edges (WinterIsleSeams, run when every piece is built)
+            var fineHeights = new float[fw * (fineRows + 1)];
+            for (int f = 0; f < fineHeights.Length; f++) fineHeights[f] = fineIndex[f] >= 0 ? verts[fineIndex[f]].y + root.y : float.NaN;
+            WinterIsleSeams.SetGround(X0, Z0, Cell / Sub, fineCols, fineRows, fineKept, fineCut, fineHeights);
+        }
         var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
         mesh.SetVertices(verts);
         mesh.SetTriangles(tris, 0);
@@ -2766,15 +2934,16 @@ public sealed class WinterIslePuzzle : PuzzleDef
 
         // 8. Ice: the lake, and the creek above and below it (sheets just over the beds players walk on)
         var ice = new MeshBuilder();
+        var lakeIce = new MeshBuilder();      // the lake's and the creek's: solid, players walk on them (the lake's bed lies 0.35 m under)
         var iceColor = new Color(0.62f, 0.80f, 0.93f);
-        Kit.AddDisc(ice, new Vector3(Lake.x - root.x, LakeLevel - 0.3f - root.y, Lake.y - root.z), LakeRadius + 3f, 0.34f, iceColor, 72);
+        Kit.AddDisc(lakeIce, new Vector3(Lake.x - root.x, LakeLevel - 0.3f - root.y, Lake.y - root.z), LakeRadius + 3f, 0.34f, iceColor, 72);
         for (int s = 0; s + 1 < Creek.Length; s++)
         {
             Vector3 a = Creek[s], c = Creek[s + 1];
             Vector2 dir = new Vector2(c.x - a.x, c.z - a.z).normalized, side = new Vector2(dir.y, -dir.x) * 4.2f;
-            Vector3 A(Vector3 q, float sign) => new Vector3(q.x + side.x * sign - root.x, Mathf.Max(q.y, 0.05f) + 0.06f - root.y, q.z + side.y * sign - root.z);
-            ice.Quad(A(a, -1f), A(c, -1f), A(c, 1f), A(a, 1f), iceColor);
-            ice.Quad(A(a, 1f), A(c, 1f), A(c, -1f), A(a, -1f), iceColor);
+            Vector3 A(Vector3 q, float sign) => new Vector3(q.x + side.x * sign - root.x, Mathf.Max(q.y, 0.05f) + 0.12f - root.y, q.z + side.y * sign - root.z);
+            lakeIce.Quad(A(a, -1f), A(c, -1f), A(c, 1f), A(a, 1f), iceColor);
+            lakeIce.Quad(A(a, 1f), A(c, 1f), A(c, -1f), A(a, -1f), iceColor);
         }
         // floes: plates of ice drifting in the bays, thickest close in, each a little tilted to the swell
         {
@@ -2826,7 +2995,11 @@ public sealed class WinterIslePuzzle : PuzzleDef
             }
             Debug.Log("[BWM] Winter Isle: " + shoreIce + " plates of shore ice");
         }
-        b.MeshPiece("Ice", ice.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Ice", m => { m.SetFloat("_SnowLine", 1.02f); m.SetFloat("_SnowNoise", 0.9f); m.SetFloat("_SnowEdge", 0.05f); }), false);
+        // (a light dusting with soft edges: with _SnowNoise 0.9 and a hard edge, half of the lake's top was crisp white blobs
+        // a foot across, a player's F8 mark at -833, -1025)
+        Material iceMaterial = b.ShaderMaterial("BWM/Snowy", "Ice", m => { m.SetFloat("_SnowLine", 1.06f); m.SetFloat("_SnowNoise", 0.4f); m.SetFloat("_SnowEdge", 0.22f); });
+        b.MeshPiece("Ice", ice.ToMesh(), iceMaterial, false);
+        b.MeshPiece("Lake Ice", lakeIce.ToMesh(), iceMaterial, true);
 
         // 9. Our own trees: firs, slim spruces and bare birches (WinterIsleDressing.TreeModels), each model with a
         // lighter version for distance; every such tree on the island is one of them, turned and scaled a little
@@ -3905,6 +4078,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
 
         b.Empty("Debug Teleport", topAt.x - root.x, topAt.y - root.z, top + 2f - root.y, false);
         Sdk.Set(b.Puzzle, "debugTeleport", b.Root.transform.Find("Debug Teleport"));
+
+        WinterIsleSeams.Run(b.Root.transform);      // the checks of where the ground meets what is built into it
 
         // Meshes that are only drawn are kept on the graphics card alone. A mesh left "readable" also stays in main
         // memory in the game, a second copy. Colliders and particle systems read theirs, so those stay as they are.

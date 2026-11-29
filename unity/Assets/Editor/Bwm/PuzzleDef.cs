@@ -92,6 +92,9 @@ namespace Bwm
 
         // Every other puzzle's remembered site as (x, z, radius), for packs that dress the land round them
         public List<Vector3> OtherSites = new List<Vector3>();
+        // ...and for those built on one level pad, its top over the site's level (by the site's x, z): the Winter Isle
+        // draws its ground in the site's flat just under it, so the pad's edge does not stand out of the snow
+        public Dictionary<Vector2, float> PadTops = new Dictionary<Vector2, float>();
 
         // The light strings this build hung, stretch by stretch (Kit.LightString records them): the two ends in the
         // world at the bulbs' mean height (the same point twice for a small ring, which shines as one point), the

@@ -78,6 +78,18 @@ function Update-BwmTreeMaps {
     if ($p.ExitCode -ne 0) { Write-Warning 'tools\treetex.py failed; the trees will be drawn without their textures.' }
 }
 
+# The built stone's texture (tools/stonetex.py): the portals', hoods', galleries' and sheds' dressed stone
+function Update-BwmStoneMaps {
+    $script = Join-Path $Repo 'tools\stonetex.py'
+    $file = Join-Path $Repo 'unity\Assets\Textures\Stone\StoneBlocks.png'
+    if ((Test-Path $file) -and (Get-Item $file).LastWriteTimeUtc -ge (Get-Item $script).LastWriteTimeUtc) { return }
+    $p = Start-Process -FilePath python -ArgumentList ('"' + $script + '"') -PassThru -NoNewWindow
+    $null = $p.Handle
+    Set-BwmAffinity $p
+    $p.WaitForExit()
+    if ($p.ExitCode -ne 0) { Write-Warning 'tools\stonetex.py failed; the built stone will be drawn without its texture.' }
+}
+
 # The pizzeria's atlas, normal map and logo decal (tools/pizzeria_art.py, tools/pizzeria_logo.py) are generated too:
 # about 30 MB of PNG for each regeneration, so they are not committed
 function Update-BwmPizzeriaArt {
@@ -116,7 +128,7 @@ function Update-BwmHowTo {
 
 function Invoke-BwmUnity([string]$Method, [string[]]$Extra) {
     if (-not (Test-Path $Unity)) { Write-Output "Unity editor not found at $Unity"; return 2 }
-    if ($Method -like 'Build*') { Update-BwmSnowMaps; Update-BwmTreeMaps; Update-BwmPizzeriaArt; Update-BwmHowTo }
+    if ($Method -like 'Build*') { Update-BwmSnowMaps; Update-BwmTreeMaps; Update-BwmStoneMaps; Update-BwmPizzeriaArt; Update-BwmHowTo }
     # (a build lane, BWM_LANE set, is its own copy of the project, so another editor on another copy is no conflict;
     # the check below still catches a second editor on this copy, by its project path in the command line)
     if ($env:BWM_LANE) {

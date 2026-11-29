@@ -83,9 +83,11 @@ public static class WinterIsleDressing
         return list;
     }
 
-    // The lowlands' trees are thinner by a third (the user, 2026-11-24: "decrease the overall tree density in the
-    // lowlands by 33% to accommodate walking around"): of the trees planted on the low shelves, one in three is left
-    // out. That goes for every kind: our firs, spruces, pines and birches, the saplings under them, the stands the
+    // The lowlands' trees are thinner by two thirds (the user, 2026-11-24: "decrease the overall tree density in the
+    // lowlands by 33% to accommodate walking around"; and 2026-11-28: "making the island more walkable by lowering the
+    // tree density further in the lowland", half of what was left): of the trees planted on the low shelves, two in
+    // three are left out. The test below is monotone in Thinning, so every tree left out at a third is still left out.
+    // That goes for every kind: our firs, spruces, pines and birches, the saplings under them, the stands the
     // trails run through, and the game's own dead trees. The lowlands are the ground below 45 m, the thinning fading out
     // by 65 m (the trees have a gap of their own there, between the lowland's woods and the mountain's forest). That
     // includes what the planting calls the ski forest: its rule (Land.Forest) has no outer edge, so it is what plants
@@ -94,7 +96,7 @@ public static class WinterIsleDressing
     // Which trees go is decided by each place's own number, not by the build's run of random numbers, and that run goes
     // on as if the tree stood (its turn is still drawn, its foot still counts as taken): so every other tree, rock and
     // plant on the island stands where it did before.
-    public const float Thinning = 1f / 3f, LowlandTo = 45f, LowlandFade = 20f;
+    public const float Thinning = 2f / 3f, LowlandTo = 45f, LowlandFade = 20f;
     static int thinned;
     static bool Thinned(Vector2 p, float ground)
     {
@@ -201,8 +203,10 @@ public static class WinterIsleDressing
         // ...nor on its steep sides higher up (grass tufts and green shrubs on a high rock face read wrong)
         if ((p - WinterIslePuzzle.Peak).magnitude < 1300f && land.Height(p) > 90f && land.Slope(p) > 0.45f) return;
         float turn = R(0f, 360f);
-        // (the game's dead trees are trees: thinned in the lowlands as ours are; at under half size they are twigs in the snow)
-        if (kind.Contains("_Dead") && scale >= 0.5f && Thinned(p, land.Height(p))) { thinned++; return; }
+        // (the game's dead trees are trees: thinned in the lowlands as ours are; at under half size they are twigs in the snow.
+        // So are its fallen logs and stumps: with two trees in three gone they were what a walker was fenced in by, the
+        // same seven places on every walk through the wood at -900, -1512 to -1612, 2026-11-29)
+        if ((kind.Contains("_Dead") && scale >= 0.5f || kind.StartsWith("Litter_Log") || kind.StartsWith("Litter_Stump")) && Thinned(p, land.Height(p))) { thinned++; return; }
         Cover.Add((p, Mathf.Max(k.size.x, k.size.z) * scale * 0.4f));
         output.Append("tree:").Append(kind).Append('\t').Append(F(p.x)).Append('\t').Append(F(y)).Append('\t').Append(F(p.y)).Append('\t')
             .Append(F(turn)).Append("\t0\t0\t").Append(F(scale)).Append('\t').Append(F(snow)).Append('\n');
@@ -745,6 +749,6 @@ public static class WinterIsleDressing
 
         File.WriteAllText(outputFile, output.ToString());
         Debug.Log("[BWM] Winter Isle dressing: " + Firs.Count + " firs (" + spruces + " of them spruces, " + pines + " pines), " + birches + " birches, " + wooded + " of the trees in " + l.Woods.Count + " woods, " + rocks + " rocks (" + slabs + " slabs, " + trailside + " by the trails, " + fields + " boulder fields, " + massif + " massif, " + tors + " tors, " + bands + " rock bands, " + outcrops + " outcrops, " + coast + " on the coast, " + loose + " loose), "
-            + plants + " plants (" + scattered + " of them scatter); " + thinned + " lowland trees left out (one in three); written to " + outputFile);
+            + plants + " plants (" + scattered + " of them scatter); " + thinned + " lowland trees left out (" + Mathf.RoundToInt(Thinning * 100f) + " % below " + LowlandTo + " m); written to " + outputFile);
     }
 }

@@ -808,6 +808,79 @@ namespace WinterWalk
             return "at " + Diag.V(cam.transform.position) + " facing " + yaw.ToString("0", CultureInfo.InvariantCulture) + " deg (0 = +z, 90 = +x), pitch " + pitch.ToString("0", CultureInfo.InvariantCulture) + ", far clip " + cam.farClipPlane.ToString("0", CultureInfo.InvariantCulture) + " m";
         }
 
+        // What the player was looking at when they pressed the mark key, so a mark names the mesh to blame: every
+        // collider on the ray from the middle of the screen (any layer, triggers too), nearest first, with the
+        // renderer, mesh, material and shader on it; then every renderer whose box that ray passes through within
+        // ProbeReach, nearest first (meshes drawn with no collider: rock floors, drifts, ice, the scatter's models)
+        internal static float ProbeReach = 60f;
+        internal static string Crosshair()
+        {
+            Camera cam = UnityEngine.Camera.main;
+            if (cam == null) return "  (no camera)";
+            Vector3 eye = cam.transform.position, dir = cam.transform.forward;
+            var sb = new StringBuilder();
+            var hits = new List<RaycastHit>(Physics.RaycastAll(eye, dir, 400f, ~0, QueryTriggerInteraction.Collide));
+            hits.Sort((a, b) => a.distance.CompareTo(b.distance));
+            sb.Append("  colliders on the centre ray (").Append(hits.Count).Append("):");
+            for (int i = 0; i < hits.Count && i < 12; i++)
+            {
+                RaycastHit h = hits[i];
+                Collider c = h.collider;
+                if (c == null || (c.gameObject.layer == 15 && h.distance < 0.6f)) continue;      // the player's own body
+                sb.Append("\n    ").Append(h.distance.ToString("0.00", CultureInfo.InvariantCulture)).Append(" m ")
+                  .Append(c.GetIl2CppType().Name).Append(c.isTrigger ? " (trigger)" : "").Append(" layer ").Append(c.gameObject.layer)
+                  .Append(" at ").Append(Diag.V(h.point)).Append(" normal ").Append(Diag.V(h.normal))
+                  .Append("  ").Append(Path(c.transform));
+                Renderer r = c.GetComponent<Renderer>();
+                if (r != null) sb.Append("\n      drawn: ").Append(Looks(r));
+            }
+            // renderers whose bounds the ray crosses (a slab test in plain floats)
+            float ox = eye.x, oy = eye.y, oz = eye.z, dx = dir.x, dy = dir.y, dz = dir.z;
+            var crossed = new List<KeyValuePair<float, Renderer>>();
+            foreach (Renderer r in UnityEngine.Object.FindObjectsOfType<Renderer>())
+            {
+                if (r == null || !r.enabled) continue;
+                Bounds b = r.bounds;
+                Vector3 mn = b.min, mx = b.max;
+                double t0 = 0.0, t1 = ProbeReach;
+                if (!Slab(ox, dx, mn.x, mx.x, ref t0, ref t1) || !Slab(oy, dy, mn.y, mx.y, ref t0, ref t1) || !Slab(oz, dz, mn.z, mx.z, ref t0, ref t1)) continue;
+                crossed.Add(new KeyValuePair<float, Renderer>((float)t0, r));
+            }
+            crossed.Sort((a, b) => a.Key.CompareTo(b.Key));
+            sb.Append("\n  renderers whose box the centre ray enters within ").Append(ProbeReach.ToString("0", CultureInfo.InvariantCulture)).Append(" m (").Append(crossed.Count).Append("):");
+            for (int i = 0; i < crossed.Count && i < 25; i++)
+                sb.Append("\n    ").Append(crossed[i].Key.ToString("0.0", CultureInfo.InvariantCulture)).Append(" m ").Append(Path(crossed[i].Value.transform)).Append(": ").Append(Looks(crossed[i].Value));
+            return sb.ToString();
+        }
+
+        static bool Slab(double o, double d, double lo, double hi, ref double t0, ref double t1)
+        {
+            if (Math.Abs(d) < 1e-9) return o >= lo && o <= hi;
+            double a = (lo - o) / d, b = (hi - o) / d;
+            if (a > b) { double s = a; a = b; b = s; }
+            if (a > t0) t0 = a;
+            if (b < t1) t1 = b;
+            return t0 <= t1;
+        }
+
+        static string Looks(Renderer r)
+        {
+            var s = new StringBuilder(r.GetIl2CppType().Name);
+            try
+            {
+                MeshFilter mf = r.GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null) s.Append(" mesh '").Append(mf.sharedMesh.name).Append("' ").Append(mf.sharedMesh.vertexCount).Append(" verts");
+            }
+            catch (Exception) { }
+            try
+            {
+                Material m = r.sharedMaterial;
+                if (m != null) s.Append(", material '").Append(m.name).Append("' shader '").Append(m.shader != null ? m.shader.name : "?").Append('\'');
+            }
+            catch (Exception) { }
+            return s.ToString();
+        }
+
         static string DriverStates()
         {
             return "ski " + SkiDriver.State + (SkiDriver.Gear > 0 ? " (gear " + SkiDriver.Gear + ")" : "")
@@ -930,6 +1003,7 @@ namespace WinterWalk
             }
             catch (Exception e) { shot = "(no screenshot: " + e.GetType().Name + ")"; }
             Snapshot("MARK " + marks + " (the player pressed " + markKey + "): " + shot, true);
+            try { Diag.Write("[mark " + marks + "] under the crosshair:\n" + Crosshair()); } catch (Exception e) { Diag.Write("[mark " + marks + "] crosshair probe failed: " + e.Message); }
             try { Diag.Write("[mark " + marks + "] camera " + Camera() + "\n" + Census.Drawn() + "\n" + Census.Memory()); } catch (Exception e) { Diag.Write("[mark " + marks + "] census failed: " + e.Message); }
             Diag.HardFlush();
             toast = "Winter Walk: marked in the debug log (" + marks + ")";

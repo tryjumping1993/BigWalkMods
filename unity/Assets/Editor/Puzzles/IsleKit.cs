@@ -26,6 +26,7 @@ public static class IsleKit
     public static Material Snowy(PuzzleBuilder b) => b.ShaderMaterial("BWM/Snowy", "Snowy");
     // painted things that never take snow (bells, baubles, signs)
     public static Material Bare(PuzzleBuilder b) => b.ShaderMaterial("BWM/Snowy", "Bare", m => m.SetFloat("_SnowLine", 2f));
+    public static Material DressedStone(PuzzleBuilder b) => b.ShaderMaterial("BWM/Snowy", "Dressed Stone", m => Kit.SetStone(m));
     public static Material Fir(PuzzleBuilder b) => b.ShaderMaterial("BWM/Fir", "Fir", m => Kit.SetTreeMaps(m, "FirBark"));
 
     // The start corner at (cx, cz) facing 'yaw': a post with the start switch and the live lamp on its front, a
@@ -36,8 +37,13 @@ public static class IsleKit
         var mb = new MeshBuilder();
         Vector2 post = Turn(1.6f, 0f, yaw), stone = Turn(-1.2f, 0f, yaw);
         Kit.AddBox(mb, new Vector3(post.x, 0f, post.y), new Vector3(0.26f, 1.5f, 0.2f), Wood, yaw);
-        if (vice) Kit.AddBox(mb, new Vector3(stone.x, 0f, stone.y), new Vector3(1.1f, 0.45f, 1.1f), Stone, yaw);
         b.MeshPiece("Start Corner", mb.ToMesh(), Snowy(b)).Transform.position = b.WorldPoint(cx, cz, baseHeight, onGround);
+        if (vice)      // (dressed stone: as one flat colour it read as a grey box, a player's F8 mark at Midnight Finale)
+        {
+            var block = new MeshBuilder();
+            Kit.AddBox(block, new Vector3(stone.x, 0f, stone.y), new Vector3(1.1f, 0.45f, 1.1f), Stone, yaw);
+            b.MeshPiece("Start Corner Stone", block.ToMesh(), DressedStone(b)).Transform.position = b.WorldPoint(cx, cz, baseHeight, onGround);
+        }
         Vector2 sw = Turn(1.6f, 0.173f, yaw), live = Turn(1.6f, 0.1f, yaw), confetti = Turn(0f, 1.2f, yaw), pillow = Turn(-2.8f, 0f, yaw);
         b.Part("Switch Start", cx + sw.x, cz + sw.y, baseHeight + 1.25f, yaw, onGround);
         b.Part("Live Light", cx + live.x, cz + live.y, baseHeight + 1.42f, yaw, onGround);

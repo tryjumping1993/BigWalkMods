@@ -543,6 +543,40 @@ public static class WinterIsleMine
     // Whether the island's ground is left out at p: where it would stand inside a shed's bore (MarkCuts)
     // (...or in the Crystal Cavern's mouth: every place that asks about the mine's cuts wants that one too)
     public static bool InCut(Vector2 p) => groundCuts.Contains(CutKey(p)) || CrystalCavernPuzzle.InCut(p);
+    // the middles of the cells left out (for keeping the dressing off the holes)
+    public static IEnumerable<Vector2> CutCells()
+    {
+        foreach (long k in groundCuts) yield return new Vector2(((int)(k >> 32) + 0.5f) * 1.5f, ((int)(uint)k + 0.5f) * 1.5f);
+    }
+    // Whether p lies in front of a station's tunnel mouth (within 16 m of it, on the open track's side of its wall, less
+    // a metre): the island heaps its banks over the sheds right up to the mouth's wall, but never out over the open track
+    static List<(Vector2 at, Vector2 outwards, float floor, bool shed)> stationMouths;
+    public static bool InFrontOfMouth(Vector2 p)
+    {
+        foreach (var (m, o, _, _) in StationMouths())
+            if ((p - m).sqrMagnitude < 16f * 16f && Vector2.Dot(p - m, o) > -1.5f) return true;      // (the apron runs 1.5 m in)
+        return false;
+    }
+    // Each station's tunnel mouth: its first tunnel point (in plan), the level way out of the tunnel, the floor's height,
+    // and whether a shed starts there (its first points are cut and roofed: the apron may run in behind the wall)
+    public static List<(Vector2 at, Vector2 outwards, float floor, bool shed)> StationMouths()
+    {
+        if (stationMouths == null)
+        {
+            stationMouths = new List<(Vector2, Vector2, float, bool)>();
+            int count = line.Count;
+            for (int i = 0; i < count; i++)
+            {
+                int j = (i + 1) % count;
+                if ((lineKind[i] == 0) == (lineKind[j] == 0) || lineKind[i] == 2 || lineKind[j] == 2) continue;
+                int inner = lineKind[i] == 0 ? j : i, step = lineKind[i] == 0 ? 1 : -1;
+                Vector3 inside = line[inner], outside = lineKind[i] == 0 ? line[i] : line[j];
+                bool shed = lineCut[inner] || lineCut[(inner + step + count) % count];
+                stationMouths.Add((new Vector2(inside.x, inside.z), new Vector2(outside.x - inside.x, outside.z - inside.z).normalized, inside.y, shed));
+            }
+        }
+        return stationMouths;
+    }
     // Whether a point is in the bore or on the open track: within 1.7 m of the line's middle (not in the hall), from
     // just under its floor to its roof. For what the island lays on the ground (the scatter).
     static Dictionary<long, List<int>> boreGrid;
@@ -590,9 +624,14 @@ public static class WinterIsleMine
         {
             int j = (i + 1) % count;
             if (lineKind[i] != 1 && lineKind[j] != 1) continue;
+            // (nothing on the stretch from the open track to the mouth: those rows lay in front of the mouth's wall, where
+            // nothing covers a cut; the island heaps its bank behind the wall and the station's flat lies in front)
+            if (lineKind[i] == 0 || lineKind[j] == 0) continue;
             bool shed = false;
             for (int o = -1; o <= 2; o++) if (lineCut[(i + o + count) % count]) shed = true;
-            for (float u = 0f; u < 0.99f; u += 0.34f)
+            // (every 0.35 m: at 0.7 m a ground that rises steeply from a mouth's apron to the hill passed into the bore
+            // between two samples, at -1760, -2394)
+            for (float u = 0f; u < 0.99f; u += 0.17f)
             {
                 Vector3 at = Vector3.Lerp(line[i], line[j], u);
                 Vector2 flat = new Vector2(at.x, at.z);
@@ -601,11 +640,15 @@ public static class WinterIsleMine
                 // shed at -2857, -2339 where the line runs along a cliff's edge)
                 bool inside = false;
                 float before = float.NaN;
+                // (on the stretch from a station's open track into its mouth the band starts just over the floor: the
+                // station's flat lies 2 cm under it, and taking it for ground in the bore cut a hole in front of the mouth's
+                // wall down to the void under the island, a player's F8 mark at -1084, -1268)
+                bool mouth = lineKind[(i - 1 + count) % count] == 0 || lineKind[i] == 0 || lineKind[j] == 0 || lineKind[(j + 1) % count] == 0;      // (and its first metres inside: the apron lies there at the floor)
                 for (float lateral = -1.9f; lateral <= 1.91f; lateral += 0.475f)
                 {
                     float g = heightAt(flat + lineRight[i] * lateral);
                     if (float.IsNaN(g)) { before = float.NaN; continue; }
-                    float low = at.y - 0.6f, high = at.y + Crown + 0.6f;
+                    float low = at.y + (mouth ? 0.15f : -0.6f), high = at.y + Crown + 0.6f;
                     if (g > low && g < high) inside = true;
                     if (!float.IsNaN(before) && ((before >= high && g <= low) || (before <= low && g >= high))) inside = true;
                     before = g;
@@ -814,18 +857,20 @@ public static class WinterIsleMine
             }
         }
         // the wall across a tube's end, between its profile and a rectangle (half-width 'wide', height 'top')
-        void Bulkhead(MeshBuilder mb, Vector3 centre, Vector3 rightways, Vector2[] prof, float wide, float top, Color albedo, float day, Vector3 seen)
+        // (skirt: how far the wall goes on below the floor, closing whatever the ground leaves open under it)
+        void Bulkhead(MeshBuilder mb, Vector3 centre, Vector3 rightways, Vector2[] prof, float wide, float top, Color albedo, float day, Vector3 seen, float skirt = 0f, bool plain = false)
         {
             Vector3 V(float lateral, float y) => centre + rightways * lateral + Vector3.up * y;
             Vector3 tl = V(-wide, top), tr = V(wide, top);
             int apex = 0;
             for (int k = 1; k < prof.Length; k++) if (prof[k].y > prof[apex].y) apex = k;
-            void T(Vector3 p0, Vector3 p1, Vector3 p2) { Q(mb, p0, p1, p2, p2, albedo, day, seen); Solid(p0, p1, p2, p2); }
+            void T(Vector3 p0, Vector3 p1, Vector3 p2) { Q(mb, p0, p1, p2, p2, albedo, day, seen, false, plain); Solid(p0, p1, p2, p2); }
             for (int k = 0; k < apex; k++) T(tl, V(prof[k].x, prof[k].y), V(prof[k + 1].x, prof[k + 1].y));
             T(tl, V(prof[apex].x, prof[apex].y), tr);
             for (int k = apex; k + 1 < prof.Length; k++) T(tr, V(prof[k].x, prof[k].y), V(prof[k + 1].x, prof[k + 1].y));
             T(V(-wide, 0f), V(prof[0].x, 0f), tl);
             T(V(wide, 0f), tr, V(prof[prof.Length - 1].x, 0f));
+            if (skirt > 0f) { T(V(-wide, -skirt), V(wide, -skirt), V(wide, 0f)); T(V(-wide, -skirt), V(wide, 0f), V(-wide, 0f)); }
         }
         // a rock tube through 'centres' (the floor's middle at each ring), 'rights' the level way to the right at
         // each; 'open' leaves wall panels out (ring, panel); 'day' is the daylight at each ring
@@ -988,10 +1033,20 @@ public static class WinterIsleMine
                 }
                 else
                 {
-                    float top = Mathf.Max(Crown + 0.6f, heightAt(Flat(inner)) + 0.4f - line[end].y);
+                    // (as high as the ground behind it across its whole width, 4.4 m each side, and 2.5 m on down under the
+                    // floor: 3.3 m wide and stopping at the floor, it left the ground's cut open beside and under it)
+                    float top = Crown + 0.6f;
+                    for (float lateral = -4f; lateral <= 4.01f; lateral += 1f)
+                    {
+                        float g = heightAt(Flat(inner) + new Vector2(Side(end).x, Side(end).z) * lateral);
+                        if (!float.IsNaN(g)) top = Mathf.Max(top, g + 0.4f - line[end].y);
+                    }
                     // (4 cm inside the tube's end, so the tube comes through it: 3 cm before it, the slit between the wall
                     // and the tube's first ring showed as a white hairline round the opening, the daylight behind the lining)
-                    Bulkhead(mouths, line[end] - outwards * 0.04f, Side(end), main, 3.3f, top, Stone * 1.05f, 1f, line[end] + outwards * 3f + Vector3.up);
+                    // (in the sheds' dressed stone, as plain colour: in the tunnels' rock, its lamps' light baked in, the face
+                    // drew black in daylight, a dark slab over every mouth, a player's F8 mark at -1084, -1268)
+                    Bulkhead(shed, line[end] - outwards * 0.04f, Side(end), main, 4.4f, top, Stone * 1.05f, 1f, line[end] + outwards * 3f + Vector3.up, 2.5f, true);
+                    WinterIsleSeams.Opening("mine mouth", line[end], -outwards, HalfWidth - 0.15f, line[end].y + 0.3f, line[end].y + Crown - 0.2f, 6f, 4f);
                     foreach (int side in new[] { -1, 1 })
                         Box(mouths, line[end] + outwards * 0.25f + Side(end) * (side * (HalfWidth + 0.12f)), new Vector3(0.3f, WallHeight + 0.35f, 0.3f), new Vector2(outwards.x, outwards.z), Timber, 1f);
                     Box(mouths, line[end] + outwards * 0.25f + Vector3.up * (WallHeight + 0.35f), new Vector3(HalfWidth * 2f + 0.9f, 0.32f, 0.34f), new Vector2(outwards.x, outwards.z), Timber * 0.9f, 1f);
@@ -1018,7 +1073,31 @@ public static class WinterIsleMine
                 int ring = Wrap(i - from);
                 if (ring > 0 && ring < ringCount) Lamp(mb, line[i] + Side(i) * (HalfWidth - 0.35f) + Vector3.up * 1.2f, i);
             }
-            // where there is too little ground overhead: a stone shed, its walls down into the ground either side
+            // where there is too little ground overhead: a stone shed, its walls down into the ground either side, swept
+            // along each run of shed in one piece (boxes laid one per 2 m segment left a wedge open on the outside of
+            // every bend: WinterIsleSeams L3). (The roof lies under the bank of ground the island heaps over it: ShedRoofs.)
+            var shedRun = new List<int>();
+            void EmitShed()
+            {
+                if (shedRun.Count >= 2)
+                {
+                    // (a point further each way, while still in the tunnel: MarkCuts cuts the rows of the segment before a
+                    // shed and of the one after it too)
+                    int before = Wrap(shedRun[0] - 1), after = Wrap(shedRun[shedRun.Count - 1] + 1);
+                    if (lineKind[before] == 1) shedRun.Insert(0, before);
+                    if (lineKind[after] == 1) shedRun.Add(after);
+                    var pts = new List<Vector3>(); var floorLow = new List<float>(); var top = new List<float>(); var roofLow = new List<float>();
+                    foreach (int p in shedRun)
+                    {
+                        Vector3 c = line[p] - root;
+                        pts.Add(c); floorLow.Add(c.y - 3f); top.Add(c.y + Crown + 0.55f); roofLow.Add(c.y + Crown + 0.3f);
+                    }
+                    Kit.SweepBox(shed, pts, -3.37f, -1.87f, floorLow, top, Stone * (0.9f + 0.15f * Hash(70, shedRun[0], 0)));
+                    Kit.SweepBox(shed, pts, 1.87f, 3.37f, floorLow, top, Stone * (0.9f + 0.15f * Hash(70, shedRun[0], 2)));
+                    Kit.SweepBox(shed, pts, -3.3f, 3.3f, roofLow, top, Stone * (0.92f + 0.12f * Hash(71, shedRun[0], 0)));
+                }
+                shedRun.Clear();
+            }
             for (int ring = 0; ring < ringCount; ring++)
             {
                 int i = Wrap(from + ring), j = Wrap(i + 1);
@@ -1026,17 +1105,12 @@ public static class WinterIsleMine
                 if (!float.IsNaN(over) && !lineCut[i]) leastCover = Mathf.Min(leastCover, over);
                 lowest = Mathf.Min(lowest, line[i].y);
                 tunnelLength += Step;
-                if (!lineCut[i] && !lineCut[j]) continue;
-                Vector3 mid = (line[i] + line[j]) * 0.5f;
-                Vector3 along = line[j] - line[i];
-                // (the roof lies under the bank of ground the island heaps over it: ShedRoofs)
-                float yaw = Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg, top = mid.y + Crown + 0.55f;
-                float stretch = along.magnitude + 0.06f;
-                foreach (int side in new[] { -1, 1 })
-                    Kit.AddBox(shed, mid + Side(i) * (side * 2.62f) + Vector3.down * 3f - root, new Vector3(1.5f, top - mid.y + 3f, stretch), Stone * (0.9f + 0.15f * Hash(70, i, side + 1)), yaw);
-                Kit.AddBox(shed, mid + Vector3.up * (Crown + 0.3f) - root, new Vector3(6.6f, top - mid.y - Crown - 0.3f, stretch), Stone * (0.92f + 0.12f * Hash(71, i, 0)), yaw);
+                if (!lineCut[i] && !lineCut[j]) { EmitShed(); continue; }
+                if (shedRun.Count == 0) shedRun.Add(i);
+                shedRun.Add(j);
                 sheds++;
             }
+            EmitShed();
             pieces.Add(mb);
             runs++;
         }
@@ -1160,7 +1234,7 @@ public static class WinterIsleMine
             b.MeshPiece("Mine Track", mb.ToMesh(), mineMaterial, false);
         }
 
-        b.MeshPiece("Mine Sheds", shed.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"));
+        b.MeshPiece("Mine Sheds", shed.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Mine Stone", m => Kit.SetStone(m)));
         RockPiece("Mine Mouths", mouths);
         b.MeshPiece("Mine Props", props.ToMesh(), mineMaterial, false);
         b.MeshPiece("Mine Lamps", glass.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Mine Lamps", m => { m.SetFloat("_Twinkle", 0.1f); m.SetFloat("_Glow", 2.4f); m.SetFloat("_Speed", 2.1f); }), false);

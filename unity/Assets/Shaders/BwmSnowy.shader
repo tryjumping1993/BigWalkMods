@@ -14,6 +14,10 @@ Shader "BWM/Snowy"
         _SnowEdge ("Snow edge softness", Range(0.01, 0.5)) = 0.12
         _SnowNoise ("Snow edge raggedness", Range(0, 1)) = 0.35
         _Through ("Light through thin things (dry grass)", Range(0, 1)) = 0
+        [NoScaleOffset] _StoneTex ("Dressed stone (0.5 = as painted; tools/stonetex.py)", 2D) = "gray" {}
+        _StoneAmount ("Stone texture (0 = plain colour)", Range(0, 1)) = 0
+        _StoneScale ("Stone texture's size in metres", Float) = 4
+        _StoneShade ("Shade on stone (the snow's blue reads lilac on grey stone)", Color) = (0.62, 0.66, 0.78, 1)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (2 back for solids, 0 off for blades)", Float) = 2
     }
 
@@ -33,7 +37,22 @@ Shader "BWM/Snowy"
             float _SnowEdge;
             float _SnowNoise;
             float _Through;
+            float _StoneAmount;
+            float _StoneScale;
+            half4 _StoneShade;
         CBUFFER_END
+        TEXTURE2D(_StoneTex); SAMPLER(sampler_StoneTex);
+
+        // Dressed stone laid on in world metres from three sides (courses run level whichever way a wall faces)
+        float StoneAt(float3 positionWS, float3 n)
+        {
+            float3 w = pow(abs(n), 4.0);
+            w /= (w.x + w.y + w.z + 1e-5);
+            float s = SAMPLE_TEXTURE2D(_StoneTex, sampler_StoneTex, positionWS.zy / _StoneScale).r * w.x
+                    + SAMPLE_TEXTURE2D(_StoneTex, sampler_StoneTex, positionWS.xz / _StoneScale).r * w.y
+                    + SAMPLE_TEXTURE2D(_StoneTex, sampler_StoneTex, positionWS.xy / _StoneScale).r * w.z;
+            return lerp(1.0, s * 2.0, _StoneAmount);
+        }
 
         float Hash31(float3 p)
         {
@@ -119,13 +138,15 @@ Shader "BWM/Snowy"
                 // under its roof, a cabin's. Kit.Dry makes one. Snow lay on them as on any face that looks up.)
                 float snow = smoothstep(_SnowLine - _SnowEdge, _SnowLine + _SnowEdge, n.y + ragged) * step(0.02, i.color.a);
                 float3 albedo = i.color.rgb * _Tint.rgb;
+                float3 shadeColor = _ShadeColor.rgb;
+                if (_StoneAmount > 0.001) { albedo *= StoneAt(positionWS, n); shadeColor = _StoneShade.rgb; }
 
                 Light sun = BwmSun(positionWS);
                 float towards = dot(n, sun.direction);
                 float wrap = saturate(max(towards, -towards * _Through) * 0.65 + 0.35);      // a blade of grass is lit from behind too
                 float lit = wrap * sun.shadowAttenuation;
                 float3 ambient = SampleSH(n);
-                float3 shade = albedo * _ShadeColor.rgb * BwmShadeLight(ambient, 0.16);
+                float3 shade = albedo * shadeColor * BwmShadeLight(ambient, 0.16);
                 float3 color = shade + albedo * sun.color * lit;      // sunlight adds to the sky's light
                 // the snow itself, lit as all the island's snow is (BwmSnowCommon)
                 color = lerp(color, BwmSnowOn(_SnowColor.rgb, _SnowShade.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0), snow);

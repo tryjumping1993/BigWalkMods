@@ -212,7 +212,7 @@ namespace Bwm
         // ---- building ----
 
         [Serializable]
-        sealed class Site { public float x, z, yaw; }
+        sealed class Site { public float x, z, yaw; public float padTop; }      // (padTop: a piece named "Pad"'s top over the root, 0 with none)
 
         static void BuildOne(PuzzleDef def)
         {
@@ -284,9 +284,17 @@ namespace Bwm
                 if (other.Name == name || other.PuzzleType == 2 || other.Underground || !File.Exists(otherFile)) continue;      // (a cavern takes no ground)
                 Site s = JsonUtility.FromJson<Site>(File.ReadAllText(otherFile));
                 builder.OtherSites.Add(new Vector3(s.x, s.z, other.Footprint.magnitude / 2f));
+                if (s.padTop > 0.01f) builder.PadTops[new Vector2(s.x, s.z)] = s.padTop;
                 foreach (Vector3 extra in other.ExtraSites) builder.OtherSites.Add(extra);
             }
             def.Build(builder);
+            {
+                // the top of the puzzle's pad, if it is built on one, over its root (for the island: PuzzleBuilder.PadTops)
+                Transform pad = root.transform.Find("Pad") ?? root.transform.Find("Ground Pad");
+                Renderer padRenderer = pad != null ? pad.GetComponent<Renderer>() : null;
+                site.padTop = padRenderer != null ? padRenderer.bounds.max.y - root.transform.position.y : 0f;
+                File.WriteAllText(siteFile, JsonUtility.ToJson(site, true));
+            }
             Debug.Log("[BWM] Built " + root.GetComponentsInChildren<Transform>(true).Length + " objects");
             WriteStrings(name, root, builder);
 

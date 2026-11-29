@@ -177,10 +177,13 @@ public sealed class SantasListPuzzle : PuzzleDef
         E("Room Light 2 FFE3B0 4.0 0.9", 6.5f, -12.3f, 2.5f);      // (RoomLights reads only numbers with a '.')
 
         // ---- the hut: the keyhole's glass and the telescope that looks through it down the hall ----
-        P("Glass", 6.5f, 16.85f, 1.5f, 180f).Named("Keyhole Glass").Pane(0.45f, 0.4f)
+        P("Glass", 6.5f, 16.85f, 1.5f, 180f).Named("Keyhole Glass").Pane(1.1f, 1.0f)
             .Set("PuzzleGlass", "style", 2).Set("PuzzleGlass", "sound", 0).Set("PuzzleGlass", "wire", false);
         // (the placeholder's foot is 1.1 m under its pivot; the eye should line up with the keyhole)
-        P("Telescope", 6.5f, 18.1f, 1.1f, 180f).Named("Keyhole Telescope").Set("PuzzleTelescope", "invisibleInkView", false);
+        // (turned 11 degrees east of the hall's axis: the game's telescope looks 11 degrees west of the way it is turned,
+        // and at its 3 degree view, 31 m down the hall, it showed only the west wall; the look stick does not turn it.
+        // Measured from Camera.main while in use, 2026-11-29: a player's F8 mark 12)
+        P("Telescope", 6.5f, 18.1f, 1.1f, 169f).Named("Keyhole Telescope").Set("PuzzleTelescope", "invisibleInkView", false);
         E("Room Light 3 FFE3B0 5.0 1.0", 6.5f, 19.0f, 2.3f);
 
         // ---- List B: in the Post Office, on the north wall over the hatch, facing the doorway; its marks under it ----
@@ -261,11 +264,12 @@ public sealed class SantasListPuzzle : PuzzleDef
         Block(mb, 5.0f, 5.3f, y0, top, -14.0f, 17.0f, log);                 // west
         Block(mb, 7.7f, 8.0f, y0, top, -14.0f, 17.0f, log);                 // east
         Block(mb, 5.3f, 7.7f, y0, top, -14.0f, HallEndZ, log);              // south end: List A's wall
-        // north end, with the keyhole x 6.275..6.725, 1.3..1.7 high, through its whole thickness
-        Block(mb, 5.3f, 6.275f, y0, top, 16.7f, 17.0f, log);
-        Block(mb, 6.725f, 7.7f, y0, top, 16.7f, 17.0f, log);
-        Block(mb, 6.275f, 6.725f, y0, 1.3f, 16.7f, 17.0f, log);
-        Block(mb, 6.275f, 6.725f, 1.7f, top, 16.7f, 17.0f, log);
+        // north end, with the keyhole x 5.95..7.05, 1.0..2.0 high, through its whole thickness (at 0.45 x 0.4 m the
+        // telescope's eye did not line up with it, and its view was the wall round it: a player's F8 marks 11 and 12)
+        Block(mb, 5.3f, 5.95f, y0, top, 16.7f, 17.0f, log);
+        Block(mb, 7.05f, 7.7f, y0, top, 16.7f, 17.0f, log);
+        Block(mb, 5.95f, 7.05f, y0, 1.0f, 16.7f, 17.0f, log);
+        Block(mb, 5.95f, 7.05f, 2.0f, top, 16.7f, 17.0f, log);
         // the ceiling slab: rests on all four walls to their outer faces, so the inside ends at 2.8 m whatever the roof does
         Block(mb, 5.0f, 8.0f, top, 3.0f, -14.0f, 17.0f, roof);
         // solid gables over both end walls, 3 m wide at 2.8, 3.6 at the ridge
