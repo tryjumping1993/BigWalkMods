@@ -81,6 +81,7 @@ namespace WinterWalk
 
                 double clock = 0;
                 try { clock = Mirror.NetworkTime.time; } catch (Exception) { clock = Time.unscaledTimeAsDouble; }
+                clock += SnowClimate.WeatherOffset;      // (the host's save puts a storm back where it was: SnowTrails.Sync)
                 Blizzard = ForceBlizzard >= 0f ? Mathf.Clamp01(ForceBlizzard) : BlizzardAt(clock);
                 Gloom = Mathf.Clamp01(Blizzard * 0.75f + Mist * 0.15f);
                 Shader.SetGlobalFloat("_BwmBlizzard", Blizzard);

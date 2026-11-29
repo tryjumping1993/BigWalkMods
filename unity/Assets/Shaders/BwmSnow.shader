@@ -106,13 +106,13 @@ Shader "BWM/Snow"
         TEXTURE2D(_GlowMap); SAMPLER(sampler_GlowMap);
         float _BwmNight;
         // Tracks pressed into the snow by players: Winter Walk keeps the snow's height round the camera in this
-        // texture (millimetres, 128 = untouched) and sets these globals; without it _BwmTrail is 0
+        // texture (steps of 2 mm, 128 = untouched) and sets these globals; without it _BwmTrail is 0
         TEXTURE2D(_BwmTrailTex); SAMPLER(sampler_BwmTrailTex);
         float4 _BwmTrailParams;      // x: texture coordinates per metre; y, z: full strength within y metres of the eye, none beyond z; w: metres per texel
         float _BwmTrail;
         float TrailHeight(float2 xz)      // metres: below 0 pressed down, above 0 heaped up
         {
-            return (SAMPLE_TEXTURE2D_LOD(_BwmTrailTex, sampler_BwmTrailTex, xz * _BwmTrailParams.x, 0).r * 255.0 - 128.0) * 0.001;
+            return (SAMPLE_TEXTURE2D_LOD(_BwmTrailTex, sampler_BwmTrailTex, xz * _BwmTrailParams.x, 0).r * 255.0 - 128.0) * 0.002;      // (2 mm a step since the snow plan's stage 2: a track cut through fresh powder goes to 250 mm)
         }
         // An edge between two surfaces that stays about a pixel wide however near or far it is seen (a fixed-width
         // blend is a crisp line far away and a blurred band up close). 'fine' is added detail that shapes the edge
@@ -256,7 +256,7 @@ Shader "BWM/Snow"
                 float trailFade = _BwmTrail * (1.0 - smoothstep(_BwmTrailParams.y, _BwmTrailParams.z, viewDistance));
                 if (trailFade > 0.0)
                 {
-                    const float deepest = 0.1;
+                    const float deepest = 0.26;      // (0.1 until tracks went through fresh powder)
                     float2 across = -v.xz / max(v.y, 0.22);      // metres sideways for each metre the ray goes down
                     float2 seen = positionWS.xz;
                     float here = TrailHeight(seen), far = TrailHeight(seen + across * deepest), mid = TrailHeight(seen + across * deepest * 0.5);
@@ -264,9 +264,9 @@ Shader "BWM/Snow"
                     {
                         float lastDepth = 0.0, lastGap = -here;      // gap: how far the floor is below the ray (negative once the ray is under it)
                         float hit = max(-here, 0.0);
-                        for (int k = 1; k <= 6; k++)
+                        for (int k = 1; k <= 8; k++)
                         {
-                            float depth = deepest * k / 6.0;
+                            float depth = deepest * k / 8.0;
                             float gap = -TrailHeight(seen + across * depth) - depth;
                             if (gap <= 0.0)
                             {

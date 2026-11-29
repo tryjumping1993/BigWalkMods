@@ -33,6 +33,8 @@ namespace WinterWalk
     internal static class JoinVersion
     {
         const string Key = "bcwver";                 // our lobby attribute
+        const string SnowKey = "bcwsnow";           // and the snow's network protocol (SnowTrails.Sync): a joiner only says hello to a host that has it
+        public static int HostSnow;                  // what the lobby last looked at says (0: nothing)
         const string SdkKey = "bpsdk";               // the SDK's main one: ours is added right after it
         const string SdkTitle = "PuzzleSDK versions don't match host:";      // JoinPopup's title, replaced by ours
         const string DevBuild = "a development build";
@@ -129,6 +131,7 @@ namespace WinterWalk
             try
             {
                 sdkSet.Invoke(null, new object[] { manager, modification, Key, Name });
+                sdkSet.Invoke(null, new object[] { manager, modification, SnowKey, SnowTrails.Protocol.ToString() });
                 if (!toldPublished) { toldPublished = true; Plugin.L.LogInfo("Winter Walk: the lobby says Big Christmas Walk " + Name); }
             }
             catch (Exception e)
@@ -143,14 +146,16 @@ namespace WinterWalk
         // is the lobby's details); it works out what does not match and calls JoinPopup.Set. Ours is read just before.
         static void BeforeRead(object[] __0)
         {
-            host = null;
+            host = null; HostSnow = 0;
             try
             {
                 if (__0 == null || __0.Length < 1 || __0[0] == null) return;
                 string said = sdkGet.Invoke(null, new object[] { __0[0], Key }) as string;
                 if (!string.IsNullOrEmpty(said)) host = Clean(said);
+                string snow = sdkGet.Invoke(null, new object[] { __0[0], SnowKey }) as string;
+                if (!string.IsNullOrEmpty(snow) && int.TryParse(snow.Trim(), out int p)) HostSnow = p;
             }
-            catch (Exception) { host = null; }
+            catch (Exception) { host = null; HostSnow = 0; }
         }
 
         // ---- a joiner whose copy does not match: the message ----

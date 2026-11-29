@@ -36,6 +36,7 @@ namespace WinterWalk
         public static int Shares = 16;         // a round is sent in this many shares
         public static int Least = 40;          // values in a share at least
         public static string State = "not applied";
+        public static bool Busy => queue.Count > 0;      // a round of resends is under way (SnowTrails' catch-up waits for it)
 
         static FieldInfo allField, oneShotField;
         static MethodInfo resend, resendAll;

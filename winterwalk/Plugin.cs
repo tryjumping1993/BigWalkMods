@@ -38,6 +38,7 @@ namespace WinterWalk
             SdkSpeedups.Apply();      // quicker lookups for the SDK's puzzle builds
             JoinFlood.Apply();        // a joining friend gets the puzzles' state in shares the game can send
             JoinVersion.Apply();      // a friend whose copy does not match is told which version the host has
+            SnowTrails.ApplySaveHooks();      // the snow's tracks are saved with the game's saves (and deleted with them)
             Radios.Apply();           // the SDK's Intercom Mic copies the lookouts' fixed radio, which every lobby has
             ClassInjector.RegisterTypeInIl2Cpp<DiagDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<SkyDriver>();

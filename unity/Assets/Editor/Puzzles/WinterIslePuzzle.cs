@@ -4298,6 +4298,157 @@ public sealed class WinterIslePuzzle : PuzzleDef
         b.Empty("Debug Teleport", topAt.x - root.x, topAt.y - root.z, top + 2f - root.y, false);
         Sdk.Set(b.Puzzle, "debugTeleport", b.Root.transform.Find("Debug Teleport"));
 
+        // The snow's climate map (docs/winter-isle-snow-plan.md, stage 1), from the final ground (after the sites' levelling,
+        // the mine's, the railway's and the cavern's cuts, the heaps and the drifts) and the dressing's trees, on an 8 m grid
+        // over the island's box, for Winter Walk's snow (how much fresh snow lies where, how fast it melts). Written beside the
+        // plugin as WinterIsle.snowclimate, so the players' package carries it. Per point: the ground's height, slope and the
+        // way it faces, the shelter of the firs' crowns, how exposed it stands to the wind and whether it is a lee or a
+        // windward slope to the prevailing north-west wind, and flags for what the snow must keep off or leave alone. Per
+        // 64 m block: a fingerprint of the ground's grid there (Winter Walk's saved tracks are dropped only where it changed).
+        // The elevation bands are fixed (fine at the shore), the last ending at this build's highest ground.
+        {
+            const float SC = 8f;
+            const int BlockCells = 8;
+            int cw = Mathf.CeilToInt((X1 - X0) / SC) + 1, cd = Mathf.CeilToInt((Z1 - Z0) / SC) + 1, cn = cw * cd;
+            int bw = (cw + BlockCells - 1) / BlockCells, bd = (cd + BlockCells - 1) / BlockCells;
+            var elev = new ushort[cn]; var slopeB = new byte[cn]; var aspectB = new byte[cn]; var canopyB = new byte[cn];
+            var exposureB = new sbyte[cn]; var leeB = new sbyte[cn]; var flagsB = new byte[cn];
+            var hgt = new float[cn];
+            Vector2 wind = new Vector2(1f, -1f).normalized;      // the prevailing wind blows from the north-west to the south-east
+            // the firs' crowns, from the dressing just written
+            var firs = new List<Vector3>();
+            {
+                string df = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "..", "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.dressing"));
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                if (System.IO.File.Exists(df))
+                    foreach (string line in System.IO.File.ReadLines(df))
+                    {
+                        if (!line.StartsWith("fir:", System.StringComparison.Ordinal)) continue;
+                        string[] f = line.Split('\t');
+                        if (f.Length < 8 || !float.TryParse(f[1], System.Globalization.NumberStyles.Float, inv, out float fx) || !float.TryParse(f[3], System.Globalization.NumberStyles.Float, inv, out float fz)
+                            || !float.TryParse(f[7], System.Globalization.NumberStyles.Float, inv, out float fs)) continue;
+                        firs.Add(new Vector3(fx, fs, fz));
+                    }
+            }
+            var firGrid = new Dictionary<long, List<Vector3>>();
+            foreach (Vector3 fv in firs)
+            {
+                long key = ((long)Mathf.FloorToInt(fv.x / 16f) << 32) ^ (uint)Mathf.FloorToInt(fv.z / 16f);
+                if (!firGrid.TryGetValue(key, out var lst)) firGrid[key] = lst = new List<Vector3>();
+                lst.Add(fv);
+            }
+            float maxElev = 0f;
+            for (int cj = 0; cj < cd; cj++)
+                for (int ci = 0; ci < cw; ci++)
+                {
+                    int c = cj * cw + ci;
+                    var cp = new Vector2(X0 + ci * SC, Z0 + cj * SC);
+                    float hc = HeightAt(cp);
+                    hgt[c] = hc;
+                    if (float.IsNaN(hc) || hc < 0.3f) continue;
+                    maxElev = Mathf.Max(maxElev, hc);
+                    elev[c] = (ushort)Mathf.Clamp(Mathf.RoundToInt(hc * 10f), 0, 65535);
+                    float gx = HeightAt(cp + new Vector2(4f, 0f)) - HeightAt(cp - new Vector2(4f, 0f)), gz = HeightAt(cp + new Vector2(0f, 4f)) - HeightAt(cp - new Vector2(0f, 4f));
+                    if (float.IsNaN(gx)) gx = 0f; if (float.IsNaN(gz)) gz = 0f;
+                    Vector2 grad = new Vector2(gx, gz) / 8f;
+                    slopeB[c] = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Atan(grad.magnitude) * Mathf.Rad2Deg * 2f), 0, 180);
+                    Vector2 down = grad.sqrMagnitude > 1e-6f ? -grad.normalized : Vector2.zero;
+                    float aspect = Mathf.Atan2(down.y, down.x) * Mathf.Rad2Deg;      // the way the ground falls, from +x towards +z
+                    aspectB[c] = (byte)(Mathf.RoundToInt((aspect + 360f) % 360f / 360f * 256f) & 255);
+                    // lee (+) or windward (-): a slope falling the way the wind blows lies in its lee
+                    leeB[c] = (sbyte)Mathf.Clamp(Mathf.RoundToInt(Vector2.Dot(down, wind) * Mathf.Clamp01(grad.magnitude * 1.5f) * 127f), -127, 127);
+                    // the firs' crowns within 12 m, the nearer the more
+                    float shelter = 0f;
+                    int fcx = Mathf.FloorToInt(cp.x / 16f), fcz = Mathf.FloorToInt(cp.y / 16f);
+                    for (int dz = -1; dz <= 1; dz++)
+                        for (int dx = -1; dx <= 1; dx++)
+                            if (firGrid.TryGetValue(((long)(fcx + dx) << 32) ^ (uint)(fcz + dz), out var lst))
+                                foreach (Vector3 fv in lst)
+                                {
+                                    float dd = new Vector2(fv.x - cp.x, fv.z - cp.y).magnitude;
+                                    if (dd < 12f) shelter += Mathf.Clamp(fv.y, 0.4f, 2f) * (1f - dd / 12f);
+                                }
+                    canopyB[c] = (byte)Mathf.Clamp(Mathf.RoundToInt(shelter / 3f * 255f), 0, 255);
+                    int fl = 1;      // land
+                    if (hc < 2.5f || ToShore(cp) < 8f) fl |= 2;      // the waterline: the sea's or the lake's edge
+                    bool built = false;
+                    foreach (var fla in flats) if ((cp - fla.at).magnitude < fla.radius) { built = true; break; }
+                    if (!built) foreach (var st in structures) if ((cp - st.at).magnitude < st.radius) { built = true; break; }
+                    if (built) fl |= 4;      // a pad, a flat or a building: the snow is the built surface's own
+                    if (WinterIsleMine.InCut(cp) || WinterIsleRail.InCut(cp)) fl |= 8;      // a cut: a portal, a shed's bore, the cavern's mouth
+                    if (Piste(cp) > 0.3f) fl |= 16;      // a groomed piste
+                    int pk = Cell_(cp);
+                    if (pk >= 0 && pk < count && toPath[pk] * Cell < 3f) fl |= 32;      // a trodden path
+                    flagsB[c] = (byte)fl;
+                }
+            // exposure: how far the ground stands over the mean of its surroundings within about 120 m (a ridge is exposed, a
+            // hollow sheltered), in metres, by a summed-area table over the land's heights
+            {
+                var sum = new double[(cw + 1) * (cd + 1)]; var num = new int[(cw + 1) * (cd + 1)];
+                for (int cj = 0; cj < cd; cj++)
+                    for (int ci = 0; ci < cw; ci++)
+                    {
+                        float hc = hgt[cj * cw + ci];
+                        bool onLand = !float.IsNaN(hc) && hc >= 0.3f;
+                        int sa = (cj + 1) * (cw + 1) + ci + 1;
+                        sum[sa] = (onLand ? hc : 0.0) + sum[sa - 1] + sum[sa - (cw + 1)] - sum[sa - (cw + 1) - 1];
+                        num[sa] = (onLand ? 1 : 0) + num[sa - 1] + num[sa - (cw + 1)] - num[sa - (cw + 1) - 1];
+                    }
+                const int R = 15;      // 15 points: 120 m
+                for (int cj = 0; cj < cd; cj++)
+                    for (int ci = 0; ci < cw; ci++)
+                    {
+                        int c = cj * cw + ci;
+                        if ((flagsB[c] & 1) == 0) continue;
+                        int i0 = Mathf.Max(0, ci - R), i1 = Mathf.Min(cw, ci + R + 1), j0 = Mathf.Max(0, cj - R), j1 = Mathf.Min(cd, cj + R + 1);
+                        double ss = sum[j1 * (cw + 1) + i1] - sum[j0 * (cw + 1) + i1] - sum[j1 * (cw + 1) + i0] + sum[j0 * (cw + 1) + i0];
+                        int nn = num[j1 * (cw + 1) + i1] - num[j0 * (cw + 1) + i1] - num[j1 * (cw + 1) + i0] + num[j0 * (cw + 1) + i0];
+                        float mean = nn > 0 ? (float)(ss / nn) : hgt[c];
+                        exposureB[c] = (sbyte)Mathf.Clamp(Mathf.RoundToInt(hgt[c] - mean), -127, 127);
+                    }
+            }
+            // the fingerprints of the ground's 3 m grid in each 64 m block (FNV-1a over the heights' bits)
+            var prints = new uint[bw * bd];
+            for (int bj = 0; bj < bd; bj++)
+                for (int bi = 0; bi < bw; bi++)
+                {
+                    uint hsh = 2166136261u;
+                    float bx0 = X0 + bi * BlockCells * SC, bz0 = Z0 + bj * BlockCells * SC;
+                    int gi0 = Mathf.Max(0, Mathf.FloorToInt((bx0 - X0) / Cell)), gi1 = Mathf.Min(nx, Mathf.CeilToInt((bx0 + BlockCells * SC - X0) / Cell));
+                    int gj0 = Mathf.Max(0, Mathf.FloorToInt((bz0 - Z0) / Cell)), gj1 = Mathf.Min(nz, Mathf.CeilToInt((bz0 + BlockCells * SC - Z0) / Cell));
+                    for (int gj = gj0; gj <= gj1; gj++)
+                        for (int gi = gi0; gi <= gi1; gi++)
+                        {
+                            float hv = height[gj * row + gi];
+                            int bits = float.IsNaN(hv) ? -1 : Mathf.RoundToInt(hv * 100f);      // (to the centimetre: a rebuild of the same ground prints the same)
+                            unchecked { for (int sh = 0; sh < 32; sh += 8) { hsh ^= (uint)((bits >> sh) & 0xff); hsh *= 16777619u; } }
+                        }
+                    prints[bj * bw + bi] = hsh;
+                }
+            const int Bands = 8;
+            string cf = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "..", "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.snowclimate"));
+            using (var w = new System.IO.BinaryWriter(System.IO.File.Create(cf)))
+            {
+                w.Write(new[] { (byte)'B', (byte)'W', (byte)'S', (byte)'C' }); w.Write(1);      // the format's version
+                w.Write(X0); w.Write(Z0); w.Write(SC); w.Write(cw); w.Write(cd);
+                w.Write(BlockCells); w.Write(bw); w.Write(bd);
+                w.Write(maxElev); w.Write(Bands);
+                float[] bandEdges = { 0f, 6f, 15f, 30f, 60f, 120f, 240f, 400f, Mathf.Max(maxElev, 401f) };      // (Winter Walk's SnowClimate.BandEdges)
+                for (int bnd = 0; bnd <= Bands; bnd++) w.Write(bandEdges[bnd]);
+                w.Write(wind.x); w.Write(wind.y);
+                foreach (ushort v in elev) w.Write(v);
+                w.Write(slopeB); w.Write(aspectB); w.Write(canopyB);
+                foreach (sbyte v in exposureB) w.Write(v);
+                foreach (sbyte v in leeB) w.Write(v);
+                w.Write(flagsB);
+                foreach (uint v in prints) w.Write(v);
+            }
+            int landPts = 0, shel = 0, pist = 0, bui = 0, cuts = 0;
+            for (int c = 0; c < cn; c++) { if ((flagsB[c] & 1) != 0) landPts++; if (canopyB[c] > 128) shel++; if ((flagsB[c] & 16) != 0) pist++; if ((flagsB[c] & 4) != 0) bui++; if ((flagsB[c] & 8) != 0) cuts++; }
+            Debug.Log("[BWM] Winter Isle snow climate: " + cw + " x " + cd + " points of 8 m (" + landPts + " on land; " + shel + " under firs, " + pist + " on pistes, " + bui + " built, " + cuts + " in cuts), "
+                + bw * bd + " blocks of 64 m, highest ground " + Sdk.F(maxElev) + " m in " + Bands + " bands, " + firs.Count + " firs; written to WinterIsle.snowclimate");
+        }
+
         WinterIsleSeams.Run(b.Root.transform);      // the checks of where the ground meets what is built into it
 
         // Meshes that are only drawn are kept on the graphics card alone. A mesh left "readable" also stays in main

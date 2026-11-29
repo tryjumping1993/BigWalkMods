@@ -1,0 +1,255 @@
+// Winter Walk: the Winter Isle's snowpack, by climate band (docs/winter-isle-snow-plan.md, stage 2).
+//
+// The island's build writes a climate map beside this plugin (WinterIsle.snowclimate: an 8 m grid of height, slope, the
+// way the ground faces, the firs' shelter, exposure to the wind, lee or windward, and flags). Every point of it belongs to
+// one band: its height band (eight, from the build's own highest ground), how it lies to the wind (sheltered under firs,
+// a lee slope, open, windward) and whether it faces the sun (south) or not. Each band carries:
+//   - Base: the island's authored winter cover, in millimetres (deeper the higher it lies);
+//   - Fresh: loose snow fallen since, in millimetres;
+//   - Net: everything that has fallen minus everything that has melted, a running total (Winter Walk's tracks store it
+//     at each pass: snow fallen since fills a track in, melt since uncovers it again).
+// The bands are stepped once a second from the weather: snowfall (WeatherDriver.Blizzard, and lighter snow by the hour's
+// cloud), more on lee slopes and less under the firs' crowns; melt from the sun (the hour, the cloud, the height, the way
+// the ground faces, the crowns' shade). A point's cover is its cell's band's, smoothed between neighbouring cells.
+// Until the host's state is saved and sent (stage 3), every PC steps its own copy from the same shared inputs.
+using System;
+using System.IO;
+using UnityEngine;
+
+namespace WinterWalk
+{
+    public static class SnowClimate
+    {
+        public static bool Loaded;
+        public static string State = "not loaded";
+        public static float Rate = 1f;                  // for tests: the weather's pace (2 = twice as fast)
+        public static float StormMmPerMin = 12f;        // fresh snow on open ground in a full storm
+        public static float LightMmPerMin = 0.6f;       // the ordinary snowfall at full cloud
+        public static float MeltMmPerMin = 8f;          // full midday sun on open ground at the coast (open shore: bare in about 25 min of clear days)
+        public static float ForceSun = -1f;             // for tests: 0..1 holds the sun's strength, -1 lets go
+
+        // the map
+        static float x0, z0, cell; static int cw, cd;
+        static float maxElev; static float[] edges;
+        static ushort[] elev; static byte[] slope, aspect, canopy, flags; static sbyte[] exposure, lee;
+        static uint[] prints; static int blockCells, bw, bd;
+        static byte[] band;                             // each point's band
+        public const int Heights = 8, Lies = 4, Suns = 2, Bands = Heights * Lies * Suns;
+        // The height bands' edges (m): fine at the shore, where the thaw is quick and the snow thin, coarse on the mountain.
+        // Part of the save's layout: change them and saved snowpacks no longer fit. (The last is the island's top.)
+        static readonly float[] BandEdges = { 0f, 6f, 15f, 30f, 60f, 120f, 240f, 400f, 601f };
+        // the bands' state
+        public static readonly float[] Base = new float[Bands], Fresh = new float[Bands], Net = new float[Bands];
+        static readonly float[] deposit = new float[Bands], melt = new float[Bands];
+        public static double Seconds;                   // weather time stepped so far (in this save, while hosted)
+        public static double WeatherOffset;             // added to the network clock for the weather (the save's: a storm resumes where it was)
+        public static bool Paused = true;               // no walk: the weather waits (SnowTrails.Sync)
+        static float lastStep;
+        public static float Snowing, Sun;               // the latest inputs, 0..1 (for reading)
+
+        // The bands' layout, saved with a snowpack: a save of another layout starts from the authored cover
+        public static int Layout
+        {
+            get
+            {
+                unchecked
+                {
+                    int h = 17 + Heights * 31 + Lies * 131 + Suns * 1031;
+                    foreach (float e in BandEdges) h = h * 16777619 ^ (int)(e * 10f);
+                    return h;
+                }
+            }
+        }
+
+        // Back to the island's authored winter (a new walk, or a save with no snow of its own)
+        public static void Reset()
+        {
+            Seconds = 0; WeatherOffset = 0; lastStep = 0f;
+            if (!Loaded) return;
+            for (int b = 0; b < Bands; b++) { Base[b] = AuthoredBase(b); Fresh[b] = 0f; Net[b] = 0f; }
+        }
+
+        // The snowpack's state, for the save and for the other players
+        public static void Write(System.IO.BinaryWriter w)
+        {
+            w.Write(Layout); w.Write(Seconds); w.Write(Bands);
+            for (int b = 0; b < Bands; b++) { w.Write(Base[b]); w.Write(Fresh[b]); w.Write(Net[b]); }
+        }
+        // false (and nothing changed) when it is of another layout
+        public static bool Read(System.IO.BinaryReader r)
+        {
+            int layout = r.ReadInt32(); double seconds = r.ReadDouble(); int n = r.ReadInt32();
+            if (layout != Layout || n != Bands) return false;
+            var v = new float[n * 3];
+            for (int i = 0; i < v.Length; i++) v[i] = r.ReadSingle();
+            for (int b = 0; b < n; b++) { Base[b] = v[b * 3]; Fresh[b] = v[b * 3 + 1]; Net[b] = v[b * 3 + 2]; }
+            Seconds = seconds;
+            return true;
+        }
+        // Reads a snowpack without taking it: whether it is of this layout and the same as this PC's (tests)
+        public static bool ReadCheck(System.IO.BinaryReader r)
+        {
+            int layout = r.ReadInt32(); r.ReadDouble(); int n = r.ReadInt32();
+            if (layout != Layout || n != Bands) return false;
+            for (int i = 0; i < n * 3; i++) r.ReadSingle();
+            return true;
+        }
+        // The 64 m block of the climate's map a point lies in (-1 off it), and its ground's fingerprint
+        public static uint FingerprintAt(float x, float z)
+        {
+            if (!Loaded || prints == null) return 0u;
+            int bi = (int)Math.Floor((x - x0) / (blockCells * cell)), bj = (int)Math.Floor((z - z0) / (blockCells * cell));
+            return Fingerprint(bi, bj);
+        }
+
+        public static uint Fingerprint(int bi, int bj) => prints == null || bi < 0 || bj < 0 || bi >= bw || bj >= bd ? 0u : prints[bj * bw + bi];
+        public static float BlockSize => blockCells * cell;
+
+        public static void Load()
+        {
+            if (Loaded) return;
+            try
+            {
+                string file = Path.Combine(Path.GetDirectoryName(typeof(SnowClimate).Assembly.Location), "WinterIsle.snowclimate");
+                if (!File.Exists(file)) { State = "no WinterIsle.snowclimate beside the plugin"; return; }
+                using (var r = new BinaryReader(File.OpenRead(file)))
+                {
+                    if (new string(r.ReadChars(4)) != "BWSC") { State = "not a climate file"; return; }
+                    int version = r.ReadInt32();
+                    if (version != 1) { State = "climate file version " + version + " (want 1)"; return; }
+                    x0 = r.ReadSingle(); z0 = r.ReadSingle(); cell = r.ReadSingle(); cw = r.ReadInt32(); cd = r.ReadInt32();
+                    blockCells = r.ReadInt32(); bw = r.ReadInt32(); bd = r.ReadInt32();
+                    maxElev = r.ReadSingle(); int nb = r.ReadInt32();
+                    for (int i = 0; i <= nb; i++) r.ReadSingle();      // the build's bands (the same as BandEdges since 2026-11-29)
+                    edges = new float[BandEdges.Length]; for (int i = 0; i < BandEdges.Length; i++) edges[i] = BandEdges[i];
+                    edges[edges.Length - 1] = Math.Max(maxElev, BandEdges[BandEdges.Length - 2] + 1f);
+                    r.ReadSingle(); r.ReadSingle();      // the wind's way (the build has used it already)
+                    int n = cw * cd;
+                    elev = new ushort[n]; for (int i = 0; i < n; i++) elev[i] = r.ReadUInt16();
+                    slope = r.ReadBytes(n); aspect = r.ReadBytes(n); canopy = r.ReadBytes(n);
+                    exposure = new sbyte[n]; for (int i = 0; i < n; i++) exposure[i] = r.ReadSByte();
+                    lee = new sbyte[n]; for (int i = 0; i < n; i++) lee[i] = r.ReadSByte();
+                    flags = r.ReadBytes(n);
+                    prints = new uint[bw * bd]; for (int i = 0; i < prints.Length; i++) prints[i] = r.ReadUInt32();
+                }
+                band = new byte[cw * cd];
+                for (int i = 0; i < band.Length; i++) band[i] = (byte)BandOf(i);
+                for (int b = 0; b < Bands; b++) { Base[b] = AuthoredBase(b); Fresh[b] = 0f; Net[b] = 0f; }
+                Loaded = true;
+                State = "loaded: " + cw + " x " + cd + " points of " + cell + " m, highest " + maxElev.ToString("0") + " m";
+                Plugin.L.LogInfo("Winter Walk: snow climate " + State);
+            }
+            catch (Exception e) { State = "failed: " + e.GetType().Name + ": " + e.Message; Plugin.L.LogWarning("Winter Walk: snow climate " + State); }
+        }
+
+        static int HeightBand(float h)
+        {
+            for (int i = 1; i < edges.Length - 1; i++) if (h < edges[i]) return Mathf.Min(i - 1, Heights - 1);
+            return Heights - 1;
+        }
+        // 0 sheltered under firs, 1 lee, 2 open, 3 windward
+        static int LieOf(int i) => canopy[i] > 128 ? 0 : lee[i] > 25 ? 1 : lee[i] < -25 || exposure[i] > 15 ? 3 : 2;
+        // 0 a slope turned from the sun (over 10 degrees, falling to the north, +z), 1 level ground and every other slope
+        static int SunOf(int i) { float a = aspect[i] / 256f * 360f; float sz = (float)Math.Sin(a * Math.PI / 180.0); return slope[i] > 10 && sz > 0.3f ? 0 : 1; }
+        static int BandOf(int i) => (HeightBand(elev[i] / 10f) * Lies + LieOf(i)) * Suns + SunOf(i);
+        static int HeightOfBand(int b) => b / (Lies * Suns);
+        static int LieOfBand(int b) => (b / Suns) % Lies;
+        static int SunOfBand(int b) => b % Suns;
+
+        // The island's authored winter cover: thin on the shore, deep on the mountain (millimetres)
+        static float AuthoredBase(int b)
+        {
+            float h = (edges[HeightOfBand(b)] + edges[HeightOfBand(b) + 1]) * 0.5f;
+            float depth = Mathf.Lerp(60f, 600f, Mathf.Clamp01(h / Mathf.Max(1f, maxElev * 0.6f)));
+            if (LieOfBand(b) == 0) depth *= 0.6f;      // less under the crowns
+            if (LieOfBand(b) == 3) depth *= 0.75f;     // scoured on windward ground
+            return depth;
+        }
+
+        // How the snowfall falls on each kind of ground, and how the sun melts it
+        static float DepositFactor(int b) { switch (LieOfBand(b)) { case 0: return 0.45f; case 1: return 1.4f; case 3: return 0.6f; default: return 1f; } }
+        static float MeltFactor(int b)
+        {
+            float h = (edges[HeightOfBand(b)] + edges[HeightOfBand(b) + 1]) * 0.5f;
+            float lapse = Mathf.Clamp01(1f - h / 320f);           // no thaw on the high pistes
+            float aspectF = SunOfBand(b) == 1 ? 1f : 0.35f;       // shaded north faces thaw slowly
+            float shade = LieOfBand(b) == 0 ? 0.35f : 1f;
+            return lapse * aspectF * shade;
+        }
+
+        // A point's band (or -1 off the map or off the land)
+        static int CellAt(float x, float z) { int ci = Mathf.RoundToInt((x - x0) / cell), cj = Mathf.RoundToInt((z - z0) / cell); return ci < 0 || cj < 0 || ci >= cw || cj >= cd ? -1 : cj * cw + ci; }
+        public static bool OnLand(float x, float z) { if (!Loaded) return false; int c = CellAt(x, z); return c >= 0 && (flags[c] & 1) != 0; }
+        public static int FlagsAt(float x, float z) { if (!Loaded) return 0; int c = CellAt(x, z); return c < 0 ? 0 : flags[c]; }
+
+        // The snowpack's net change at a point (millimetres), smoothed between the four nearest points' bands
+        public static float NetAt(float x, float z) => Sample(x, z, Net);
+        // The cover at a point (millimetres of snow over the ground: 0 is bare)
+        public static float CoverAt(float x, float z) { if (!Loaded) return 300f; return Mathf.Max(0f, Sample(x, z, Base) + Sample(x, z, Fresh)); }
+        public static float FreshAt(float x, float z) => Sample(x, z, Fresh);
+
+        static float Sample(float x, float z, float[] values)
+        {
+            if (!Loaded) return 0f;
+            float fx = (x - x0) / cell, fz = (z - z0) / cell;
+            int i = Mathf.FloorToInt(fx), j = Mathf.FloorToInt(fz);
+            float tx = fx - i, tz = fz - j;
+            float v00 = V(i, j, values), v10 = V(i + 1, j, values), v01 = V(i, j + 1, values), v11 = V(i + 1, j + 1, values);
+            return (v00 * (1f - tx) + v10 * tx) * (1f - tz) + (v01 * (1f - tx) + v11 * tx) * tz;
+        }
+        static float V(int i, int j, float[] values)
+        {
+            i = Mathf.Clamp(i, 0, cw - 1); j = Mathf.Clamp(j, 0, cd - 1);
+            return values[band[j * cw + i]];
+        }
+
+        // Once a second: the weather's step
+        public static void Tick()
+        {
+            if (!Loaded) return;
+            float now = Time.unscaledTime;
+            if (Paused) { lastStep = 0f; return; }
+            if (lastStep == 0f) { lastStep = now; return; }
+            float dt = now - lastStep;
+            if (dt < 1f) return;
+            lastStep = now;
+            dt = Mathf.Min(dt, 10f) * Rate;
+            Seconds += dt;
+            float storm = WeatherDriver.Blizzard;
+            Snowing = Mathf.Clamp01(storm + WeatherDriver.Cloud * (LightMmPerMin / StormMmPerMin));
+            float hour = 12f;
+            try { Enviro.EnviroManager env = Enviro.EnviroManager.instance; if (env != null && env.Time != null) hour = env.Time.Settings.timeOfDay; } catch (Exception) { }
+            float daylight = Mathf.Clamp01(Mathf.Sin((hour - 6f) / 12f * Mathf.PI));      // 0 at 6 h and 18 h, 1 at noon
+            Sun = ForceSun >= 0f ? Mathf.Clamp01(ForceSun) : daylight * (1f - Mathf.Clamp01(WeatherDriver.Cloud * 0.8f + storm)) ;
+            float minutes = dt / 60f;
+            float fall = (storm * StormMmPerMin + WeatherDriver.Cloud * LightMmPerMin * (1f - storm)) * minutes;
+            float thaw = Sun * MeltMmPerMin * minutes;
+            for (int b = 0; b < Bands; b++)
+            {
+                float add = fall * DepositFactor(b);
+                float sub = thaw * MeltFactor(b);
+                float before = Base[b] + Fresh[b];
+                Fresh[b] += add;
+                float fromFresh = Mathf.Min(Fresh[b], sub);
+                Fresh[b] -= fromFresh;
+                float fromBase = Mathf.Min(Base[b], sub - fromFresh);
+                Base[b] -= fromBase;
+                Fresh[b] = Mathf.Min(Fresh[b], 1500f);      // (a metre and a half of fresh snow at most)
+                Net[b] += Base[b] + Fresh[b] - before;      // (what the pack really gained or lost: not what the cap cut off)
+            }
+            State = "weather " + (Seconds / 60.0).ToString("0.0") + " min: snowing " + Snowing.ToString("0.00") + ", sun " + Sun.ToString("0.00") + "; fresh on open lowland " + Fresh[(0 * Lies + 2) * Suns].ToString("0") + " mm, on high pistes " + Fresh[((Heights - 1) * Lies + 2) * Suns].ToString("0") + " mm; base at the shore " + Base[(0 * Lies + 2) * Suns + 1].ToString("0") + " mm";
+        }
+
+        // For the companion: what the snow is at a point
+        public static string Probe(float x, float z)
+        {
+            if (!Loaded) return State;
+            int c = CellAt(x, z);
+            if (c < 0) return "off the map";
+            int b = band[c];
+            return "band " + b + " (height " + HeightOfBand(b) + ", lie " + LieOfBand(b) + ", sun " + SunOfBand(b) + "): cover " + CoverAt(x, z).ToString("0") + " mm (base " + Base[b].ToString("0") + ", fresh " + Fresh[b].ToString("0") + "), net " + Net[b].ToString("0") + " mm; flags " + flags[c] + ", canopy " + canopy[c] + ", exposure " + exposure[c] + ", lee " + lee[c];
+        }
+        public static float ProbeX, ProbeZ;
+        public static string ProbeHere => Probe(ProbeX, ProbeZ);
+    }
+}
