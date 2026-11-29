@@ -1264,6 +1264,12 @@ fix (needs a second hosting in one game session and five gourds), anything with 
 
 ## Known open problems
 
+- **Snow in two station mouths** (seams L6, 2026-11-29): at -1454, -841 and -850, -925 the ground stands 0.2 to 0.4 m
+  over the floor 1.5 m inside the mouth, with single ground points 1.9 m off their neighbours beside them (L4). It is
+  the 3 m grid's step from the level apron to the hill behind the wall (a mouth with rock over it keeps the hill 0.3 m
+  behind the wall). Not the crags: switching them off at changed ground and near mouths left both counts as they were.
+  Cutting the cells in the bore just inside the wall would leave a hole showing above the wall from in front (whole
+  1.5 m cells reach above its top).
 - **The summit is not the mountain's top since release S** (found 2026-11-29, after the release). The summit's flat
   (Cast Iron Pizza, disc golf, the gondola's top) is at 431 m in a hollow; the ski face's crest 90 m to its north-east
   stands at 490 m and the north arm at 525 m, 124 m off. The old island's summit was 590 m with nothing higher near it.
