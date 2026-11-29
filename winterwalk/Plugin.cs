@@ -24,6 +24,7 @@ namespace WinterWalk
         internal static ManualLogSource L;
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<bool> Tracks;
+        internal static ConfigEntry<int> EffectsQuality;
         internal static ConfigEntry<float> BlizzardMean;
         internal const float RockSnowRaise = 0.2f;      // rocks keep more bare granite than the list's snow line says
 
@@ -32,6 +33,7 @@ namespace WinterWalk
             L = Log;
             Enabled = Config.Bind("General", "WinterSky", true, "Blend the sky and light towards winter near the Winter Isle.");
             Tracks = Config.Bind("General", "SnowTracks", true, "Players leave tracks in the Winter Isle's snow.");
+            EffectsQuality = Config.Bind("General", "SnowEffectsQuality", 2, "Snow falling from trees, spindrift and powder from boots and skis, on this PC only: 0 off, 1 low, 2 normal, 3 high. (The snow itself, its tracks and its weather are the same for everyone.)");
             Diag.Start(Config, "0.1.0");      // the debug log (Diag.cs), first, so it sees everything after
             Dresser.Prefetch();      // the island's lists, read on threads while the game loads
             Scatter.Prefetch();
@@ -47,6 +49,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<Unstuck>();
             ClassInjector.RegisterTypeInIl2Cpp<PuzzleSleep>();
             ClassInjector.RegisterTypeInIl2Cpp<SnowTrails>();
+            ClassInjector.RegisterTypeInIl2Cpp<SnowEffects>();
             ClassInjector.RegisterTypeInIl2Cpp<SkiDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<GondolaDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<MineDriver>();
@@ -80,6 +83,7 @@ namespace WinterWalk
             go.AddComponent<Unstuck>();
             go.AddComponent<PuzzleSleep>();
             go.AddComponent<SnowTrails>();
+            go.AddComponent<SnowEffects>();
             go.AddComponent<SkiDriver>();
             go.AddComponent<GondolaDriver>();
             go.AddComponent<GondolaDriver>().ConfigureLift("Ski Lift Line", "Ski Lift Chairs", "Ski Lift Chair ", 1.6f, 9f);      // the chairlift from the lodge

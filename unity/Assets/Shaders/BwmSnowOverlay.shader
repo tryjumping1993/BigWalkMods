@@ -87,6 +87,7 @@ Shader "BWM/SnowOverlay"
             #include "BwmSnowCommon.hlsl"
             #include "BwmLamps.hlsl"
             #include "BwmGlow.hlsl"
+            #include "BwmCover.hlsl"
 
             struct Attributes
             {
@@ -141,6 +142,7 @@ Shader "BWM/SnowOverlay"
                 float cover = smoothstep(_SnowLine - _SnowEdge, _SnowLine + _SnowEdge, n.y + ragged * _SnowNoise);
                 // a crisp edge: snow lies or it does not (a soft one reads as a white haze over the rock); the edge
                 // follows the snow's own relief, so it is scalloped, not a smooth curve
+                cover *= BwmCoverSnow(positionWS);      // the snowpack as it is now (BwmCover.hlsl): the cap melts back with the ground's snow
                 cover = smoothstep(0.38, 0.62, cover + (Noise3(positionWS * 14.0) - 0.5) * 0.2 + (detail.cavity - 0.5) * 0.3 + grainN.x * 0.15);
                 if (cover < 0.01) discard;
 

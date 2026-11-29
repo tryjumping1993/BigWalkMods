@@ -286,6 +286,7 @@ namespace WinterWalk
             Stamps++;
         }
         Block lastChanged;
+        bool tell; float nextTell;
 
         // Something moved from a to b over the snow at this speed
         void Line(Vector3 a, Vector3 b, float speed)
@@ -350,6 +351,7 @@ namespace WinterWalk
                     if (w.stroke == 0) { stroke = (byte)(stroke == 255 ? 1 : stroke + 1); w.stroke = stroke; }
                     byte keep = stroke; stroke = w.stroke;
                     Line(w.last, p, moved / dt);
+                    SnowEffects.Moved(key, p, moved / dt);      // (powder kicked up in deep snow and by skis)
                     stroke = keep;
                     w.last = p;
                 }
@@ -403,9 +405,12 @@ namespace WinterWalk
             using var diag = Diag.Time("tracks");
             try
             {
+                tell = Time.unscaledTime >= nextTell;      // the states are written twice a second (a new string every frame is garbage)
+                if (tell) nextTell = Time.unscaledTime + 0.5f;
                 SnowClimate.Load();
                 Session();
                 SnowClimate.Tick();
+                SnowClimate.DrawCover(session != null);
                 Camera cam = Camera.main;
                 if (cam == null) return;
                 Vector3 c = cam.transform.position;
@@ -423,7 +428,7 @@ namespace WinterWalk
                 if (!near)
                 {
                     if (active) { Shader.SetGlobalFloat("_BwmTrail", 0f); active = false; }
-                    State = SnowClimate.State + " | " + tiles.Count + " tiles, " + Blocks + " blocks (window off)";
+                    if (tell) State = SnowClimate.State + " | " + tiles.Count + " tiles, " + Blocks + " blocks (window off)";
                     return;
                 }
                 if (texture == null)
@@ -449,7 +454,7 @@ namespace WinterWalk
                 }
                 // x: texture coordinates per metre; y: full strength this near the camera; z: fades to nothing by here; w: metres per texel
                 Shader.SetGlobalVector("_BwmTrailParams", new Vector4(1f / (N * Texel), Reach, Reach + 5f, Texel));
-                State = SnowClimate.State + " | " + tiles.Count + " tiles, " + Blocks + " blocks, " + windowBlocks.Count + " in the window; " + Uploads + " sends, the last " + UploadMs.ToString("0.00") + " ms";
+                if (tell) State = SnowClimate.State + " | " + tiles.Count + " tiles, " + Blocks + " blocks, " + windowBlocks.Count + " in the window; " + Uploads + " sends, the last " + UploadMs.ToString("0.00") + " ms";
             }
             catch (Exception e)
             {

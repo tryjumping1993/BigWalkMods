@@ -560,6 +560,7 @@ namespace WinterWalk
             if (gone != null) foreach (int id in gone) { Plugin.L.LogInfo("Winter Walk: " + peers[id].name + " left (" + (peers[id].bytes / 1024) + " KB of snow sent)"); peers.Remove(id); }
             Peers = peers.Count;
 
+            if (!tell) return;
             string ps = "";
             foreach (Peer peer in peers.Values) ps += "; " + peer.name + (peer.caughtUp ? " caught up" : " " + peer.pending.Count + " blocks to go") + " (" + (peer.bytes / 1024) + " KB)";
             SyncState = "host of " + uid + ": " + Blocks + " blocks (" + (Blocks * 4.2f / 1024f).ToString("0.0") + " MB), " + saveDirty.Count + " unsaved; " + SaveState + ps;
@@ -679,6 +680,7 @@ namespace WinterWalk
                 helloSent = true; helloAt = now; helloTries++;
                 Plugin.L.LogInfo("Winter Walk: asked the host for its snow (try " + helloTries + ")");
             }
+            if (!tell) return;
             SyncState = "a friend's walk: " + (JoinVersion.HostSnow >= Protocol ? helloSent ? gotClimate ? "the host's snowpack and " + BlocksReceived + " blocks received (" + (BytesReceived / 1024) + " KB)" : "asked the host, no answer yet" : "the host's lobby did not say it has the snow's protocol, waiting" : "the host's lobby does not say it shares snow: this PC's own record only")
                 + "; " + Blocks + " blocks (" + (Blocks * 4.2f / 1024f).ToString("0.0") + " MB)";
         }

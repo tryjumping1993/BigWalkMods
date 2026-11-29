@@ -914,14 +914,55 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   snow's look there and every surface follows. Fir and Snowy read the surface maps as globals (`_BwmWindNormal`,
   `_BwmWindHeight`, `_BwmGrainNormal`, `_BwmSnowMaps`) that Winter Walk sets from the island's materials, so snow
   on trees and props is smooth in the editor and on any pack loaded without the island.
-- **Tracks in the snow** (`winterwalk\SnowTrails.cs`): the snow's surface is a height field in millimetres, kept only
-  where disturbed. Each player's PC stamps it from where it sees every `PlayerCharacter` (a walk treads a trench
-  with banks pushed up beside it, anything faster than 4.2 m/s a smooth groove), falling snow fills it by 1 mm
-  every 7 s, tracks more than 100 m from the camera are forgotten (all of them off the isle), and a 64 m window round
-  the camera goes to the ground shader as `_BwmTrailTex`, which marches the
-  eye's ray into the trench. Nothing is sent between players. The player's origin rides 0.75 m above the ground.
-  Test without a controller: `game 'set?path=WinterWalk.SnowTrails.TestPattern&value=true'` draws tracks in front
-  of the camera, `game 'walk?x=..&z=..'` makes the player leave a real one. Config `SnowTracks` turns it off.
+- **Persistent snow** (the plan: `docs\winter-isle-snow-plan.md`; stages 1 to 4 built 2026-11-29, NOT released: the
+  plan ships only after its gates, and the multiplayer gate is a walk with friends). Snow depth is visual only:
+  walking, skiing, items and puzzles use the same colliders as before.
+  - **The climate map** (island build, before `WinterIsleSeams`): `WinterIsle.snowclimate` beside the plugin, an 8 m grid
+    (238 x 195) of height, slope, aspect, the firs' shelter, exposure, lee/windward to the prevailing north-west wind
+    (1, -1), flags (land, waterline, built, cut, piste, path) and per 64 m block a fingerprint of the ground.
+    `tools\snow\climatemap.py` checks it and draws `shots\snow-climate.png`.
+  - **The snowpack** (`winterwalk\SnowClimate.cs`): 64 bands, 8 heights (`BandEdges` 0, 6, 15, 30, 60, 120, 240,
+    400 m: fine at the shore; part of the save's layout) x 4 lies (sheltered under firs, lee, open, windward) x 2 suns
+    (north faces over 10 degrees shaded, everything else sunny), each with Base (the authored winter: 60 mm at the
+    shore to 600 mm high up), Fresh and Net (fallen less melted since the walk began). Storms deposit `StormMmPerMin` 12
+    (x0.45 under firs, x1.4 on lee slopes), the sun melts `MeltMmPerMin` 8 at noon on open ground at the coast (lapse
+    to none at 320 m; shade x0.35): open shore bare in about 25 min of clear days, high pistes never. The weather pauses
+    between walks. Tests: `Rate` (pace), `ForceSun`, `TestReset`, `State`, `ProbeX/Z` + `ProbeHere`.
+  - **Tracks** (`winterwalk\SnowTrails.cs`): every PC records every player it sees on the island's snow, wherever its
+    camera is (the first solid thing under the feet, not layers 11 and 15, must be "Island ..." or "Piste Sheet";
+    seated players leave none). 2 m blocks in 16 m tiles, made only where pressed: per 6.25 cm texel the relief (2 mm
+    steps), the snowpack's Net at the pass and the stroke. What shows is weathered as drawn:
+    `relief x clamp01(1 - (Net - net0) / max(|relief|, 20))`, never deeper (or a bank taller) than the cover left, so
+    snowfall fills a track, a thaw brings it back, and a pass through fresh powder cuts `72-105 mm + 0.8 x fresh` deep (to
+    the cover; `Limit` 250). A 64 m window goes to the ground shader (`_BwmTrailTex`, R8, 128 untouched), sent at most
+    ten times a second. `tools\snow\snowtest.py [x z] [--rate 20]` walks, storms, thaws and walks again, probing the track;
+    the walk must be on open sunny ground to see the thaw (a north slope under firs barely melts, by design).
+  - **The host's save** (`winterwalk\SnowTrails.Sync.cs`): `user_data\WinterWalk\snow-<save uid>.bwsnow` (snowpack, the
+    weather's clock, deflated blocks with their ground's fingerprint), every 30 s, on the game's save (Harmony on
+    `SaveManager.WriteCurrentSaveData`) and when the walk ends, written on a worker and swapped in (`.prev` kept, read
+    when the newest will not). Deleting the game's save deletes it. A changed piece of ground drops only its blocks; a
+    file that names another save is refused. The weather's clock is the network clock plus `SnowClimate.WeatherOffset`,
+    so a storm resumes. `tools\snow\savefixture.py show|cut|moved|other|restore` makes the broken copies the recovery
+    tests need (game closed).
+  - **Friends** (same file): a joiner whose host's lobby says `bcwsnow` 1 (JoinVersion) says hello on message 0xB5A1
+    (never before: the game drops a player sent a message it has no handler for); the host sends the snowpack every
+    5 s and every block nearest that friend first (`ChunkBytes` 4096, `CatchUpBytesPerSecond` 32768, held while
+    JoinFlood resends puzzles), then a checksum. A friend replaces its block with the host's and presses again what it
+    pressed itself in the 2 s before. `TestPeer` streams the host's blocks to itself through Mirror's local connection
+    into a copy and compares (`RoundTrip`); `SyncState`, `SaveState`, `TestCheckpoint`.
+  - **The cover drawn** (`unity\Assets\Shaders\BwmCover.hlsl`): SnowClimate draws its bands into a 238 x 195 texture every
+    2 s (r cover, g fresh, 4 mm a step; b wetness). The ground lets heath through where the pack is under 50 mm, buries
+    it again under fresh snow and darkens thawing ground; firs (`BWM/Fir`) shed in clumps and rock caps (`BWM/SnowOverlay`)
+    melt back below 30 mm. At the authored winter's depths nothing differs from before.
+  - **Effects** (`winterwalk\SnowEffects.cs`, prototypes in the island pack's "Snow Effects"): gusts (a blizzard) and
+    thaws shake firs within 35 m of the camera, at most 8 at a time: the fir shader dips their branches in all five
+    passes (`_BwmShedA/B`, 12 remembered) and thins their snow until snowfall recharges it, powder falls from the crown
+    and puffs where it lands; spindrift streams low in a wind (a blizzard; always a little above 250 m); skis, and boots
+    in deep fresh snow, kick up powder. Nothing airborne where `MineDriver.Sheltered` (now also what the blizzard's
+    snowfall asks), and a teleport restarts the falling snow at the new place. Config `SnowEffectsQuality` 0..3.
+    `TestRelease` n, `ForceGust`, `State`; `tools\snow\effectstest.py [shed] [drift] [cover] [reset]`.
+  - The player's origin rides 0.75 m above the ground, the camera 0.6 m above that. Config `SnowTracks` turns the
+    tracks' drawing off (they are still recorded).
 - **Loose snow** is items: `b.Item(name, mesh, material, x, z, height, mass)` makes something players can pick
   up, carry and throw. A Presence Sensor with `type` 2 (Specific Item), the items in `acceptedCustom` and
   `requiredPlayers` set to how many are needed counts the ones inside it; wire its `onPressed` to

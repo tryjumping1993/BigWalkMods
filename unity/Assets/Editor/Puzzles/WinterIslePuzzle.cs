@@ -767,6 +767,106 @@ public sealed class WinterIslePuzzle : PuzzleDef
         if (blizzard) { Sdk.Set(follow, "height", 7f); fall.Go.SetActive(false); }      // (Winter Walk switches it on)
     }
 
+    // The snow's local effects (docs/winter-isle-snow-plan.md, stage 4), as switched-off prototypes that Winter Walk's
+    // SnowEffects copies into pools and plays where they happen: powder falling from a fir's branches when it sheds, the
+    // puff where that lands (also kicked up by boots in deep powder and by skis), and spindrift blown low over open snow.
+    void SnowEffects(PuzzleBuilder b)
+    {
+        Piece holder = b.Empty("Snow Effects", 0f, 0f, 0f, false);
+        Material flake = b.ShaderMaterial("BWM/Snowflake", "Snowflake");
+        ParticleSystem Make(string name)
+        {
+            Piece piece = b.Empty(name, 0f, 0f, 0f, false);
+            piece.Transform.SetParent(holder.Transform, false);
+            ParticleSystem ps = piece.Go.AddComponent<ParticleSystem>();
+            ParticleSystem.MainModule m = ps.main;
+            m.playOnAwake = false;
+            m.simulationSpace = ParticleSystemSimulationSpace.World;
+            m.scalingMode = ParticleSystemScalingMode.Shape;      // (Winter Walk scales a copy to the tree: its shape, not its flakes, which at a tree's size were a white ball)
+            ParticleSystemRenderer r = piece.Go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.sharedMaterial = flake;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return ps;
+        }
+        Gradient Fade(float a)
+        {
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(a, 0.1f), new GradientAlphaKey(a * 0.8f, 0.6f), new GradientAlphaKey(0f, 1f) });
+            return g;
+        }
+
+        // powder off the branches: a burst through the crown (a sphere of 1 m, scaled to the tree), flakes and clumps
+        // that fall, spreading a little as they go
+        {
+            ParticleSystem ps = Make("Shed Fall");
+            ParticleSystem.MainModule m = ps.main;
+            m.loop = false; m.duration = 1f; m.maxParticles = 320;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(1.5f, 2.6f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(0f, 0.5f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.4f);
+            m.startColor = new Color(1f, 1f, 1f, 1f);
+            m.gravityModifier = 0.5f;
+            ParticleSystem.EmissionModule e = ps.emission;
+            e.enabled = true; e.rateOverTime = 0f;
+            e.SetBursts(new[] { new ParticleSystem.Burst(0f, 170), new ParticleSystem.Burst(0.15f, 70) });      // (90 and 40 were a sprinkle you could miss at 10 m)
+            ParticleSystem.ShapeModule s = ps.shape;
+            s.enabled = true; s.shapeType = ParticleSystemShapeType.Sphere; s.radius = 1f;
+            ParticleSystem.NoiseModule n = ps.noise;
+            n.enabled = true; n.strength = 0.35f; n.frequency = 0.6f;
+            ParticleSystem.ColorOverLifetimeModule c = ps.colorOverLifetime;
+            c.enabled = true; c.color = Fade(0.95f);
+        }
+        // the puff where it lands, or where a boot or a ski throws powder up: a low cloud that spreads and settles
+        {
+            ParticleSystem ps = Make("Snow Puff");
+            ParticleSystem.MainModule m = ps.main;
+            m.loop = false; m.duration = 0.5f; m.maxParticles = 80;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.6f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 2.2f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.3f, 1f);
+            m.gravityModifier = 0.06f;
+            ParticleSystem.EmissionModule e = ps.emission;
+            e.enabled = true; e.rateOverTime = 0f;
+            e.SetBursts(new[] { new ParticleSystem.Burst(0f, 50) });
+            ParticleSystem.ShapeModule s = ps.shape;
+            s.enabled = true; s.shapeType = ParticleSystemShapeType.Hemisphere; s.radius = 0.6f;
+            ParticleSystem.LimitVelocityOverLifetimeModule lv = ps.limitVelocityOverLifetime;
+            lv.enabled = true; lv.limit = 0.3f; lv.dampen = 0.12f;
+            ParticleSystem.SizeOverLifetimeModule so = ps.sizeOverLifetime;
+            so.enabled = true; so.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 1.5f));
+            ParticleSystem.ColorOverLifetimeModule c = ps.colorOverLifetime;
+            c.enabled = true; c.color = Fade(0.65f);
+        }
+        // spindrift: snow blown low along the ground, streaking down the wind (local +x: Winter Walk turns it to the wind
+        // and keeps it at the camera's feet)
+        {
+            ParticleSystem ps = Make("Spindrift");
+            ParticleSystem.MainModule m = ps.main;
+            m.loop = true; m.duration = 5f; m.maxParticles = 2500; m.prewarm = true;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(1.5f, 3f);
+            m.startSpeed = 0f;
+            m.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.22f);
+            m.gravityModifier = 0f;
+            ParticleSystem.EmissionModule e = ps.emission;
+            e.enabled = true; e.rateOverTime = 600f;
+            ParticleSystem.ShapeModule s = ps.shape;
+            s.enabled = true; s.shapeType = ParticleSystemShapeType.Box; s.scale = new Vector3(36f, 0.5f, 36f);
+            ParticleSystem.VelocityOverLifetimeModule v = ps.velocityOverLifetime;
+            v.enabled = true; v.space = ParticleSystemSimulationSpace.Local;
+            v.x = new ParticleSystem.MinMaxCurve(4f, 8.5f); v.y = new ParticleSystem.MinMaxCurve(-0.1f, 0.35f); v.z = new ParticleSystem.MinMaxCurve(-0.8f, 0.8f);
+            ParticleSystem.NoiseModule n = ps.noise;
+            n.enabled = true; n.strength = 0.9f; n.frequency = 0.45f; n.scrollSpeed = 0.4f;
+            ParticleSystem.ColorOverLifetimeModule c = ps.colorOverLifetime;
+            c.enabled = true; c.color = Fade(0.4f);
+            ParticleSystemRenderer r = ps.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.03f; r.lengthScale = 1.2f;
+        }
+        holder.Go.SetActive(false);
+    }
+
     // The freezing fog round the island, and the glow of its lights through it. Three ribbons of mist ring the island's
     // box, each further out and taller than the last (BWM/Veil: thick from afar, clear near the camera, so walking in
     // is gradual); and over the lowland, the lodge and the summit hang big soft blooms of red and green light
@@ -4285,6 +4385,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
 
         Snowfall(b);
         Snowfall(b, true);
+        SnowEffects(b);
         Veil(b, root, HeightAt);
         Garlands(b, root, HeightAt, groundMaterial);
 

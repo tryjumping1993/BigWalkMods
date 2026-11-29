@@ -68,6 +68,54 @@ Shader "BWM/Fir"
                 f.z);
         }
 
+        // Snow shed from a tree's branches (docs/winter-isle-snow-plan.md, stage 4; Winter Walk's SnowEffects): up to
+        // BWM_SHED_MOST trees at a time. Every pass moves the same vertices, so the dip shows in the shadow and the depth
+        // too; the lit pass also thins the snow on a tree that has just shed, until snowfall loads it again.
+        #define BWM_SHED_MOST 12
+        float4 _BwmShedA[BWM_SHED_MOST];      // the trunk's x and z, the crown's radius, seconds since the release
+        float4 _BwmShedB[BWM_SHED_MOST];      // the ground's height, the tree's height, the snow it keeps (0..1), how far its branches dip (m)
+        float _BwmShedCount;
+        float3 BwmShedMove(float3 p)
+        {
+            float3 d = float3(0, 0, 0);
+            int count = (int)_BwmShedCount;
+            [loop] for (int k = 0; k < count; k++)
+            {
+                float4 a = _BwmShedA[k];
+                if (a.w > 2.0) continue;
+                float2 off = p.xz - a.xy;
+                float r2 = dot(off, off);
+                if (r2 >= a.z * a.z) continue;
+                float4 b = _BwmShedB[k];
+                float up = (p.y - b.x) / max(b.y, 1.0);
+                if (up < 0.08 || up > 1.05) continue;
+                float reach = r2 / (a.z * a.z);      // (the tips dip most: the square of the distance out)
+                float swing = sin(a.w * 10.5) * exp(-a.w * 3.2);      // a dip and a rebound, still in under two seconds
+                d.y -= b.w * reach * swing * (1.0 - up * 0.4);
+            }
+            return d;
+        }
+        float3 BwmShedPlace(float3 positionOS)
+        {
+            float3 p = TransformObjectToWorld(positionOS);
+            return p + BwmShedMove(p);
+        }
+        float BwmShedKeep(float3 p)
+        {
+            float keep = 1.0;
+            int count = (int)_BwmShedCount;
+            [loop] for (int k = 0; k < count; k++)
+            {
+                float4 a = _BwmShedA[k], b = _BwmShedB[k];
+                if (b.z >= 0.999) continue;
+                float r = length(p.xz - a.xy) / max(a.z, 0.1);
+                float up = (p.y - b.x) / max(b.y, 1.0);
+                if (r >= 1.0 || up < 0.05 || up > 1.1) continue;
+                keep = min(keep, lerp(b.z, 1.0, smoothstep(0.75, 1.0, r)));
+            }
+            return keep;
+        }
+
         // uv.x < 0 marks bark (the trunk is not cut out)
         float Alpha(float2 uv)
         {
@@ -95,6 +143,7 @@ Shader "BWM/Fir"
             #include "BwmSnowCommon.hlsl"
             #include "BwmLamps.hlsl"
             #include "BwmGlow.hlsl"
+            #include "BwmCover.hlsl"
 
             struct Attributes
             {
@@ -119,13 +168,13 @@ Shader "BWM/Fir"
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
-                o.positionCS = p.positionCS;
-                o.positionWS = p.positionWS;
+                float3 positionWS = BwmShedPlace(v.positionOS.xyz);      // (a tree shedding its snow dips its branches)
+                o.positionCS = TransformWorldToHClip(positionWS);
+                o.positionWS = positionWS;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.tangentWS = float4(TransformObjectToWorldDir(v.tangentOS.xyz), v.tangentOS.w);
                 o.uv = v.uv;
-                o.fogFactor = ComputeFogFactor(p.positionCS.z);
+                o.fogFactor = ComputeFogFactor(o.positionCS.z);
                 o.color = v.color;
                 return o;
             }
@@ -177,6 +226,9 @@ Shader "BWM/Fir"
                     snow = max(smoothstep(0.62, 0.9, n.y + (clumps - 0.5) * 0.2), 0.55 * smoothstep(0.85, 0.95, dot(geometric, normalize(float3(0.72, 0.2, 0.66))) + (clumps - 0.5) * 0.4)
                         * smoothstep(0.6, 0.72, Noise3(positionWS * float3(5, 2.2, 5) + 3.1)) * (bark ? 1.0 : 0.0));      // (in small patches: a full strip read as a white stripe down the trunk)
                 if (core) snow = 0.75 * smoothstep(0.2, 0.6, geometric.y + (clumps - 0.5) * 0.4);      // (the distant version's crown takes snow too, or it reads dark green beside the snowy near trees)
+                // the snowpack as it is now (BwmCover.hlsl): as the snow on the ground thins the crown sheds in clumps
+                float holds = BwmCoverSnow(positionWS) * BwmShedKeep(positionWS);      // (and a tree that has just shed keeps less)
+                snow *= smoothstep(clumps * 0.8, clumps * 0.8 + 0.2, holds);
 
                 Light sun = BwmSun(positionWS);
                 float ndl = dot(n, sun.direction);
@@ -236,7 +288,7 @@ Shader "BWM/Fir"
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                float3 positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                float3 positionWS = BwmShedPlace(v.positionOS.xyz);
                 float3 normalWS = TransformObjectToWorldNormal(v.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                     float3 lightDirection = normalize(_LightPosition - positionWS);
@@ -274,7 +326,7 @@ Shader "BWM/Fir"
             #include "BwmGBuffer.hlsl"
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 normalWS : TEXCOORD7; };
-            Varyings Vert(Attributes v) { Varyings o; o.positionCS = TransformObjectToHClip(v.positionOS.xyz); o.uv = v.uv; o.normalWS = TransformObjectToWorldNormal(v.normalOS); return o; }
+            Varyings Vert(Attributes v) { Varyings o; o.positionCS = TransformWorldToHClip(BwmShedPlace(v.positionOS.xyz)); o.uv = v.uv; o.normalWS = TransformObjectToWorldNormal(v.normalOS); return o; }
             BwmGBufferOut Frag(Varyings i, bool front : SV_IsFrontFace) { clip(Alpha(i.uv) - _Cutoff); return BwmGBuffer(i.normalWS, front); }
             ENDHLSL
         }
@@ -293,7 +345,7 @@ Shader "BWM/Fir"
             #pragma fragment Frag
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
-            Varyings Vert(Attributes v) { Varyings o; o.positionCS = TransformObjectToHClip(v.positionOS.xyz); o.uv = v.uv; return o; }
+            Varyings Vert(Attributes v) { Varyings o; o.positionCS = TransformWorldToHClip(BwmShedPlace(v.positionOS.xyz)); o.uv = v.uv; return o; }
             half4 Frag(Varyings i) : SV_Target { clip(Alpha(i.uv) - _Cutoff); return i.positionCS.z; }
             ENDHLSL
         }
@@ -313,7 +365,7 @@ Shader "BWM/Fir"
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                o.positionCS = TransformObjectToHClip(v.positionOS.xyz);
+                o.positionCS = TransformWorldToHClip(BwmShedPlace(v.positionOS.xyz));
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.uv = v.uv;
                 return o;

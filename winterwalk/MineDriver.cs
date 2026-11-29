@@ -113,6 +113,7 @@ namespace WinterWalk
         public static bool Open;             // read-only: whether the mine is open
         public static bool Underground;      // read-only: whether this player's camera is in the mine
         public static bool NoSnow;           // for testing: the snowfall off, to measure what it costs
+        public static bool Sheltered;        // no snow falls where the camera is: underground, a railway tunnel, a room, under a roof (every airborne snow effect asks this)
         public static string State = "not loaded";
 
         readonly List<Transform> trips = new List<Transform>();
@@ -384,6 +385,7 @@ namespace WinterWalk
             Underground = under;
             Rescue();
             under |= NoSnow || TrainDriver.InTunnel || (cam != null && (Indoors(cam.transform.position) || Roofed(cam.transform.position)));      // a railway tunnel, a room or any roof of ours stops the snowfall too
+            Sheltered = under;
             if (snowfall != null && snowfall.activeSelf == under) snowfall.SetActive(!under);
         }
 
@@ -588,7 +590,7 @@ namespace WinterWalk
                 if (tripRoot == null)
                 {
                     if (Underground && snowfall != null) snowfall.SetActive(true);
-                    Underground = false;
+                    Underground = false; Sheltered = false;
                     if (Time.unscaledTime < nextLook || !Setup.Turn()) return;
                     nextLook = Time.unscaledTime + 2f;
                     trips.Clear();

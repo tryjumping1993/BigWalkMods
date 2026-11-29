@@ -102,7 +102,7 @@ namespace WinterWalk
                 }
                 if (blizzardSnow != null)
                 {
-                    bool on = Blizzard > 0.12f && !MineDriver.Underground;
+                    bool on = Blizzard > 0.12f && !MineDriver.Sheltered;      // (the same shelter as the ordinary snowfall: rooms, roofs and tunnels too)
                     if (blizzardSnow.activeSelf != on) blizzardSnow.SetActive(on);
                 }
                 State = (Blizzard > 0.01f ? "blizzard " + Blizzard.ToString("0.00") : "no blizzard") + ", mist " + Mist.ToString("0.00") + ", cloud " + Cloud.ToString("0.00") + " at " + hour.ToString("0.0") + " h";

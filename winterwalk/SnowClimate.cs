@@ -14,6 +14,7 @@
 // Until the host's state is saved and sent (stage 3), every PC steps its own copy from the same shared inputs.
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using UnityEngine;
 
 namespace WinterWalk
@@ -27,6 +28,7 @@ namespace WinterWalk
         public static float LightMmPerMin = 0.6f;       // the ordinary snowfall at full cloud
         public static float MeltMmPerMin = 8f;          // full midday sun on open ground at the coast (open shore: bare in about 25 min of clear days)
         public static float ForceSun = -1f;             // for tests: 0..1 holds the sun's strength, -1 lets go
+        public static bool TestReset;                   // for tests: back to the authored winter now (the host saves that at its next checkpoint)
 
         // the map
         static float x0, z0, cell; static int cw, cd;
@@ -41,6 +43,7 @@ namespace WinterWalk
         // the bands' state
         public static readonly float[] Base = new float[Bands], Fresh = new float[Bands], Net = new float[Bands];
         static readonly float[] deposit = new float[Bands], melt = new float[Bands];
+        static readonly float[] wet = new float[Bands];      // how wet each band's ground is (melting lately): drawn only, not saved
         public static double Seconds;                   // weather time stepped so far (in this save, while hosted)
         public static double WeatherOffset;             // added to the network clock for the weather (the save's: a storm resumes where it was)
         public static bool Paused = true;               // no walk: the weather waits (SnowTrails.Sync)
@@ -66,7 +69,8 @@ namespace WinterWalk
         {
             Seconds = 0; WeatherOffset = 0; lastStep = 0f;
             if (!Loaded) return;
-            for (int b = 0; b < Bands; b++) { Base[b] = AuthoredBase(b); Fresh[b] = 0f; Net[b] = 0f; }
+            for (int b = 0; b < Bands; b++) { Base[b] = AuthoredBase(b); Fresh[b] = 0f; Net[b] = 0f; wet[b] = 0f; }
+            nextCover = 0f;
         }
 
         // The snowpack's state, for the save and for the other players
@@ -84,6 +88,7 @@ namespace WinterWalk
             for (int i = 0; i < v.Length; i++) v[i] = r.ReadSingle();
             for (int b = 0; b < n; b++) { Base[b] = v[b * 3]; Fresh[b] = v[b * 3 + 1]; Net[b] = v[b * 3 + 2]; }
             Seconds = seconds;
+            nextCover = 0f;
             return true;
         }
         // Reads a snowpack without taking it: whether it is of this layout and the same as this PC's (tests)
@@ -181,6 +186,7 @@ namespace WinterWalk
         static int CellAt(float x, float z) { int ci = Mathf.RoundToInt((x - x0) / cell), cj = Mathf.RoundToInt((z - z0) / cell); return ci < 0 || cj < 0 || ci >= cw || cj >= cd ? -1 : cj * cw + ci; }
         public static bool OnLand(float x, float z) { if (!Loaded) return false; int c = CellAt(x, z); return c >= 0 && (flags[c] & 1) != 0; }
         public static int FlagsAt(float x, float z) { if (!Loaded) return 0; int c = CellAt(x, z); return c < 0 ? 0 : flags[c]; }
+        public static int ShelterAt(float x, float z) { if (!Loaded) return 0; int c = CellAt(x, z); return c < 0 ? 0 : canopy[c]; }      // the firs' crowns over a point (0..255)
 
         // The snowpack's net change at a point (millimetres), smoothed between the four nearest points' bands
         public static float NetAt(float x, float z) => Sample(x, z, Net);
@@ -209,6 +215,7 @@ namespace WinterWalk
             if (!Loaded) return;
             float now = Time.unscaledTime;
             if (Paused) { lastStep = 0f; return; }
+            if (TestReset) { TestReset = false; double keep = WeatherOffset; Reset(); WeatherOffset = keep; return; }
             if (lastStep == 0f) { lastStep = now; return; }
             float dt = now - lastStep;
             if (dt < 1f) return;
@@ -236,8 +243,74 @@ namespace WinterWalk
                 Base[b] -= fromBase;
                 Fresh[b] = Mathf.Min(Fresh[b], 1500f);      // (a metre and a half of fresh snow at most)
                 Net[b] += Base[b] + Fresh[b] - before;      // (what the pack really gained or lost: not what the cap cut off)
+                // wet while it melts (in about three minutes), drying in about six once it stops
+                float wetTo = sub > 0.0005f * minutes * 60f ? 1f : 0f;
+                wet[b] += (wetTo - wet[b]) * Math.Min(1f, minutes / (wetTo > wet[b] ? 3f : 6f));
             }
             State = "weather " + (Seconds / 60.0).ToString("0.0") + " min: snowing " + Snowing.ToString("0.00") + ", sun " + Sun.ToString("0.00") + "; fresh on open lowland " + Fresh[(0 * Lies + 2) * Suns].ToString("0") + " mm, on high pistes " + Fresh[((Heights - 1) * Lies + 2) * Suns].ToString("0") + " mm; base at the shore " + Base[(0 * Lies + 2) * Suns + 1].ToString("0") + " mm";
+        }
+
+        // ---- the cover, as the shaders see it (BwmCover.hlsl) ----
+        // Every CoverEvery seconds the bands are drawn over the 8 m map into a small texture: r the cover and g the fresh
+        // snow (4 mm a step), b how wet the ground is (melting lately, where the snow is thin). Off the land, the shore's band.
+        public static float CoverEvery = 2f;
+        public static bool CoverOff;                    // for tests: the shaders draw the authored winter
+        static Texture2D coverTex; static byte[] coverBytes; static GCHandle coverPin; static int coverUpload;
+        static float nextCover; static bool coverOn;
+        public static void CoverSoon() { nextCover = 0f; }
+        public static void DrawCover(bool walk)
+        {
+            bool want = walk && Loaded && !CoverOff;
+            if (!want) { if (coverOn) { Shader.SetGlobalFloat("_BwmCover", 0f); coverOn = false; } return; }
+            float now = Time.unscaledTime;
+            if (coverOn && now < nextCover) return;
+            nextCover = now + CoverEvery;
+            if (coverTex == null)
+            {
+                coverTex = new Texture2D(cw, cd, TextureFormat.RGBA32, false, true);
+                coverTex.name = "Winter Walk snow cover";
+                coverTex.wrapMode = TextureWrapMode.Clamp;
+                coverTex.filterMode = FilterMode.Bilinear;
+                coverTex.hideFlags = HideFlags.HideAndDontSave;
+                coverBytes = new byte[cw * cd * 4];
+            }
+            // each band's three values, then every point takes its band's
+            var r = new byte[Bands]; var g = new byte[Bands]; var bl = new byte[Bands];
+            for (int b = 0; b < Bands; b++)
+            {
+                float cover = Base[b] + Fresh[b];
+                if (cover < 0f) cover = 0f;
+                r[b] = (byte)Math.Min(255, (int)(cover / 4f + 0.5f));
+                g[b] = (byte)Math.Min(255, (int)(Math.Max(0f, Fresh[b]) / 4f + 0.5f));
+                float thin = cover <= 20f ? 1f : cover >= 80f ? 0f : 1f - (cover - 20f) / 60f;
+                bl[b] = (byte)(Math.Max(0f, Math.Min(1f, wet[b] * thin)) * 255f + 0.5f);
+            }
+            int shore = (0 * Lies + 2) * Suns + 1;
+            for (int c = 0, k = 0; c < band.Length; c++, k += 4)
+            {
+                int b = (flags[c] & 1) != 0 ? band[c] : shore;
+                coverBytes[k] = r[b]; coverBytes[k + 1] = g[b]; coverBytes[k + 2] = bl[b]; coverBytes[k + 3] = 255;
+            }
+            if (coverUpload <= 1)
+            {
+                try
+                {
+                    if (!coverPin.IsAllocated) coverPin = GCHandle.Alloc(coverBytes, GCHandleType.Pinned);
+                    coverTex.LoadRawTextureData(coverPin.AddrOfPinnedObject(), coverBytes.Length);
+                    coverUpload = 1;
+                }
+                catch (Exception) { coverUpload = 2; }
+            }
+            if (coverUpload == 2) coverTex.LoadRawTextureData(new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>(coverBytes));
+            coverTex.Apply(false, false);
+            if (!coverOn)
+            {
+                float su = 1f / (cell * cw), sv = 1f / (cell * cd);
+                Shader.SetGlobalTexture("_BwmCoverTex", coverTex);
+                Shader.SetGlobalVector("_BwmCoverParams", new Vector4(su, 0.5f / cw - x0 * su, sv, 0.5f / cd - z0 * sv));
+                Shader.SetGlobalFloat("_BwmCover", 1f);
+                coverOn = true;
+            }
         }
 
         // For the companion: what the snow is at a point

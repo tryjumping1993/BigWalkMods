@@ -205,6 +205,7 @@ Shader "BWM/Snow"
             #include "BwmSnowCommon.hlsl"
             #include "BwmLamps.hlsl"
             #include "BwmGlow.hlsl"
+            #include "BwmCover.hlsl"
 
             struct Attributes
             {
@@ -344,6 +345,11 @@ Shader "BWM/Snow"
                 float3 rockColor = _RockColor.rgb * lerp(0.82, 1.1, strata) * rockTex * 1.6 * lerp(0.72, 1.18, mottle) * (1.0 - cracks * 0.14);
                 rockColor = lerp(rockColor, dot(rockColor, float3(0.34, 0.33, 0.33)) * float3(0.93, 0.98, 1.07), 0.7);      // cold grey on the cliffs too, not mud brown
                 float3 bareRock = lerp(rockColor, dot(rockColor, float3(0.34, 0.33, 0.33)) * float3(0.93, 0.98, 1.07), 0.8);      // alpine rock is cold grey, not sandstone
+                // The snowpack as it is now (BwmCover.hlsl): thinner than the authored winter's least (about 60 mm, at the
+                // shore) the ground shows through, fresh snow buries the heath again, and bare ground is wet while it thaws
+                float3 cov = BwmCoverAt(positionWS);
+                float thin = 1.0 - smoothstep(4.0, 50.0, cov.x), buried = smoothstep(8.0, 60.0, cov.y), holds = smoothstep(5.0, 40.0, cov.x);
+                float groundIn = max(i.ground.x * (1.0 - buried), thin);
                 // snow caught on the rock's flatter parts, in patches with an edge (a soft dusting reads as a smear)
                 float caught = Crisp(strata * 0.6 + Noise3(positionWS * 1.3 + 3.0) * 0.25 + Noise3(positionWS * 4.1) * 0.15, grainN.x * 0.08, 0.54);
                 // ...and lying whole on whatever is not steep: snow under about 40 degrees, bare rock over about 52, a broken
@@ -354,15 +360,15 @@ Shader "BWM/Snow"
                 // with ragged edges (the mesh's vertex alpha is low in a hollow, at a larger scale on steep ground)
                 float gully = Crisp(saturate((0.47 - i.form) * 5.0) + (Noise3(positionWS * 0.35 + 5.0) - 0.5) * 0.35 + (Noise3(positionWS * 1.7) - 0.5) * 0.12, grainN.x * 0.05, 0.5);
                 // (no drawn ledge streaks: they read as paths painted across the rock; the ledges are the cliff bands' own)
-                rockColor = lerp(rockColor, _Color.rgb * 0.92, max(max(lying * 0.95, gully * 0.92), saturate((ground.y - 0.45) * 2.5) * caught * 0.1));
+                rockColor = lerp(rockColor, _Color.rgb * 0.92, max(max(lying * 0.95, gully * 0.92), saturate((ground.y - 0.45) * 2.5) * caught * 0.1) * holds);
 
                 // bare ground and sand where the snow is thin
                 float2 groundUV = positionWS.xz * _GroundTiling;
                 // (three sizes of patch, so a bare place is a scatter of small ones with a ragged edge, not one blob)
                 float patchy = Noise3(positionWS * 0.21) * 0.42 + Noise3(positionWS * 0.9 + 5.0) * 0.33 + Noise3(positionWS * 2.9 + 3.7) * 0.25;
                 // where the snow is thin the ground shows first in the troughs between the wind's ridges
-                float bare = Crisp(i.ground.x * 0.85 + (patchy - 0.5) * 0.5, (0.5 - windH.g) * 0.35 + grainN.x * 0.2, 0.65) * (1.0 - path * 0.45);
-                float sand = smoothstep(0.3, 0.6, i.ground.y + (patchy - 0.5) * 0.25);
+                float bare = Crisp(groundIn * 0.85 + (patchy - 0.5) * 0.5, (0.5 - windH.g) * 0.35 + grainN.x * 0.2, 0.65) * (1.0 - path * 0.45);
+                float sand = smoothstep(0.3, 0.6, i.ground.y + (patchy - 0.5) * 0.25) * (1.0 - buried * 0.85);
                 // No snow at the waterline or under it: the sea keeps a ragged band of rock wet and bare (sand, in the
                 // bays), and the seabed below is rock, darker the deeper it lies
                 // (on gentle shores, in stretches, the band is shingle: the game's own gravel, wet and dark by the water,
@@ -404,13 +410,14 @@ Shader "BWM/Snow"
                 // its height, read from its brightness: snow lies in the low parts first and the high parts show through
                 float groundHeight = dot(lerp(lerp(heathTex, gravelTex, scoured), litterTex, underTrees), float3(0.33, 0.34, 0.33)) * 2.2 - 0.5;
                 // the edge of thin snow follows that ground: tussock tops and stones come through first
-                if (_GameGround > 0.5) bare = Crisp(i.ground.x * 0.85 + (patchy - 0.5) * 0.4 + (groundHeight - 0.45) * 0.3, (0.5 - windH.g) * 0.25 + grainN.x * 0.12, 0.65) * (1.0 - path * 0.45);
+                if (_GameGround > 0.5) bare = Crisp(groundIn * 0.85 + (patchy - 0.5) * 0.4 + (groundHeight - 0.45) * 0.3, (0.5 - windH.g) * 0.25 + grainN.x * 0.12, 0.65) * (1.0 - path * 0.45);
                 float3 scree = bareRock * (0.7 + 0.55 * step(0.5, ValueNoise(positionWS.xz * 7.0 + 2.0))) * (0.85 + 0.3 * ValueNoise(positionWS.xz * 23.0));
                 heath = lerp(lerp(heath, scree, Crisp(i.under.y, (patchy - 0.5) * 0.5, 0.5)), litter, underTrees);
                 float3 bareColor = lerp(heath, bareRock, max(smoothstep(0.93, 0.8, ground.y), smoothstep(30.0, 46.0, positionWS.y)) * (1.0 - smoothstep(0.3, 0.6, i.under.x)));
                 // snow left in the low parts of the ground (between tussocks, in the hollows of the litter), with an edge
                 float pockets = Crisp(0.62 - groundHeight * 0.55 + (patchy - 0.5) * 0.35, windH.g * 0.2, 0.55) * (_GameGround > 0.5 ? 1.0 : 0.0);
-                bareColor = lerp(bareColor, _Color.rgb * 0.92, max(pockets * 0.9, (_GameGround > 0.5 ? 0.04 : 0.12) + (_GameGround > 0.5 ? 0.06 : 0.22) * Noise3(positionWS * 5.0)));      // and a thin frost over all of it
+                bareColor = lerp(bareColor, _Color.rgb * 0.92, max(pockets * 0.9, (_GameGround > 0.5 ? 0.04 : 0.12) + (_GameGround > 0.5 ? 0.06 : 0.22) * Noise3(positionWS * 5.0)) * lerp(0.2, 1.0, holds));      // and a thin frost over all of it (gone with the snow)
+                bareColor *= lerp(1.0, 0.62, cov.z);      // thawing ground is wet and dark
                 float wet = 1.0 - smoothstep(0.15, 0.9, positionWS.y);
                 // sand: the texture at two sizes (one alone is a blur at a walker's feet), darker where the last wave wet
                 // it, with drifted snow lying on the upper beach in patches
