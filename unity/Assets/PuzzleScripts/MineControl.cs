@@ -27,6 +27,10 @@ public class MineControl : MonoBehaviour
     void Awake()
     {
         live = this;
+        // (a new walk: no hold from the walk before, and no presses left over)
+        Hold = "";
+        Stops.Clear();
+        Version++;
         hold.Changed += OnChanged;
     }
 

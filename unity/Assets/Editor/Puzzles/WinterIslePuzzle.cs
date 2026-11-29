@@ -126,6 +126,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
     public static Vector2 Peak = new Vector2(-1800f, -1580f);      // (was -2250, -1900 until release S)
     public static float PeakHeight = 580f;
     public const float SummitFlat = 26f;
+    // The mountain sinks into the sea over a width that grows with its height (RawHeight), at most this wide
+    static float FalloffCap = float.MaxValue;
     static float SteepRadius = 460f, SkiRadius = 1000f;      // (were 650 and 1450: a smaller island, its mountain moved in and still walkable)
     static float SkiBearing = 0.32f, SkiHalfWidth = 0.95f;      // radians: the bearing from the peak, and the face's half-width
     // Distances along the ski face are written for a face 1450 m long, and on the steep sides for a radius of 650 m:
@@ -644,7 +646,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         // flank, half its height for a high one), so its sea cliffs are steep, not a sheer drop of a hundred metres
         // drawn in long thin streaks
         float mountainHere = MountainHeight(p);
-        y += mountainHere * Smooth(inside / Mathf.Max(30f, mountainHere * 1.0f));
+        y += mountainHere * Smooth(inside / Mathf.Max(30f, Mathf.Min(mountainHere, FalloffCap)));
 
         // granite knolls: rounded domes
         foreach (var k in knolls)
@@ -1177,7 +1179,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
     [System.Serializable]
     class KnobFile
     {
-        public float x0, x1, z0, z1, peakX, peakZ, peakHeight, steepRadius, skiRadius, skiBearing, skiHalfWidth, rimInset, rimWobble, rimFreq;      // 0: keep the island's own
+        public float x0, x1, z0, z1, peakX, peakZ, peakHeight, steepRadius, skiRadius, skiBearing, skiHalfWidth, rimInset, rimWobble, rimFreq, falloffCap;      // 0: keep the island's own
         public float[] ovals;                 // centre x, centre z, radius x, radius z for each oval
         public float[] sites;                 // x, z, radius for each puzzle site: these replace the other puzzles' sites
         public bool dropFormerSites;          // the old sites that guard the coast's line (FormerSites) left out
@@ -1205,6 +1207,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         if (k.rimInset != 0f) RimInset = k.rimInset;
         if (k.rimWobble != 0f) RimWobble = k.rimWobble;
         if (k.rimFreq != 0f) RimFreq = k.rimFreq;
+        if (k.falloffCap != 0f) FalloffCap = k.falloffCap;
         skiTable = null;
         if (k.ovals != null && k.ovals.Length >= 4)
         {

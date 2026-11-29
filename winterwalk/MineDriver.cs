@@ -182,6 +182,9 @@ namespace WinterWalk
             if (file == null) file = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "WinterIsle.mineline");
             if (!File.Exists(file)) { State = "no WinterIsle.mineline beside the plugin"; tripRoot = null; return false; }
             points.Clear(); kinds.Clear(); lamps.Clear(); boreLine.Clear(); boreCells.Clear(); haltIndex = -1;
+            // (a new walk: the network clock starts again near 0, so a hold kept from the walk before would freeze the
+            // mantrips, and a client would run them off the host's time until the host next changed the hold)
+            holdOffset = 0; holdSince = -1; holdSeen = -1;
             var stops = new List<int>();
             foreach (string text in File.ReadAllLines(file))
             {

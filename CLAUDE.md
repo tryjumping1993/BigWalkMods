@@ -542,7 +542,10 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   them; at a stop all three are given back and they walk off. Riders lets go of a vehicle that moves further in one frame
   than 32 m/s allows (it was a fixed 4 m: at 20 m/s one slow frame let go of every rider). With the mover only told to
   ignore the platform, or only held off, a rider on a mantrip's deck lost it at about 5 m/s, pushed by the deck's collider
-  as it was set down each frame, and was run over (`Carry` 0, 1; 2 is the old way). The companion's `find` takes 0.1 to
+  as it was set down each frame, and was run over (`Carry` 0, 1; 2 is the old way). Carry applies on mantrips only
+  (`Riders.held`); trains, gondola cabins and lift chairs carry a standing rider the old way, and `Release()` gives
+  everything back on any change of vehicle, a seat, leaving, or an error (`tools\record\trainride.py`: standing in a
+  coach for a whole run between two stations, at most 0.3 m from where they stood). The companion's `find` takes 0.1 to
   0.3 s over half a million objects: polling it during a ride makes the slow frames.
 - **Teleporters** (`winterwalk\Teleporter.cs`, `IsleKit.TeleportBooth` / `TeleportArrival`): an empty named
   "Teleport Pad <name> to <place>" is a pad, "Teleport Arrival <place>" where its travellers land. Standing on a pad
@@ -981,7 +984,10 @@ into it. The system for them (2026-11-29):
   stone, 4.4 m each side and 2.5 m under the floor; nothing of the dressing within 6 m of a cut (`cutNear`); built stone
   takes `Kit.SetStone` (`small` for a puzzle's pack: 512 px; each pack carries its own copy of every texture, and at 2048 px the plinth added 3.4 MB to each of 28 packs) (BWM/Snowy's `_StoneTex`, `tools\stonetex.py`, triplanar in metres, a neutral shade colour
   `_StoneShade` instead of the snow's lilac); inside a pad puzzle's flat the island draws its ground 4 cm under the pad's
-  top (each build writes `padTop` into its `site.json`; `PuzzleBuilder.PadTops`). Counts on 2026-11-29 after the fixes:
+  top (each build writes `padTop` into its `site.json`; `PuzzleBuilder.PadTops`); a
+  wall round an opening stands 4 cm inside the tube's end, also from the room's side (the hall's and halt's end walls
+  have a 6 cm collar of the tunnel's tube through them; the adit's doorway plate is larger than the hole in the halt's
+  wall, with a skirt, since the hole follows the track's grade). Counts on 2026-11-29 after the fixes:
   L3 0, L6 6 of 56; L1 about 560 and L2 about 700, nearly all where a rail tunnel opens onto a trestle over the western
   cliffs (the headwall's skirt cannot reach ground that far down): left for the island's shrink, which rebuilds them.
 
@@ -1220,6 +1226,19 @@ fix (needs a second hosting in one game session and five gourds), anything with 
 
 ## Known open problems
 
+- **The summit is not the mountain's top since release S** (found 2026-11-29, after the release). The summit's flat
+  (Cast Iron Pizza, disc golf, the gondola's top) is at 431 m in a hollow; the ski face's crest 90 m to its north-east
+  stands at 490 m and the north arm at 525 m, 124 m off. The old island's summit was 590 m with nothing higher near it.
+  Cause: on the half-size island the peak is about 365 m from the west coast's falloff, and the mountain sinks into the
+  sea over a width equal to its height (`RawHeight`: `mountainHere * Smooth(inside / width)`), so the summit keeps 0.74
+  of its height and the ground further inland nearly all. A cap on that width (knob `falloffCap`, `FalloffCap`, default
+  none) lifts the summit (cap 200: 590 m), but the no-walls rule (58 degrees down to the sea, step 3b) then shears the
+  summit's flat into a tilted slab: the layout cannot hold a 580 m peak where it stands. Fixes are the user's call:
+  a lower `PeakHeight`, or the peak moved inland (both move every face and summit puzzle). The gondola is not inside the
+  ground: its last span climbs 46 degrees over the crest, 5 m clear (the "Gondola Line" markers checked against
+  the .land). Also by the walk graph's 27-degree rule the built island has no way up to the summit on foot (the
+  ground-only trial said there was one: it stops before step 3a breaks steep ground into ledges); the gondola and the
+  pizzeria's teleporters reach it.
 - (Probably fixed 2026-11-22: the flat Glass sheet, see Glass above.) Flat-colour materials on the Glass Booth's pad and walls show thin dark grid lines in the game. The same
   material on the test island and causeway does not. Cause unknown.
 - `ClearGround` leaves dark flat patches where some boulders were.

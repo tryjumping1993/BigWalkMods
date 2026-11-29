@@ -76,6 +76,7 @@ namespace WinterWalk
             eyesRed = red.Find("Head/Angry Eyes")?.gameObject;
             eyesBlue = blue.Find("Head/Angry Eyes")?.gameObject;
             trophies.Clear();
+            counted = -1; rewarded = -1; onRed.Clear(); onBlue.Clear();      // (a new walk: the minutes count from 0 again)
             foreach (BigPuzzleSDK.PuzzleItem item in FindObjectsOfType<BigPuzzleSDK.PuzzleItem>())
             {
                 if (item == null || !item.gameObject.name.StartsWith("Fight Trophy", StringComparison.Ordinal)) continue;

@@ -1148,6 +1148,10 @@ public static class WinterIsleMine
                 {
                     Vector3 inwards = (centres[jr] - centres[end]).normalized;
                     Bulkhead(mb, centres[end] + inwards * 0.02f, rights[end], main, HaltSide + 0.05f, HaltHigh + 0.05f, Rock * 0.92f, 0f, centres[end] + inwards * 3f + Vector3.up);
+                    // (the tunnel's tube ended at the ring, 2 cm behind the wall: a white hairline round the opening, seen from
+                    // the room as a mantrip left it, in the first lap of release S. A collar of the tube 6 cm long runs through
+                    // the wall, so its face stands 4 cm inside the tube's end, as at the stations' mouths)
+                    Tube(mb, new[] { centres[end], centres[end] + inwards * 0.06f }, new[] { rights[end], rights[end] }, main, 556, null, ring => 0f, false);
                 }
                 // over it, rock enough for a room this high (the junction is chosen in deep rock; this says if it is not)
                 for (int ring = jr - HaltRings; ring <= jr + HaltRings; ring += 2)
@@ -1175,13 +1179,17 @@ public static class WinterIsleMine
                 foreach (Vector3 lamp in haltLamps) Lamp(mb, lamp + Vector3.up * 0.1f, 790 + (int)(lamp.x * 7f));
                 Vector3 into = JunctionInto, mouth = line[Junction] + into * (HaltSide - 0.05f);
                 Vector3 across = new Vector3(into.z, 0f, -into.x);
-                Bulkhead(mb, mouth, across, adit, 2.3f, HaltHigh - 1.4f, Rock * 0.9f, 0f, mouth - into + Vector3.up * 0.7f);
+                // (larger than the opening in the room's wall, which is 3.8 m high and follows the track's grade: as high as
+                // it, one corner of the opening showed over this wall's top as a pale wedge, and the room's floor fell away
+                // from its foot in a white strip; what stands over the vault is in the rock and hidden)
+                Bulkhead(mb, mouth, across, adit, 2.6f, HaltHigh - 0.8f, Rock * 0.9f, 0f, mouth - into + Vector3.up * 0.7f, 0.6f);
                 Vector2 aditForward = new Vector2(into.x, into.z);
                 foreach (int side in new[] { -1, 1 })
                     Box(mb, mouth - into * 0.15f + across * (side * 1.85f), new Vector3(0.3f, 3.1f, 0.3f), aditForward, Timber);
                 Box(mb, mouth - into * 0.15f + Vector3.up * 3.1f, new Vector3(4.0f, 0.3f, 0.32f), aditForward, Timber * 0.9f);
                 var cc = new List<Vector3>(); var cr = new List<Vector3>();
-                for (int k = 0; k <= 2; k++) { cc.Add(mouth + into * (k * JunctionDepth / 2f)); cr.Add(across); }
+                // (4 cm past the wall at each end, so neither wall's face meets the tube's end in one line)
+                for (int k = 0; k <= 2; k++) { cc.Add(mouth + into * (-0.04f + k * (JunctionDepth + 0.08f) / 2f)); cr.Add(across); }
                 Tube(mb, cc, cr, adit, 777, null, ring => 0f, false);
                 Bulkhead(mb, mouth + into * JunctionDepth, across, adit, 3.0f, 3.9f, Rock * 0.9f, 0f, mouth + into * (JunctionDepth + 3f) + Vector3.up * 1.5f);
                 Lamp(mb, line[Junction] + into * (HaltSide + 1.6f) + Vector3.up * 1.3f, 777);
@@ -1195,6 +1203,7 @@ public static class WinterIsleMine
                 if (lineKind[end] == 2)
                 {
                     Bulkhead(mb, line[end] + outwards * 0.02f, Side(end), main, 4.4f, 4.6f, Rock, 0f, line[end] + outwards * 3f + Vector3.up);      // (up past the hall wall's second band, left out at the mouth)
+                    Tube(mb, new[] { line[end], line[end] + outwards * 0.06f }, new[] { Side(end), Side(end) }, main, 557, null, ring => 0f, false);      // (a collar through the wall: see the halt's)
                     hallMouths.Add(Mathf.Atan2(line[end].z - Hub.y, line[end].x - Hub.x));
                 }
                 else
