@@ -25,7 +25,7 @@ public sealed class BlindCarolsPuzzle : PuzzleDef
 {
     public override string Name => "BlindCarols";
     public override Vector2 Footprint => new Vector2(30f, 26f);
-    public override Vector2? FixedSite => new Vector2(-2724f, -1557f);      // layout-final: a chapel in a quiet far-west wood (Cirque Gate, M13)
+    public override Vector2? FixedSite => new Vector2(-1032f, -960f);      // release S, 2026-11-29: moved from -2724, -1557 (ground the half-size island no longer has; tools/sites/resite.py)
 
     const float T = 0.12f;           // half a wall's thickness
     const float WallH = 2.8f;

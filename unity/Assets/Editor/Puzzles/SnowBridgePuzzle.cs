@@ -35,7 +35,7 @@ public sealed class SnowBridgePuzzle : PuzzleDef
 {
     public override string Name => "SnowBridge";
     public override Vector2 Footprint => new Vector2(30f, 38f);
-    public override Vector2? FixedSite => new Vector2(-3003f, -2178f);     // layout-final: the crossing above the West Cliffs
+    public override Vector2? FixedSite => new Vector2(-816f, -825f);      // release S, 2026-11-29: moved from -3003, -2178 (ground the half-size island no longer has; tools/sites/resite.py)
     // Local +z points west (towards the cliff) and +x north: the gullies' open ends run north and south along the
     // shelf, not towards the cliff, and the near bank and its stairs face the West Cliffs station to the east.
     public override float Yaw => -90f;

@@ -26,15 +26,31 @@ using UnityEngine;
 public static class WinterIsleMine
 {
     public const float Floor = 30f;                 // the hall's level, metres above the sea
-    public const float HalfWidth = 1.45f, WallHeight = 1.25f, Crown = 1.75f;      // a tunnel: just room for a mantrip and the people sitting in it
+    // A tunnel: room for a mantrip and its riders standing (release S, 2026-11-29: "standing riders", and no more seating
+    // anyone who stands in one). A standing player's collider is 1.5 m tall (measured in the game: -0.75 to +0.75 about
+    // the origin); a mantrip's decks are 0.71 m over the floor, so a rider standing on one reaches 2.21 m. The timber sets'
+    // caps (their underside WallHeight + 0.12) are at 2.62 m and the crown 2.95. Until then 1.25 and 1.75: room for
+    // seated riders only, the caps at 1.37 m.
+    public const float HalfWidth = 1.45f, WallHeight = 2.5f, Crown = 2.95f;
     public const float HallRadius = 26f, RingRadius = 12f, HallHeight = 13f, PillarRadius = 5f;
     public const float StationRadius = 9f, TowerStationRadius = 24f;      // the level ground at a station (the tower's holds the mining yard too)
-    public const float LowestFloor = 1.6f, Cover = 3.4f, Grade = 0.14f;
+    public const float LowestFloor = 1.6f, Cover = 4.6f, Grade = 0.14f;   // (Cover was 3.4: the same 1.65 m of rock over the crown)
     const float BankCost = 5f;      // the route's cost for each metre the ground lies below the floor the grade holds the line at
-    public const int Trips = 12;
+    // Mantrips: as many as run about 45 s apart round the loop (set by LegTimes; 12 on the old island's 792 s loop)
+    public static int Trips = 12;
+    public const float TripGap = 45f;
+    // The ride between two stops (MineDriver's motion: 20 m/s, easing to 1.4 m/s over the last and first 34 m) may take
+    // no more than this (the user, 2026-11-28: no station-to-station ride over 30 s); the build fails otherwise
+    public const float LongestRide = 30f;
+    const float LineSpeed = 20f, StopSpeed = 1.4f, Ease = 34f;
 
-    public static Vector2 Hub => WinterIslePuzzle.Summit;
+    // The hall: under the lower ski face on the half-size island (release S, 2026-11-29; 135 m of rock over its floor);
+    // it was under the summit, which no leg under 30 s reaches now
+    public static Vector2 Hub = new Vector2(-1200f, -1310f);
     public static readonly List<Vector2> Stations = new List<Vector2>();      // the first is the mine tower's
+    // the way the line runs through each station, where the island gives one (zero: from the station before to the one
+    // after, as always); release S: the plaza's station in the neck by the lake faces south, or its leg out ran into the lake
+    public static readonly List<Vector2> StationFacing = new List<Vector2>();
     public static Vector2 Tower, TowerFacing = Vector2.up;                    // where the mine tower stands, and the way from it to the track
 
     // the line, a closed round sampled every two metres: where the floor's middle is, the level way to its right,
@@ -50,7 +66,16 @@ public static class WinterIsleMine
     // line's file). -1: none.
     public static int Junction = -1, JunctionSide;
     public static Vector3 JunctionInto, JunctionPlate;
-    public const float JunctionDepth = 4f;          // the adit's length, from the tunnel's wall to the plate
+    public const float JunctionDepth = 4f;          // the adit's length, from the halt chamber's wall to the plate
+    // The cavern's halt (release S, 2026-11-29; the user: "the part of the mine around the cavern entrance should be much
+    // larger, and players should be able to get out"): a chamber 28 m along the line and 13 m across, the track down its
+    // middle and a level floor either side to step off onto, 5.2 m high; the adit leaves its wall. Until then the adit
+    // left the tunnel's own wall through a window a crouching player could pass, beside a mantrip that filled the bore.
+    public const int HaltRings = 7;                 // the chamber reaches this many points (2 m each) either way along the line
+    public const float HaltSide = 6.5f, HaltHigh = 5.2f;
+    public static float JunctionReach => HaltSide - 0.05f + JunctionDepth;      // from the line's middle to the plate
+    // seconds a mantrip waits: at the hall and the cavern's halt longer than at a station, to get off and on (MineDriver)
+    public const float DwellStation = 7f, DwellLong = 15f;
     static readonly HashSet<long> cutCells = new HashSet<long>();
     static readonly List<Vector3> lampPlaces = new List<Vector3>();
     const float Step = 2f;
@@ -73,9 +98,13 @@ public static class WinterIsleMine
     // Where the stations go. 'fixedPlaces' are the ones the island wants (the first is the mine tower's); more are
     // added wherever the land is furthest from any station, until there are 'want'. 'ground' is the height grid
     // (NaN off the island); 'allowed' keeps them off the plaza, the lake, the puzzle sites and the pistes.
-    public static void PlaceStations(IList<Vector2> fixedPlaces, int want, Func<Vector2, float> ground, Func<Vector2, bool> allowed, float x0, float z0, float x1, float z1)
+    // (Apart: no two stations closer; 150 m until release S, whose stations are spaced for rides under 30 s)
+    public const float Apart = 120f;
+    public static void PlaceStations(IList<Vector2> fixedPlaces, int want, Func<Vector2, float> ground, Func<Vector2, bool> allowed, float x0, float z0, float x1, float z1,
+        IList<Vector2> facings = null)
     {
-        Stations.Clear();
+        Stations.Clear(); StationFacing.Clear();
+        int asked = 0;
         bool Good(Vector2 p)
         {
             float h = ground(p);
@@ -99,8 +128,11 @@ public static class WinterIsleMine
                     if (Good(q)) { best = q; found = true; }
                 }
             bool apart = true;
-            foreach (Vector2 s in Stations) if ((s - best).magnitude < 150f) apart = false;
-            if ((found || Stations.Count == 0) && apart) Stations.Add(best);
+            foreach (Vector2 s in Stations) if ((s - best).magnitude < Apart) apart = false;
+            Vector2 facing = facings != null && asked < facings.Count ? facings[asked] : Vector2.zero;
+            asked++;
+            if ((found || Stations.Count == 0) && apart) { Stations.Add(best); StationFacing.Add(facing); }
+            else Debug.LogWarning("[BWM] Winter Isle mine: no station near " + F(place.x) + ", " + F(place.y) + (found ? ": the nearest good ground (" + F(best.x) + ", " + F(best.y) + ") is within " + Apart + " m of another station" : ": no good ground within 60 m"));
         }
         while (Stations.Count < want)
         {
@@ -116,7 +148,7 @@ public static class WinterIsleMine
                     if (d > bestD && Good(p)) { bestD = d; best = p; }
                 }
             if (bestD < 170f) break;
-            Stations.Add(best);
+            Stations.Add(best); StationFacing.Add(Vector2.zero);
         }
     }
 
@@ -124,11 +156,16 @@ public static class WinterIsleMine
     // it. 'heightAt' is the finished ground; 'avoid' is ground a tunnel should not pass under near the surface.
     // 'shut' is ground no tunnel may pass under at all; 'ceiling' the highest a tunnel's floor may be at a point (NaN:
     // as the ground allows), which is how the line is taken under the railway wherever it crosses it.
-    public static void FindRoute(Func<Vector2, float> heightAt, Func<Vector2, bool> avoid, float x0, float z0, float x1, float z1, Func<Vector2, bool> shut = null, Func<Vector2, float> ceiling = null)
+    // 'via' (release S, 2026-11-29): a place the line must pass through, running along 'viaDir' there, straight for 30 m
+    // either way: where the Crystal Cavern's way down is to meet it (ChooseJunction then finds it there). Not a station.
+    public static void FindRoute(Func<Vector2, float> heightAt, Func<Vector2, bool> avoid, float x0, float z0, float x1, float z1, Func<Vector2, bool> shut = null, Func<Vector2, float> ceiling = null,
+        Vector2? via = null, Vector2 viaDir = default)
     {
         // ---- the order: nearest neighbour from the hall, then uncrossed (2-opt). Node 0 is the hall ----
         var nodes = new List<Vector2> { Hub };
         nodes.AddRange(Stations);
+        int viaNode = -1;
+        if (via.HasValue) { viaNode = nodes.Count; nodes.Add(via.Value); }
         int n = nodes.Count;
         var order = new List<int> { 0 };
         var used = new bool[n];
@@ -214,6 +251,9 @@ public static class WinterIsleMine
             // from it, the floor stood at 30 m over ground at 5 to 11 m and the bank was 25 m high (2026-11-28). Such
             // ground costs by how far it falls short, so the line keeps to high ground until it may go down.
             float startFloor = hasStart ? gh[CellOf(startStation)] : Floor, endFloor = hasEnd ? gh[CellOf(endStation)] : Floor;
+            // (the via is under ground: the line's floor there is whatever the grade from the stops either side makes it)
+            if (via.HasValue && hasStart && (startStation - via.Value).sqrMagnitude < 1f) startFloor = LowestFloor;
+            if (via.HasValue && hasEnd && (endStation - via.Value).sqrMagnitude < 1f) endFloor = LowestFloor;
             if (float.IsNaN(startFloor)) startFloor = Floor;
             if (float.IsNaN(endFloor)) endFloor = Floor;
             for (int k = 0; k < cost.Length; k++) { cost[k] = float.MaxValue; from[k] = -1; }
@@ -274,6 +314,15 @@ public static class WinterIsleMine
         var round = new List<Vector2>();
         var stopPlaces = new List<Vector2>();
         Vector2 MouthOf(Vector2 towards) => Hub + (towards - Hub).normalized * (HallRadius + 8f);
+        // the way the line runs through a station (from the node before to the node after), or through the via its given way
+        Vector2 Through(int node, int before, int after)
+        {
+            Vector2 d = (nodes[after] - nodes[before]).normalized;
+            Vector2 v = node == viaNode ? viaDir.normalized : node >= 1 && node - 1 < StationFacing.Count ? StationFacing[node - 1].normalized : Vector2.zero;
+            if (v.sqrMagnitude < 0.5f) return d;
+            return Vector2.Dot(v, d) < 0f ? -v : v;
+        }
+        float Reach(int node) => node == viaNode ? 30f : 11f;
         for (int i = 0; i < n; i++)
         {
             int here = order[i], next = order[(i + 1) % n], prev = order[(i + n - 1) % n];
@@ -296,19 +345,20 @@ public static class WinterIsleMine
             else
             {
                 // straight through the station: a point either side of it on the line from the last node to the next
-                Vector2 through = (nodes[next] - nodes[prev]).normalized;
-                round.Add(nodes[here] - through * 11f);
+                // (through the via, 30 m either side along its own way: not a stop)
+                Vector2 through = Through(here, prev, next);
+                round.Add(nodes[here] - through * Reach(here));
                 round.Add(nodes[here]);
-                round.Add(nodes[here] + through * 11f);
-                stopPlaces.Add(nodes[here]);
+                round.Add(nodes[here] + through * Reach(here));
+                if (here != viaNode) stopPlaces.Add(nodes[here]);
             }
-            Vector2 legStart = here == 0 ? MouthOf(nodes[next]) : nodes[here] + (nodes[next] - nodes[prev]).normalized * 11f;
             int after = order[(i + 2) % n];
-            Vector2 legEnd = next == 0 ? MouthOf(nodes[here]) : nodes[next] - (nodes[after] - nodes[here]).normalized * 11f;
+            Vector2 legStart = here == 0 ? MouthOf(nodes[next]) : nodes[here] + Through(here, prev, next) * Reach(here);
+            Vector2 legEnd = next == 0 ? MouthOf(nodes[here]) : nodes[next] - Through(next, here, after) * Reach(next);
             var none = new Vector2(float.NaN, float.NaN);
             List<Vector2> leg = Leg(legStart, legEnd,
-                here == 0 ? none : nodes[here], here == 0 ? Vector2.zero : (nodes[next] - nodes[prev]).normalized,
-                next == 0 ? none : nodes[next], next == 0 ? Vector2.zero : (nodes[after] - nodes[here]).normalized);
+                here == 0 ? none : nodes[here], here == 0 ? Vector2.zero : Through(here, prev, next),
+                next == 0 ? none : nodes[next], next == 0 ? Vector2.zero : Through(next, here, after));
             if (here == 0) round.Add(legStart);
             for (int k = 1; k + 1 < leg.Count; k++) round.Add(leg[k]);
             if (next == 0) round.Add(legEnd);
@@ -437,6 +487,54 @@ public static class WinterIsleMine
             TowerFacing = -lineRight[at] * sign;
         }
         ChooseJunction();
+        LegTimes();
+    }
+
+    // The ride from each stop to the next (stations, the hall, the cavern's halt) as MineDriver will run it; the build fails
+    // if any takes longer than LongestRide. Sets Trips from the round's time.
+    static void LegTimes()
+    {
+        int count = line.Count;
+        var all = new List<int>(stops);
+        if (Junction >= 0 && !all.Contains(Junction)) all.Add(Junction);
+        all.Sort();
+        var along = new float[count + 1];
+        for (int k = 0; k < count; k++) along[k + 1] = along[k] + (line[(k + 1) % count] - line[k]).magnitude;
+        float total = along[count];
+        float SpeedAt(float mid)
+        {
+            float toStop = float.MaxValue;
+            foreach (int s in all) { float d = Mathf.Abs(mid - along[s]); toStop = Mathf.Min(toStop, Mathf.Min(d, total - d)); }
+            return Mathf.Lerp(StopSpeed, LineSpeed, Smooth(toStop / Ease));
+        }
+        var report = new StringBuilder();
+        float lap = 0f, worst = 0f;
+        string worstAt = "";
+        for (int s = 0; s < all.Count; s++)
+        {
+            int from = all[s], to = all[(s + 1) % all.Count];
+            float time = 0f, metres = 0f;
+            for (int k = from; k != to; k = (k + 1) % count)
+            {
+                float a = along[k], seg = along[k + 1] - along[k];
+                time += seg / SpeedAt(a + seg * 0.5f);
+                metres += seg;
+            }
+            lap += time + (from == Junction || lineKind[from] == 2 ? DwellLong : DwellStation);
+            string Name(int p) => p == Junction ? "the cavern's halt" : lineKind[p] == 2 ? "the hall" : "the station at " + F(line[p].x) + ", " + F(line[p].z);
+            report.Append(s > 0 ? "; " : "").Append(Name(from)).Append(" to ").Append(Name(to)).Append(' ').Append(metres.ToString("0")).Append(" m ").Append(time.ToString("0.0")).Append(" s");
+            if (time > worst) { worst = time; worstAt = Name(from) + " to " + Name(to); }
+        }
+        Trips = Mathf.Max(4, Mathf.RoundToInt(lap / TripGap));
+        Debug.Log("[BWM] Winter Isle mine: " + all.Count + " stops, a round of " + total.ToString("0") + " m in " + lap.ToString("0") + " s with the waits; " + Trips + " mantrips; legs: " + report);
+        {
+            // the line as routed (x y z kind stop), for tools/mine/legplot.py, whether or not the build goes on
+            var dump = new StringBuilder("# the mine's line as routed by the island's last build: x floor z kind stop (1 a station or the hall, 2 the cavern's halt)\n");
+            for (int k = 0; k < count; k++) dump.Append(F(line[k].x)).Append(' ').Append(F(line[k].y)).Append(' ').Append(F(line[k].z)).Append(' ').Append(lineKind[k]).Append(' ').Append(stops.Contains(k) ? 1 : k == Junction ? 2 : 0).Append('\n');
+            File.WriteAllText(Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "logs", "mine-route.txt")), dump.ToString());
+        }
+        if (worst > LongestRide)
+            throw new Exception("Winter Isle mine: the ride from " + worstAt + " takes " + worst.ToString("0.0") + " s, over " + LongestRide.ToString("0") + " s (see the legs in the log)");
     }
     // The straight tunnel nearest the cave's way down (CrystalCavernPuzzle.MineTarget), clear of stations, sheds and bends
     // for 28 m each way; the adit leaves it on the side away from the chamber
@@ -459,7 +557,7 @@ public static class WinterIsleMine
         Vector2 at = new Vector2(line[Junction].x, line[Junction].z), r = lineRight[Junction];
         JunctionSide = Vector2.Dot(CrystalCavernPuzzle.Centre - at, r) > 0f ? -1 : 1;
         JunctionInto = new Vector3(r.x, 0f, r.y) * JunctionSide;
-        JunctionPlate = line[Junction] + JunctionInto * (HalfWidth - 0.05f + JunctionDepth);
+        JunctionPlate = line[Junction] + JunctionInto * JunctionReach;
         Debug.Log("[BWM] Winter Isle mine: the Crystal Cavern's way down meets the line at point " + Junction + " (" + F(line[Junction].x) + ", " + F(line[Junction].y) + ", " + F(line[Junction].z)
             + "), " + F(Mathf.Sqrt(best)) + " m from where it was wanted; the mantrips halt there");
     }
@@ -602,7 +700,7 @@ public static class WinterIsleMine
                 {
                     Vector3 q = line[i];
                     float ax = q.x - p.x, az = q.z - p.z;
-                    if (ax * ax + az * az < radius * radius && p.y > q.y - below && p.y < q.y + 2.3f) return true;
+                    if (ax * ax + az * az < radius * radius && p.y > q.y - below && p.y < q.y + Crown + 0.55f) return true;
                 }
             }
         return false;
@@ -747,8 +845,9 @@ public static class WinterIsleMine
         // ---- lamps: by the stations and the hall, and in a stretch now and then between; dark otherwise ----
         bool LitStretch(int i) => toOpen[i] < 70f || Mathf.Repeat(i * Step, 190f) < 70f;
         var lampAt = new List<int>();
+        bool InHalt(int k) { if (Junction < 0) return false; int d = Mathf.Abs(k - Junction); d = Mathf.Min(d, count - d); return d <= HaltRings + 1; }
         for (int k = 0; k < count; k += 7)
-            if (lineKind[k] == 1 && LitStretch(k)) { lampAt.Add(k); lamps.Add(line[k] + Side(k) * (HalfWidth - 0.35f) + Vector3.up * 1.2f); }
+            if (lineKind[k] == 1 && LitStretch(k) && !InHalt(k)) { lampAt.Add(k); lamps.Add(line[k] + Side(k) * (HalfWidth - 0.35f) + Vector3.up * 1.2f); }
         var hallLamps = new List<Vector3>();
         for (int k = 0; k < 18; k++)
         {
@@ -770,10 +869,19 @@ public static class WinterIsleMine
             if (!lampGrid.TryGetValue(key, out List<Vector3> list)) lampGrid[key] = list = new List<Vector3>();
             list.Add(lamp);
         }
-        if (Junction >= 0)      // in the adit to the Crystal Cavern, and on the face of the plate at its far end (real lights: MineDriver)
+        var haltLamps = new List<Vector3>();
+        if (Junction >= 0)      // in the adit to the Crystal Cavern, on the face of the plate at its far end, and round the halt's walls (real lights: MineDriver)
         {
-            lamps.Add(line[Junction] + JunctionInto * (HalfWidth + 1.6f) + Vector3.up * 1.2f);
+            lamps.Add(line[Junction] + JunctionInto * (HaltSide + 1.6f) + Vector3.up * 1.2f);
             lamps.Add(JunctionPlate + JunctionInto * 0.35f + Vector3.up * 2.6f);
+            foreach (int o in new[] { -5, 0, 5 })
+                foreach (int side in new[] { -1, 1 })
+                {
+                    if (o == 0 && side * JunctionSide > 0) continue;      // (the adit is there)
+                    int k = Wrap(Junction + o);
+                    haltLamps.Add(line[k] + Side(k) * (side * (HaltSide - 0.35f)) + Vector3.up * 2.9f);
+                }
+            lamps.AddRange(haltLamps);
         }
         foreach (Vector3 lamp in lamps) GridLamp(lamp);
         Color Lit(Vector3 w, Color albedo, float day = 0f)
@@ -836,6 +944,16 @@ public static class WinterIsleMine
             for (int k = 0; k < 4; k++) Q(props, low[k], low[(k + 1) % 4], low[(k + 1) % 4] + up, low[k] + up, albedo, day, middle, true);
             Q(props, low[0] + up, low[1] + up, low[2] + up, low[3] + up, albedo, day, middle, true);
             Q(props, low[0], low[3], low[2], low[1], albedo, day, middle, true);
+        }
+        // ...and a box's collider (benches and crates players meet: the mine's timber has none)
+        void SolidBox(Vector3 foot, Vector3 size, Vector2 forward)
+        {
+            var f = new Vector3(forward.x, 0f, forward.y) * (size.z / 2f);
+            var s = new Vector3(forward.y, 0f, -forward.x) * (size.x / 2f);
+            Vector3 up = Vector3.up * size.y;
+            Vector3[] low = { foot - s - f, foot + s - f, foot + s + f, foot - s + f };
+            for (int k = 0; k < 4; k++) Solid(low[k], low[(k + 1) % 4], low[(k + 1) % 4] + up, low[k] + up);
+            Solid(low[0] + up, low[1] + up, low[2] + up, low[3] + up);
         }
         void Lamp(MeshBuilder mb, Vector3 at, int seed)
         {
@@ -914,6 +1032,7 @@ public static class WinterIsleMine
                     Q(mb, p0, p1, p2, p3, albedo, light, centres[ring] + Vector3.up * 0.8f);
                     Solid(p0, p1, p2, p3);      // the roof too: it is low enough to bump a head on
                 }
+                if (open != null && open(ring, -1)) continue;      // (panel -1: the floor, left out where a wider room has its own)
                 Vector3 fl = P(ring, 0), fr = P(ring, last), fl2 = P(ring + 1, 0), fr2 = P(ring + 1, last);
                 Q(mb, fl, fr, fr2, fl2, Ballast, light, centres[ring] + Vector3.up * 0.8f);
                 Solid(fl, fr, fr2, fl2);
@@ -930,7 +1049,11 @@ public static class WinterIsleMine
         }
 
         Material mineMaterial = b.ShaderMaterial("BWM/Mine", "Mine");
-        Vector2[] main = Profile(HalfWidth, WallHeight, Crown), small = Profile(1.1f, 1.0f, 1.4f), adit = Profile(1.35f, 1.05f, 1.5f);
+        // (the adit is walked upright since release S: 1.5 m to its crown before, a crouch)
+        Vector2[] main = Profile(HalfWidth, WallHeight, Crown), small = Profile(1.1f, 1.0f, 1.4f), adit = Profile(1.6f, 2.3f, 2.9f);
+        // the cavern's halt: walls, a low vault, and the floor across its width
+        Vector2[] haltRoom = { new Vector2(-HaltSide, 0f), new Vector2(-HaltSide, HaltHigh - 1.4f), new Vector2(-HaltSide * 0.72f, HaltHigh - 0.45f), new Vector2(-HaltSide * 0.3f, HaltHigh),
+            new Vector2(HaltSide * 0.3f, HaltHigh), new Vector2(HaltSide * 0.72f, HaltHigh - 0.45f), new Vector2(HaltSide, HaltHigh - 1.4f), new Vector2(HaltSide, 0f) };
         int crossCuts = 0, sets = 0, runs = 0, sheds = 0;
         float leastCover = float.MaxValue, lowest = float.MaxValue, tunnelLength = 0f;
         var shed = new MeshBuilder();
@@ -983,11 +1106,14 @@ public static class WinterIsleMine
             }
             bool Open(int ring, int k)
             {
+                if (jr >= 0 && ring >= jr - HaltRings && ring < jr + HaltRings) return true;      // the halt chamber stands there (its floor too)
+                if (k < 0) return false;
                 foreach (var cut in cuts)
                     if ((ring == cut.ring || ring == cut.ring - 1) && (cut.side < 0 ? k <= 1 : k >= main.Length - 3)) return true;
-                if (jr >= 0 && (ring == jr || ring == jr - 1) && (JunctionSide < 0 ? k <= 1 : k >= main.Length - 3)) return true;
                 return false;
             }
+            if (jr >= 0 && (jr - HaltRings < 1 || jr + HaltRings > ringCount - 1))
+                throw new Exception("Winter Isle mine: the Crystal Cavern's halt chamber does not fit in its tunnel (point " + jr + " of " + ringCount + ")");
             var mb = new MeshBuilder();
             Tube(mb, centres, rights, main, 100 + runs, Open, ring => Day(from + ring), false);
             foreach (var cut in cuts)
@@ -1011,14 +1137,54 @@ public static class WinterIsleMine
             // every face of its own on this side of the plate, so nothing of it stands in the adit or the tunnel)
             if (jr >= 0)
             {
-                Vector3 into = JunctionInto, mouth = line[Junction] + into * (HalfWidth - 0.05f);
+                // the halt chamber: the room along the line, a wall at each end round the tunnel's bore, its wall on the
+                // adit's side open where the adit leaves it (release S)
+                var hc = new List<Vector3>(); var hr = new List<Vector3>();
+                for (int ring = jr - HaltRings; ring <= jr + HaltRings; ring++) { hc.Add(centres[ring]); hr.Add(rights[ring]); }
+                int aditPanel = JunctionSide > 0 ? haltRoom.Length - 2 : 0;
+                bool HaltOpen(int ring, int k) => k == aditPanel && (ring == HaltRings - 1 || ring == HaltRings);
+                Tube(mb, hc, hr, haltRoom, 555, HaltOpen, ring => 0f, false);
+                foreach (int end in new[] { jr - HaltRings, jr + HaltRings })
+                {
+                    Vector3 inwards = (centres[jr] - centres[end]).normalized;
+                    Bulkhead(mb, centres[end] + inwards * 0.02f, rights[end], main, HaltSide + 0.05f, HaltHigh + 0.05f, Rock * 0.92f, 0f, centres[end] + inwards * 3f + Vector3.up);
+                }
+                // over it, rock enough for a room this high (the junction is chosen in deep rock; this says if it is not)
+                for (int ring = jr - HaltRings; ring <= jr + HaltRings; ring += 2)
+                {
+                    float over = heightAt(new Vector2(centres[ring].x, centres[ring].z)) - centres[ring].y;
+                    if (over < HaltHigh + 2f) throw new Exception("Winter Isle mine: only " + over.ToString("0.0", CultureInfo.InvariantCulture) + " m of ground over the Crystal Cavern's halt chamber");
+                }
+                // benches along the far wall, a timber frame round the adit's mouth, crates; lamps on the walls
+                int farSide = -JunctionSide;
+                foreach (int o in new[] { -4, 3 })
+                {
+                    int k = Wrap(Junction + o);
+                    Vector2 along2 = new Vector2(-lineRight[k].y, lineRight[k].x);
+                    Box(mb, line[k] + Side(k) * (farSide * (HaltSide - 0.45f)), new Vector3(0.45f, 0.45f, 3.2f), along2, Timber);
+                    SolidBox(line[k] + Side(k) * (farSide * (HaltSide - 0.45f)), new Vector3(0.45f, 0.45f, 3.2f), along2);
+                }
+                foreach (int o in new[] { -6, 6 })
+                {
+                    int k = Wrap(Junction + o);
+                    Vector2 along2 = new Vector2(-lineRight[k].y, lineRight[k].x);
+                    Box(mb, line[k] + Side(k) * (JunctionSide * (HaltSide - 0.7f)), new Vector3(0.9f, 0.8f, 0.9f), along2, Timber * 0.8f);
+                    Box(mb, line[k] + Side(k) * (JunctionSide * (HaltSide - 0.7f)) + Vector3.up * 0.8f, new Vector3(0.7f, 0.6f, 0.7f), along2, Timber * 0.9f);
+                    SolidBox(line[k] + Side(k) * (JunctionSide * (HaltSide - 0.7f)), new Vector3(0.9f, 1.4f, 0.9f), along2);
+                }
+                foreach (Vector3 lamp in haltLamps) Lamp(mb, lamp + Vector3.up * 0.1f, 790 + (int)(lamp.x * 7f));
+                Vector3 into = JunctionInto, mouth = line[Junction] + into * (HaltSide - 0.05f);
                 Vector3 across = new Vector3(into.z, 0f, -into.x);
-                Bulkhead(mb, mouth, across, adit, 2.3f, WallHeight + 0.45f, Rock * 0.9f, 0f, mouth - into + Vector3.up * 0.7f);
+                Bulkhead(mb, mouth, across, adit, 2.3f, HaltHigh - 1.4f, Rock * 0.9f, 0f, mouth - into + Vector3.up * 0.7f);
+                Vector2 aditForward = new Vector2(into.x, into.z);
+                foreach (int side in new[] { -1, 1 })
+                    Box(mb, mouth - into * 0.15f + across * (side * 1.85f), new Vector3(0.3f, 3.1f, 0.3f), aditForward, Timber);
+                Box(mb, mouth - into * 0.15f + Vector3.up * 3.1f, new Vector3(4.0f, 0.3f, 0.32f), aditForward, Timber * 0.9f);
                 var cc = new List<Vector3>(); var cr = new List<Vector3>();
                 for (int k = 0; k <= 2; k++) { cc.Add(mouth + into * (k * JunctionDepth / 2f)); cr.Add(across); }
                 Tube(mb, cc, cr, adit, 777, null, ring => 0f, false);
                 Bulkhead(mb, mouth + into * JunctionDepth, across, adit, 3.0f, 3.9f, Rock * 0.9f, 0f, mouth + into * (JunctionDepth + 3f) + Vector3.up * 1.5f);
-                Lamp(mb, line[Junction] + into * (HalfWidth + 1.6f) + Vector3.up * 1.3f, 777);
+                Lamp(mb, line[Junction] + into * (HaltSide + 1.6f) + Vector3.up * 1.3f, 777);
                 Lamp(mb, JunctionPlate + into * 0.35f + Vector3.up * 2.75f, 778);      // ...and one on the plate's face, the miners' at the breakthrough
             }
             // each end: a wall round the mouth, and a gate just inside a mouth that opens to the air
@@ -1028,7 +1194,7 @@ public static class WinterIsleMine
                 Vector3 outwards = (line[end] - line[inner]).normalized;
                 if (lineKind[end] == 2)
                 {
-                    Bulkhead(mb, line[end] + outwards * 0.02f, Side(end), main, 4.4f, 2.5f, Rock, 0f, line[end] + outwards * 3f + Vector3.up);
+                    Bulkhead(mb, line[end] + outwards * 0.02f, Side(end), main, 4.4f, 4.6f, Rock, 0f, line[end] + outwards * 3f + Vector3.up);      // (up past the hall wall's second band, left out at the mouth)
                     hallMouths.Add(Mathf.Atan2(line[end].z - Hub.y, line[end].x - Hub.x));
                 }
                 else
@@ -1060,6 +1226,7 @@ public static class WinterIsleMine
             // timber sets every six metres, a lamp on the wall under some of them
             for (int ring = 2; ring < ringCount - 1; ring += 3)
             {
+                if (jr >= 0 && Mathf.Abs(ring - jr) <= HaltRings + 1) continue;      // (none in the halt chamber)
                 int i = Wrap(from + ring);
                 Vector2 forward = new Vector2(-lineRight[i].y, lineRight[i].x);
                 float light = Day(i);
@@ -1164,10 +1331,13 @@ public static class WinterIsleMine
                 foreach (float bearing in hallMouths) if (Mathf.Abs(Mathf.DeltaAngle(a * Mathf.Rad2Deg, bearing * Mathf.Rad2Deg)) * Mathf.Deg2Rad * HallRadius < 2.6f) mouth = true;
                 for (int ring = 0; ring < 6; ring++)
                 {
-                    if (ring < 1 && mouth) continue;
+                    if (ring < 2 && mouth) continue;      // (the first two bands: the tunnels stand 2.95 m high since release S, and the second band, 2.2 to 4.4 m, stood in a standing rider's face: the bore audit)
                     Color albedo = ring == 0 ? Coal : Rock;
                     Q(mb, HP(seg, ring), HP(seg + 1, ring), HP(seg + 1, ring + 1), HP(seg, ring + 1), albedo, 0f, W3(Hub, 4f));
-                    if (ring < 2) Solid(HP(seg, ring), HP(seg + 1, ring), HP(seg + 1, ring + 1), HP(seg, ring + 1));
+                    // (the dome too, out of reach as it is: Winter Walk's Unstuck looks up for a roof of ours under the
+                    // island's ground, and with colliders on the lowest 4.4 m only it lifted anyone standing in the hall up
+                    // onto the ski face 117 m above, release S, at the fight club's pads)
+                    Solid(HP(seg, ring), HP(seg + 1, ring), HP(seg + 1, ring + 1), HP(seg, ring + 1));
                 }
                 float[] floorR = { PillarRadius - 0.5f, 9f, 13f, 17f, 21f, HallRadius + 0.5f };
                 float a0 = 2f * Mathf.PI * seg / N, a1 = 2f * Mathf.PI * (seg + 1) / N;
@@ -1354,12 +1524,18 @@ public static class WinterIsleMine
                 Kit.AddGlow(glow, new Vector3(sx * 0.4f, Down + 0.46f, 2.66f), new Vector3(0.2f, 0.14f, 0.04f), 0f, new Color(1f, 0.92f, 0.7f), 0.3f);
                 Kit.AddGlow(glow, new Vector3(sx * 0.45f, Down + 0.46f, -2.535f), new Vector3(0.16f, 0.1f, 0.04f), 0f, new Color(1f, 0.15f, 0.1f), 0.6f);
             }
+            // the stop button's stand: a red post at the front of the well, a yellow plate for the button facing the seats
+            Kit.AddBox(car, new Vector3(0.62f, Down + 0.2f, 1.08f), new Vector3(0.12f, 0.7f, 0.12f), new Color(0.85f, 0.12f, 0.1f));
+            Kit.AddBox(car, new Vector3(0.62f, Down + 0.86f, 1.08f), new Vector3(0.3f, 0.26f, 0.08f), new Color(0.95f, 0.86f, 0.2f));
             Mesh carMesh = b.SaveMesh("Mantrip", car.ToMesh());
             Mesh glowMesh = b.SaveMesh("Mantrip Lamps", glow.ToMesh());
             Material carMaterial = b.ShaderMaterial("BWM/Snowy", "Mantrip", m => m.SetFloat("_SnowLine", 2f));
             Material glowMaterial = b.ShaderMaterial("BWM/FairyLight", "Mantrip Lamps", m => { m.SetFloat("_Twinkle", 0.05f); m.SetFloat("_Glow", 3f); });
             var tripsRoot = new GameObject("Mine Trips");
             tripsRoot.transform.SetParent(b.Root.transform, false);
+            // the hold every mantrip's stop button asks the host for travels to everyone through this script (MineControl.cs)
+            Piece controlPiece = b.Empty("Mine Control", 0f, 0f, 0f);
+            Component mineControl = b.AddCustomScript(controlPiece, "MineControl");
             for (int i = 0; i < Trips; i++)
             {
                 var trip = new GameObject("Mantrip " + i);
@@ -1390,10 +1566,21 @@ public static class WinterIsleMine
                         b.AddScript(seat, "PuzzleSeat");
                         seat.Set("PuzzleSeat", "pose", sx < 0 ? 12 : 13);      // ChairliftLeft, ChairliftRight
                         Kit.SeatClick(seat, 0.6f, 0.6f);
-                        // (only 0.12 m up, not Kit.SeatUp: the timber sets' beams cross the tunnel 1.37 m above the floor, and
-                        // with the full 0.45 every beam went through the rider's head. The body sits into the cushion a little.)
-                        seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, 0.12f, 0f));
+                        // (Kit.SeatUp as every seat: until release S the timber sets' caps crossed the tunnel 1.37 m above the
+                        // floor and the seats were only 0.12 m up, or every cap went through the rider's head)
+                        seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
                     }
+                // the stop button (release S): the game's push button on the plate at the front of the well, facing the
+                // seats; alone in its own group, one push is a success, which asks the host to hold every mantrip (or let
+                // them go again: MineControl, MineDriver)
+                Piece stop = b.Part("Button Sim", 0f, 0f, 0f, 0f).Named("Mine Stop " + i);
+                stop.Transform.SetParent(trip.transform, false);
+                stop.Transform.localPosition = new Vector3(0.62f, -0.17f + 0.86f, 1.03f);
+                stop.Transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                stop.Set("PuzzleSimPressSwitch", "group", "mine stop " + i);
+                stop.Set("PuzzleSimPressSwitch", "activeSeconds", 1f);
+                stop.Set("PuzzleSimPressSwitch", "timeoutSeconds", 4f);
+                stop.On("PuzzleSimPressSwitch", "onSuccess", mineControl, "Stop", i);
             }
         }
 

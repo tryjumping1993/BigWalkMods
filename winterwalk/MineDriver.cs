@@ -20,6 +20,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using UnityEngine;
 
 namespace WinterWalk
@@ -31,7 +32,82 @@ namespace WinterWalk
         const float LineSpeed = 20f;         // metres a second in the tunnels
         const float StopSpeed = 1.4f;        // ...and creeping into a stop
         const float Ease = 34f;              // metres over which a mantrip slows for a stop or picks up after it
-        const float Dwell = 7f;              // seconds waiting at a stop
+        const float Dwell = 7f;              // seconds waiting at a station
+        const float DwellLong = 15f;         // ...and at the hall and the Crystal Cavern's halt, to get off and on (release S)
+
+        // The hold (release S, 2026-11-29; the user: "allow players to stop the mantrip so that they can get out of it"):
+        // a stop button in every mantrip asks the host, through the island pack's MineControl script, to hold every mantrip
+        // for HoldSeconds (all at once: one alone would be run into by the next), or to let them go if they are held. The
+        // host publishes "offset pausedSince" in network seconds; every PC runs the mantrips by the network clock less
+        // the offset, frozen at pausedSince while that is not negative. Nothing else is sent.
+        public static float HoldSeconds = 20f;
+        public static int TestStop = -1;     // for testing: as if mantrip k's stop button were pressed (host)
+        public static string HoldState = "running";
+        double holdOffset, holdSince = -1;
+        int holdSeen = -1;
+        static Type mineControlType;
+        static FieldInfo controlHold, controlVersion, controlStops;
+        static MethodInfo controlPublish;
+        static bool BindControl()
+        {
+            if (mineControlType != null) return true;
+            foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type t;
+                try { t = asm.GetType("MineControl"); } catch (Exception) { continue; }
+                if (t == null) continue;
+                mineControlType = t;
+                controlHold = t.GetField("Hold", BindingFlags.Public | BindingFlags.Static);
+                controlVersion = t.GetField("Version", BindingFlags.Public | BindingFlags.Static);
+                controlStops = t.GetField("Stops", BindingFlags.Public | BindingFlags.Static);
+                controlPublish = t.GetMethod("Publish", BindingFlags.Public | BindingFlags.Static);
+                Plugin.L.LogInfo("Winter Walk: mine found the pack's MineControl in " + asm.GetName().Name);
+                return true;
+            }
+            return false;
+        }
+        static bool IsHost { get { try { return Mirror.NetworkServer.active; } catch (Exception) { return false; } } }
+
+        // The mantrips' clock: the network's, less the time they have been held
+        double Clock(double now)
+        {
+            if (BindControl())
+            {
+                try
+                {
+                    if (IsHost)
+                    {
+                        var presses = (Queue<int>)controlStops.GetValue(null);
+                        int pressed = presses.Count > 0 ? presses.Dequeue() : -1;
+                        if (TestStop >= 0) { pressed = TestStop; TestStop = -1; }
+                        bool changed = false;
+                        if (pressed >= 0)
+                        {
+                            if (holdSince < 0) holdSince = now;
+                            else { holdOffset += now - holdSince; holdSince = -1; }
+                            changed = true;
+                            Plugin.L.LogInfo("Winter Walk: mine: mantrip " + pressed + "'s stop button: " + (holdSince >= 0 ? "every mantrip held for " + HoldSeconds.ToString("0") + " s" : "let go"));
+                        }
+                        else if (holdSince >= 0 && now - holdSince >= HoldSeconds) { holdOffset += now - holdSince; holdSince = -1; changed = true; }
+                        if (changed) controlPublish.Invoke(null, new object[] { holdOffset.ToString("R", CultureInfo.InvariantCulture) + " " + holdSince.ToString("R", CultureInfo.InvariantCulture) });
+                    }
+                    else
+                    {
+                        int version = (int)controlVersion.GetValue(null);
+                        if (version != holdSeen)
+                        {
+                            holdSeen = version;
+                            string[] p = ((string)controlHold.GetValue(null) ?? "").Split(' ');
+                            if (p.Length >= 2 && double.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double o) && double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double s))
+                            { holdOffset = o; holdSince = s; }
+                        }
+                    }
+                }
+                catch (Exception e) { HoldState = "hold failed: " + e.Message; }
+            }
+            HoldState = holdSince >= 0 ? "held (" + (now - holdSince).ToString("0") + " s)" : "running (held " + holdOffset.ToString("0") + " s in all)";
+            return holdSince >= 0 ? holdSince - holdOffset : now - holdOffset;
+        }
 
         public static bool ForceOpen;        // for testing (the companion: set?path=WinterWalk.MineDriver.ForceOpen&value=true)
         public static bool Open;             // read-only: whether the mine is open
@@ -68,13 +144,14 @@ namespace WinterWalk
                         float nx = p.x < min.x ? min.x : p.x > max.x ? max.x : p.x, nz = p.z < min.z ? min.z : p.z > max.z ? max.z : p.z;
                         float dx = nx - p.x, dz = nz - p.z;
                         if (dx * dx + dz * dz > 1.5f * 1.5f) continue;
-                        if (max.y > p.y + 0.15f && min.y < p.y + 1.7f) return true;
+                        if (max.y > p.y + 0.15f && min.y < p.y + 2.45f) return true;      // (up to the timber caps: riders stand since release S)
                     }
                 }
             return false;
         }
 
         readonly List<Vector3> points = new List<Vector3>();      // the line as built, for telling who is underground
+        int haltIndex = -1;                                        // the halt at the Crystal Cavern's way down (its chamber, 28 m by 13)
         readonly List<int> kinds = new List<int>();
         readonly List<Vector3> loop = new List<Vector3>();        // the line with its waits, against time
         readonly List<float> loopTime = new List<float>();
@@ -104,7 +181,7 @@ namespace WinterWalk
             if (tripRoot == null) return false;
             if (file == null) file = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "WinterIsle.mineline");
             if (!File.Exists(file)) { State = "no WinterIsle.mineline beside the plugin"; tripRoot = null; return false; }
-            points.Clear(); kinds.Clear(); lamps.Clear(); boreLine.Clear(); boreCells.Clear();
+            points.Clear(); kinds.Clear(); lamps.Clear(); boreLine.Clear(); boreCells.Clear(); haltIndex = -1;
             var stops = new List<int>();
             foreach (string text in File.ReadAllLines(file))
             {
@@ -117,6 +194,7 @@ namespace WinterWalk
                 }
                 if (parts.Length < 5) continue;
                 if (parts[4] != "0") stops.Add(points.Count);      // (1 a station or the hall, 2 the halt at the Crystal Cavern's junction)
+                if (parts[4] == "2") haltIndex = points.Count;
                 points.Add(new Vector3(float.Parse(parts[0], CultureInfo.InvariantCulture), float.Parse(parts[1], CultureInfo.InvariantCulture), float.Parse(parts[2], CultureInfo.InvariantCulture)));
                 kinds.Add(int.Parse(parts[3], CultureInfo.InvariantCulture));
                 if (kinds[kinds.Count - 1] != 2) boreLine.Add(points[points.Count - 1]);      // (not the hall)
@@ -157,7 +235,7 @@ namespace WinterWalk
                     time += (along[i] - along[i - 1]) / Mathf.Lerp(StopSpeed, LineSpeed, Smooth(toStop / Ease));
                 }
                 loop.Add(p); loopTime.Add(time);
-                if (i < n && stops.Contains(i)) { time += Dwell; loop.Add(p); loopTime.Add(time); }
+                if (i < n && stops.Contains(i)) { time += kinds[i] == 2 || i == haltIndex ? DwellLong : Dwell; loop.Add(p); loopTime.Add(time); }
             }
             period = time;
         }
@@ -296,6 +374,7 @@ namespace WinterWalk
                     if (kinds[i] == 0) continue;
                     Vector3 d = eye - points[i];
                     if (kinds[i] == 2) under = d.y > -2f && d.y < 14f && d.x * d.x + d.z * d.z < 30f * 30f;
+                    else if (haltIndex >= 0 && Math.Abs(i - haltIndex) <= 8) under = d.y > -1.5f && d.y < 5.5f && d.x * d.x + d.z * d.z < 7f * 7f;
                     else under = d.y > -1.5f && d.y < 2.6f && d.x * d.x + d.z * d.z < 3f * 3f;
                 }
             }
@@ -394,9 +473,10 @@ namespace WinterWalk
         public static float GateReach = 16f;
 
         // Rays through the room a mantrip and its riders need, the whole line round (not the hall): from each point to
-        // the next at three heights in the middle and 0.9 m either side, and 1 m across the bore each way at two heights.
-        // That room is clear of the mine's own timber sets (posts 1.2 m from the middle, caps at 1.37 m), so whatever
-        // a ray meets is something standing in the bore.
+        // the next at five heights in the middle and 0.9 m either side, and 1 m across the bore each way at three heights.
+        // That room is clear of the mine's own timber sets (posts 1.25 m from the middle, caps 2.45 m over the rails), so
+        // whatever a ray meets is something standing in the bore. (Since release S, 2026-11-29, riders may stand: a
+        // standing rider on a mantrip's deck reaches 2.04 m over the rails. The rays went to 1.3 m before, a seated rider's.)
         internal static void SweepBore(Action<RaycastHit> met, out int spans, out int rays)
         {
             spans = 0; rays = 0;
@@ -411,13 +491,13 @@ namespace WinterWalk
                 if (rl < 1e-4f) continue;
                 var right = new Vector3(dir.z / rl, 0f, -dir.x / rl);
                 spans++;
-                foreach (float up in new[] { 0.45f, 0.9f, 1.3f })
+                foreach (float up in new[] { 0.45f, 0.9f, 1.3f, 1.7f, 2.15f })
                     foreach (float across in new[] { -0.9f, 0f, 0.9f })
                     {
                         rays++;
                         foreach (RaycastHit hit in Physics.RaycastAll(a + Vector3.up * up + right * across, dir, length, ~0, QueryTriggerInteraction.Ignore)) met(hit);
                     }
-                foreach (float up in new[] { 0.5f, 1.15f })
+                foreach (float up in new[] { 0.5f, 1.15f, 2.0f })
                     foreach (int side in new[] { -1, 1 })
                     {
                         rays++;
@@ -526,7 +606,7 @@ namespace WinterWalk
                 }
                 // The mantrips always run, and whoever comes upon one can ride it, whatever the towers hold: the gourds only
                 // open the mine's gates (the user, 2026-11-24). Before that they stood still until the mine opened.
-                double now = Mirror.NetworkTime.time;
+                double now = Clock(Mirror.NetworkTime.time);
                 bool place = true;
                 parked = false;
                 for (int i = 0; place && i < trips.Count; i++)

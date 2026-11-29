@@ -22,7 +22,7 @@ public sealed class FairyLightsPuzzle : PuzzleDef
 {
     public override string Name => "FairyLights";
     public override Vector2 Footprint => new Vector2(42f, 48f);
-    public override Vector2? FixedSite => new Vector2(-860f, -2090f);      // the lowland woodland clearing (layout-final)
+    public override Vector2? FixedSite => new Vector2(-771f, -600f);      // release S, 2026-11-29: moved from -860, -2090 (ground the half-size island no longer has; tools/sites/resite.py)
 
     const int Posts = 7;                  // not a multiple of 3: every deal can be solved, in one way only (LightsOut)
     const float RingRadius = 6.5f;        // the ring's middle to a post's middle

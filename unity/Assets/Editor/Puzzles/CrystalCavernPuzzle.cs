@@ -37,13 +37,25 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
     public override float? FixedHeight => Floor;
 
     // ---- the place (world), which the island's build reads too ----
-    public static readonly Vector2 Centre = new Vector2(-2392f, -2356f);      // the chamber's middle
-    public const float Floor = 116f;                                         // its floor, metres above the sea
-    // In the puzzle's own frame the mountain's heart is towards +x and the mouth at -x
+    // Release S (2026-11-29), the half-size island: in the mountain's north-west foot, its mouth (-1563, 100, -1032) looking
+    // north-west over the lowland, its way down meeting the mine between the hall and the North-west station (found by a
+    // search of the new ground for a mouth facing any way: every west-facing place, as the cave faced until then, lay
+    // 700 m or more from where the mine can run with its legs under 30 s). Until then (-2392, -2356), floor 116, facing west.
+    public static readonly Vector2 Centre = new Vector2(-1490f, -1093f);      // the chamber's middle
+    public const float Floor = 97f;                                          // its floor, metres above the sea
+    // In the puzzle's own frame the mountain's heart is towards +x and the mouth at -x; the frame is turned by Turn (the
+    // root's yaw, Unity's way: local +x is world (cos, -sin), local +z is (sin, cos)), so Rot / Unrot turn between them
+    public const float Turn = 40f;
+    public override float Yaw => Turn;
+    public static Vector2 Rot(Vector2 l) { float c = Mathf.Cos(Turn * Mathf.Deg2Rad), s = Mathf.Sin(Turn * Mathf.Deg2Rad); return new Vector2(l.x * c + l.y * s, -l.x * s + l.y * c); }
+    static Vector3 Rot3(Vector3 l) { Vector2 r = Rot(new Vector2(l.x, l.z)); return new Vector3(r.x, l.y, r.y); }
+    static Vector3 Unrot3(Vector3 w) { float c = Mathf.Cos(Turn * Mathf.Deg2Rad), s = Mathf.Sin(Turn * Mathf.Deg2Rad); return new Vector3(w.x * c - w.z * s, w.y, w.x * s + w.z * c); }
+    static Vector2 ToWorld(float x, float z) => Centre + Rot(new Vector2(x, z));
     const float A = 46f, B = 40f, H = 38f;                                    // the chamber's half-length, half-width and height
     const float PassageIn = -39f, MouthX = -96f, MouthZ = 1f, Bend = -7f;
     const float MouthRise = 2.4f;                                             // the passage's floor at the mouth, above the chamber's
-    public static Vector2 MouthWorld => Centre + new Vector2(MouthX, MouthZ);
+    public static Vector2 MouthWorld => ToWorld(MouthX, MouthZ);
+    public static Vector2 MouthInside(float metres) => ToWorld(MouthX + metres, MouthZ);      // that far in from the mouth
 
     const int Targets = 7, Need = 5;
     static readonly Color[] Hues =
@@ -126,8 +138,9 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
     // (WinterIsleMine.Junction...). The island's build picks the junction (the straight tunnel nearest MineTarget) and
     // writes it to unity/Land/WinterIsle.mine: build WinterIsle first, and this pack again whenever the line changes.
     // tools\sites\descent.py lays the same out from the files and prints its clearances.
-    public static Vector3 MineTarget => new Vector3(Centre.x + 50f, Floor - 55f, Centre.y - 58f);
-    const float ScrewRadius = 19f, ScrewFromLine = 31f, ScrewSlope = 0.28f, ScrewTop = -4f;      // (a ramp of 1 in 3.6, two turns: at 1 in 4 it took three, 365 m)
+    public static Vector3 MineTarget { get { Vector2 t = ToWorld(50f, -58f); return new Vector3(t.x, Floor - 55f, t.y); } }
+    // (ScrewFromLine 36 since release S: the mine's halt chamber reaches 6.5 m from the line, 5 m more than its tunnel did)
+    public const float ScrewRadius = 19f, ScrewFromLine = 36f, ScrewSlope = 0.28f, ScrewTop = -4f;      // (a ramp of 1 in 3.6, two turns: at 1 in 4 it took three, 365 m)
     struct Node { public Vector3 c; public float w, h; public bool calm; }      // c: the floor's middle; calm: walls without wobble
     static readonly List<Node> nodes = new List<Node>();
     static readonly Dictionary<long, List<int>> nodeGrid = new Dictionary<long, List<int>>();
@@ -145,11 +158,11 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
     {
         nodes.Clear(); nodeGrid.Clear(); rooms.Clear(); hasDescent = false;
         if (!WinterIsleMine.LoadJunction()) throw new Exception("Crystal Cavern: unity/Land/WinterIsle.mine names no junction with the mine: build WinterIsle first");
-        plateLocal = WinterIsleMine.JunctionPlate - rootPos;
-        plateInto = WinterIsleMine.JunctionInto.normalized;
+        plateLocal = Unrot3(WinterIsleMine.JunctionPlate - rootPos);
+        plateInto = Unrot3(WinterIsleMine.JunctionInto).normalized;
         plateAcross = new Vector3(plateInto.z, 0f, -plateInto.x);
         floorJ = plateLocal.y;
-        Vector3 lineAt = plateLocal - plateInto * (WinterIsleMine.HalfWidth - 0.05f + WinterIsleMine.JunctionDepth);
+        Vector3 lineAt = plateLocal - plateInto * (WinterIsleMine.JunctionReach);
         screwCentre = lineAt + plateInto * ScrewFromLine; screwCentre.y = 0f;
         float r = ScrewRadius;
         Vector3 tip = new Vector3(Grottos[1].at.x + Grottos[1].half.x * 0.83f, 0.3f, Grottos[1].at.z);      // the south-east grotto's east end, on its floor
@@ -241,7 +254,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             var text = new System.Text.StringBuilder("# the Crystal Cavern's way down as built: x y z halfwidth (world metres), from the grotto to the plate\n");
             foreach (Node nd in nodes)
             {
-                Vector3 wpt = nd.c + rootPos;
+                Vector3 wpt = Rot3(nd.c) + rootPos;
                 text.Append(Sdk.F(wpt.x)).Append(' ').Append(Sdk.F(wpt.y)).Append(' ').Append(Sdk.F(wpt.z)).Append(' ').Append(Sdk.F(nd.w)).Append('\n');
             }
             System.IO.File.WriteAllText(System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Land", "CrystalCavern.descent")), text.ToString());
@@ -256,8 +269,8 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             string[] f = row.Split(' ');
             if (f.Length < 4 || f[0] == "L" || f[0].StartsWith("#")) continue;
             if (f[3] == "2") continue;      // (the hall)
-            linePoints.Add(new Vector3(float.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture) - 0.17f,
-                float.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture)) - rootPos);
+            linePoints.Add(Unrot3(new Vector3(float.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture) - 0.17f,
+                float.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture)) - rootPos));
         }
         float leastLine = float.MaxValue; Vector3 leastWay = Vector3.zero, leastMine = Vector3.zero;
         foreach (Node nd in nodes)
@@ -540,7 +553,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             float s = PassS(x), half = HoodHalf(s) - 0.7f, zc = PassZ(s);
             for (float lateral = -half; lateral <= half; lateral += 0.5f)
             {
-                Vector2 world = Centre + new Vector2(x, zc + lateral);
+                Vector2 world = ToWorld(x, zc + lateral);
                 float ground = heightAt(world);
                 if (float.IsNaN(ground)) continue;
                 float hood = Floor + PassFloor(s) + HoodTall(s) * Mathf.Sqrt(Mathf.Max(0f, 1f - lateral * lateral / (HoodHalf(s) * HoodHalf(s))));
@@ -754,7 +767,9 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             bool floorFacing = n.sqrMagnitude > 1e-8f && n.normalized.y > 0.45f;
             // ...and every face below knee height within the walkway's band, whatever its facing: where the ramp in meets the
             // corkscrew a steep crease of the rock's floor stood up through the ramp, and the test player stopped dead at it
-            bool over = OverWalkway(mid, out float floorAt);
+            // (and all four corners too: at the walkway's upper end a 1.5 m face whose middle lay over its last segment reached
+            // past the ramp's end, and walking up the test player fell through it, release S, at -1481.3, -1156.6)
+            bool over = OverWalkway(mid, out float floorAt) && OverWalkway(a, out _) && OverWalkway(bb, out _) && OverWalkway(c, out _) && OverWalkway(d, out _);
             MeshBuilder target = over && (floorFacing || mid.y < floorAt + 0.6f) ? rockFloor : rock;      // (drawn only: the walkway is under it)
             Rock(target, a, bb, c, air); Rock(target, a, c, d, air);
             quads++;
@@ -956,7 +971,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             foreach (var (hx, hz, size) in new[] { (-104f, 3.5f, 0.5f), (-108.5f, -2.5f, 0.38f), (-114f, 1.5f, 0.3f) })
             {
                 Vector3 world = b.WorldPoint(hx, zm + hz, 0f, true);
-                Cluster(hint, world - rootPos - Vector3.up * 0.1f, Vector3.up, size, Bright(new Color(0.45f, 0.95f, 0.9f), 0.7f), iceRandom, 3);
+                Cluster(hint, Unrot3(world - rootPos) - Vector3.up * 0.1f, Vector3.up, size, Bright(new Color(0.45f, 0.95f, 0.9f), 0.7f), iceRandom, 3);
             }
             b.MeshPiece("Cavern Hint Shards", hint.ToMesh(), crystal, false);
         }
@@ -1025,7 +1040,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             Kit.AddStar(wrong, Vector3.zero, 0.55f, 0.08f, new Color(1f, 0.1f, 0.1f));
             Piece flare = b.MeshPiece("Fizzle", wrong.ToMesh(), beamMaterial, false);
             flare.Transform.position = b.WorldPoint(-3.7f, 0f, top0 + 2.1f, false);
-            flare.Transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+            flare.Transform.rotation = b.Root.transform.rotation * Quaternion.Euler(0f, 90f, 0f);
             flare.Go.SetActive(false);
         }
         // the lances: a grip and a clear crystal, 34 cm in all. Use is the trigger (Winter Walk's CrystalDriver). The game
@@ -1099,7 +1114,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         // (from the plate, 5.4 m from the line's middle, out past the middle grotto's far wall; across, the corkscrew and the
         // grottos. Centred on the corkscrew it left out the middle grotto's outer half and the last 1.6 m before the plate:
         // tools/sites/droptest.py found Winter Walk letting the mist and the sky's light in there)
-        float boxNear = WinterIsleMine.HalfWidth - 0.05f + WinterIsleMine.JunctionDepth, boxFar = ScrewFromLine + ScrewRadius + 2.6f + 6f + 1.5f;
+        float boxNear = WinterIsleMine.JunctionReach, boxFar = ScrewFromLine + ScrewRadius + 2.6f + 6f + 1.5f;
         Vector3 boxAt = plateLocal - plateInto * boxNear + plateInto * ((boxNear + boxFar) * 0.5f);
         Piece down = b.Empty("Indoors Crystal Descent", boxAt.x, boxAt.z, (ScrewTop + floorJ) * 0.5f, false);
         down.Transform.localScale = new Vector3(2f * (ScrewRadius + 2.6f + 6f + 1.5f), ScrewTop - floorJ + 12f, boxFar - boxNear);

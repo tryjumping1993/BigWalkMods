@@ -65,6 +65,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<Teleporter>();
             ClassInjector.RegisterTypeInIl2Cpp<DiscGolf>();
             ClassInjector.RegisterTypeInIl2Cpp<OtherGear>();
+            ClassInjector.RegisterTypeInIl2Cpp<FightClub>();
             var go = new GameObject("WinterWalk");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.hideFlags = HideFlags.HideAndDontSave;
@@ -80,6 +81,7 @@ namespace WinterWalk
             go.AddComponent<GondolaDriver>().ConfigureLift("Ski Lift Line", "Ski Lift Chairs", "Ski Lift Chair ", 1.6f, 9f);      // the chairlift from the lodge
             go.AddComponent<GondolaDriver>().ConfigureLift("Summit Lift Line", "Summit Lift Chairs", "Summit Lift Chair ", 1.6f, 5f);      // the summit lift, from the railway's Summit station to the crest
             go.AddComponent<MineDriver>();
+            go.AddComponent<FightClub>();      // the dinosaur fight club in the mine's hall (the Dinosaurs pack)
             go.AddComponent<TrainDriver>();
             go.AddComponent<PlaneDriver>();
             go.AddComponent<RoomLights>();

@@ -103,7 +103,7 @@ namespace WinterWalk
                 if (item == null) continue;
                 string n = item.gameObject.name;
                 bool disc = n.StartsWith("Frisbee", StringComparison.Ordinal), basket = n.StartsWith("Disc Golf Basket", StringComparison.Ordinal);
-                bool gear = GearItems.KindOf(n) != 0;
+                bool gear = GearItems.KindOf(n) != 0 || n.StartsWith("Fight Trophy", StringComparison.Ordinal);      // (the fight club's trophies go back to their cabinet)
                 if (!disc && !basket && !gear) continue;
                 Prop prop = PropOf(item);
                 if (prop == null || prop.rb == null) continue;

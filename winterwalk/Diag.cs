@@ -887,7 +887,7 @@ namespace WinterWalk
                 + " | plane " + (PlaneDriver.Flying ? "flying" : PlaneDriver.State)
                 + " | jetpack " + (JetpackDriver.Worn ? "worn" : "-")
                 + " | train " + TrainDriver.State + (TrainDriver.InTunnel ? " (in a tunnel)" : "")
-                + " | mine " + (MineDriver.Open ? "open" : "closed") + (MineDriver.Underground ? ", underground" : "")
+                + " | mine " + (MineDriver.Open ? "open" : "closed") + (MineDriver.Underground ? ", underground" : "") + (MineDriver.HoldState.StartsWith("held") ? ", " + MineDriver.HoldState.Split(' ')[0] : "")
                 + " | gondola " + GondolaDriver.State
                 + " | dinosaurs " + DinoDriver.State + (DinoDriver.Last.Length > 0 ? " (last: " + DinoDriver.Last + ")" : "")
                 + " | weather " + WeatherDriver.State + (WeatherDriver.Blizzard > 0.01f ? ", blizzard " + WeatherDriver.Blizzard.ToString("0.00", CultureInfo.InvariantCulture) : "")

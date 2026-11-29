@@ -31,7 +31,7 @@ public sealed class BellRingersPuzzle : PuzzleDef
 {
     public override string Name => "BellRingers";
     public override Vector2 Footprint => new Vector2(26f, 46f);
-    public override Vector2? FixedSite => new Vector2(-1070f, -2190f);      // a churchyard terrace above the south coast (layout-final)
+    public override Vector2? FixedSite => new Vector2(-690f, -672f);      // release S, 2026-11-29: moved from -1070, -2190 (ground the half-size island no longer has; tools/sites/resite.py)
 
     // A belfry z to the puzzle's local z
     const float Z0 = -5f;

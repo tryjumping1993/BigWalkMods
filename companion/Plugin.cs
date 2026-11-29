@@ -1295,6 +1295,18 @@ namespace BwmCompanion
                 }
             }
             catch (Exception e) { sb.AppendLine("ERROR body: " + e.Message); }
+            try      // the player's own colliders: their boxes in the world, from the origin (the mine's bore is sized from this)
+            {
+                Vector3 o = me.transform.position;
+                foreach (Collider c in me.GetComponentsInChildren<Collider>())
+                {
+                    if (c == null) continue;
+                    Bounds bb = c.bounds;
+                    sb.AppendLine("collider " + c.GetIl2CppType().Name + " on " + c.name + (c.isTrigger ? " (trigger)" : "") + (c.enabled ? "" : " (off)") + " layer " + c.gameObject.layer
+                        + ": y " + F(bb.min.y - o.y) + " to " + F(bb.max.y - o.y) + " from the origin, " + F(bb.size.x) + " x " + F(bb.size.z) + " across");
+                }
+            }
+            catch (Exception e) { sb.AppendLine("ERROR colliders: " + e.Message); }
             try
             {
                 Collider g = me.ground.groundCollider;

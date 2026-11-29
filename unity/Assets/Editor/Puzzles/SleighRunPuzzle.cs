@@ -33,7 +33,7 @@ public sealed class SleighRunPuzzle : PuzzleDef
 {
     public override string Name => "SleighRun";
     public override Vector2 Footprint => new Vector2(34f, 44f);
-    public override Vector2? FixedSite => new Vector2(-1032f, -1908f);      // layout-final: a goods shed by the airport apron
+    public override Vector2? FixedSite => new Vector2(-897f, -1140f);      // release S, 2026-11-29: moved from -1032, -1908 (ground the half-size island no longer has; tools/sites/resite.py)
 
     const float Floor = 0.25f;          // top of the pad, above the root's level
     const float Ceil = 2.6f;            // inside height of the shed (roof slabs 2.6..2.9)

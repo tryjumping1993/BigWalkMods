@@ -9,12 +9,12 @@
 //
 // So this PC's player, while the thing under their feet is one of our vehicles, is moved each frame by exactly what
 // that vehicle moved, as the game's train does, and stays with it through a jump (for Hold seconds off its floor, while
-// still over it). A mantrip's tunnel is lower than a standing player: anyone standing in one when it sets off is sat
-// in a free seat of it, by the same call a click on the seat makes.
+// still over it). Nobody is sat down for them (release S, 2026-11-29, the user: no automatic seating): until then anyone
+// standing in a mantrip as it set off was sat in a free seat, since its tunnel was lower than a standing player; the
+// tunnels now have room for a rider standing on a deck.
 // Each PC carries only its own player; the others see them through the game's ordinary position updates, a little
 // behind the vehicle at speed. Seated players are exact, as before.
 using System;
-using System.Reflection;
 using UnityEngine;
 
 namespace WinterWalk
@@ -27,7 +27,15 @@ namespace WinterWalk
         public static float Hold = 1.2f;        // seconds a rider stays with a vehicle after their feet leave it
         public static float Reach = 9f;         // metres from the vehicle's own origin within which someone can be aboard it
         public static string State = "not started";
-        public static int Carried, Seated;      // frames a player was carried; players sat down as a mantrip set off
+        public static int Carried;              // frames a player was carried
+        // How the game's own mover is kept from carrying the player a second time while Riders carries them (release S:
+        // a rider standing on a mantrip's deck crept forward 0.6 m in 5 s as it picked up speed, walked off its nose and
+        // was run over): 0 tells it to ignore the platform under them (PlayerMover.ignorePlatform), 1 holds it off
+        // altogether while the vehicle moves (Driven), 2 leaves it alone (as before), 3 (the default) also makes the player's
+        // body kinematic while the vehicle moves, so nothing but Riders places them: with 0 and 1 a rider still lost the deck
+        // at about 5 m/s, pushed by the deck's own collider as it was set down each frame
+        public static int Carry = 3;
+        bool platformIgnored, driven, kinematic;
 
         static readonly string[] Groups = { "Mine Trips", "Trains", "Gondola Cabins", "Ski Lift Chairs", "Summit Lift Chairs" };
 
@@ -36,12 +44,10 @@ namespace WinterWalk
         IntPtr colliderSeen = IntPtr.Zero;      // the ground collider last looked up, and what it belongs to
         Transform colliderVehicle;
         Transform vehicle;                      // the one being ridden
-        bool mantrip;
         Vector3 lastPosition;
         Quaternion lastRotation;
         bool haveLast;
-        float offSince = -1f, speed, seatTriedAt = -10f;
-        static MethodInfo enterPose;
+        float offSince = -1f, speed;
 
         // The vehicle a collider belongs to: the object straight under one of our vehicle groups, or null
         static Transform VehicleOf(Collider c)
@@ -58,35 +64,11 @@ namespace WinterWalk
             return null;
         }
 
-        // Sits the player in a free seat of the mantrip, by the game's own command (what a click on the seat sends)
-        void SitDown(PlayerCharacter pc, Transform trip)
+        void Release()
         {
-            seatTriedAt = Time.unscaledTime;
-            PlayerNetworking net = pc.playerNetworking;
-            if (net == null) return;
-            Vector3 at = pc.transform.position;
-            PlayerPose best = null; float bestD = float.MaxValue;
-            int n = trip.childCount;
-            for (int i = 0; i < n; i++)
-            {
-                Transform seat = trip.GetChild(i);
-                if (!seat.name.StartsWith("Seat ", StringComparison.Ordinal)) continue;
-                Transform poseT = seat.Find("pose");
-                PlayerPose pose = poseT != null ? poseT.GetComponent<PlayerPose>() : null;
-                if (pose == null || pose.occupant != null) continue;
-                float d = (seat.position - at).sqrMagnitude;
-                if (d < bestD) { bestD = d; best = pose; }
-            }
-            if (best == null) { Plugin.L.LogInfo("Winter Walk: riders: no free seat for the player standing in " + trip.name); return; }
-            if (enterPose == null)
-                foreach (MethodInfo m in typeof(PlayerNetworking).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
-                    if (m.Name == "CmdEnterPose" && m.GetParameters().Length == 2) { enterPose = m; break; }
-            if (enterPose == null) { Plugin.L.LogWarning("Winter Walk: riders: the game has no CmdEnterPose to sit a player with"); return; }
-            int action = 1;
-            try { action = net.poseReference.actionNumber + 1; } catch (Exception) { }
-            enterPose.Invoke(net, new object[] { best.shellReference, action });
-            Seated++;
-            Plugin.L.LogInfo("Winter Walk: riders: sat the player standing in " + trip.name + " down as it set off");
+            if (platformIgnored) { try { if (player != null && player.mover != null) player.mover.ignorePlatform = false; } catch (Exception) { } platformIgnored = false; }
+            if (kinematic) { try { if (player != null && player.rb != null) { player.rb.isKinematic = false; player.rb.linearVelocity = Vector3.zero; } } catch (Exception) { } kinematic = false; }
+            if (driven) { Driven.Give("riding"); driven = false; }
         }
 
         void LateUpdate()
@@ -95,7 +77,7 @@ namespace WinterWalk
             try
             {
                 float now = Time.unscaledTime;
-                if (Off) { vehicle = null; haveLast = false; State = "off"; return; }
+                if (Off) { vehicle = null; haveLast = false; Release(); State = "off"; return; }
                 if (player == null || now >= nextPlayer)
                 {
                     nextPlayer = now + 1f;
@@ -113,10 +95,11 @@ namespace WinterWalk
                     on = colliderVehicle;
                 }
                 else colliderSeen = IntPtr.Zero;
+                if (on == null && kinematic && vehicle != null) on = vehicle;      // (held kinematic, the game may not look for ground: still aboard)
 
                 if (on != null)
                 {
-                    if (vehicle == null || on.Pointer != vehicle.Pointer) { vehicle = on; haveLast = false; mantrip = on.name.StartsWith("Mantrip", StringComparison.Ordinal); }
+                    if (vehicle == null || on.Pointer != vehicle.Pointer) { vehicle = on; haveLast = false; }
                     offSince = -1f;
                 }
                 else if (vehicle != null)
@@ -125,7 +108,7 @@ namespace WinterWalk
                     if (offSince < 0f) offSince = now;
                     if (under != null || now - offSince > Hold) { vehicle = null; haveLast = false; }
                 }
-                if (vehicle == null) { State = "watching"; return; }
+                if (vehicle == null) { Release(); State = "watching"; return; }
 
                 Vector3 position = vehicle.position;
                 Quaternion rotation = vehicle.rotation;
@@ -136,12 +119,21 @@ namespace WinterWalk
                     Vector3 at = player.transform.position;
                     // only someone still at the vehicle: a player set down elsewhere (a teleport, a rescue) within the hold
                     // was swung about the far-off vehicle as it turned (the test player ended 28 m from where it was put)
-                    if ((at - lastPosition).sqrMagnitude > Reach * Reach) { vehicle = null; haveLast = false; colliderSeen = IntPtr.Zero; State = "watching"; return; }
+                    if ((at - lastPosition).sqrMagnitude > Reach * Reach) { vehicle = null; haveLast = false; colliderSeen = IntPtr.Zero; Release(); State = "watching"; return; }
                     Vector3 moved = position + rotation * (Quaternion.Inverse(lastRotation) * (at - lastPosition)) - at;
                     float step = moved.magnitude, dt = Math.Max(Time.unscaledDeltaTime, 1e-4f);
                     speed = (position - lastPosition).magnitude / dt;
                     // (a vehicle set down somewhere else altogether, as when a line opens, is not a ride: let it go)
-                    if (step >= 4f) { vehicle = null; haveLast = false; colliderSeen = IntPtr.Zero; State = "watching"; return; }
+                    // (a vehicle set down far off in one frame is not a ride; at 20 m/s a slow frame moves a mantrip 4 m, and a
+                    // fixed 4 m let go of riders at the first stall)
+                    if (step >= Math.Max(4f, 32f * dt + 1.5f)) { vehicle = null; haveLast = false; colliderSeen = IntPtr.Zero; Release(); State = "watching"; return; }
+                    bool moving = speed > 0.3f;
+                    if ((Carry == 0 || Carry == 3) && moving && !platformIgnored) { try { if (player.mover != null) { player.mover.ignorePlatform = true; platformIgnored = true; } } catch (Exception) { } }
+                    if ((Carry == 1 || Carry == 3) && moving) { Driven.Take(player, "riding", false); driven = true; }
+                    if (Carry == 3 && moving && !kinematic) { try { Rigidbody rb = player.rb; if (rb != null) { rb.linearVelocity = Vector3.zero; rb.isKinematic = true; kinematic = true; } } catch (Exception) { } }
+                    if (!moving || (Carry != 1 && Carry != 3)) { if (driven) { Driven.Give("riding"); driven = false; } }
+                    if ((!moving || Carry != 3) && kinematic) { try { if (player.rb != null) { player.rb.isKinematic = false; player.rb.linearVelocity = Vector3.zero; } } catch (Exception) { } kinematic = false; }
+                    if (Carry != 0 && Carry != 3 && platformIgnored) { try { if (player.mover != null) player.mover.ignorePlatform = false; } catch (Exception) { } platformIgnored = false; }
                     if (step > 1e-5f)
                     {
                         Vector3 to = at + moved;
@@ -151,7 +143,6 @@ namespace WinterWalk
                         if (body != null) body.position = to;
                         Carried++;
                     }
-                    if (mantrip && speed > 0.4f && speed < 60f && now - seatTriedAt > 1.5f) SitDown(player, vehicle);
                     State = "riding " + vehicle.name + " at " + speed.ToString("0.0") + " m/s";
                 }
                 else State = (sitting ? "seated in " : "aboard ") + vehicle.name;

@@ -32,7 +32,7 @@ public sealed class SnowmanPuzzle : PuzzleDef
     public override Vector2 Footprint => new Vector2(26f, 44f);
     // layout-final: a village green on the High Shelf, 64 m north of the summit spur's High Shelf station (the fort's
     // gateway faces south, towards it)
-    public override Vector2? FixedSite => new Vector2(-2553f, -1530f);
+    public override Vector2? FixedSite => new Vector2(-978f, -1041f);      // release S, 2026-11-29: moved from -2553, -1530 (ground the half-size island no longer has; tools/sites/resite.py)
     public override float Yaw => 0f;
 
     // ---- the fort ----

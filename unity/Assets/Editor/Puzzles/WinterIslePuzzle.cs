@@ -32,11 +32,14 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // (The box, the ovals and the mountain's place, height and radii are the island's knobs (release S, 2026-11-29: the
     // user wants half the area). They hold the island as it stood; a trial build reads others from the file named by the
     // environment variable BWM_ISLE_KNOBS, see Knobs below.)
-    static float X0 = -3120f, X1 = -360f, Z0 = -2700f, Z1 = -501f;      // (grown west and south for the great mountain; still a whole number of cells from the old corner)
+    // (Release S, 2026-11-29, the user: "reduce the island's XY footprint by 50%": the box was -3120..-360 x -2700..-501,
+    // the island 3.535 km2; now 1.80 km2, the layout "halfR4" the user approved, tools/sites/shrinkplan.py)
+    static float X0 = -2250f, X1 = -360f, Z0 = -2052f, Z1 = -501f;      // (a whole number of cells from the old corner)
     const float Cell = 3f;
     // where the box cuts the land, the coast stands RimInset inside it, wavering by RimWobble at RimFreq (a box cutting
-    // the mountain's foot left long straight coasts at 45 +- 15 m: a smaller island wants a deeper, broader wobble)
-    static float RimInset = 45f, RimWobble = 30f, RimFreq = 0.013f;
+    // the mountain's foot left long straight coasts at 45 +- 15 m: a smaller island wants a deeper, broader wobble;
+    // until release S 45, 30, 0.013)
+    static float RimInset = 70f, RimWobble = 90f, RimFreq = 0.007f;
     // the box as it was until release S: the random knolls, coves and islets are drawn over it
     const float OldX0 = -3120f, OldX1 = -360f, OldZ0 = -2700f, OldZ1 = -501f;
     static int OldRow => Mathf.RoundToInt((OldX1 - OldX0) / Cell) + 1;
@@ -44,7 +47,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
     static Vector2 OldAt(int k) => new Vector2(OldX0 + (k % OldRow) * Cell, OldZ0 + (k / OldRow) * Cell);
     // The island's outline: two overlapping ovals (west and east), roughened by coves; the east one reaches the
     // causeway and is cut back where it would come within a channel's width of the mainland
-    static (Vector2 centre, Vector2 radius)[] Ovals = { (new Vector2(-1230f, -1060f), new Vector2(620f, 420f)), (new Vector2(-740f, -870f), new Vector2(295f, 320f)) };
+    static (Vector2 centre, Vector2 radius)[] Ovals = { (new Vector2(-1230f, -1060f), new Vector2(570f, 400f)), (new Vector2(-740f, -870f), new Vector2(295f, 320f)) };      // (the west one was 620 x 420)
     const float Channel = 50f;          // open water kept between the island and the mainland
     const float Skirt = 24f;            // how far the submerged rim runs out from the coast
     static readonly Vector2 ShorePoint = new Vector2(-468f, -700f);     // where the causeway meets the mainland
@@ -120,10 +123,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // (about 185 m). Three sides are steep and craggy. The fourth, facing east-north-east towards the old island,
     // is the ski face: a broad, even apron falling about 21 degrees for a kilometre and a half to the shore
     // below the lake, kept clear of rocks and trees. The top is a small level summit.
-    public static Vector2 Peak = new Vector2(-2250f, -1900f);
+    public static Vector2 Peak = new Vector2(-1800f, -1580f);      // (was -2250, -1900 until release S)
     public static float PeakHeight = 580f;
     public const float SummitFlat = 26f;
-    static float SteepRadius = 650f, SkiRadius = 1450f;
+    static float SteepRadius = 460f, SkiRadius = 1000f;      // (were 650 and 1450: a smaller island, its mountain moved in and still walkable)
     static float SkiBearing = 0.32f, SkiHalfWidth = 0.95f;      // radians: the bearing from the peak, and the face's half-width
     // Distances along the ski face are written for a face 1450 m long, and on the steep sides for a radius of 650 m:
     // these scale them to the knobs (1 for the island as it stood). The face's top 150 m (the band under the summit and
@@ -1181,11 +1184,11 @@ public sealed class WinterIslePuzzle : PuzzleDef
         public string landOut;
     }
     static string trialOut;
-    static bool dropFormerSites;
+    static bool dropFormerSites = true;      // (since release S: the old sites guarded a coast that has gone)
 
     static void LoadKnobs(PuzzleBuilder b)
     {
-        trialOut = null; dropFormerSites = false;
+        trialOut = null;
         string file = System.Environment.GetEnvironmentVariable("BWM_ISLE_KNOBS");
         if (string.IsNullOrEmpty(file) || !System.IO.File.Exists(file)) return;
         var k = JsonUtility.FromJson<KnobFile>(System.IO.File.ReadAllText(file));
@@ -1436,14 +1439,22 @@ public sealed class WinterIslePuzzle : PuzzleDef
         {
             Vector2 Bearing(float a) => new Vector2(Mathf.Cos(a), Mathf.Sin(a));
             Vector2 finish = PisteFinish(out Vector2 finishDir, out float finishHalf);
+            // Release S (2026-11-29), the half-size island: six stations round the lowland's crescent, spaced so that no ride
+            // from one stop to the next (with the hall under the lower ski face and the Crystal Cavern's halt) takes over 30 s
+            // (WinterIsleMine.LegTimes fails the build otherwise). The old island's thirteen were a 792 s round with legs up to
+            // 77 s. North-west and the one between the plaza and North stand off the railway (45 m: StationAllowed). The
+            // plaza, the lake and the creek from the lake to the south sea lie under 2.6 m, which no tunnel passes under, so
+            // the east lowland joins the rest only by the neck between the lake and the north shore: the plaza's station
+            // stands in that neck, by the railway's Plaza station (one in the east lowland itself could only be a dead end,
+            // and the first build's leg out of it went round the whole island: 2.5 km).
             var wanted = new List<Vector2>
             {
-                Peak + Bearing(0.52f) * 1330f,                                                      // the mine tower's, north of the pistes' foot
-                finish - new Vector2(finishDir.y, -finishDir.x) * (finishHalf + 18f) + finishDir * 8f,    // by the finish and the lodge
-                Plaza + new Vector2(0f, -(PlazaRadius + 24f)),
-                Lake + (Plaza - Lake).normalized * (LakeRadius + 32f),
-                Plaza + (ShorePoint - Plaza).normalized * 135f,                                     // towards the causeway
-                Peak + Bearing(2.62f) * 735f, Peak + Bearing(4.45f) * 680f, Peak + Bearing(3.4f) * 725f,      // the mountain's far sides
+                new Vector2(-882f, -1380f),       // the mine tower's: the south lowland, below the pistes' foot
+                new Vector2(-848f, -940f),        // the plaza's, in the neck west of the plaza
+                new Vector2(-889f, -1094f),       // beyond the lake
+                new Vector2(-1453f, -838f),       // north-west (at -1560, -832 the leg from the cavern's halt swung round to it: 446 m, 31.5 s)
+                new Vector2(-1238f, -820f),       // north
+                new Vector2(-1082f, -902f),       // between north and the plaza
             };
             bool StationAllowed(Vector2 p)
             {
@@ -1472,7 +1483,11 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 }
                 return true;
             }
-            WinterIsleMine.PlaceStations(wanted, 13, p => p.x < X0 || p.x > X1 || p.y < Z0 || p.y > Z1 ? float.NaN : height[Cell_(p)], StationAllowed, X0, Z0, X1, Z1);
+            // (the plaza's station faces south: from the one before to the one after, it faced south-east into the lake, and
+            // its leg out turned back west round 1 km of the island to cross the creek)
+            var facings = new List<Vector2> { Vector2.zero, new Vector2(0f, -1f) };
+            WinterIsleMine.PlaceStations(wanted, 0, p => p.x < X0 || p.x > X1 || p.y < Z0 || p.y > Z1 ? float.NaN : height[Cell_(p)], StationAllowed, X0, Z0, X1, Z1, facings);
+            if (WinterIsleMine.Stations.Count < wanted.Count) Debug.LogWarning("[BWM] Winter Isle mine: only " + WinterIsleMine.Stations.Count + " of " + wanted.Count + " stations found ground");
         }
         for (int station = 0; station < WinterIsleMine.Stations.Count; station++)
             flats.Add((WinterIsleMine.Stations[station], station == 0 ? WinterIsleMine.TowerStationRadius : WinterIsleMine.StationRadius, 8f));
@@ -1974,13 +1989,13 @@ public sealed class WinterIslePuzzle : PuzzleDef
         foreach (Vector3 post in new RadioSilencePuzzle().KeepClearSites) structures.Add((new Vector2(post.x, post.y), post.z + 1f));
         // the racks beside Big Air's start hut and Slalom's hut (step 13), and Big Air's hut itself (not a site)
         {
-            Vector2 airMid = RunCentre(2, 1030f, out float airHalf);
-            Vector2 airDown = (RunCentre(2, 1031f, out _) - RunCentre(2, 1029f, out _)).normalized, airRight = new Vector2(airDown.y, -airDown.x);
+            Vector2 airMid = RunCentre(2, 1030f * SkiK, out float airHalf);
+            Vector2 airDown = (RunCentre(2, 1030f * SkiK + 1f, out _) - RunCentre(2, 1030f * SkiK - 1f, out _)).normalized, airRight = new Vector2(airDown.y, -airDown.x);
             structures.Add((airMid + airRight * (airHalf + 3f), 8f));
             structures.Add((airMid + airRight * (airHalf + 5f), 5f));
-            Vector2 slMid = RunCentre(0, 600f, out float slHalf);
-            Vector2 slDown = (RunCentre(0, 606f, out _) - slMid).normalized, slAcross = new Vector2(slDown.y, -slDown.x);
-            Vector2 slHut = Vector2.Dot(new Vector2(-1798.5f, -1521f) - slMid, slAcross) >= 0f ? slAcross : -slAcross;
+            Vector2 slMid = RunCentre(0, 600f * SkiK, out float slHalf);
+            Vector2 slDown = (RunCentre(0, 600f * SkiK + 6f, out _) - slMid).normalized, slAcross = new Vector2(slDown.y, -slDown.x);
+            Vector2 slHut = Vector2.Dot(SlalomPuzzle.Site - slMid, slAcross) >= 0f ? slAcross : -slAcross;
             structures.Add((slMid + slHut * (slHalf + 5f), 8f));
         }
         for (int station = 0; station < WinterIsleMine.Stations.Count; station++)
@@ -1990,9 +2005,9 @@ public sealed class WinterIslePuzzle : PuzzleDef
         // the lodge and its hut (LodgeSpots): they can be walked into now, so nothing is planted in them. Until
         // 2026-11-28 they were solid blocks and the firs along the run's edge stood inside them unseen.
         { var (lodgeAt, hutAt) = LodgeSpots(); structures.Add((lodgeAt, 20f)); structures.Add((hutAt, 13f)); }
-        structures.Add((CrystalCavernPuzzle.MouthWorld + new Vector2(2f, 0f), 9f));      // the Crystal Cavern's mouth: nothing planted in it
+        structures.Add((CrystalCavernPuzzle.MouthInside(2f), 9f));      // the Crystal Cavern's mouth: nothing planted in it
         structures.Add((SkiLiftTop, 13f));
-        if (rail)      // the summit lift's stations and line
+        if (rail && WinterIsleRail.HasSummitLine)      // the summit lift's stations and line
         {
             Vector2 liftFoot = WinterIsleRail.SummitLiftFoot(), liftTop = Summit + (liftFoot - Summit).normalized * SummitLiftReach;
             structures.Add((liftFoot, 9f)); structures.Add((liftTop, 9f));
@@ -2194,13 +2209,30 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 if (WinterIsleRail.Nearest(p, 16f, out float railY) > 8f || float.IsNaN(railY)) return float.NaN;
                 return railY - 0.75f - WinterIsleMine.Crown - 0.55f - 0.9f;
             }
+            // The Crystal Cavern (release S): the line passes through where its way down is to meet it, running square to the
+            // way from the chamber there (the way down comes over the line from the chamber's side and turns down a corkscrew
+            // on its far side), and keeps out of that corkscrew (it may pass under the chamber: the line runs 35 m and more
+            // below the cave's floor there)
+            Vector3 caveTarget = CrystalCavernPuzzle.MineTarget;
+            Vector2 caveAt = new Vector2(caveTarget.x, caveTarget.z), caveAway = (caveAt - CrystalCavernPuzzle.Centre).normalized;
+            Vector2 caveScrew = caveAt + caveAway * CrystalCavernPuzzle.ScrewFromLine;
             bool MineShut(Vector2 p)
             {
+                if ((p - caveScrew).magnitude < 24f) return true;
+                // ...nor under the creek where its bed is low (release S: the leg from the plaza's station to the lake's
+                // crossed its valley at -897, -978 in a shed on a 13 m bank, a dam of snow across the creek)
+                for (int c = 0; c + 1 < Creek.Length; c++)
+                {
+                    Vector2 a = new Vector2(Creek[c].x, Creek[c].z), e = new Vector2(Creek[c + 1].x, Creek[c + 1].z);
+                    float t = Mathf.Clamp01(Vector2.Dot(p - a, e - a) / (e - a).sqrMagnitude);
+                    if ((p - Vector2.Lerp(a, e, t)).magnitude < 16f && Mathf.Lerp(Creek[c].y, Creek[c + 1].y, t) < 18f) return true;      // (12 until the bore audit found the creek's ice in the bore where the line, held by the grade from the plaza's high station, passed 13 m under a 13 m bed)
+                }
                 if (!rail) return false;
                 if (WinterIsleRail.Nearest(p, 16f, out float railY) > 10f || float.IsNaN(railY)) return false;
                 return railY - 0.75f - WinterIsleMine.Crown - 0.55f - 0.9f < WinterIsleMine.LowestFloor + 0.05f;
             }
-            WinterIsleMine.FindRoute(p => p.x < X0 || p.x > X1 || p.y < Z0 || p.y > Z1 ? float.NaN : HeightAt(p), MineAvoid, X0, Z0, X1, Z1, MineShut, MineCeiling);
+            WinterIsleMine.FindRoute(p => p.x < X0 || p.x > X1 || p.y < Z0 || p.y > Z1 ? float.NaN : HeightAt(p), MineAvoid, X0, Z0, X1, Z1, MineShut, MineCeiling,
+                caveAt, new Vector2(caveAway.y, -caveAway.x));
             foreach (var kept in WinterIsleMine.KeptClear()) structures.Add(kept);
             // A cabin gives way to the mine. The hamlet is placed before the line is routed, and a line leaves its station
             // straight on: at -708, -849 a tunnel's mouth stood in a cabin's corner (the user, 2026-11-28: "one of the mine
@@ -3681,7 +3713,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             Debug.Log("[BWM] Winter Isle " + liftName.ToLowerInvariant() + ": " + Sdk.F(length) + " m from " + Sdk.F(bottomDeck) + " to " + Sdk.F(topDeck) + " m, " + (spans - 1) + " towers, " + chairCount + " chairs");
         }
         Chairlift("Ski Lift", SkiLiftBottom, SkiLiftTop, SkiLiftChairs);
-        if (rail)      // the summit lift: from beyond the end of the railway, up the summit's last 60 m to the crest
+        if (rail && WinterIsleRail.HasSummitLine)      // the summit lift: from beyond the end of the railway, up the summit's last 60 m to the crest
         {
             Vector2 liftFoot = WinterIsleRail.SummitLiftFoot();
             Chairlift("Summit Lift", liftFoot, Summit + (liftFoot - Summit).normalized * SummitLiftReach, 10);
@@ -3897,22 +3929,22 @@ public sealed class WinterIslePuzzle : PuzzleDef
             // Big Air's start hut (run 2, along 1030, on the run's right): a pair 3 m off the run's edge, 5 m up and down
             // the run from the hut, so a lobby can retry without riding the lift (BigAir.impl.md)
             {
-                Vector2 airMid = RunCentre(2, 1030f, out float airHalf);
-                Vector2 airDown = (RunCentre(2, 1031f, out _) - RunCentre(2, 1029f, out _)).normalized, airRight = new Vector2(airDown.y, -airDown.x);
+                Vector2 airMid = RunCentre(2, 1030f * SkiK, out float airHalf);
+                Vector2 airDown = (RunCentre(2, 1030f * SkiK + 1f, out _) - RunCentre(2, 1030f * SkiK - 1f, out _)).normalized, airRight = new Vector2(airDown.y, -airDown.x);
                 Racks(airMid + airRight * (airHalf + 3f), -airRight, 3);
             }
             // Slalom's hut (run 0, along 600, on the hut's side): the same, for the Row Clock's retries (Slalom.impl.md)
             {
-                Vector2 slMid = RunCentre(0, 600f, out float slHalf);
-                Vector2 slDown = (RunCentre(0, 606f, out _) - slMid).normalized, slAcross = new Vector2(slDown.y, -slDown.x);
-                Vector2 slHut = Vector2.Dot(new Vector2(-1798.5f, -1521f) - slMid, slAcross) >= 0f ? slAcross : -slAcross;
+                Vector2 slMid = RunCentre(0, 600f * SkiK, out float slHalf);
+                Vector2 slDown = (RunCentre(0, 600f * SkiK + 6f, out _) - slMid).normalized, slAcross = new Vector2(slDown.y, -slDown.x);
+                Vector2 slHut = Vector2.Dot(SlalomPuzzle.Site - slMid, slAcross) >= 0f ? slAcross : -slAcross;
                 Racks(slMid + slHut * (slHalf + 5f), -slHut, 4);
             }
             // Downhill's start pad (off run 1's edge beside the ski lift's top station): a pair on the run's edge by
             // the pad, 3 m off the piste. Gear comes off 6 s after its wearer is off a piste (SkiDriver), and the
             // lift-top pair is a longer walk than that from the pad's gate.
             {
-                Vector2 dhPad = new Vector2(-1774.6f, -1786.5f);      // DownhillPuzzle.StartSite
+                Vector2 dhPad = DownhillPuzzle.StartSite;
                 float dhAlong = (dhPad - Peak).magnitude;
                 Vector2 dhMid = RunCentre(1, dhAlong, out float dhHalf);
                 Vector2 dhDown = (RunCentre(1, dhAlong + 3f, out _) - RunCentre(1, dhAlong - 3f, out _)).normalized, dhAcross = new Vector2(dhDown.y, -dhDown.x);

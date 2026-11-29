@@ -74,6 +74,10 @@ namespace WinterWalk
         Texture original;
         void Draw()
         {
+            // the close-up's height from its own shape (the half-size island of release S is squarer than the first)
+            Texture close = stamp.mainTexture;
+            if (close != null && close.width > 0 && original != null && original.height > 0)
+                H = W * close.height / close.width * original.width / original.height;
             stamp.SetVector("_Rect", new Vector4(X, Y, W, H));
             stamp.SetVector("_Flip", new Vector4(FlipX ? 1f : 0f, FlipY ? 1f : 0f, 0f, 0f));
             Graphics.Blit(original, stamped);

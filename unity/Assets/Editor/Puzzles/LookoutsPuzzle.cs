@@ -27,7 +27,8 @@ public sealed class LookoutsPuzzle : PuzzleDef
 
     // the lookout stations (world x, z), in the order lobbies get them: North always, South for 3+, Summit for 4
     // (Far West was dropped by the redesign: four players now use three stations)
-    public static readonly Vector2[] Stations = { new Vector2(-1400f, -980f), new Vector2(-1250f, -2000f), new Vector2(-2244.5f, -1915f) };
+    // (release S: the South post was at -1250, -2000 and the Summit's at -2244.5, -1915, both on ground that went)
+    public static readonly Vector2[] Stations = { new Vector2(-1400f, -980f), new Vector2(-1000f, -1800f), WinterIslePuzzle.Summit + new Vector2(5.5f, -15f) };
     static readonly string[] Names = { "North", "South", "Summit" };
     static readonly Color[] Colours = { new Color(0.85f, 0.12f, 0.1f), new Color(0.12f, 0.6f, 0.25f), new Color(0.98f, 0.75f, 0.2f) };
     const float StationRadius = 7f;

@@ -51,6 +51,8 @@ namespace WinterWalk
         Vector3 bottom, dirFlat;
         readonly List<BigPuzzleSDK.PuzzleGourdPlinth> treePlinths = new List<BigPuzzleSDK.PuzzleGourdPlinth>();
         float nextLook, nextPlinthCheck;
+        int misses;
+        static bool gondolaFound;
         GameObject lineRoot;
 
         static float Smooth(float t) { t = Mathf.Clamp01(t); return t * t * (3f - 2f * t); }
@@ -177,11 +179,15 @@ namespace WinterWalk
                 if (lineRoot == null)
                 {
                     if (Time.unscaledTime < nextLook || !Setup.Turn()) return;
-                    nextLook = Time.unscaledTime + 2f;
+                    // (every 2 s, and every 60 s after ten misses: the half-size island of release S has no summit lift,
+                    // and two GameObject.Find calls through half a million objects every 2 s for it were a hitch)
+                    nextLook = Time.unscaledTime + (isLift && misses >= 10 && gondolaFound ? 60f : 2f);
                     cabins.Clear();
                     treePlinths.Clear();
                     parked = false; nextOpenCheck = 0f;
-                    if (!Find()) return;
+                    if (!Find()) { misses++; return; }
+                    misses = 0;
+                    if (!isLift) gondolaFound = true;      // (the island's pack is loaded: a lift still missing is not in it)
                 }
                 bool open = Open;
                 if (Time.unscaledTime >= nextOpenCheck)

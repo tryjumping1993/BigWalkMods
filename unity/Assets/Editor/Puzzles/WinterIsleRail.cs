@@ -426,6 +426,10 @@ public static class WinterIsleRail
         return l.Flat(c + StationReach / 2) + side * (StationHalf + 9f);
     }
 
+    // Whether there is a mountain line (named "summit") for the summit lift to carry on from. The half-size island
+    // (release S, 2026-11-29) has none: its one line runs along the north lowland, and the gondola is the way up.
+    public static bool HasSummitLine => Lines.Exists(l => l.Name == "summit" && !l.Closed);
+
     // Where the summit lift's bottom station stands: just beyond the buffers at the top of the mountain line
     public static Vector2 SummitLiftFoot()
     {

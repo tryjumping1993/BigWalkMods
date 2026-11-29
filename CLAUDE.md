@@ -16,7 +16,7 @@ All through `tools\bwm.ps1` (Windows PowerShell):
 | `build <Puzzle> -Resite` | Same, but searches for a new site instead of reusing the remembered one. |
 | `build-all` / `list` | All puzzle definitions. |
 | `play` | Starts the game with mods if needed and hosts a solo walk on the "BWM Test" save, capped at 30 fps (`BWM_FPS` overrides, 0 = no cap). Unattended, about 80 s. |
-| `game <command>` | Asks the running game's companion: `status`, `reload`, `'teleport?puzzle=X'`, `'shot?file=x&cx=..&cy=..&cz=..&tx=..&ty=..&tz=..'`, `'puzzle?name=X&do=start'` (or `stop`, `win`), `'time?hour=12'`, `'look?x=..&y=..&z=..'` (how far the level view is open in 12 directions), `'walk?x=..&z=..&speed=1.5'` (moves the player over the ground in a line), `'get?path=Type.member.member'` / `'set?path=...&value=v'` (read or change any game object's fields live), `'press?action=jump'` / `'press?action=crouch,moveY&ms=1500'` (pretends the game's input, Rewired, has those actions held: the test player jumps, crouches and walks as a player would), `player` (the local player's ground, grip, pose, jump and crouch state), `render` (quality levels and renderer features; `'render?quality=2'` switches level, `'render?feature=HBAO&on=0'` one feature, `'render?awake=1'` keeps the player from falling asleep so the view holds still), `'use?name=Plaza Fireworks Button'` (clicks that object as the game does, `PlayerDecisions.UseCastableTarget`, whatever the distance; with no name, says what the player's reach sees under the crosshair), `'flare?name=Plaza Fireworks Launcher'` (an SDK firework launcher's states, flare and timer; `&fire=1` fires it), `quit`; `game help` lists all. |
+| `game <command>` | Asks the running game's companion: `status`, `reload`, `'teleport?puzzle=X'`, `'shot?file=x&cx=..&cy=..&cz=..&tx=..&ty=..&tz=..'`, `'puzzle?name=X&do=start'` (or `stop`, `win`), `'time?hour=12'`, `'look?x=..&y=..&z=..'` (how far the level view is open in 12 directions), `'walk?x=..&z=..&speed=1.5'` (moves the player over the ground in a line), `'get?path=Type.member.member'` / `'set?path=...&value=v'` (read or change any game object's fields live), `'press?action=jump'` / `'press?action=crouch,moveY&ms=1500'` (pretends the game's input, Rewired, has those actions held: the test player jumps, crouches and walks as a player would), `player` (the local player's ground, grip, pose, jump and crouch state, and its colliders' boxes about its origin: standing, the body's capsule is 1.5 m tall, -0.75 to +0.75; crouched 1.15), `render` (quality levels and renderer features; `'render?quality=2'` switches level, `'render?feature=HBAO&on=0'` one feature, `'render?awake=1'` keeps the player from falling asleep so the view holds still), `'use?name=Plaza Fireworks Button'` (clicks that object as the game does, `PlayerDecisions.UseCastableTarget`, whatever the distance; with no name, says what the player's reach sees under the crosshair), `'flare?name=Plaza Fireworks Launcher'` (an SDK firework launcher's states, flare and timer; `&fire=1` fires it), `quit`; `game help` lists all. |
 | `companion` | Rebuilds the companion and Winter Walk plugins (the game must be closed). |
 | `launch` | Starts the game with mods without hosting. A normal Steam launch stays vanilla. `play` and `launch` tell Doorstop on the command line to load the dev profile, so they work even while a players' install sits in the game folder (a plain Steam start then runs the install). |
 | `log` | The puzzle-related lines of the last game run. |
@@ -157,7 +157,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
 - **The companion's `use?name=` takes the first object of that name in the whole world**, and several puzzles have a
   "Check Button": stand in front of the one meant (`teleport?...&yaw=`, `press?action=stickLookY&value=1&ms=400` to
   look up), ask `use` what the reach sees, then `press?action=use`.
-- **Advent Trail's post boxes look for free ground** on the stations' flats from `WinterIsle.dressing`, as Island
+- **Advent Trail's post boxes look for free ground** (the landing, every station of the railway's first line up to four,
+  and the lodge for the fifth since release S's line has three) on the stations' flats from `WinterIsle.dressing`, as Island
   Gear's firework posts do: build `WinterIsle` first, then `IslandGear` and `AdventTrail`.
 - **A lamp's `color` tints its lens whether it is lit or not.** Slalom's gate lamps in a strong green looked the same
   on and off in daylight (only the glow on the snow told them apart). Keep a lamp whose state must be read near white
@@ -199,10 +200,15 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   `BlindGate`. `Sdk.SetFlags` sets a flags enum (a hook's `acceptedVanilla`), `Sdk.AddInts` an int list (a peg
   board's `answerFromFlap`, needed when its answers are Sound Peg Answers). Part sizes that caught me out: a Peg
   Board's pivot is at one end (it runs 2 m to its left), the Door is 1.24 m wide, a turnstile 2.12 m.
-- The island's terrain is low shelves in the east and middle, a mountain of about 590 m in the west with two lower
+- The island's terrain is low shelves in the east and middle, a mountain of 580 m in the south-west with two lower
   peaks, a ravine and a frozen lake (`Peaks`, `Lake` and the ravine constants in `WinterIslePuzzle.cs`). Its
   build levels every island puzzle's site, so a puzzle can be sited on a slope, and prints how much level
-  ground is left.
+  ground is left. **Since release S (2026-11-29) it is half its old size:** 1.78 km2 above the sea (it was 3.54; the
+  base game's island is 1.67), the box -2250..-360 by -2052..-501, the peak at -1800, -1580 (`Peak`), `SteepRadius` 460,
+  `SkiRadius` 1000. The lowland is a crescent round the mountain's north and east, which carries nearly every puzzle;
+  the plaza, the lake and the creek from the lake to the south sea lie under 2.6 m, so the east lowland (plaza,
+  airfield, landing) joins the rest only by the neck between the lake and the north shore (the mine cannot pass under
+  them: see the mine).
 - **The coast is closed** (island steps 3d and again after the mine's snow banks, `CloseCoast`): beyond the submerged
   rim there is no ground at all, so wherever levelling, benching or heaping leaves the ground's edge standing above
   -6.5 m, more ground is grown out from it, each ring 58 degrees lower, down to -14 m. Before 2026-11-24 the mine's
@@ -247,9 +253,27 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   82 s and twice on 2026-11-29 before the second thinning, then 114 s and seven times with two thirds gone but the logs
   left: stuck at the same seven logs on two walks. Rebuild Island Gear and Advent Trail after the island (they read the
   dressing).
-- **The mine** (`WinterIsleMine.cs`, built by the island's pack): one low single-track line (2.9 m wide, 1.75 m
-  high: a seated rider clears it, on foot it is a crouch) that runs under the whole island and surfaces at about
-  thirteen stations, plus one big hall under the summit. The stations are placed and the line routed by the
+- **The mine** (`WinterIsleMine.cs`, built by the island's pack): one single-track loop (2.9 m wide, 2.95 m to the
+  crown: room for a rider standing on a mantrip's deck) that surfaces at six stations, plus one big hall under the lower
+  ski face (`Hub` -1200, -1310) and a halt where the Crystal Cavern's way down meets it. **No ride from one stop to the
+  next takes over 30 s** (the user, 2026-11-28): `LegTimes` works out each leg as MineDriver runs it (20 m/s, easing to
+  1.4 m/s over the last and first 34 m: 416 m of track at most) and fails the build otherwise, prints every leg, and
+  sets `Trips` to run about 45 s apart (`TripGap`). On 2026-11-29: 8 stops, 2,370 m, a round of 264 s with the waits
+  (7 s at stations, 15 at the hall and the cavern's halt), legs 18.6 to 28.5 s, 6 mantrips (the old island's: 15 stops,
+  10,982 m, 792 s, legs up to 77 s, 12 mantrips).
+  The stations are the island's wishes (`wanted` in step 3; `PlaceStations` takes each to the nearest good ground within
+  60 m, at least `Apart` 120 m from the others, and adds none of its own: given a count it filled a dropped one with a
+  station on the far west coast); the line runs through each from the station before to the one after, unless the
+  island gives it a facing (`StationFacing`: the plaza's faces south, or its leg out ran into the lake and round 1 km of
+  the island). `FindRoute`'s `via` is a place the line must pass along a given way, straight for 30 m each side (the
+  cavern's: `MineTarget`, square to the way from the chamber), and is not a station. The mine cannot pass under ground
+  below 2.6 m, nor under the creek where its bed is under 18 m (`MineShut`: at first it crossed the creek's valley in a
+  shed on a 13 m bank, then, allowed from 12 m, 13 m under a 13 m bed with the creek's ice in its bore, held up by the grade
+  from the plaza's high station), nor under the cavern's corkscrew; it may pass under the chamber (35 m and more below its floor).
+  `tools\mine\legplot.py` draws the line as the last build routed it (`logs\mine-route.txt`, written even when the leg
+  rule fails the build) with its stops. Until release S the tunnels were 1.75 m high (seated riders only; Riders sat
+  anyone standing in a mantrip as it set off, and the timber caps were 1.37 m over the floor), `Cover` was 3.4 (now 4.6:
+  the same rock over the crown) and the seats 0.12 m up (now `Kit.SeatUp`). The stations are placed and the line routed by the
   build (`PlaceStations`, `FindRoute`); where the ground is too thin the tunnel runs in a stone shed and the
   island's ground is heaped over its roof (`ShedRoofs`; never into a station's open track: until 2026-11-24 the banks
   met over every station and buried it 2 m deep). Stations go only where their level ground lasts (`StationAllowed`:
@@ -257,12 +281,12 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   the brink of 50 m sea cliffs with the track diving 16 m. A leg of the line leaves its station straight on and may not
   come within 28 m of any other station, nor turn back within 34 m of its own (`FindRoute`'s `Leg`: at the station
   by the bridge the line used to reverse in 4 m and the returning tunnel's shed stood on the station's track), and
-  always passes under the railway where it crosses it (`MineCeiling`: within 8 m of the rails its floor is held 3.95 m
-  below them; at -699, -977 it used to run through the railway's tunnel 4 m above the rails and its unseen walls
+  always passes under the railway where it crosses it (`MineCeiling`: within 8 m of the rails its floor is held
+  Crown + 2.2 m below them; at -699, -977 it used to run through the railway's tunnel 4 m above the rails and its unseen walls
   knocked standing passengers out of the coaches). `tools\mine\minecheck.py` checks a built
   line: each station's open track, the line near its own stations, every crossing of the railway. The build writes the line and the lamps' places beside the
   Winter Walk plugin as `WinterIsle.mineline`, and the mine tower's place to `unity/Land/WinterIsle.mine`, which
-  The Tree reads, so build WinterIsle before TheTree. In the game `winterwalk/MineDriver.cs` runs the twelve
+  The Tree reads, so build WinterIsle before TheTree. In the game `winterwalk/MineDriver.cs` runs the
   mantrips from the network clock, opens the gates, stops the snowfall underground, and gives the mine the game's
   own tunnel material (`Concrete_Mottle_Vertex`, tinted by our vertex colours) and prop material, with a small
   pool of real lights that follows the camera from lamp to lamp. So the mine's faces must wind the right way
@@ -270,11 +294,34 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   fallback. `game 'set?path=WinterWalk.MineDriver.ForceOpen&value=true'` opens it for testing, as
   `GondolaDriver.ForceOpen` does the gondola; `game 'mat?x&y&z&r&name=Text'` lists what the game draws near a
   point (materials, textures, lights), which is how the game's tunnels were matched.
+- **The cavern's halt and the stop button** (release S; the user, 2026-11-29: "the part of the mine around the cavern
+  entrance should be much larger, and players should be able to get out ... allow players to stop the mantrip so that
+  they can get out of it"). At the junction the tunnel opens into a chamber 28 m along the line (`HaltRings` 7 points
+  each way), 13 m across (`HaltSide` 6.5) and 5.2 m high (`HaltHigh`), floor either side of the track, benches, crates,
+  lamps; the main tube is left out there (`Open` returns true for every panel and the floor, panel -1, in that stretch)
+  and the room is a `Tube` of its own rectangular profile with a wall at each end round the bore. The adit (now 3.2 m wide
+  and 2.9 m high: walked upright) leaves the chamber's wall, so the plate is `JunctionReach` (10.45 m) from the line's
+  middle and the cavern's corkscrew `ScrewFromLine` 36 m (31 before). Mantrips wait `DwellLong` 15 s at the hall and the
+  halt, 7 s at stations (MineDriver and `LegTimes`). **Every mantrip has a stop button** ("Mine Stop k", the game's push
+  button on a red post at the front of the well, facing the seats), wired to the island pack's `MineControl.Stop`
+  (`unity\Assets\PuzzleScripts\MineControl.cs`, a `SyncedString` as the trains' RailControl): the host holds every
+  mantrip at once for `MineDriver.HoldSeconds` 20 s (one alone would be run into by the next), or lets them go if they
+  are held, and publishes "offset pausedSince"; every PC runs the mantrips by the network clock less the offset.
+  `MineDriver.TestStop` k presses it from the host, `HoldState` says what it is doing; the debug log's states line shows
+  "held". MineDriver counts the chamber as underground (within 7 m of its middle stretch). **The hall's dome is solid**
+  (all its bands have colliders; until release S only the lowest 4.4 m, and Winter Walk's Unstuck, finding no roof of ours
+  overhead, lifted anyone standing in the hall onto the ski face 117 m above), and its wall's lowest two bands are left
+  out where a tunnel comes in (the second, 2.2 to 4.4 m, stood in a standing rider's face; the bulkhead round the tunnel
+  there now reaches 4.6 m). Tested alone on 2026-11-29: the stop button with the game's own click (`use?name=Mine Stop 1`:
+  every mantrip still for 20 s, off again on a second press), a rider standing on the front deck through a whole leg at
+  20 m/s and free to walk at the stop (`tools\record\ridestand.py`), the halt chamber's floor and a walk from it through
+  the adit into the cave (`tools\record\minestop.py`).
 - **Nothing stands in the mine's bore** (the user, 2026-11-28: "another instance of the mine being blocked by geometry.
   Clear out all instances of this"). **The check is `MineDriver.TestAudit`**, not a look at a video: with every
   dressing cell switched on (`Dresser.NearAll`, `NearMid`, `NearFar` = 99999; wait 40 s), `set?path=WinterWalk.MineDriver.TestAudit&value=true`
-  casts 62,000 rays through the room a mantrip and its riders need, the whole 9.7 km round (`SweepBore`: point to point
-  at three heights in the middle and 0.9 m either side, and across the bore), and `get?path=WinterWalk.MineDriver.Audit`
+  casts rays through the room a mantrip and its riders need, the whole round (`SweepBore`: point to point at five
+  heights up to 2.15 m over the rails, a standing rider's head, in the middle and 0.9 m either side, and across the bore
+  at three; until release S three heights to 1.3 m, a seated rider's), and `get?path=WinterWalk.MineDriver.Audit`
   must say "nothing solid stands in the bore". Three recorded laps were looked over at every tenth or fifteenth frame
   and a timber post standing in the bore was in all three, in three frames of 2,900. What has no collider (grass, a
   light's stake) the build leaves out by rule, and a lap is the check for it: `tools\record\ride_full.py <name> [seconds]`
@@ -333,9 +380,17 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
 - **The Crystal Cavern** (`CrystalCavernPuzzle.cs`, `unity\Assets\PuzzleScripts\CrystalShots.cs`,
   `winterwalk\CrystalDriver.cs`; the user, 2026-11-28: "a secret, beautiful crystal cavern that hollows out the backside
   of the mountain and has a puzzle in the middle that involves players shooting out certain crystals in a certain
-  order"). A chamber 92 x 80 m and 38 m high inside the mountain's west side (centre -2392, -2356, floor at 116 m, 135 m
-  of rock over the middle), reached by a 57 m passage from a mouth behind a curtain of icicles at -2488, -2355
-  (`tools\sites\cavernsite.py` found the place; no path or sign leads there, only a few pale shards in the snow below).
+  order"). A chamber 92 x 80 m and 38 m high inside the mountain's north-west foot (centre -1490, -1093, floor at 97 m,
+  about 17 m of rock over its roof), reached by a 57 m passage from a mouth behind a curtain of icicles at -1563, -1031
+  looking north-west over the lowland (no path or sign leads there, only a few pale shards in the snow below). **The
+  cavern is turned** (release S, 2026-11-29): its frame (mouth at -x, the mountain's heart at +x) is the root's yaw
+  `Turn` 40, and every place it gives the world goes through `Rot` / `ToWorld` (`MouthWorld`, `MouthInside`,
+  `MineTarget`, `MarkCuts`, the descent file) and back through `Unrot3` (the junction's plate, the line's points). Until
+  then it faced west on the old mountain's back (-2392, -2356, floor 116, 135 m of rock): on the half-size island every
+  west-facing place lay 700 m or more from where the mine can run with legs under 30 s. `tools\sites\cavernsite.py`
+  (`--land`, `--summit`, `--anywhere`, `--target x,z,r`) finds west-facing places only; the turned place came from a
+  search of any facing near the mine's legs (as cavernsite.py, with the mouth on any slope and the way down's target
+  within a leg's reach).
   It is the only puzzle under the ground: `PuzzleDef.Underground` (other puzzles' site searches ignore it) and
   `FixedHeight` (its root is not put on the ground). The rock is a field (negative in air: dome, grottos, four
   pillars, the passage) made into a mesh by surface nets on a 1.5 m grid, every face wound towards the air, with the
@@ -364,22 +419,25 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
 - **The way down to the mine** (the user, 2026-11-28: "expand the caverns to link up with the mine at one point. Light
   the path from the big cavern to the mine with crystals"): from the south-east grotto's east end, level, then a
   straight ramp in that meets the corkscrew along it (where a line from the grotto touches its circle), down the corkscrew
-  on the line's far side (radius 19 m, 1.8 turns, a ramp of 0.27, its centre 31 m from the line; the passage 3.4 m to
-  either side), widened half way into a middle grotto, into a lower grotto beside the line, and a neck to the plate at
-  the end of a 4 m lined adit from the tunnel's wall: 276 m in all, a crouch only through the tunnel's window. The island's build picks the junction (`WinterIsleMine.ChooseJunction`: the straight tunnel nearest
+  on the line's far side (radius 19 m, as many turns as the drop needs at a ramp of 0.28 at most, its centre 31 m from the
+  line; the passage 3.4 m to either side), widened half way into a middle grotto, into a lower grotto beside the line,
+  and a neck to the plate at the end of a 4 m lined adit from the tunnel's wall. Since release S: 173 m in all, 0.78 of a
+  turn from -4 to -22.8 m about the cave's floor (it was 276 m and 1.8 turns), and the island's line is routed through
+  `MineTarget` (`FindRoute`'s via) rather than the junction being looked for on a line routed without it. The island's build picks the junction (`WinterIsleMine.ChooseJunction`: the straight tunnel nearest
   `CrystalCavernPuzzle.MineTarget`, clear of stations, sheds and bends for 28 m each way, the adit on the side away from
   the chamber; no cross-cut within 40 m) and writes it to `unity/Land/WinterIsle.mine` as a "J" line; the cavern's
   build reads it (`LoadJunction`) and lays the way out (`DesignDescent`). **Build order: WinterIsle, then CrystalCavern
   (and TheTree, IslandGear, AdventTrail); the cavern again whenever the line changes.** The cave's rock faces on the
   mine's side of the plate are left out (`BehindPlate`), so none of its rock stands in the adit or the tunnel (the bore
   audit counts the cavern's colliders too); the cavern's build fails where the way comes within 4 m of rock of the line
-  elsewhere or within 3.5 m of the cave's floor above it. The mantrips halt 7 s at the junction (stop 2 in
+  elsewhere or within 3.5 m of the cave's floor above it. The mantrips halt 15 s at the junction (7 s until release S) (stop 2 in
   `WinterIsle.mineline`: MineDriver stops at any stop, the tools count only 1 as a station). Crystals every 6 m on
   alternate walls (pale teal, every fourth in one of the great crystals' colours), more in the grottos, two flanking the
   plate's opening (seen through the adit from a halted mantrip), a miners' lamp on the plate and one in the adit (mine
   lamps: real lights from MineDriver), room lights along the way; the box "Indoors Crystal Descent" (in CrystalDriver's
   and MineDriver's lists) takes the sky's light away. `tools\sites\descent.py` lays the same out from
-  the files (clearances, and the path's points for walking and recording); `tools\record\cavern.py down` records it.
+  the files (clearances, and the path's points for walking and recording; it is the old cave's, unturned, and not kept
+  up since release S); `tools\record\cavern.py down` records it (cavern.py turns its frame by `TURN`).
   **Players walk on a hidden ramp** ("Cavern Walkway", collider only, renderer off, as the mine's "Mine Walls"): laid on the
   designed floor 0.8 of the passage's width across, wherever the path is below -0.5 m; the rock's floor over it (every face
   facing up, and every face below knee height within 0.74 of the width, alongside a segment that carries ramp or at a
@@ -392,7 +450,13 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   and a test player fell 58 m to the mine. Checks after any change to the way down: `tools\sites\droptest.py` (the
   player set down 1 m over the floor every 3 m along it and out to 0.7 of the half-width each side, and in a fan round the
   corkscrew's foot: none may fall, and `CrystalDriver.Cave` must read 1 everywhere, or the mist and the sky's light come
-  in), and `tools\perf\walk.ps1` up and down with routes every 8 m and every 2 m over the top. Both read the path as the
+  in), and `tools\perf\walk.ps1` up and down with routes every 8 m and every 2 m over the top. **A rock face loses its
+  collider only with all four corners over the walkway** (release S: a 1.5 m face at the walkway's upper end, its middle
+  over the ramp's last segment and its far half past the ramp's end, let a test player walking up fall through to the sea
+  floor; set-downs every 3 m missed it): `droptest.py --ends` sets the player down on a 0.5 m grid 4 m across round each
+  end of the walkway. On 2026-11-29: 231 set-downs, none fell; down 159 m in 102 s and up in 112 s, never stuck, and from
+  the halt chamber through the adit into the lower grotto. **Check a walk's heights** (`reached ... (at x, y, z)`): a
+  player who falls through walks on the sea's swim floor at y 0 under the island and reports no trouble at all. Both read the path as the
   cavern's last build laid it, `unity/Land/CrystalCavern.descent` (x y z half-width a metre); `descent.py` is the prototype.
   The box "Indoors Crystal Descent" runs from the plate (5.4 m from the line's middle) out past the middle grotto: centred
   on the corkscrew, it left out the middle grotto's outer half and the last 1.6 m before the plate. On 2026-11-28, final: up 241 m in 188 s, down 238 m in 167 s, the top
@@ -400,9 +464,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   "stuck" at exactly the same coordinates on every run is geometry; check the player's ground (`player`: grip, collider)
   and cast `look` rays at knee height before blaming the route. Every fourth marker crystal is in one of the great
   crystals' colours: from inside the south-east grotto a red one shows in the way down's mouth (not from the mound).
-  **A test player teleported into the adit while a mantrip halted there ended up seated in it**, and `sit?stand` did
-  nothing while it moved (Riders seats whoever stands in a mantrip as it sets off): park test players in the lower
-  grotto. The real lights at the junction (room lights within 70 m, the mine's lamp pool) follow the player's own
+  **A test player teleported into the adit while a mantrip halted there was carried off by it** (until release S also
+  sat down in it, and `sit?stand` did nothing while it moved): park test players in the lower grotto. The real lights at the junction (room lights within 70 m, the mine's lamp pool) follow the player's own
   camera, so stills taken there with the player elsewhere show the mine's surfaces black.
 - **Skiing** (`winterwalk\SkiDriver.cs`): picking up a pair of skis or a board (items "Skis n" / "Snowboard n", on
   stands of a table and a few pairs where the racks were: the gondola's top, both ends of each lift, the lodge,
@@ -469,10 +532,18 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
 - **Riding on foot** (`winterwalk\Riders.cs`): our vehicles are set down at a new place every frame, with plain
   colliders; a player standing in one was shoved, not carried, and ended wedged in a wall. Now this PC's player is moved
   by whatever the vehicle under their feet moved (any object straight under "Mine Trips", "Trains", "Gondola Cabins",
-  "Ski Lift Chairs", "Summit Lift Chairs"), through jumps too (`Riders.Hold` 1.2 s), and anyone standing in a mantrip
-  when it sets off is sat in a free seat (its tunnel is lower than a standing player). Other players see a standing
+  "Ski Lift Chairs", "Summit Lift Chairs"), through jumps too (`Riders.Hold` 1.2 s). Nobody is sat down for them (release
+  S, 2026-11-29, the user: no automatic seating; until then anyone standing in a mantrip as it set off was sat in a free
+  seat, the tunnels being lower than a standing player: they now have room for one on a deck). Other players see a standing
   rider a little behind the vehicle (ordinary position updates); seated ones are exact. The game's own train does
-  this with `PlatformingBody` + `StickyPlatform` + `TrainCar` (a proxy body), which we do not copy.
+  this with `PlatformingBody` + `StickyPlatform` + `TrainCar` (a proxy body), which we do not copy. **While the vehicle
+  moves, a standing rider is held** (`Riders.Carry` 3, release S): the game's mover is told to ignore the platform
+  (`PlayerMover.ignorePlatform`), held off (`Driven`), and the player's body made kinematic, so nothing but Riders places
+  them; at a stop all three are given back and they walk off. Riders lets go of a vehicle that moves further in one frame
+  than 32 m/s allows (it was a fixed 4 m: at 20 m/s one slow frame let go of every rider). With the mover only told to
+  ignore the platform, or only held off, a rider on a mantrip's deck lost it at about 5 m/s, pushed by the deck's collider
+  as it was set down each frame, and was run over (`Carry` 0, 1; 2 is the old way). The companion's `find` takes 0.1 to
+  0.3 s over half a million objects: polling it during a ride makes the slow frames.
 - **Teleporters** (`winterwalk\Teleporter.cs`, `IsleKit.TeleportBooth` / `TeleportArrival`): an empty named
   "Teleport Pad <name> to <place>" is a pad, "Teleport Arrival <place>" where its travellers land. Standing on a pad
   1.2 s moves this PC's own player. Pads beside the landing's and the plaza's gear stations (Island Gear) go to Cast
@@ -641,12 +712,19 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   plinths take only modded gourds, which is how "island gourds only" holds. An idle player falls asleep (red, then
   dark screen): keep that in mind when a test sits still.
 - **The railway** (`WinterIsleRail.cs`, built by the island's pack) is a network in `unity\Land\WinterIsle.railnet`
-  (`LINE name closed|open`, `P x y z` every 4 m in running order, `S index name`): a single-track **loop** round the
-  island, run clockwise, with nine stations by the puzzles (Plaza, East Lowland, Airport, South Shore, Seal Point, West
-  Cliffs, Cirque Gate, North Shore, Northwest), and the double-track **summit spur** from Cirque Gate up to the summit
-  (High Shelf, Summit). `tools\railnet\graph\route.py` designed the loop (`tools\railnet\spline\route.py` is an
-  alternative design); without the network file the old single line (`unity\Land\WinterIsle.rail`, from `tools\railroute.py`)
-  is built. The build sorts each line into ground (benched: island step 3c), tunnel (stone portals with hoods over the
+  (`LINE name closed|open`, `P x y z` every 4 m in running order, `S index name`). **Since release S (2026-11-29)** it
+  is one double-track open line, "line", 948 m along the north lowland with three stations, Plaza (-856, -865, west of
+  the plaza), North Shore and Northwest, and no summit spur (so no summit lift: `WinterIsleRail.HasSummitLine`, a line
+  named "summit"; the gondola is the way up). A loop was planned, but the half-size island's lowland is a crescent
+  crowded with puzzles: no train climbs round the mountain's south at 5 %, and a loop inside the crescent ran back
+  through its own corridor. `tools\railnet\loop\route.py [land]` designs it from a height grid of the ground before
+  benching (the trial's `halfR4.land`): platforms placed on level ground near where they are wanted, legs by Dijkstra over
+  a 6 m grid, then the whole line faired (`fair`: L-BFGS on bending, even spacing, and penalties for the puzzles' sites
+  and deep water; the platforms held straight by a bending limit, not by snapping) to curves of 93 m at the least, grades
+  of 5 % at most; it writes the railnet and `Z:\Temp\claude\BigWalkMods\railnet\loop\plan.png`. Until then a
+  single-track loop of nine stations round the old island and a double-track summit spur (`tools\railnet\graph\route.py`,
+  `tools\railnet\spline\route.py`); without the network file the old single line (`unity\Land\WinterIsle.rail`, from
+  `tools\railroute.py`) is built. The build sorts each line into ground (benched: island step 3c), tunnel (stone portals with hoods over the
   cut, `InCut`; wherever the ground over a tunnel is under 2 m above its roof across the whole bore, the ground is cut
   away there too and the stretch roofed as a stone snow gallery, `RailLine.Thin`: 488 m of it, since before that the
   mountain's ground stood in the bore and blocked trains) and trestle, lays the stations, about six trains on the loop and two on the spur (a locomotive and two
@@ -661,7 +739,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   locomotive is always downhill. For tests: `TrainDriver.ForceOpen`, `TestThrottle` (a train's number: as if its lever
   were pushed), `State`. The tower (a water tower) stands beside the Plaza station
   (`WinterIsleRail.TowerSpot`). The summit lift (a second `Chairlift` in the island's step 11b, a third
-  `GondolaDriver` in Winter Walk) climbs from beyond the spur's buffers to the summit.
+  `GondolaDriver` in Winter Walk) climbed from beyond the spur's buffers to the summit; it is built only with a
+  "summit" line.
 - **The airfield** (2026-11-29; the user: planes "near the bridge at an airstrip the players can unlock ... closer to
   the beginning of the mod", "a plane with a back propeller ... a two-seat compartment design and it just flies", "you
   can't currently see other players flying around"). `WinterIsleAirport.cs` (the island's pack) levels its ground: a
@@ -712,18 +791,23 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   the box's west and south edges (`RimInset`, `RimWobble`, `RimFreq`) are static fields in `WinterIslePuzzle.cs`; the
   mountain's distances scale with them (`SkiK` along the face, except its top 150 m: `FaceAt`; `SteepK` on the steep
   sides; `HalfK` across the face). The knolls, coves and islets are drawn over the old box (`OldX0`..) and dropped
-  outside the new one. At today's values the island is byte-identical. With `BWM_ISLE_KNOBS` naming a JSON `KnobFile`,
+  outside the new one. The fields' defaults are release S's half-size island (`halfR4.json`, approved by the user on
+  2026-11-29: "Go ahead :)"); at the old values the island built byte-identical to the old one. With `BWM_ISLE_KNOBS` naming a JSON `KnobFile`,
   `bwm.ps1 build WinterIsle -NoExport -NoPreview` shapes and levels the ground only, writes its height grid to `landOut`
   and stops (35 s). `tools\sites\shrinkplan.py <layout.json>` runs that and reports the area (what goes by region, used
   or not), walking distances from the plaza over 27-degree steps (the summit too) and draws both islands;
   `resite.py` finds sites for displaced puzzles; `shrinkdraw.py` draws the plan with the mine's legs and ride times.
-  Layouts live in `Z:\Temp\claude\BigWalkMods\trial\`. The proposal awaiting the user's OK is `halfR4.json`
-  (1.80 km2; the artifact "Half-Size Winter Isle", from `shots\shrink-site\`). A smaller mountain loses its way up
-  easily: a steep radius under 460 m, a narrower face or a peak moved a little lost it in trials.
+  Layouts live in `Z:\Temp\claude\BigWalkMods\trial\`. The one built is `halfR4.json` (1.80 km2 in the trial, 1.78 as
+  built; the artifact "Half-Size Winter Isle", from `shots\shrink-site\`). A smaller mountain loses its way up
+  easily: a steep radius under 460 m, a narrower face or a peak moved a little lost it in trials. Its mine sketch was
+  not buildable as drawn (the cavern's way down spans 77 m to `MineTarget`, not the 313 m it showed; the plaza's station
+  sat in the east lowland, which the mine cannot leave but by the neck), so the mine's stations were set again by hand.
 - **Where puzzles go:** `tools\sites\sitecheck.py` checks a layout (`{"sites": {"Name": [x, z]}}`) against
   everything the island has (railway bench and track, pistes, airport, lifts, lake, plaza, coast, other sites 70 m apart,
   how much levelling) with the island's geometry ported exactly (`islegeom.py`); `--current` checks today's sites,
-  `--map` draws where free ground is. A site on a slope is cut in as a terrace (the blend round its flat is
+  `--map` draws where free ground is. **Both are the island before release S** (the old box, peak and radii, none of
+  the knobs' scaling): on the half-size island use the trial build (`shrinkplan.py`, `resite.py`) or the island's own
+  build and its `.land` instead. So is `tools\trailer\plan.py`'s fly-over. A site on a slope is cut in as a terrace (the blend round its flat is
   clamp(1.5 x drop, 10, 36) m; run the checker with `--set cut_fail=18 --set ring_fail=24` for terraces). The puzzles
   were spread out from the plaza on 2026-11-21 (four stay there as the hub); `WinterIslePuzzle.FormerSites` keeps their
   old places as coast guards, so the coast (and the railway beside it) did not move. Every island puzzle has a FixedSite.
@@ -744,6 +828,23 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   of reach. Calm walks come from the network clock (nothing sent); chases are the host's orders. Tests: `DinoDriver.TestNoise`
   (noise a second), `Peaceful`, `State`, `Last`, `LastReport`, `ChaseSpeed`. Sitting is not
   counted as out of reach: the game reports a teleported test player as sitting.
+- **The Dino Fight Club** (release S; the user, 2026-11-29: "at the large area of the mine, add a 'dinosaur fight club'
+  where players can bet on which dinosaur will win in combat. If a player guesses correctly, they are rewarded with an
+  item. The fights happen every 60s regardless of player interaction"). Built by the Dinosaurs pack
+  (`DinosaursPuzzle.FightClub`) in the mine's hall, on the bearing from the hall's middle furthest from where the line
+  comes in (read from `WinterIsle.mineline`: **build WinterIsle before Dinosaurs**): a fenced ring of sand 5.5 m across
+  at 19.5 m from the middle, Red Horn (three-horned, red cloth and scarf) and Blue Plates (plated, blue) in their
+  corners, a red and a blue pad 28 degrees either side with painted boards (`tools\sign_art.py`: FightClub, BetRed,
+  BetBlue; `IsleKit.PaintedWords(..., indoor: true)`), lamps, and a cabinet of eight golden dinosaur trophies ("Fight
+  Trophy n", custom items). `winterwalk\FightClub.cs` runs every minute from the network clock, the same on every PC
+  with nothing sent: bets open 0-40 s (green lamps), three charges from 42 s, the loser knocked over at 50 s and up at 58,
+  the winner's lamp lit from 50 s; who wins is a hash of the minute's number (`FightClub.Winner`). The host counts who
+  stands on each pad (`PadReach` 2.3 m) as betting closes and at 52 s sends a trophy from the cabinet to the winner's pad
+  for each of them (`PuzzleItem.SendTo`); DiscGolf's rest-return takes trophies left lying back to the cabinet. Tests:
+  `FightClub.Shift` (seconds added to the clock), `State`, `Last`, `Trophies`; `tools\record\fightclub.py [lose]`
+  (stands the test player on the coming minute's winner's pad, or the loser's, moves the clock, shoots the fight into
+  `shots\fight-*.png`). Tested alone on 2026-11-29: a bet on the winner got a trophy on its pad, a bet on the loser
+  none; the charges, the knock-down and the lamps look right (`shots\fight-sheet.jpg`). Not tested: two players betting.
 - **Puzzles' far parts:** a `PuzzleDef` can list `ExtraSites` (world x, z, radius) that the island levels and keeps
   clear like its site (`LookoutsPuzzle.cs`, whose four lookouts are kilometres apart). No paths are drawn to sites
   west of x = -2300; the train, the mine and the planes reach them.
@@ -895,7 +996,8 @@ start: a teleported player is seated (`isSittingLocal`) and forward input does n
 straight at each point, so the dense woods stop it: give it routes over open ground or along paths. Measured
 2026-11-22: 1.8 m/s walking, 3.6 m/s sprinting on clear stretches (the game's 2 and 3.5). Both append to
 `logs\perf-measure.log`. For the base game alone, move the `.puzzlepack` files out of the profile for one run.
-On 2026-11-22: base game 9.4 GB private, 8.3 GB in RAM, 5.6 GB video memory, 153-158 fps; with the island before
+On 2026-11-29 the half-size island (release S): 152.3 fps mean at the twelve viewpoints (1% low 99.3, lowest point w1 at
+118.3), 10.43 GB private, 4.22 GB in RAM, 6.07 GB video memory. On 2026-11-22: base game 9.4 GB private, 8.3 GB in RAM, 5.6 GB video memory, 153-158 fps; with the island before
 the scatter change 16.1 / 12.0 / 8.5 GB and 147 fps on the island; after it 11.7 / 9.7 / 6.4 GB and 148.5 fps (the
 island's pack 221 MB, from 856). The slowest viewpoint (w1, 109-117 fps) looks at the plaza: the dressing is 14 fps
 of it, the rest is the plaza's puzzles.
@@ -1005,6 +1107,8 @@ the user and friends, who must all have the same packs and SDK version.
 - **Do not `Start-Process -Wait` Unity:** it also waits for Unity's compiler server, which lingers for minutes.
 - **Stripped engine methods:** the game is IL2CPP, so engine methods it never calls are missing. In the
   companion prefer the generic forms (`FindObjectOfType<T>()`), and test each new call live.
+- **Never `game 'inspect?type=...'` an engine component** (a Collider, a Renderer): it reads every property by
+  reflection, and on `UnityEngine.CapsuleCollider` the game died at once with nothing in its log (2026-11-29).
 - **The tutorial puzzle** (`TutorialPuzzle.cs`, on the mainland) is a smoke test only: its pack is kept out of the
   profile (its gourd would count towards the island's towers). `build-all` re-exports it; delete
   `profile\BepInEx\plugins\BigPuzzleSDK\BwmTutorial.puzzlepack` afterwards.

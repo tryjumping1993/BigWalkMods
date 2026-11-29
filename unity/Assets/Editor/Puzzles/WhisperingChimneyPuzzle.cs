@@ -23,7 +23,7 @@ public sealed class WhisperingChimneyPuzzle : PuzzleDef
 {
     public override string Name => "WhisperingChimney";
     public override Vector2 Footprint => new Vector2(20f, 42f);
-    public override Vector2? FixedSite => new Vector2(-2580f, -1719f);      // layout-final: a smokehouse on the High Shelf's wooded south lip
+    public override Vector2? FixedSite => new Vector2(-897f, -654f);      // release S, 2026-11-29: moved from -2580, -1719 (ground the half-size island no longer has; tools/sites/resite.py)
 
     // From the shed's outer north wall (z -11) to the hut's outer south wall (z 10.96): at least the tile's audible
     // range + 3 m (spec Risk 1, to be measured in game). Documentation only: the hut's z values are literals, so a

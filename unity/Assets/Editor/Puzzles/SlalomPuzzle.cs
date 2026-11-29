@@ -3,7 +3,7 @@
 //
 // What the player does. Turn the puzzle on at the Start Board (above the start, beside the island's ski racks), put skis
 // on and ski through the start arch, whose lamp is lit while the puzzle is on. Below it the run is crossed by six
-// rows (five if six do not fit) of three gates side by side, red, gold and blue in a different order on every row.
+// rows (five or four if six do not fit: four on the half-size island of release S) of three gates side by side, red, gold and blue in a different order on every row.
 // Passing the start lights the lamp over one gate of row 1; skiing through that gate lights one in row 2, and so on down:
 // each row's gate is picked at random at the moment the row before is passed, and its lamp stands on the gate itself,
 // facing up the run. The lit gate of every row and then the finish arch, in one run, win the gourd. A wrong gate, or
@@ -37,9 +37,13 @@ public sealed class SlalomPuzzle : PuzzleDef
 {
     public override string Name => "Slalom";
     public override Vector2 Footprint => new Vector2(14f, 14f);
-    // layout-final: a clearing at RunCentre(0, 580) - side * (half + 20), in the woods on the left-hand run's outer side
+    // a clearing beside run 0 at 580 m down the face (scaled to the face's length since release S, which took it from
+    // -1798.5, -1521), 20 m out from the run's edge on its outer side, in the woods on the left-hand run's outer side
     public override Vector2? FixedSite => Site;
-    static readonly Vector2 Site = new Vector2(-1798.5f, -1521f);
+    internal static Vector2 Site { get { Vector2 mid = RunAt(SiteAlong, out _, out Vector2 side, out float half); return mid + side * Outward(SiteAlong, side) * (half + SiteOff); } }
+    // +1 or -1: run 0's outer side (away from the middle run)
+    static float Outward(float along, Vector2 side) => Vector2.Dot(WinterIslePuzzle.RunCentre(Run, along, out _) - WinterIslePuzzle.RunCentre(1, along, out _), side) >= 0f ? 1f : -1f;
+    static float K => WinterIslePuzzle.SkiK;
     // two r 6 circles that the island levels and keeps clear: the corridor from the clearing to the Start Board
     public override IEnumerable<Vector3> ExtraSites
     {
@@ -55,16 +59,30 @@ public sealed class SlalomPuzzle : PuzzleDef
     }
 
     public const int Run = 0;
-    const float SiteAlong = 580f, SiteOff = 20f, CorridorRadius = 6f, RingHalf = 5f;
-    const float StartAlong = 610f, StartBoardAlong = 590f;
+    const float SiteOff = 20f, CorridorRadius = 6f, RingHalf = 5f;
+    static float SiteAlong => 580f * K;
+    // (release S: searched with the rows, from 610 scaled down to 760, since the half-size island's run 0 falls in steep
+    // steps and a start fixed at 610 left no row within reach below it; see the search in Build)
+    static float startAlong = 610f;
+    static float StartAlong => startAlong;
+    static float StartBoardAlong => 590f * K;
     const float LaneLong = 10f, LaneTall = 6f, LaneCentreH = 2.0f, EndLaneWidth = 9f;
-    const float CandFrom = 640f, CandTo = 880f, CandStep = 2f, FinishFrom = 880f, FinishTo = 910f;
+    const float CandStep = 2f;
+    // (the course keeps its 240 m on the half-size island's face, reaching further down its gentler lower part: scaled
+    // with the face, 441 to 605 m along, the rows found no layout, the stretch being mostly over 26 degrees)
+    static float CandFrom => 610f * K + 30f;
+    static float CandTo => CandFrom + 400f;
+    static float FinishFrom => CandFrom + 150f;
+    static float FinishTo => CandTo + 40f;
+    const float GapMax4 = 60f;      // (four rows, when five do not fit either: the half-size island's run 0 is steep in steps)
     // A row stands only on a pitch where a skier can hold a pace. Steeper than PitchMax the hardest brake (4.05 m/s^2, with
     // SkiDriver's drag of 0.25 + 0.012 v^2) no longer holds 7-9 m/s; flatter than PitchMin a skier barely glides. Run 0 is
     // 20-28 degrees almost everywhere from 640 to 910, so the search prefers the gentler places (PitchCost over PitchSoft)
     // where the spacing allows. The gaps are the skier's time to see the next lamp and reach its gate: 36 m at 13 m/s
     // is under three seconds.
-    const float PitchMin = 8f, PitchMax = 26f, GapPitchMax = 26f, GapMin = 36f, GapMax6 = 50f, GapMax5 = 56f;
+    // (release S: 30 and 34, from 26 and 26: the half-size island's run 0 falls in steps of 30 to 47 degrees between
+    // gentler stretches, and no layout kept to 26; a skier there runs faster between rows. Not yet skied.)
+    const float PitchMin = 8f, PitchMax = 30f, GapPitchMax = 34f, GapMin = 36f, GapMax6 = 50f, GapMax5 = 56f;
     const float PitchSoft = 20f, PitchCost = 4f;
     const float WideLane = 4.5f, WidePitch = 5.5f, WideNeeds = 8.75f, NarrowLane = 4.0f, NarrowPitch = 4.75f, NarrowNeeds = 7.5f;
     const float FinishNeeds = 5f;
@@ -109,8 +127,8 @@ public sealed class SlalomPuzzle : PuzzleDef
     // +1 or -1 so that side * Hs points from the run towards the clearing (worked out from where the site is)
     static float Hs()
     {
-        Vector2 mid = RunAt(SiteAlong, out _, out Vector2 side, out _);
-        return Vector2.Dot(Site - mid, side) >= 0f ? 1f : -1f;
+        RunAt(SiteAlong, out _, out Vector2 side, out _);
+        return Outward(SiteAlong, side);
     }
     // the way from the run to the clearing, which is the site frame's +z
     static Vector2 Away() => (Site - WinterIslePuzzle.RunCentre(Run, SiteAlong, out _)).normalized;
@@ -374,10 +392,14 @@ public sealed class SlalomPuzzle : PuzzleDef
         for (float a = FinishFrom; a <= FinishTo + 0.01f; a += CandStep) finishCands.Add(Measure(a, true));
         List<Cand> usable = cands.Where(c => c.ok).ToList(), finishes = finishCands.Where(c => c.ok).ToList();
         int n = 6;
-        if (!Choose(6, GapMax6, usable, finishes, out float[] rowAlong, out Cand fin))
+        float[] rowAlong = null; Cand fin = null;
+        bool laid = false;
+        for (int rows = 6; rows >= 4 && !laid; rows--)      // the most rows any start allows, the highest start first
+            for (startAlong = 610f * K; startAlong <= 760f * K + 0.01f && !laid; startAlong += 4f)
+                if (Choose(rows, rows == 6 ? GapMax6 : rows == 5 ? GapMax5 : GapMax4, usable, finishes, out rowAlong, out fin)) { laid = true; n = rows; }
+        if (laid) { startAlong -= 4f; Debug.Log("[BWM] Slalom: " + n + " rows at " + string.Join(", ", rowAlong.Select(a => Sdk.F(a))) + ", the start at " + Sdk.F(startAlong) + ", the finish at " + Sdk.F(fin.along) + " m along run 0"); }      // (the loop stepped once more after the fit)
         {
-            n = 5;
-            if (!Choose(5, GapMax5, usable, finishes, out rowAlong, out fin))
+            if (!laid)
                 throw new Exception("[BWM] Slalom: no row layout fits run 0 (widest candidates: "
                     + string.Join(", ", cands.OrderByDescending(c => c.half).Take(6).Select(c => Sdk.F(c.along) + " half " + Sdk.F(c.half) + " pitch " + Sdk.F(c.pitch)))
                     + "). Rows " + Stretches(cands) + ". Finishes " + Stretches(finishCands) + ". Row rule: half >= " + Sdk.F(NarrowNeeds) + " over the lane, pitch "
@@ -532,7 +554,7 @@ public sealed class SlalomPuzzle : PuzzleDef
             Kit.LightString(b, "Finish Arch Lights", tops, 0.15f, 0.5f, true, false, 33);
         }
         CoursePart("Confetti", finMid + finDir * 5f, 0.2f, 0f).Named("Finish Confetti");
-        float finishBoardAlong = finishAlong + 14f > 920f ? finishAlong + 8f : finishAlong + 14f;
+        float finishBoardAlong = finishAlong + 14f > 920f * K ? finishAlong + 8f : finishAlong + 14f;
         Vector2 fbMid = RunAt(finishBoardAlong, out Vector2 fbDir, out Vector2 fbSide, out float fbHalf);
         Vector2 fb = fbMid + fbSide * hs * (fbHalf + 1.5f);
         // (it faces downhill, for arrivals at the bottom: its +x is the run's right, so the run lies along x * -hs)

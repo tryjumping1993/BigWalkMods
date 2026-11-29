@@ -25,7 +25,7 @@ public sealed class FootprintsPuzzle : PuzzleDef
     public override string Name => "Footprints";
     public override Vector2 Footprint => new Vector2(24f, 40f);
     // A level shelf above a beach on the south-east coast (layout-final.json); the island's build levels and clears it
-    public override Vector2? FixedSite => new Vector2(-798f, -1980f);
+    public override Vector2? FixedSite => new Vector2(-681f, -906f);      // release S, 2026-11-29: moved from -798, -1980 (ground the half-size island no longer has; tools/sites/resite.py)
 
     const float CabFloor = 2.6f;          // the Signal Cab's floor, above the ground
     const int Rounds = 6;                 // pads to find

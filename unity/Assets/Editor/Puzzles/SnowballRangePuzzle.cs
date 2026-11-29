@@ -23,7 +23,7 @@ public sealed class SnowballRangePuzzle : PuzzleDef
 {
     public override string Name => "SnowballRange";
     public override Vector2 Footprint => new Vector2(42f, 36f);
-    public override Vector2? FixedSite => new Vector2(-2418f, -1620f);      // layout-final: a broad, quiet High Shelf meadow, off the paths
+    public override Vector2? FixedSite => new Vector2(-1626f, -861f);      // release S, 2026-11-29: moved from -2418, -1620 (ground the half-size island no longer has; tools/sites/resite.py)
 
     const float Floor = 0.25f;          // top of the pad, above the root's level
     const float Y0 = -0.1f;             // posts start just under the pad top, so no crack shows at their foot

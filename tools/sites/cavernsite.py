@@ -2,17 +2,26 @@
 the summit from the plaza, and a chamber some way in with enough rock over it, clear of the railway, the mine and the
 puzzles. Reads unity/Land/WinterIsle.land (the island's 3 m height grid), .railnet, the mine line and the sites.
 
-  python tools/sites/cavernsite.py [--top 12]
+  python tools/sites/cavernsite.py [--top 12] [--land file.land] [--summit x,z] [--anywhere] [--no-mine]
+                                   [--target x,z,r ...]
+--anywhere drops "behind the summit from the plaza"; every entrance must face west (the cavern's mouth is at its
+chamber's -x side: CrystalCavernPuzzle.MouthX); --target keeps only chambers whose way down to the mine
+(CrystalCavernPuzzle.MineTarget: 50 m east and 58 m south of the chamber's middle) lies within r of x, z (release S,
+2026-11-29: the half-size island's mine runs only under the north and east lowland).
 """
 import glob, json, math, os, struct, sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SUMMIT = (-2256.0, -1884.0)
+def arg(name, default=None):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+
+
+SUMMIT = tuple(float(v) for v in arg("--summit", "-1800,-1580").split(","))
 PLAZA = (-705.0, -795.0)
 
 
 def load_land():
-    data = open(os.path.join(REPO, "unity", "Land", "WinterIsle.land"), "rb").read()
+    data = open(arg("--land", os.path.join(REPO, "unity", "Land", "WinterIsle.land")), "rb").read()
     x0, z0, cell, nx, nz = struct.unpack_from("<fffii", data, 0)
     row = nx + 1
     count = row * (nz + 1)
@@ -50,7 +59,8 @@ def points(path, prefix, cols):
 
 
 rail = points(os.path.join(REPO, "unity", "Land", "WinterIsle.railnet"), "P", 3)
-mine = points(os.path.join(REPO, "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.mineline"), None, 3)
+mine = [] if "--no-mine" in sys.argv else points(os.path.join(REPO, "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.mineline"), None, 3)
+TARGETS = [tuple(float(v) for v in sys.argv[k + 1].split(",")) for k in range(len(sys.argv) - 1) if sys.argv[k] == "--target"]
 sites = []
 for f in glob.glob(os.path.join(REPO, "unity", "Assets", "Puzzles", "*", "site.json")):
     s = json.load(open(f))
@@ -79,7 +89,7 @@ def main():
             if math.isnan(g) or g < 25 or g > 260:
                 continue
             behind = (x - SUMMIT[0]) * back[0] + (z - SUMMIT[1]) * back[1]
-            if behind < 120:                                              # well behind the summit, seen from the plaza
+            if behind < 120 and "--anywhere" not in sys.argv:              # well behind the summit, seen from the plaza
                 continue
             # the entrance stands on ground a walker can use
             gx = (height(x + 6, z) - height(x - 6, z)) / 12.0; gz = (height(x, z + 6) - height(x, z - 6)) / 12.0
@@ -89,6 +99,9 @@ def main():
             if slope < 0.12 or slope > 0.75:
                 continue
             ux, uz = gx / slope, gz / slope                               # uphill: the way in
+            if ux < math.cos(math.radians(35)):                           # (the mouth is on the chamber's west side)
+                continue
+            ux, uz = 1.0, 0.0
             cx, cz = x + ux * IN, z + uz * IN
             floor = g - 3.0
             least = 1e9
@@ -106,6 +119,8 @@ def main():
             # the passage in stays under ground after its first metres
             thin = min(height(x + ux * t, z + uz * t) - (floor + 4.5) for t in (14, 24, 36, 50, 70))
             if thin < 2.5:
+                continue
+            if TARGETS and not any(math.hypot(cx + 50 - t[0], cz - 58 - t[1]) <= t[2] for t in TARGETS):
                 continue
             r_d = nearest(rail, cx, floor + TALL / 2, cz); m_d = nearest(mine, cx, floor, cz); r_e = nearest(rail, x, g, z, True)
             if r_d < RADIUS + 30 or m_d < RADIUS + 25:

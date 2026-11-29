@@ -10,13 +10,16 @@ Winter Walk goes by the player's own camera (outside: snowfall and daylight; ins
 import math, re, sys, time
 from rec import g, setv, getv, Scene, stand_at
 
-C = (-2392.0, 116.0, -2356.0)                    # the cavern's centre and floor (CrystalCavernPuzzle.Centre, Floor)
+C = (-1490.0, 97.0, -1093.0)                     # the cavern's centre and floor (CrystalCavernPuzzle.Centre, Floor)
+TURN = 40.0                                      # ...and its frame's yaw (CrystalCavernPuzzle.Turn; release S, 2026-11-29)
+_c, _s = math.cos(math.radians(TURN)), math.sin(math.radians(TURN))
 IN, MOUTH, MOUTH_Z, BEND, RISE = -39.0, -96.0, 1.0, -7.0, 2.4
 TOP = 0.6                                        # the mound's top above the floor
 
 
 def w(l):
-    return (C[0] + l[0], C[1] + l[1], C[2] + l[2])
+    """the cavern's frame (local metres) to the world: turned by TURN as Unity turns a yaw"""
+    return (C[0] + l[0] * _c + l[2] * _s, C[1] + l[1], C[2] - l[0] * _s + l[2] * _c)
 
 
 def passage(s, up=1.5):
@@ -34,7 +37,7 @@ def ease(t):
 
 def park(local, yaw=90, wait=4.0):
     p = w(local)
-    g("teleport?x=%.1f&y=%.1f&z=%.1f&yaw=%d" % (p[0], p[1], p[2], yaw)); time.sleep(wait)
+    g("teleport?x=%.1f&y=%.1f&z=%.1f&yaw=%d" % (p[0], p[1], p[2], yaw + TURN)); time.sleep(wait)
     g("time?hour=13")
 
 
@@ -83,7 +86,8 @@ def hall():
 def target(k):
     r = g("find?name=Crystal%%20Target%%20%d&max=1" % k).splitlines()
     p = [float(v) for v in r[0].split(" | ")[1].split(",")]
-    return (p[0] - C[0], p[1] - C[1], p[2] - C[2])
+    dx, dz = p[0] - C[0], p[2] - C[2]
+    return (dx * _c - dz * _s, p[1] - C[1], dx * _s + dz * _c)
 
 
 def puzzle():
@@ -150,7 +154,7 @@ def down():
         cam = lerp(nodes[k], nodes[k + 1], u)
         ahead = nodes[min(len(nodes) - 1, k + 9)]
         if i % 60 == 0:
-            stay = nodes[min(k, len(nodes) - 16)]          # (never into the adit: a halting mantrip seats whoever stands there)
+            stay = nodes[min(k, len(nodes) - 16)]          # (never into the adit: a passing mantrip carries off whoever stands on it)
             g("teleport?x=%.2f&y=%.2f&z=%.2f" % (stay[0], stay[1] + 1.0, stay[2])); time.sleep(2.5); g("time?hour=13")
         sc.shot((cam[0], cam[1] + 1.7, cam[2]), (ahead[0], ahead[1] + 1.5, ahead[2]), 78)
     # through the plate and the adit to the tunnel, then a look along it

@@ -1,6 +1,7 @@
 """Checks the mine's line as built: each station's open track, other parts of the line near a station, and where the
 line crosses the railway (heights)."""
 import math, struct
+CROWN = 2.95      # WinterIsleMine.Crown (1.75 until release S, 2026-11-29: room for standing riders since)
 import numpy as np
 
 R = r'Z:\Programming\BigWalkMods' + '\\'
@@ -67,10 +68,10 @@ for g in groups:
     worst = None
     for i, m, r in g:
         floor = m[1] - 0.17
-        top = floor + 1.75 + 0.55
+        top = floor + CROWN + 0.55
         clash = top > r[1] - 0.75 and floor - 0.3 < r[1] + 6.5
         gap = (r[1] - 0.75 - top) if top <= r[1] else (floor - 0.3 - (r[1] + 6.5))
         if worst is None or clash and not worst[0] or gap < worst[1]:
             worst = (clash, gap, i, m, r)
     clash, gap, i, m, r = worst
-    print('  mine %4d (%6.0f, %6.0f) floor %.1f roof %.1f | railway %s rails at %.1f | %s' % (i, m[0], m[2], m[1] - 0.17, m[1] - 0.17 + 2.3, r[3], r[1], 'CLASH' if clash else 'clear by %.1f m' % gap))
+    print('  mine %4d (%6.0f, %6.0f) floor %.1f roof %.1f | railway %s rails at %.1f | %s' % (i, m[0], m[2], m[1] - 0.17, m[1] - 0.17 + CROWN + 0.55, r[3], r[1], 'CLASH' if clash else 'clear by %.1f m' % gap))

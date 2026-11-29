@@ -112,7 +112,8 @@ public static class IsleKit
     // Painted words on a board's face: the picture Assets/Textures/Signs/<key>.png (tools/sign_art.py paints them),
     // 'width' by 'height', its foot 'bottom' above the floor, centred on (x, z) and read from the side 'yaw' faces.
     // The SDK's Sign shows no text in the game (see HowTo), so every board that says something carries one of these.
-    public static void PaintedWords(PuzzleBuilder b, string name, string key, float x, float z, float yaw, float width, float bottom, float height, bool onGround = true, float baseHeight = 0f)
+    // (indoor: lit by BWM/Picture's room light, not the sun: for boards under ground or under a roof)
+    public static Piece PaintedWords(PuzzleBuilder b, string name, string key, float x, float z, float yaw, float width, float bottom, float height, bool onGround = true, float baseHeight = 0f, bool indoor = false)
     {
         string path = "Assets/Textures/Signs/" + key + ".png";
         var importer = UnityEditor.AssetImporter.GetAtPath(path) as UnityEditor.TextureImporter;
@@ -125,8 +126,10 @@ public static class IsleKit
         Color white = Color.white;
         face.QuadUV(new Vector3(l.x, bottom, l.y), new Vector3(r.x, bottom, r.y), new Vector3(r.x, bottom + height, r.y), new Vector3(l.x, bottom + height, l.y),
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), white, white, white, white);
-        Material paint = b.ShaderMaterial("BWM/Picture", "Sign " + key, mat => { mat.SetTexture("_MainTex", picture); mat.SetFloat("_Indoor", 0f); mat.SetFloat("_Shine", 0.15f); mat.SetFloat("_Cull", 0f); });
-        b.MeshPiece(name, face.ToMesh(), paint, false).Transform.position = b.WorldPoint(x, z, baseHeight, onGround);
+        Material paint = b.ShaderMaterial("BWM/Picture", "Sign " + key, mat => { mat.SetTexture("_MainTex", picture); mat.SetFloat("_Indoor", indoor ? 1f : 0f); mat.SetFloat("_Shine", 0.15f); mat.SetFloat("_Cull", 0f); });
+        Piece piece = b.MeshPiece(name, face.ToMesh(), paint, false);
+        piece.Transform.position = b.WorldPoint(x, z, baseHeight, onGround);
+        return piece;
     }
 
     // Words on one of the SDK's Sign parts (they show in the editor only: use PaintedWords)

@@ -33,7 +33,9 @@ public sealed class BigAirPuzzle : PuzzleDef
 
     // ---- the site: beside the terrain park, off the run's edge, where the first design's pad stood (kept, so the
     //      island's layout and paths do not move); nothing of the course stands on it ----
-    const float SiteAlong = 1112f, SiteOut = 30f;
+    // (metres down the face, scaled to its length since release S: they were written for a face 1450 m long)
+    static float SiteAlong => 1112f * WinterIslePuzzle.SkiK;
+    const float SiteOut = 30f;
     public override Vector2? FixedSite
     {
         get
@@ -44,7 +46,8 @@ public sealed class BigAirPuzzle : PuzzleDef
     }
 
     // ---- the kickers and the flight model (heights in metres, speeds in m/s) ----
-    const float KickerFoot = 1118f, KickerLen = 10f, KickerWidth = 4f, KickerBase = -0.04f;
+    static float KickerFoot => 1118f * WinterIslePuzzle.SkiK;
+    const float KickerLen = 10f, KickerWidth = 4f, KickerBase = -0.04f;
     const int KickerSteps = 12;
     const float LaunchDeg = 22f;          // world angle of the lip's last face, above horizontal (a lane steepens it if it must)
     const float MaxLaunchDeg = 30f;       // the steepest a lane may go before the build fails
@@ -59,9 +62,10 @@ public sealed class BigAirPuzzle : PuzzleDef
     const float StackClear = 5.2f;        // a window's bottom over the highest ground under it
     const float ReachMargin = 0.5f;       // a (DesignSpeed - 1) rider's probe over a window's bottom
     // ---- the rest ----
-    const float HutAlong = 1030f;
+    static float HutAlong => 1030f * WinterIslePuzzle.SkiK;
     const float LampBoard = 0.9f;         // the dark square board behind each window's lamp, on top of the gantry's truss
-    const float CalmAlong = 1095f, CalmHalfAlong = 105f, CalmHalfAcross = 45f, CalmUp = 150f, CalmUnder = 10f;
+    static float CalmAlong => 1095f * WinterIslePuzzle.SkiK;
+    const float CalmHalfAlong = 105f, CalmHalfAcross = 45f, CalmUp = 150f, CalmUnder = 10f;
 
     static readonly string[] LaneNames = { "Red", "Green", "Gold" };
     static readonly float[] LaneU = { -5f, 0f, 5f };
@@ -242,7 +246,7 @@ public sealed class BigAirPuzzle : PuzzleDef
         for (int i = 0; i < 3; i++)
         {
             var line = new List<Vector2>();
-            for (float a = 1040f; a < KickerFoot - 1f; a += 2f) line.Add(RC(a) + Right(Down(a)) * LaneU[i]);
+            for (float a = KickerFoot - 78f; a < KickerFoot - 1f; a += 2f) line.Add(RC(a) + Right(Down(a)) * LaneU[i]);      // (from 78 m above the kicker: 1040 on the 1450 m face)
             line.Add(kFoot0 + kRight * LaneU[i]);
             for (int k = 0; k + 1 < line.Count; k++)
             {

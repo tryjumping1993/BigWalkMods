@@ -2,8 +2,9 @@
 //
 // At the Advent Post (the puzzle's site, a short walk from the plaza) stands the calendar board: five doors, one
 // picture over each, dealt anew at every start, and a peg slot under each. The five parcels that carry those pictures
-// are not here. They wait in five red post boxes across the east of the island: at the landing, and on the flat of
-// the Plaza, East Lowland, Northwest and North Shore railway stations. A fingerpost at the Post points an arrow at
+// are not here. They wait in five red post boxes across the island: at the landing, on the flat of the Plaza, North
+// Shore and Northwest railway stations, and by the lodge (until release S, the Plaza, East Lowland, Northwest and North
+// Shore stations of the old loop). A fingerpost at the Post points an arrow at
 // each, with a pip for every hundred metres, and every box carries a striped mast with a gold star. Fetch
 // the parcels, on foot, by jetpack, by mantrip or by train, and hang each under its own picture; then press check.
 // A wrong board only shows the cross. One player can finish it; a group splits up and is back in a few minutes.
@@ -83,10 +84,11 @@ public sealed class AdventTrailPuzzle : PuzzleDef
         if (WinterIsleRail.Load() && WinterIsleRail.Lines.Count > 0)
         {
             RailLine loop = WinterIsleRail.Lines[0];
-            foreach (string wanted in new[] { "Plaza", "East Lowland", "Northwest", "North Shore" })
+            // every station of the first line, up to four (release S, 2026-11-29: the half-size island's line has three,
+            // Plaza, North Shore and Northwest; the fifth box then stands by the lodge, below)
+            for (int s = 0; s < loop.Stops.Count && places.Count < 5; s++)
             {
-                int s = loop.Names.IndexOf(wanted);
-                if (s < 0) { Debug.LogWarning("[BWM] Advent Trail: the railway has no station '" + wanted + "'"); continue; }
+                string wanted = loop.Names[s];
                 int i = loop.Stops[s];
                 Vector3 here = loop.P[i], ahead = loop.P[loop.W(i + 2)];
                 Vector2 station = new Vector2(here.x, here.z), along = new Vector2(ahead.x - here.x, ahead.z - here.z).normalized, across = new Vector2(along.y, -along.x);
@@ -116,6 +118,13 @@ public sealed class AdventTrailPuzzle : PuzzleDef
             }
         }
         else Debug.LogWarning("[BWM] Advent Trail: no railway network: only the landing's post box is built");
+        if (places.Count < 5)      // the lodge at the pistes' foot, on the far side from its door
+        {
+            Vector2 lodge = WinterIslePuzzle.LodgeSpots().lodge;
+            Vector2 away = (lodge - WinterIslePuzzle.Plaza).normalized;
+            if (Near(lodge - away * 26f, 30f, null, out Vector2 spot)) places.Add(("Lodge", spot, lodge));
+            else Debug.LogWarning("[BWM] Advent Trail: no room for a post box at the lodge");
+        }
 
         string list = "";
         for (int k = 0; k < places.Count; k++)

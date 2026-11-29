@@ -5,7 +5,10 @@ the player as inside the cave (CrystalDriver.Cave below 1: the mist and the sky'
 the bend at the corkscrew's foot. Reads the path as the cavern's last build laid it (unity/Land/CrystalCavern.descent).
 Needs the game hosting a walk (bwm.ps1 play); about 2.5 s a point.
 
-  python droptest.py [--every 3] [--edge 0.7]       --edge: how far out, as a share of the half-width (0.74 is the band's edge)
+  python droptest.py [--every 3] [--edge 0.7] [--ends]
+--edge: how far out, as a share of the half-width (0.74 is the band's edge); --ends: also a 0.5 m grid 4 m across round each
+end of the walkway (where the path crosses 0.5 m below the cave's floor), where a rock face can lose its collider with only
+part of it over the ramp (release S: one at the upper end, which a walk up fell through and the 3 m set-downs missed)
 """
 import argparse, math, os, re, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "record"))
@@ -15,6 +18,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 ap = argparse.ArgumentParser()
 ap.add_argument("--every", type=int, default=3)
 ap.add_argument("--edge", type=float, default=0.7)
+ap.add_argument("--ends", action="store_true")
 a = ap.parse_args()
 nodes = []
 for row in open(os.path.join(REPO, "unity", "Land", "CrystalCavern.descent")):
@@ -52,6 +56,13 @@ for ang in range(0, 360, 30):
         rad = share * nodes[foot][3]
         points.append((foot, rad, nodes[foot][0] + rad * math.sin(math.radians(ang)), nodes[foot][1], nodes[foot][2] + rad * math.cos(math.radians(ang))))
 
+if a.ends:
+    top = nodes[0][1]      # the cave's floor where the way down leaves the grotto
+    for k in range(1, n):
+        if (nodes[k - 1][1] > top - 0.5) != (nodes[k][1] > top - 0.5):
+            for gx in range(-4, 5):
+                for gz in range(-4, 5):
+                    points.append((k, 0.5 * math.hypot(gx, gz), nodes[k][0] + gx * 0.5, nodes[k][1], nodes[k][2] + gz * 0.5))
 g("render?awake=1")
 fell, dim = [], []
 for k, lat, x, y, z in points:

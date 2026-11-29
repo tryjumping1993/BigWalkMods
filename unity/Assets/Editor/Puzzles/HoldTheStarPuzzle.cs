@@ -29,7 +29,7 @@ public sealed class HoldTheStarPuzzle : PuzzleDef
 {
     public override string Name => "HoldTheStar";
     public override Vector2 Footprint => new Vector2(52f, 50f);
-    public override Vector2? FixedSite => new Vector2(-3003f, -1548f);      // layout-final: a coastal flat at the west end, by Cirque Gate and M13
+    public override Vector2? FixedSite => new Vector2(-825f, -1185f);      // release S, 2026-11-29: moved from -3003, -1548 (ground the half-size island no longer has; tools/sites/resite.py)
 
     const float StarHeight = 10.6f;       // the middle of the tree's star
     const float StarLampOut = 0.172f;     // a star lamp's pivot from the star's middle: a Light 6's back is 0.142 m behind its pivot, sunk into the star

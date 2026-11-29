@@ -23,7 +23,7 @@ public sealed class LightTheTreePuzzle : PuzzleDef
     public override string Name => "LightTheTree";
     public override Vector2 Footprint => new Vector2(48f, 48f);
     // A terraced clearing in the woods between the ski runs, south-east (layout-final, 2026-11-22)
-    public override Vector2? FixedSite => new Vector2(-1257f, -1746f);
+    public override Vector2? FixedSite => new Vector2(-789f, -1410f);      // release S, 2026-11-29: moved from -1257, -1746 (ground the half-size island no longer has; tools/sites/resite.py)
     public override float Yaw => 0f;
 
     const float Floor = 0.25f;          // top of the pad above the root's level; every part stands on it

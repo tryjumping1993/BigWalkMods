@@ -15,6 +15,7 @@ RED = (150, 30, 26)
 GREEN = (22, 58, 40)
 CREAM = (244, 238, 220)
 GOLD = (246, 196, 84)
+BLUE = (28, 52, 130)
 GLOSS = 26
 
 # key: (width px, height px, ground colour, small line above, big line)
@@ -24,6 +25,10 @@ SIGNS = {
     "ToWinterIsle": (1024, 400, RED, "TELEPORTER  -  STAND ON THE PAD", "TO THE WINTER ISLE"),
     "SkiStand": (1024, 300, RED, "SKIS AND SNOWBOARDS", "PICK UP A PAIR TO WEAR IT"),
     "DiscGolf": (1024, 480, GREEN, "PICK UP A DISC AND THROW", "SUMMIT DISC GOLF"),
+    # the mine hall's fight club (DinosaursPuzzle.FightClub, release S)
+    "FightClub": (1400, 400, RED, "A FIGHT EVERY MINUTE  -  STAND ON A PAD TO BET", "DINO FIGHT CLUB"),
+    "BetRed": (1024, 330, RED, "STAND HERE TO BET ON", "RED HORN"),
+    "BetBlue": (1024, 330, BLUE, "STAND HERE TO BET ON", "BLUE PLATES"),
 }
 BOLD = ["segoeuib.ttf", "arialbd.ttf", "verdanab.ttf"]
 

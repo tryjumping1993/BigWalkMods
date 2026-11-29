@@ -40,16 +40,30 @@ public sealed class DownhillPuzzle : PuzzleDef
 {
     public override string Name => "Downhill";
     public override Vector2 Footprint => new Vector2(22f, 16f);
-    // In the run-out below the finish arch (the layout's site: PisteFinish + direction * 34 - side * half * 0.2, as before)
-    public override Vector2? FixedSite => new Vector2(-949.8f, -1459.3f);
-    // The start pad (beside the ski lift's top station, off run 1's right-hand edge) and the place by the cat track where
-    // the first design's third booth stood, where nothing stands now; the island levels both and keeps them clear
-    public override IEnumerable<Vector3> ExtraSites => new[]
+    // In the run-out below the finish arch: PisteFinish + direction * 34 - side * half * 0.2 (worked out from the face
+    // since release S; it was -949.8, -1459.3)
+    public override Vector2? FixedSite
     {
-        new Vector3(-1774.6f, -1786.5f, 6.4f),
-        new Vector3(-1383.4f, -1625.9f, 3.9f),
-    };
-    static readonly Vector2 StartSite = new Vector2(-1774.6f, -1786.5f);
+        get
+        {
+            Vector2 finish = WinterIslePuzzle.PisteFinish(out Vector2 dir, out float half);
+            return finish + dir * 34f - new Vector2(dir.y, -dir.x) * (half * 0.2f);
+        }
+    }
+    // The start pad (beside the ski lift's top station, off run 1's right-hand edge), which the island levels and keeps
+    // clear. (The place by the cat track where the first design's third booth stood is no longer kept: nothing stood there.)
+    public override IEnumerable<Vector3> ExtraSites => new[] { new Vector3(StartSite.x, StartSite.y, 6.4f) };
+    // (it was -1774.6, -1786.5: 489 m down the face, 12 m or so off run 1's right-hand edge)
+    internal static Vector2 StartSite
+    {
+        get
+        {
+            float along = 489f * WinterIslePuzzle.SkiK;
+            Vector2 mid = WinterIslePuzzle.RunCentre(Run, along, out float half), next = WinterIslePuzzle.RunCentre(Run, along + 6f, out _);
+            Vector2 dir = (next - mid).normalized;
+            return mid + new Vector2(dir.y, -dir.x) * (half + 12f);
+        }
+    }
 
     // ---- the course ----
     const int Run = 1;                     // the middle run
@@ -70,9 +84,14 @@ public sealed class DownhillPuzzle : PuzzleDef
     // 1030, where a bank now stands 4 m high in its left lane and the run is narrow: at 970 the run is wide and smooth and
     // the gates show from row 3 on. Row 5 was at 1137, under a brow that hid its gates until 23 m above them: at 1105 it
     // is on the shelf above the brow, in sight all the way from row 4 (the run is 14.5 m to a side there, so it is narrow).
-    static readonly float[] RowNominal = { 560f, 680f, 800f, 970f, 1105f, 1240f };
-    static readonly float[] RowLo = { 520f, 640f, 760f, 960f, 1095f, 1200f };
-    static readonly float[] RowHi = { 600f, 720f, 840f, 980f, 1105f, 1280f };
+    // (metres down a 1450 m face: scaled to the face's length since release S)
+    static readonly float[] RowNominal1450 = { 560f, 680f, 800f, 970f, 1105f, 1240f };
+    static readonly float[] RowLo1450 = { 520f, 640f, 760f, 960f, 1095f, 1200f };
+    static readonly float[] RowHi1450 = { 600f, 720f, 840f, 980f, 1105f, 1280f };
+    static float[] Scaled(float[] a) { var o = new float[a.Length]; for (int i = 0; i < a.Length; i++) o[i] = a[i] * WinterIslePuzzle.SkiK; return o; }
+    static float[] RowNominal => Scaled(RowNominal1450);
+    static float[] RowLo => Scaled(RowLo1450);
+    static float[] RowHi => Scaled(RowHi1450);
     // each row's colours from left to right looking downhill (0 red, 1 green, 2 blue)
     static readonly int[][] RowOrder = { new[] { 0, 1, 2 }, new[] { 2, 0, 1 }, new[] { 1, 2, 0 }, new[] { 0, 2, 1 }, new[] { 1, 0, 2 }, new[] { 2, 1, 0 } };
     static readonly string[] ColourName = { "Red", "Green", "Blue" };
