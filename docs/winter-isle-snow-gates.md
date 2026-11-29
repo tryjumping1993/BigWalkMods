@@ -46,6 +46,7 @@ and nearest-first order of a real friend, and comparing checksums when caught up
 11 KB, the same checksum). What the walk with friends must show, from the debug logs (`logs` / Send-Logs) and the
 states line ("snow tracks ..."):
 
+0. Every PC's log says "snow climate loaded" (without `WinterIsle.snowclimate` beside the plugin nothing is recorded).
 1. Host on the Winter Isle; two friends walk and ski in different places (one on the summit while the host stands on
    the mainland: the host must still record the summit's tracks).
 2. A third friend joins **during a storm**. Their log: "asked the host for its snow", "the host's snowpack arrived",
@@ -79,3 +80,15 @@ a dozen trees for every fir pixel on screen, for up to twenty minutes.
 - Network: a joining friend is sent 32 KiB/s at most, in messages of 4 KiB at most, after JoinFlood's rounds; the snowpack
   every 5 s is 790 bytes.
 - Not measured: GPU time on its own, late-join catch-up on a real connection, a weaker GPU.
+
+## Known gaps (none blocks the gates)
+
+- Which colliders count as snow is remembered by object for the whole walk: after a pack reload (F2) a new collider
+  could take an old one's place in memory and be taken for snow or not. Not seen.
+- The grass and stick scatter stands as tall over 400 mm of fresh snow as over the authored winter (it is drawn by
+  `Scatter`, which does not ask the cover).
+- The plan's "limit apparent height near feet, doors and rails" was not needed: snow depth is only drawn in tracks,
+  which are never deeper than the cover; nothing raises the ground.
+- Today's four island builds left everything other packs read as it was: the dressing, the mine's, the railway's, the
+  lamps' and the lights' files are byte for byte the 2026.11.29-a17a92d release's, and nothing under `unity\Land` has
+  changed since its commit; so Island Gear, Advent Trail, The Tree, Crystal Cavern and Dinosaurs need no rebuild.

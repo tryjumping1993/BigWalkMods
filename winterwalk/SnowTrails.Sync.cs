@@ -96,6 +96,7 @@ namespace WinterWalk
                 if (Hosting) Checkpoint(true);
                 if (saveFile != null) saveFile.Close();
                 saveFile = null;
+                if (session == "client") JoinVersion.HostSnow = 0;      // (what the last lobby said is no guide to the next host: unknown means no hello)
                 ClearStore();
                 SnowClimate.Reset();
                 session = now; uid = u; sessionStart = Time.unscaledTime;
