@@ -16,7 +16,7 @@ def arg(name, default=None):
     return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
 
 
-SUMMIT = tuple(float(v) for v in arg("--summit", "-1800,-1580").split(","))
+SUMMIT = tuple(float(v) for v in arg("--summit", "-1800,-1490").split(","))
 PLAZA = (-705.0, -795.0)
 
 

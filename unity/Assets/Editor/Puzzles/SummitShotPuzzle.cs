@@ -25,7 +25,11 @@ public sealed class SummitShotPuzzle : PuzzleDef
 {
     public override string Name => "SummitShot";
     public override Vector2 Footprint => new Vector2(37f, 32f);
-    public override Vector2? FixedSite => WinterIslePuzzle.Summit + new Vector2(38.1f, -22f);      // the crest beside the summit (it was -2211.9, -1922 with the summit at -2250, -1900)
+    // On the summit's plateau, 40 m north of its middle at the summit's level (2026-11-29, the user's choice when the peak
+    // moved inland and the mountain's top became a steep cone: the summit's flat was widened so the Lob House fits on top),
+    // clear of the gondola's top (east-north-east), the airstrip's deck (north-west, from 34 m), the pizzeria's terrace
+    // (south-west) and the Lookouts' post (south). Until then it was the crest beside the summit, Summit + (38.1, -22).
+    public override Vector2? FixedSite => WinterIslePuzzle.SummitShotSpot;
 
     // house coordinates + (OX, OZ) = the root's local coordinates
     const float OX = 5.75f, OZ = -8f;

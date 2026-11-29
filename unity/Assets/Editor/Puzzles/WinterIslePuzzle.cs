@@ -67,7 +67,13 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // The summit: a level sanctuary ringed by crags, with no trail; the gondola is the only way up. The Tree's
     // twenty summit plinths stand on it (TheTreePuzzle).
     public static Vector2 Summit => Peak;      // the great mountain's top (see Peak below)
-    public const float SummitRadius = 21f;
+    // the summit's levelled flat (21 m until 2026-11-29: then a plateau, the user's choice, so Summit Shot fits on top
+    // beside the pavilion, the pizzeria, the gondola's top and the Lookouts' post: see Summit Shot's site)
+    public const float SummitRadius = 40f;
+    // Summit Shot's place on the plateau, 40 m north of the summit's middle (SummitShotPuzzle.FixedSite), and how far its
+    // level ground reaches round it (its pad is 37 x 32 m)
+    public static Vector2 SummitShotSpot => Summit + new Vector2(Mathf.Cos(85f * Mathf.Deg2Rad), Mathf.Sin(85f * Mathf.Deg2Rad)) * 40f;
+    public const float SummitShotReach = 26f;
     public const float SummitLiftReach = 27f;      // the summit lift's top station, from the summit
     // The gondola: from a station just west of the plaza straight up to the summit's eastern edge
     static Vector2 GondolaDir => (Summit - Plaza).normalized;
@@ -123,13 +129,19 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // (about 185 m). Three sides are steep and craggy. The fourth, facing east-north-east towards the old island,
     // is the ski face: a broad, even apron falling about 21 degrees for a kilometre and a half to the shore
     // below the lake, kept clear of rocks and trees. The top is a small level summit.
-    public static Vector2 Peak = new Vector2(-1800f, -1580f);      // (was -2250, -1900 until release S)
+    // (was -2250, -1900 until release S, and -1800, -1580 in it: 90 m north since 2026-11-29, the user: "It's fine to move
+    // the peak inland". There the coast's falloff had lowered the summit to 431 m with the ski face's crest 90 m above it
+    // beside it; here, with FalloffCap and the summit's flat kept after the no-walls sweeps (3b2), the summit's flat is the
+    // mountain's top at about 600 m. 90 m keeps the ground at the Crystal Cavern's mouth where it was, to a metre)
+    public static Vector2 Peak = new Vector2(-1800f, -1490f);
     public static float PeakHeight = 580f;
     public const float SummitFlat = 26f;
     // The mountain sinks into the sea over a width that grows with its height (RawHeight), at most this wide
-    static float FalloffCap = float.MaxValue;
-    static float SteepRadius = 460f, SkiRadius = 1000f;      // (were 650 and 1450: a smaller island, its mountain moved in and still walkable)
-    static float SkiBearing = 0.32f, SkiHalfWidth = 0.95f;      // radians: the bearing from the peak, and the face's half-width
+    static float FalloffCap = 300f;      // (none until 2026-11-29)
+    static float SteepRadius = 460f, SkiRadius = 975.4f;      // (were 650 and 1450: a smaller island, its mountain moved in and still walkable)
+    static float SkiBearing = 0.2323f, SkiHalfWidth = 0.95f;      // radians: the bearing from the peak, and the face's half-width
+    // (the face was 1000 m at 0.32 from -1800, -1580 in release S; with the peak moved it is turned and shortened so its foot,
+    // and the Downhill finish, the lift's foot and the lodge by it, stay where they were)
     // Distances along the ski face are written for a face 1450 m long, and on the steep sides for a radius of 650 m:
     // these scale them to the knobs (1 for the island as it stood). The face's top 150 m (the band under the summit and
     // the headwall, with the middle run's ramp through them) keep their size: compressed with the rest, the ramp became
@@ -340,9 +352,16 @@ public sealed class WinterIslePuzzle : PuzzleDef
         float alongCrest = Mathf.Clamp(Vector2.Dot(dq, crestDir), -95f, 85f);
         Vector2 dqc = dq - crestDir * alongCrest;
         float crestDrop = 26f * (alongCrest / 90f) * (alongCrest / 90f) + 9f * Mathf.Abs(Mathf.Sin(alongCrest * 0.07f + 1.1f)) * Smooth(Mathf.Abs(alongCrest) / 30f);
-        float d = Mathf.Max(0f, dqc.magnitude - SummitFlat), radius = MountainRadius(p);
+        // (the top is also the summit's plateau: its disc and Summit Shot's lobe, so the plateau is the mountain's own top and
+        // not ground raised onto a cone: 2026-11-29)
+        float dTop = Mathf.Min(dqc.magnitude - SummitFlat, Mathf.Min((q - Peak).magnitude - SummitRadius, (q - SummitShotSpot).magnitude - SummitShotReach));
+        float d = Mathf.Max(0f, dTop), radius = MountainRadius(p);
         float t = Mathf.Clamp01(1f - d / radius);
         float h = (PeakHeight - crestDrop) * Mathf.Pow(t, 1.45f);
+        // ...and its steep sides no steeper than about 56 degrees anywhere: the profile is steepest at the top, 61 degrees on
+        // the half-size mountain, and the no-walls sweeps (step 3b, 58 degrees) cut the summit back to fit, 30 m across its flat
+        // (2026-11-29). The upper flanks are a little fuller instead (up to some 40 m, none beyond about 360 m out)
+        h = Mathf.Max(h, (PeakHeight - crestDrop) - 1.48f * d);
         float skiOff = Mathf.DeltaAngle(Mathf.Atan2(p.y - Peak.y, p.x - Peak.x) * Mathf.Rad2Deg, SkiBearing * Mathf.Rad2Deg) * Mathf.Deg2Rad;
         if (ski > 0f)
         {
@@ -1516,6 +1535,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
         if (rail) flats.Add((WinterIsleRail.TowerSpot(out _), 8f, 6f));      // the train tower's ground, beside the Plaza Halt
         var level = new float[flats.Count];
         for (int f = 0; f < flats.Count; f++) level[f] = Mathf.Round(height[Cell_(flats[f].at)] * 2f) / 2f;
+        // a flat whose middle is on the summit's (Summit Shot, the pizzeria, disc golf, the Lookouts' post) is the summit's level
+        for (int f = 2; f < flats.Count; f++) if ((flats[f].at - Summit).magnitude < SummitRadius) level[f] = level[1];
         for (int k = 0; k < count; k++)
         {
             if (!(height[k] > 0f)) continue;
@@ -1528,6 +1549,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             float airport = WinterIsleAirport.Outside(p);      // the airport's runway and apron
             if (airport < WinterIsleAirport.Blend) height[k] = Mathf.Lerp(WinterIsleAirport.Level, height[k], Smooth(airport / WinterIsleAirport.Blend));
         }
+        var preWall = (float[])height.Clone();      // (the ground as levelled, for 3b2)
         // 3b. No walls: nowhere is the ground steeper than about 58 degrees (the sea counting as height 0). Two sweeps
         //     each way of "no higher than a neighbour plus a step" erode any sheer drop, inland or at the shore,
         //     into a steep slope, whatever made it
@@ -1559,6 +1581,51 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     }
             }
             Debug.Log("[BWM] Winter Isle: " + walled + " lowerings to take sheer drops back to 58 degrees");
+        }
+        // 3b2. Flats stay flat (2026-11-29). On the half-size island the mountain's top is steep, and with a wall under its
+        //      south side (a cirque's) the sweeps above took the summit's flat back by 30 m across its width, so it was a slope
+        //      (and until the peak was moved inland the coast's falloff had lowered the summit to 431 m with the ski face's crest
+        //      90 m above it beside it: see FalloffCap). Every flat the sweeps cut into is put back at its level, and the ground
+        //      round it filled up to a 58 degree slope from its edge wherever the sweeps left it lower: a shoulder, not a gouge.
+        //      Filling never makes anything steeper than the sweeps allow. (Cells of fother flat at fother level are left.)
+        {
+            int flatsMended = 0, flatFilled = 0;
+            for (int f = 0; f < flats.Count; f++)
+            {
+                var (fat, fr, fb) = flats[f];
+                int fci = Mathf.RoundToInt((fat.x - X0) / Cell), fcj = Mathf.RoundToInt((fat.y - Z0) / Cell);
+                int inner = Mathf.CeilToInt(fr / Cell);
+                bool wasCut = false;
+                for (int fdj = -inner; fdj <= inner && !wasCut; fdj++)
+                    for (int fdi = -inner; fdi <= inner; fdi++)
+                    {
+                        int fi2 = fci + fdi, fj2 = fcj + fdj;
+                        if (fi2 < 0 || fj2 < 0 || fi2 > nx || fj2 > nz) continue;
+                        int fk = fj2 * row + fi2;
+                        if (!float.IsNaN(height[fk]) && height[fk] < preWall[fk] - 0.05f && (At(fk) - fat).magnitude <= fr) { wasCut = true; break; }
+                    }
+                if (!wasCut) continue;
+                flatsMended++;
+                float flatTop = level[f];
+                int freach = Mathf.CeilToInt(Mathf.Min(fr + flatTop / 1.6f, fr + 40f) / Cell);      // (a touch-up: with no limit, a 600 m plateau's cone raised half the mountain by 20 to 170 m)
+                for (int fdj = -freach; fdj <= freach; fdj++)
+                    for (int fdi = -freach; fdi <= freach; fdi++)
+                    {
+                        int fi2 = fci + fdi, fj2 = fcj + fdj;
+                        if (fi2 < 0 || fj2 < 0 || fi2 > nx || fj2 > nz) continue;
+                        int fk = fj2 * row + fi2;
+                        if (float.IsNaN(height[fk])) continue;
+                        Vector2 fq = At(fk);
+                        float fcone = flatTop - 1.6f * Mathf.Max(0f, (fq - fat).magnitude - fr);
+                        if (fcone <= height[fk] + 0.01f) continue;
+                        bool fother = false;
+                        for (int fg = 0; fg < flats.Count && !fother; fg++)
+                            if (fg != f && Mathf.Abs(level[fg] - flatTop) > 0.5f && (fq - flats[fg].at).magnitude < flats[fg].radius + flats[fg].blend) fother = true;
+                        if (fother) continue;
+                        height[fk] = fcone; flatFilled++;
+                    }
+            }
+            Debug.Log("[BWM] Winter Isle: " + flatsMended + " flats the sweeps cut into put back (the summit's at " + Sdk.F(level[1]) + " m), " + flatFilled + " points round them filled up to 58 degrees from their edges");
         }
         float Slope(int k)      // steepest rise to a neighbour, as a gradient (1 = 45 degrees)
         {

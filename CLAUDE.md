@@ -204,8 +204,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   peaks, a ravine and a frozen lake (`Peaks`, `Lake` and the ravine constants in `WinterIslePuzzle.cs`). Its
   build levels every island puzzle's site, so a puzzle can be sited on a slope, and prints how much level
   ground is left. **Since release S (2026-11-29) it is half its old size:** 1.78 km2 above the sea (it was 3.54; the
-  base game's island is 1.67), the box -2250..-360 by -2052..-501, the peak at -1800, -1580 (`Peak`), `SteepRadius` 460,
-  `SkiRadius` 1000. The lowland is a crescent round the mountain's north and east, which carries nearly every puzzle;
+  base game's island is 1.67), the box -2250..-360 by -2052..-501, the peak at -1800, -1490 (`Peak`; -1800, -1580 in
+  release S itself, see "The summit" below), `SteepRadius` 460, `SkiRadius` 975.4 at `SkiBearing` 0.2323 (1000 at 0.32
+  in release S). The lowland is a crescent round the mountain's north and east, which carries nearly every puzzle;
   the plaza, the lake and the creek from the lake to the south sea lie under 2.6 m, so the east lowland (plaza,
   airfield, landing) joins the rest only by the neck between the lake and the north shore (the mine cannot pass under
   them: see the mine).
@@ -1270,19 +1271,34 @@ fix (needs a second hosting in one game session and five gourds), anything with 
   behind the wall). Not the crags: switching them off at changed ground and near mouths left both counts as they were.
   Cutting the cells in the bore just inside the wall would leave a hole showing above the wall from in front (whole
   1.5 m cells reach above its top).
-- **The summit is not the mountain's top since release S** (found 2026-11-29, after the release). The summit's flat
-  (Cast Iron Pizza, disc golf, the gondola's top) is at 431 m in a hollow; the ski face's crest 90 m to its north-east
-  stands at 490 m and the north arm at 525 m, 124 m off. The old island's summit was 590 m with nothing higher near it.
-  Cause: on the half-size island the peak is about 365 m from the west coast's falloff, and the mountain sinks into the
-  sea over a width equal to its height (`RawHeight`: `mountainHere * Smooth(inside / width)`), so the summit keeps 0.74
-  of its height and the ground further inland nearly all. A cap on that width (knob `falloffCap`, `FalloffCap`, default
-  none) lifts the summit (cap 200: 590 m), but the no-walls rule (58 degrees down to the sea, step 3b) then shears the
-  summit's flat into a tilted slab: the layout cannot hold a 580 m peak where it stands. Fixes are the user's call:
-  a lower `PeakHeight`, or the peak moved inland (both move every face and summit puzzle). The gondola is not inside the
-  ground: its last span climbs 46 degrees over the crest, 5 m clear (the "Gondola Line" markers checked against
-  the .land). Also by the walk graph's 27-degree rule the built island has no way up to the summit on foot (the
-  ground-only trial said there was one: it stops before step 3a breaks steep ground into ledges); the gondola and the
-  pizzeria's teleporters reach it.
+- **The summit** (fixed 2026-11-29, after release S). In release S the summit's flat was 431 m in a hollow, the ski
+  face's crest 90 m off at 490 m and the north arm at 525 m: the peak was about 365 m from the west and south coasts and
+  the mountain sinks into the sea over a width equal to its height (`RawHeight`), so the summit kept 0.74 of its height
+  and the ground inland nearly all; the gondola's last span climbed 46 degrees over the crest. Now (the user: "It's fine
+  to move the peak inland"; "You can redesign the summit and peak location however you need ... I'll even accept a very
+  flat summit"; chose "a broad summit plateau" for Summit Shot):
+  - `Peak` 90 m north (-1800, -1490); the ski face turned and shortened (`SkiRadius` 975.4, `SkiBearing` 0.2323) so its
+    foot (the Downhill finish, the lift's foot, the lodge) stays put; 90 m keeps the ground at the cavern's mouth within
+    a metre (60 m left it 12 m lower, 100 m buried it 6 m).
+  - `FalloffCap` 300: the mountain's coast falloff no wider than 300 m (knob `falloffCap`).
+  - The steep sides no steeper than 56 degrees (`h = max(profile, top - 1.48 d)`): the profile is steepest at the top, 61
+    degrees on the half-size mountain, and the no-walls sweeps (3b, 58) cut the summit's flat back 30 m across it.
+  - A plateau: `SummitRadius` 40 (21 before) plus Summit Shot's lobe (`SummitShotSpot`, 40 m north, `SummitShotReach` 26)
+    are the mountain function's own top (`dTop`), and every flat whose middle is on the summit's takes the summit's level.
+    600.5 m, level, nothing within 120 m over 601 m; Summit Shot, the pizzeria, disc golf, the pavilion, the gondola's top,
+    the Lookouts' post and the airstrip's deck (from 34 m out) all on it.
+  - 3b2: any flat the sweeps still cut into is put back and the ground round it filled up to 58 degrees from its edge, no
+    further than 40 m (a 600 m plateau's cone with no limit raised half the mountain by 20 to 170 m).
+  Within 150 m of the summit the ground is 15 to 28 m higher than the plain move made it, beyond 200 m about 5. On the
+  north foot Bauble Hunt is 20 m higher than in release S, Blizzard Walk 18, the Lookouts' north post 18, Blind Carols 10,
+  the Lookouts' south post 24 lower. Trials: `Z:\Temp\claude\BigWalkMods\trial\` (`flatcheck.py`, `summitcheck.py` with
+  `PEAK=x,z`, `displace.py`, `mouth.py`). The gondola's last span climbs 25 degrees, 6.5 m clear at least. The airstrip's
+  deck now stands on stilts over 100 m tall down the north-west flank. Still no way up to the summit on foot by the walk
+  graph's 27-degree rule; the gondola and the pizzeria's teleporters reach it.
+- **The Crystal Cavern's mouth can't be walked up to from outside**: it is 70 m over the north lowland on a 43 to 48
+  degree slope (37 in release S), with a shelf at its own level along the hillside to the west-south-west that a test
+  player slid off. Players reach the cavern from the mine (the halt and the way down) or by jetpack; a walkable approach
+  would be a switchback lane of some 260 m.
 - (Probably fixed 2026-11-22: the flat Glass sheet, see Glass above.) Flat-colour materials on the Glass Booth's pad and walls show thin dark grid lines in the game. The same
   material on the test island and causeway does not. Cause unknown.
 - `ClearGround` leaves dark flat patches where some boulders were.

@@ -45,7 +45,7 @@ def font(size):
 for gxm in range(-3000, -300, 250): dr.line([P(gxm, z0), P(gxm, z0 + nz * cell)], fill=(255, 255, 255, 70), width=1)
 for gzm in range(-2700, -450, 250): dr.line([P(x0, gzm), P(x0 + nx * cell, gzm)], fill=(255, 255, 255, 70), width=1)
 # the lines: the causeway, the gondola, the ski lift
-plaza, summit = (-705, -795), (-1800, -1580)      # (WinterIslePuzzle.Plaza, Peak: the summit moved there in release S)
+plaza, summit = (-705, -795), (-1800, -1490)      # (WinterIslePuzzle.Plaza, Peak: moved there in release S, 90 m north on 2026-11-29)
 dr.line([P(-468, -700), P(-459, -747)], fill=(250, 250, 250, 255), width=5)
 dr.line([P(*plaza), P(*summit)], fill=(200, 30, 30, 255), width=4)
 # the railway (WinterIsle.railline beside the Winter Walk plugin): dark red on the ground and trestles, dashed in
