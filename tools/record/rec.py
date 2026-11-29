@@ -190,7 +190,7 @@ def sit_scene(name, seat_name, d, side_cam, up_cam=1.3):
     slow(0.25)
     g("press?action=use&ms=200")
     for i in range(70): sc.shot(cam, tgt, 55)
-    print("  ", name, "after use:", pose(), "| cast:", g("use").split(",")[0], "|", getv("WinterWalk.SeatAssist.State"))
+    print("  ", name, "after use:", pose(), "| cast:", g("use").split(",")[0])
     for i in range(6): sc.shot()                  # the sitter's own view
     g("press?action=jump&ms=200")
     for i in range(50): sc.shot(cam, tgt, 55)
@@ -213,7 +213,7 @@ def trainseat():
     slow(0.25)
     g("press?action=use&ms=200")
     for i in range(60): sc.shot()
-    print("   trainseat after use:", pose(), "|", getv("WinterWalk.SeatAssist.State"))
+    print("   trainseat after use:", pose())
     p, v = player()
     for i in range(30): sc.shot([p[0] + 1.6, p[1] + 0.9, p[2] + 1.9], [p[0], p[1] + 0.1, p[2]], 60)      # from across the coach
     g("press?action=jump&ms=200")

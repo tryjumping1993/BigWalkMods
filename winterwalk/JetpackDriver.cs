@@ -1,8 +1,10 @@
 // Winter Walk: jetpacks.
 //
-// Three jetpacks stand among the presents under The Tree ("Jetpack Present", "Jetpack Present 2", ...). Walking up
-// to one straps a jetpack on this PC's player: the model from The Tree's pack ("Jetpack Model") is hung on their
-// back, and its tank is filled. To fly: jump, let go of jump, and press it again in the air; while it is held the
+// Six jetpacks lie in three opened presents under The Tree, and more at the gear stations: items named "Jetpack n".
+// Picking one up straps it on this PC's player for as long as they hold it, or keep it in a belt or backpack: the model
+// from The Tree's pack ("Jetpack Model") is hung on their back and the item itself is not drawn. Put down, it is off.
+// (Walking up to a present strapped one on until 2026-11-29; the user: "walk-up pickup should also be removed for skis
+// and jetpacks".) Other players see it on the wearer's back through OtherGear. To fly: jump, let go of jump, and press it again in the air; while it is held the
 // jetpack fires (flames under its nozzles), pushing up hard and forward the way the camera looks, up to 24 m/s (seven
 // times a sprint). Pulling the stick back (or S) turns the push against the flight instead, to stop over a spot.
 // It never runs out of fuel.
@@ -13,8 +15,7 @@
 // until 2026-11-24 the push "the way the camera looks" never moved anyone (a flier went up, and over the ground only as
 // fast as they had jumped, 3.5 m/s at most). The flight's speed is now written into that field, so the mover itself
 // flies the player, bumps them into things as it does anyone, and keeps the speed after the jetpack stops, down to
-// the ground. Other players' jetpacks are not shown on their backs yet (nothing tells one PC what another wears).
-// The jump button is read from Rewired, the game's input system, by the action whose name has "jump" in it; if no
+// the ground. The jump button is read from Rewired, the game's input system, by the action whose name has "jump" in it; if no
 // such action is found it falls back to the space bar.
 //
 // Calm Air: a jetpack does not fire while the player is inside an empty object whose name starts "Calm Air" (an
@@ -65,8 +66,9 @@ namespace WinterWalk
         Transform anchor, anchorOf;
 
         GameObject model, worn, flame;
-        readonly System.Collections.Generic.List<Vector3> presents = new System.Collections.Generic.List<Vector3>();
-        float nextLook;
+        float nextLook, nextCarryCheck;
+        bool fromItem;                          // worn because a jetpack item is held or pocketed (not set by a test)
+        Prop hidden;                            // that item, not drawn while it is on the back
         int jumpAction = -2;                    // Rewired action id; -1 when none was found (space bar instead)
         int forwardAction = -2;                 // ... and the stick's forward and back (W and S instead)
         bool wasHeld, armed, firing;
@@ -160,33 +162,18 @@ namespace WinterWalk
             return false;
         }
 
-        void Find()
+        // The model hung on a back (The Tree's pack keeps it switched off under "Jetpack Models", which Find cannot see:
+        // it is looked for beside the opened presents' mesh, "Jetpack Presents")
+        internal static GameObject FindModel()
         {
-            presents.Clear();
-            GameObject first = GameObject.Find("Jetpack Present");
-            if (first != null && first.transform.parent != null)
-            {
-                Transform parent = first.transform.parent;
-                for (int i = 0; i < parent.childCount; i++)
-                {
-                    Transform c = parent.GetChild(i);
-                    if (c.name.StartsWith("Jetpack Present")) presents.Add(c.position);
-                }
-            }
-            GameObject models = GameObject.Find("Jetpack Models");
-            if (models == null)
-            {
-                // the models' parent is kept switched off, so Find cannot see it; look under the presents' root instead
-                Transform root = first != null ? first.transform.parent : null;
-                Transform m = root != null ? root.Find("Jetpack Models") : null;
-                models = m != null ? m.gameObject : null;
-            }
-            if (models != null)
-            {
-                Transform m = models.transform.Find("Jetpack Model");
-                model = m != null ? m.gameObject : null;
-            }
+            GameObject first = GameObject.Find("Jetpack Presents");
+            Transform root = first != null ? first.transform.parent : null;
+            Transform models = root != null ? root.Find("Jetpack Models") : null;
+            Transform m = models != null ? models.Find("Jetpack Model") : null;
+            return m != null ? m.gameObject : null;
         }
+
+        void Find() { model = FindModel(); }
 
         bool JumpHeld()
         {
@@ -253,7 +240,11 @@ namespace WinterWalk
                 if (flame != null) flame.SetActive(false);
             }
             if (!Worn && worn != null) { Destroy(worn); worn = null; flame = null; }
-            if (worn != null) worn.transform.localScale = Vector3.one * Scale;
+            if (worn != null)
+            {
+                worn.transform.localScale = Vector3.one * Scale;
+                if (worn.activeSelf == OtherGear.TestSelf) worn.SetActive(!OtherGear.TestSelf);      // (a test draws it through OtherGear instead)
+            }
         }
 
         // the body ball under the player (found once per player by name, anywhere below it)
@@ -296,16 +287,30 @@ namespace WinterWalk
             {
                 Mirror.NetworkIdentity me = Mirror.NetworkClient.localPlayer;
                 if (me == null) { State = "no player"; return; }
-                if (Time.unscaledTime >= nextLook && (presents.Count == 0 || model == null) && Setup.Turn())
+                float now = Time.unscaledTime;
+                if (now >= nextLook && model == null && Setup.Turn())
                 {
-                    nextLook = Time.unscaledTime + 3f;
+                    nextLook = now + 3f;
                     Find();
                 }
                 Transform t = me.transform;
                 Vector3 p = t.position;
-                // the presents: strap one on, fill the tank
-                foreach (Vector3 present in presents)
-                    if ((present - p).sqrMagnitude < 2.6f * 2.6f) { Worn = true; Fuel = Tank; }
+                // a jetpack item in the hand or a pocket: it is on (and not drawn where it is: it is on the back)
+                GearItems.Keep(now);
+                if (now >= nextCarryCheck)
+                {
+                    nextCarryCheck = now + 0.1f;
+                    Prop item = GearItems.Worn(me.GetComponent<PlayerCharacter>(), out int kind);
+                    Prop want = kind == 3 ? item : null;
+                    if ((want != null ? want.Pointer : IntPtr.Zero) != (hidden != null ? hidden.Pointer : IntPtr.Zero))
+                    {
+                        try { GearItems.Show(hidden, true); } catch (Exception) { }
+                        hidden = want;
+                        GearItems.Show(hidden, false);
+                    }
+                    if (want != null) { if (!fromItem) Diag.Event("jetpack: picked up"); Worn = true; Fuel = Tank; fromItem = true; }
+                    else if (fromItem) { fromItem = false; Worn = false; Diag.Event("jetpack: put down"); }
+                }
                 Wear(t);
                 if (!Worn) { State = "no jetpack"; InCalmAir = false; return; }
 

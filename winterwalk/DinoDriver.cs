@@ -12,8 +12,9 @@
 // sitting): it drops everything the player carries, in hand and in every pocket, where they stand, and a moment later
 // wakes them at the last tower they visited (The Tree's, the mine's, the airport's, the train's or the summit's; The
 // Tree's to begin with), and tells the host, which calls the dinosaur off.
-// They only come out at night (NightFrom to NightTo, by the game's clock): by day they keep out of sight, each one
-// appearing or vanishing only while no player is close enough to see it happen, and a chase still running at dawn ends.
+// They are out at every hour (NightFrom 0 to NightTo 24; the user, 2026-11-28: "make them appear at all times of
+// day"). With hours set to a window they keep out of sight outside it, each one appearing or vanishing only while no
+// player is close enough to see it happen, and a chase still running when the window closes ends.
 // For testing: ForceNight (1 night, 0 day, -1 the clock), TestNoise (noise a second added to this player's), Threshold, Peaceful (no chases), State, Last.
 using System;
 using System.Collections.Generic;
@@ -35,7 +36,7 @@ namespace WinterWalk
         public static bool Peaceful;                 // no chases (the companion can set it)
         public static float Noise;                   // read-only: this player's noise a second, lately
         public static string Tower = "The Tree";     // read-only: where this player wakes if caught
-        public static float NightFrom = 19f, NightTo = 6f;      // the hours the dinosaurs are out
+        public static float NightFrom = 0f, NightTo = 24f;      // the hours the dinosaurs are out (all day; they were 19 to 6)
         public static int ForceNight = -1;           // for testing: 1 night, 0 day, -1 the game's clock
         public static bool Night;                    // read-only: whether they are out
         public static int Heard;                     // read-only (host): noise reports heard
@@ -141,6 +142,18 @@ namespace WinterWalk
             return found;
         }
 
+        // whether the straight walk from a waypoint back to its home stays on land (a walk between two waypoints on the
+        // shore of a bay went 9 m under the sea, 2026-11-29)
+        static bool LandTo(Vector2 p, Vector2 home, float from)
+        {
+            for (int s = 1; s < 5; s++)
+            {
+                Vector2 q = Vector2.Lerp(p, home, s / 5f);
+                if (!GroundAt(q, from, out float y) || y < 1.5f) return false;
+            }
+            return true;
+        }
+
         static uint Hash(int a, int b)
         {
             uint h = (uint)(a * 73856093) ^ (uint)(b * 19349663) ^ 0x9E3779B9u;
@@ -157,7 +170,7 @@ namespace WinterWalk
                 uint h = Hash(index * 1000 + attempt, k);
                 float a = (h & 0xFFFF) / 65535f * Mathf.PI * 2f, r = d.radius * Mathf.Sqrt(((h >> 16) & 0xFFFF) / 65535f);
                 Vector2 p = d.home + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
-                if (GroundAt(p, d.ground, out float gy) && gy > 1.5f && Mathf.Abs(gy - d.ground) < 25f) { at = p; break; }
+                if (GroundAt(p, d.ground, out float gy) && gy > 1.5f && Mathf.Abs(gy - d.ground) < 25f && LandTo(p, d.home, d.ground)) { at = p; break; }
             }
             if (d.waypoints.Count > 64) d.waypoints.Clear();
             w = new Vector3(at.x, 0f, at.y);
@@ -514,6 +527,7 @@ namespace WinterWalk
         static bool IsNight()
         {
             if (ForceNight >= 0) return ForceNight == 1;
+            if (NightTo - NightFrom >= 24f) return true;      // all day (whatever the sky's clock says, or whether it has one yet)
             try
             {
                 Enviro.EnviroManager env = Enviro.EnviroManager.instance;
@@ -626,7 +640,7 @@ namespace WinterWalk
                 }
                 if (Time.unscaledTime < nextState) return;
                 nextState = Time.unscaledTime + 0.5f;
-                State = dinos.Count + " dinosaurs, " + outNow + " out (" + (Night ? "night" : "day") + "), " + chasing + " chasing" + (Peaceful ? " (peaceful)" : "") + (Present ? "" : " (no DinoControl: this PC runs them alone)");
+                State = dinos.Count + " dinosaurs, " + outNow + " out (" + (NightTo - NightFrom >= 24f ? "at every hour" : Night ? "night" : "day") + "), " + chasing + " chasing" + (Peaceful ? " (peaceful)" : "") + (Present ? "" : " (no DinoControl: this PC runs them alone)");
             }
             catch (Exception e)
             {

@@ -3425,7 +3425,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     seat.Transform.localPosition = new Vector3(0.42f * sgn, -Drop + 0.54f, -0.05f);
                     b.AddScript(seat, "PuzzleSeat");
                     seat.Set("PuzzleSeat", "pose", sgn < 0 ? 12 : 13);      // ChairliftLeft, ChairliftRight
-                    seat.Set("PuzzleSeat", "clickSize", new Vector3(0.7f, 0.7f, 0.7f));
+                    Kit.SeatClick(seat, 0.7f, 0.7f);
                     seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
                 }
             }
@@ -3569,7 +3569,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     seat.Transform.localPosition = new Vector3(0.36f * sgn, -Drop + 0.08f, -0.02f);
                     b.AddScript(seat, "PuzzleSeat");
                     seat.Set("PuzzleSeat", "pose", sgn < 0 ? 12 : 13);      // ChairliftLeft, ChairliftRight
-                    seat.Set("PuzzleSeat", "clickSize", new Vector3(0.6f, 0.6f, 0.6f));
+                    Kit.SeatClick(seat, 0.6f, 0.6f);
                     seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
                 }
             }
@@ -3749,28 +3749,38 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 go.AddComponent<MeshRenderer>().sharedMaterial = gear;
                 go.SetActive(false);
             }
-            // the racks: a rail on two posts with gear leaning on it, a pair either side of the way out of the gondola's
-            // top station, and a pair at each of the ski lift's stations (Winter Walk finds them all: "Ski Rack",
-            // "Ski Rack 2", ...)
+            // the stands: a low table either side of the way out of the gondola's top station and of each of the ski
+            // lift's stations (and by Big Air's, Slalom's and Downhill's huts), three pairs of skis on one and two boards
+            // on the other, for the taking. Whoever holds a pair has it on their feet (Winter Walk's SkiDriver), and gear
+            // left lying comes back to its place (DiscGolf). Until 2026-11-29 these were racks that put gear on whoever
+            // walked up to them (the user: "walk-up pickup should also be removed for skis and jetpacks").
             var rackMesh = new MeshBuilder();
+            Material gearItem = b.ShaderMaterial("BWM/Snowy", "Bare", m => m.SetFloat("_SnowLine", 2f));
+            Color[] skiColours = { new Color(0.85f, 0.12f, 0.1f), new Color(0.95f, 0.75f, 0.1f), new Color(0.15f, 0.6f, 0.3f) };
+            Color[] boardColours = { new Color(0.1f, 0.45f, 0.8f), new Color(0.6f, 0.2f, 0.7f) };
+            int standSkis = 0, standBoards = 0;
             void Racks(Vector2 centre, Vector2 outDir, int index)
             {
             Vector2 sideDir = new Vector2(outDir.y, -outDir.x);
             for (int which = 0; which < 2; which++)
             {
                 Vector2 at = centre + sideDir * (which == 0 ? -5f : 5f);
-                var foot = new Vector3(at.x - root.x, HeightAt(at) - root.y, at.y - root.z);
-                float rackYaw = Mathf.Atan2(sideDir.x, sideDir.y) * Mathf.Rad2Deg;
-                var rackAlong = new Vector3(sideDir.x, 0f, sideDir.y);
-                Kit.AddBox(rackMesh, foot - rackAlong * 1.1f, new Vector3(0.1f, 1.2f, 0.1f), new Color(0.4f, 0.28f, 0.18f), rackYaw);
-                Kit.AddBox(rackMesh, foot + rackAlong * 1.1f, new Vector3(0.1f, 1.2f, 0.1f), new Color(0.4f, 0.28f, 0.18f), rackYaw);
-                Kit.AddBox(rackMesh, foot + Vector3.up * 1.05f, new Vector3(0.08f, 0.08f, 2.4f), new Color(0.4f, 0.28f, 0.18f), rackYaw + 90f);
-                for (int n = 0; n < 4; n++)
-                    Kit.AddBox(rackMesh, foot + rackAlong * (-0.8f + n * 0.5f) + new Vector3(outDir.x, 0f, outDir.y) * 0.12f, which == 0 ? new Vector3(0.09f, 1.3f, 0.03f) : new Vector3(0.28f, 1.2f, 0.03f),
-                        which == 0 ? new Color(0.85f, 0.12f, 0.1f) : new Color(0.1f, 0.45f, 0.8f), rackYaw);
-                var mark = new GameObject((which == 0 ? "Ski Rack" : "Board Rack") + (index > 0 ? " " + (index + 1) : ""));
-                mark.transform.SetParent(b.Root.transform, false);
-                mark.transform.position = new Vector3(at.x, HeightAt(at) + 0.75f, at.y);
+                float ground = HeightAt(at);
+                var foot = new Vector3(at.x - root.x, ground - root.y, at.y - root.z);
+                float standYaw = Mathf.Atan2(outDir.x, outDir.y) * Mathf.Rad2Deg;      // its long side across the way out
+                var along = new Vector3(sideDir.x, 0f, sideDir.y);
+                Kit.AddBox(rackMesh, foot + Vector3.down * 0.3f, new Vector3(2.4f, 0.72f, 1.6f), new Color(0.4f, 0.28f, 0.18f), standYaw);
+                Kit.AddBox(rackMesh, foot + Vector3.up * 0.42f, new Vector3(2.5f, 0.05f, 1.7f), new Color(0.3f, 0.2f, 0.13f), standYaw);
+                int count = which == 0 ? 3 : 2;
+                for (int n = 0; n < count; n++)
+                {
+                    Vector3 p = foot + along * ((n - (count - 1) * 0.5f) * (which == 0 ? 0.36f : 0.5f)) + Vector3.up * 0.5f;
+                    Piece item = which == 0
+                        ? b.Item("Skis " + (++standSkis + 100), SummitDiscGolfPuzzle.SkisMesh(skiColours[n % 3]), gearItem, p.x, p.z, p.y, 3f, false)
+                        : b.Item("Snowboard " + (++standBoards + 100), SummitDiscGolfPuzzle.BoardMesh(boardColours[n % 2]), gearItem, p.x, p.z, p.y, 3f, false);
+                    item.Set("PuzzleItem", "savesOnReload", false);
+                    item.Transform.rotation = Quaternion.Euler(0f, standYaw, 0f);
+                }
             }
             }
             Vector2 faceDown = new Vector2(Mathf.Cos(SkiBearing), Mathf.Sin(SkiBearing));
@@ -3804,7 +3814,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 Racks(dhMid + dhSide * (dhHalf + 3f) + dhDown * 12f, -dhSide, 5);
                 Debug.Log($"[BWM] Downhill's racks: the pad is {Vector2.Dot(dhPad - dhMid, dhSide) - dhHalf:0.0} m off run 1's edge at along {dhAlong:0}");
             }
-            b.MeshPiece("Gear Racks", rackMesh.ToMesh(), gear, false);
+            b.MeshPiece("Gear Racks", rackMesh.ToMesh(), gear, true);
+            Debug.Log("[BWM] Winter Isle: " + standSkis + " pairs of skis and " + standBoards + " snowboards on stands");
 
             // piste furniture: orange marker poles down both edges of every run, slalom gates down the middle run
             // (red and blue flags alternately, set to one runSide then the other), a finish arch and a lodge at the foot

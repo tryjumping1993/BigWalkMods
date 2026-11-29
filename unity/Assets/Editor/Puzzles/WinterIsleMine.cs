@@ -1389,7 +1389,7 @@ public static class WinterIsleMine
                         seat.Transform.localPosition = new Vector3(0.42f * sx, -0.17f + 0.52f, bz + 0.04f);
                         b.AddScript(seat, "PuzzleSeat");
                         seat.Set("PuzzleSeat", "pose", sx < 0 ? 12 : 13);      // ChairliftLeft, ChairliftRight
-                        seat.Set("PuzzleSeat", "clickSize", new Vector3(0.6f, 0.7f, 0.6f));
+                        Kit.SeatClick(seat, 0.6f, 0.6f);
                         // (only 0.12 m up, not Kit.SeatUp: the timber sets' beams cross the tunnel 1.37 m above the floor, and
                         // with the full 0.45 every beam went through the rider's head. The body sits into the cushion a little.)
                         seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, 0.12f, 0f));

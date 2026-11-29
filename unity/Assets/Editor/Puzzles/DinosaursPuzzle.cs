@@ -18,16 +18,21 @@ public sealed class DinosaursPuzzle : PuzzleDef
     public override Vector2? FixedSite => WinterIslePuzzle.Plaza;
 
     // home (world x, z), how far it wanders, species: 0 long-neck, 1 plated, 2 three-horned
+    // (2026-11-29, the user: "fix the dinosaurs and make them appear at all times of day"; they could not find them:
+    // the homes were spread over the far shelves and woods, and they came out only from 19 h to 6 h. Now all eight live
+    // on the open lowland within 700 m of the plaza, by the lake, the lodge, the airport and the hamlet.)
     public static readonly (Vector2 at, float radius, int kind)[] Homes =
     {
-        (new Vector2(-1000f, -1110f), 55f, 0),      // the lowland west of the lake
-        (new Vector2(-1240f, -1160f), 50f, 1),      // the shelf below Northwest
-        (new Vector2(-1450f, -1230f), 45f, 2),      // the central ridge
-        (new Vector2(-1150f, -1600f), 50f, 1),      // the forest between the runs and the east lowland
-        (new Vector2(-1700f, -2350f), 45f, 0),      // the south shore, between South Shore and Seal Point
-        (new Vector2(-1255f, -2150f), 45f, 2),      // the slopes above South Shore (moved from -1180, -2200 on 2026-11-22: Bell Ringers' churchyard came within 39 m of its edge; now 98 m from every site)
-        (new Vector2(-1560f, -930f), 40f, 1),       // the north flank above North Shore
-        (new Vector2(-2860f, -1420f), 40f, 0),      // the far west, by Cirque Gate
+        // (each 45 m or more from the sea and the lake, its ground under 12 m of relief across its round: the first of these
+        // stood on the lake's shore and on the sea floor off the headland, and a long-neck was seen walking 9 m under water)
+        (new Vector2(-740f, -1050f), 30f, 0),       // above the lake's south shore
+        (new Vector2(-610f, -965f), 35f, 1),        // the meadow between the hamlet and the lake
+        (new Vector2(-510f, -950f), 40f, 0),        // the headland's high ground east of the lake
+        (new Vector2(-960f, -1215f), 35f, 2),       // the east lowland, by its railway station
+        (new Vector2(-1015f, -1590f), 35f, 1),      // by the lodge and the ski lift
+        (new Vector2(-890f, -1605f), 40f, 0),       // north of the airport's runway
+        (new Vector2(-1020f, -1150f), 35f, 2),      // the lowland west of the lake
+        (new Vector2(-700f, -1230f), 35f, 1),       // between the lake and Whiteout Maze
     };
     static readonly string[] Species = { "Longneck", "Plated", "Horned" };
 

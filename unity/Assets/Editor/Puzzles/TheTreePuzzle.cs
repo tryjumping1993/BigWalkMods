@@ -100,12 +100,16 @@ public sealed class TheTreePuzzle : PuzzleDef
             b.MeshPiece("Presents", presents.ToMesh(), bare, false);
         }
 
-        // ---- three jetpacks among the presents: each a jetpack standing in an opened box, its lid leaning beside it.
-        //      Walking up to one straps a jetpack on (Winter Walk's JetpackDriver finds them by name: "Jetpack Present",
-        //      "Jetpack Present 2", ...) and fills its tank. The model Winter Walk hangs on a player's back is kept
-        //      hidden here as "Jetpack Model" ----
+        // ---- jetpacks among the presents: two in each of three opened boxes, its lid leaning beside it, to pick up.
+        //      Whoever holds one wears it (Winter Walk's JetpackDriver finds them by name: "Jetpack 1", "Jetpack 2", ...),
+        //      and one left lying comes back to its box (DiscGolf). Until 2026-11-29 walking up to a box strapped one on
+        //      (the user: "walk-up pickup should also be removed for skis and jetpacks"). The model Winter Walk hangs on a
+        //      player's back is kept hidden here as "Jetpack Model" ----
         {
             var opened = new MeshBuilder();
+            var model = new MeshBuilder();
+            AddJetpack(model, Vector3.zero, 0f);
+            int jetpacks = 0;
             for (int i = 0; i < 3; i++)
             {
                 float a = Mathf.PI * 0.5f + 2f * Mathf.PI * i / 3f + 0.35f, r = 7.4f;
@@ -116,12 +120,14 @@ public sealed class TheTreePuzzle : PuzzleDef
                 Kit.AddBox(opened, at, new Vector3(1.0f, 0.35f, 0.8f), paper, facing);                                      // the box, opened
                 Kit.AddBox(opened, at + turn * new Vector3(0f, 0f, 0f), new Vector3(1.02f, 0.36f, 0.1f), Gold, facing);    // its ribbon
                 Kit.AddBox(opened, at + turn * new Vector3(0.85f, 0f, 0.1f), new Vector3(1.0f, 0.06f, 0.8f), paper, facing + 18f);      // the lid, on the snow beside it
-                AddJetpack(opened, at + Vector3.up * 0.3f, facing);
-                Piece marker = b.Empty(i == 0 ? "Jetpack Present" : "Jetpack Present " + (i + 1), at.x, at.z, 1f, false);
+                foreach (float side in new[] { -0.25f, 0.25f })
+                {
+                    Vector3 p = at + turn * new Vector3(side, 0f, 0f) + Vector3.up * 0.3f;      // (the model's origin is its foot)
+                    Piece jetItem = b.Item("Jetpack " + (++jetpacks), model.ToMesh(), bare, p.x, p.z, p.y, 4f, false).Set("PuzzleItem", "savesOnReload", false);      // (a mesh each: a piece's mesh is saved under its name)
+                    jetItem.Transform.rotation = Quaternion.Euler(0f, facing, 0f);
+                }
             }
-            b.MeshPiece("Jetpack Presents", opened.ToMesh(), bare, false);
-            var model = new MeshBuilder();
-            AddJetpack(model, Vector3.zero, 0f);
+            b.MeshPiece("Jetpack Presents", opened.ToMesh(), bare, true);
             var models = new GameObject("Jetpack Models");
             models.transform.SetParent(b.Root.transform, false);
             var jet = new GameObject("Jetpack Model");

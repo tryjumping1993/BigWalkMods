@@ -99,6 +99,17 @@ dr.regular_polygon((px, pz, 20), 5, rotation=180, fill=(240, 200, 40, 255), outl
 if os.path.exists(os.path.join(REPO, "unity", "Land", "WinterIsle.mine")):
     mx, mz = [float(v) for v in open(os.path.join(REPO, "unity", "Land", "WinterIsle.mine")).read().split()[:2]]
     px, pz = P(mx, mz); dr.rectangle([px - 13, pz - 13, px + 13, pz + 13], fill=(40, 40, 45, 255), outline=(255, 255, 255, 255), width=3)
+# Island Gear's stations and gear posts (its build writes unity/Land/GearStations.txt): an orange square with a white
+# cross, bigger for a full station, so the map says where to find tools (2026-11-29)
+gear_file = os.path.join(REPO, "unity", "Land", "GearStations.txt")
+if os.path.exists(gear_file):
+    for row in open(gear_file):
+        if row.startswith("#") or not row.strip(): continue
+        gx, gz, kind = row.split()[:3]
+        px, pz = P(float(gx), float(gz)); r = 12 if kind == "station" else 8
+        dr.rectangle([px - r, pz - r, px + r, pz + r], fill=(235, 120, 30, 255), outline=(255, 255, 255, 255), width=2)
+        dr.line([px - r * 0.6, pz, px + r * 0.6, pz], fill=(255, 255, 255, 255), width=3)
+        dr.line([px, pz - r * 0.6, px, pz + r * 0.6], fill=(255, 255, 255, 255), width=3)
 f = font(64); dr.text((40, 30), "WINTER ISLE", fill=(255, 255, 255, 255), font=f)
 border = 10
 dr.rectangle([0, 0, w - 1, h - 1], outline=(214, 190, 60, 255), width=border)
@@ -116,7 +127,8 @@ for i, n in enumerate(order):
     kd.text((w + 66, y + 1), n, fill=(235, 235, 235, 255), font=f)
 y = 84 + len(order) * 34 + 14
 for label in ("green triangle: The Tree (plaza)", "gold star: the summit", "dark square: mine tower", "red line: gondola", "white line: causeway",
-              "dark red line: railway (dashed in tunnels)", "white squares: railway stations", "grey strip: airport runway", "brown strip: summit airstrip", "white diamonds: lookouts"):
+              "dark red line: railway (dashed in tunnels)", "white squares: railway stations", "grey strip: airport runway", "brown strip: summit airstrip", "white diamonds: lookouts",
+              "orange crosses: gear stations and posts (tools to take)"):
     kd.text((w + 24, y), label, fill=(200, 205, 215, 255), font=font(20)); y += 26
 sheet.convert("RGB").save(os.path.join(REPO, "docs", "winter-isle-map.png"))
 print("wrote the map:", len(order), "puzzles")

@@ -796,7 +796,7 @@ public static class WinterIsleRail
                             // train seat poses (14..18) put the body half a metre lower: riders sat inside the bench with
                             // only the head above it (seen in the recording of 2026-11-28)
                             seat.Set("PuzzleSeat", "pose", 0);
-                            seat.Set("PuzzleSeat", "clickSize", new Vector3(0.7f, 0.7f, 0.7f));
+                            Kit.SeatClick(seat, 0.8f, 0.7f);
                             seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
                         }
                 }

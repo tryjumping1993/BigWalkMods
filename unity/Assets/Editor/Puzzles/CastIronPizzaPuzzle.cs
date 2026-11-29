@@ -314,7 +314,7 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
         seat.Transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         b.AddScript(seat, "PuzzleSeat");
         seat.Set("PuzzleSeat", "pose", 0);
-        seat.Set("PuzzleSeat", "clickSize", new Vector3(0.6f, 0.6f, 0.6f));
+        Kit.SeatClick(seat, 0.6f, 0.6f);
         seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
     }
     // a marker for Winter Walk's RoomLights: colour (sRGB hex), range, intensity

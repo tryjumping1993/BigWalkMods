@@ -17,6 +17,11 @@
 // Discs do not run out. The host lays a disc back in its place on the rack when it has lain still for RestSeconds
 // with nobody within NobodyWithin of it, and at once (the one furthest from every player) when someone stands at an
 // empty rack.
+//
+// Other island things come back the same way (2026-11-29, the user: "make items more abundant across the island and
+// easier to find"): skis and boards to their stands, jetpacks to their presents, and Island Gear's tools (its Vanilla
+// Items, named "<station> Gear n" and "<place> Gear Post n") to their stations, after RestSeconds lying with nobody
+// within NobodyWithin. Not the backpacks and belts, which hang on hooks.
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -51,7 +56,8 @@ namespace WinterWalk
         sealed class Disc
         {
             public BigPuzzleSDK.PuzzleItem item; public Prop prop; public Rigidbody rb; public string name; public Vector3 home;
-            public bool flies = true;        // a disc; false for the summit's skis and boards, which only come back to their stand
+            public BigPuzzleSDK.PuzzleVanillaItem vitem;      // (Island Gear's tools: the game's own items, not the SDK's Items)
+            public bool flies = true;        // a disc; false for skis, boards, jetpacks and tools, which only come back to their place
             public int mode;                 // 0 lying, 1 held, 2 just let go, 3 flying
             public float since, turn, lastYaw; public bool yawKnown;
             public N3 n, expect, start, heading; public float spin, spinAngle, flown, top; public int steps;
@@ -61,7 +67,7 @@ namespace WinterWalk
         readonly List<Disc> discs = new List<Disc>();
         readonly List<Basket> baskets = new List<Basket>();
         readonly List<N3> players = new List<N3>();
-        static PropertyInfo gameProp;
+        static PropertyInfo gameProp, vanillaProp;
         float nextScan, nextSlow;
         N3 rack, firstBasket;
 
@@ -77,6 +83,18 @@ namespace WinterWalk
             return gameProp != null && item != null ? gameProp.GetValue(item) as Prop : null;
         }
 
+        internal static Prop PropOf(BigPuzzleSDK.PuzzleVanillaItem item)
+        {
+            if (vanillaProp == null) vanillaProp = AccessTools.Property(typeof(BigPuzzleSDK.PuzzleVanillaItem), "GameProp");
+            return vanillaProp != null && item != null ? vanillaProp.GetValue(item) as Prop : null;
+        }
+
+        // Island Gear's tools that come back to their station (not those on hooks)
+        static bool StationTool(string n)
+        {
+            return n.Contains(" Gear ") && !n.EndsWith("Backpack", StringComparison.Ordinal) && !n.EndsWith("Belt", StringComparison.Ordinal);
+        }
+
         void Scan()
         {
             discs.Clear(); baskets.Clear();
@@ -85,13 +103,24 @@ namespace WinterWalk
                 if (item == null) continue;
                 string n = item.gameObject.name;
                 bool disc = n.StartsWith("Frisbee", StringComparison.Ordinal), basket = n.StartsWith("Disc Golf Basket", StringComparison.Ordinal);
-                bool gear = n.StartsWith("Skis", StringComparison.Ordinal) || n.StartsWith("Snowboard", StringComparison.Ordinal);
+                bool gear = GearItems.KindOf(n) != 0;
                 if (!disc && !basket && !gear) continue;
                 Prop prop = PropOf(item);
                 if (prop == null || prop.rb == null) continue;
                 if (gear) discs.Add(new Disc { item = item, prop = prop, rb = prop.rb, name = n, home = item.transform.position, flies = false });
                 else if (disc) discs.Add(new Disc { item = item, prop = prop, rb = prop.rb, name = n, home = item.transform.position });
                 else baskets.Add(new Basket { prop = prop, rb = prop.rb, name = n, at = V(item.transform.position) });
+            }
+            int tools = 0;
+            foreach (BigPuzzleSDK.PuzzleVanillaItem item in FindObjectsOfType<BigPuzzleSDK.PuzzleVanillaItem>())
+            {
+                if (item == null) continue;
+                string n = item.gameObject.name;
+                if (!StationTool(n)) continue;
+                Prop prop = PropOf(item);
+                if (prop == null || prop.rb == null) continue;
+                discs.Add(new Disc { vitem = item, prop = prop, rb = prop.rb, name = n, home = item.transform.position, flies = false });
+                tools++;
             }
             if (discs.Count == 0) return;
             discs.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
@@ -101,7 +130,7 @@ namespace WinterWalk
             foreach (Disc d in discs) if (d.flies) { rack += V(d.home); real++; }
             if (real > 0) rack /= real;
             firstBasket = baskets.Count > 0 ? baskets[0].at : rack + new N3(0f, 0f, 10f);
-            Plugin.L.LogInfo("Winter Walk: disc golf: " + discs.Count + " discs, " + baskets.Count + " baskets");
+            Plugin.L.LogInfo("Winter Walk: disc golf: " + real + " discs, " + baskets.Count + " baskets; " + (discs.Count - real - tools) + " gear items and " + tools + " station tools come back to their places");
         }
 
         // ---- baskets stand up ----
@@ -257,17 +286,17 @@ namespace WinterWalk
             {
                 float now = Time.unscaledTime, dt = Time.fixedDeltaTime;
                 if (Mirror.NetworkClient.localPlayer == null) { State = "no player"; return; }
-                bool stale = false;
-                foreach (Disc d in discs) if (d.item == null || d.prop == null || d.rb == null) { stale = true; break; }
-                if (stale || (discs.Count == 0 && now >= nextScan && Setup.Turn())) { nextScan = now + 5f; Scan(); }
-                if (discs.Count == 0) { State = "no discs in the loaded packs"; return; }
-
                 bool slow = now >= nextSlow;
                 if (slow) nextSlow = now + 0.2f;
+                bool stale = false;
+                if (slow) foreach (Disc d in discs) if ((d.item == null && d.vitem == null) || d.prop == null || d.rb == null) { stale = true; break; }
+                if ((stale && now >= nextScan) || (discs.Count == 0 && now >= nextScan && Setup.Turn())) { nextScan = now + 5f; Scan(); }
+                if (discs.Count == 0) { State = "no discs in the loaded packs"; return; }
                 int flying = 0, held = 0;
                 foreach (Disc d in discs)
                 {
                     if (!d.flies) continue;
+                    if (d.rb == null) { d.mode = 0; continue; }      // (gone in a pack reload: found again at the next scan)
                     if (d.mode == 3) { Fly(d, dt); if (d.mode == 3) flying++; continue; }
                     if (d.mode == 0) { if (slow && Held(d.prop)) { d.mode = 1; d.yawKnown = false; d.restSince = -1f; } continue; }
                     if (d.mode == 1)
@@ -345,9 +374,10 @@ namespace WinterWalk
         void Home(Disc d, string why)
         {
             d.restSince = -1f;
-            d.item.SendTo(d.home + Vector3.up * 0.05f);
+            if (d.item != null) d.item.SendTo(d.home + Vector3.up * 0.05f);
+            else if (d.vitem != null) d.vitem.SendTo(d.home + Vector3.up * 0.05f);
             d.rb.rotation = Quaternion.identity;
-            Diag.Event((d.flies ? "disc golf: " : "ski gear: ") + d.name + " back in its place (" + why + ")");
+            Diag.Event((d.flies ? "disc golf: " : "island item: ") + d.name + " back in its place (" + why + ")");
         }
     }
 }

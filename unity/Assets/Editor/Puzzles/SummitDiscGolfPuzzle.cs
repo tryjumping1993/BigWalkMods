@@ -62,7 +62,7 @@ public sealed class SummitDiscGolfPuzzle : PuzzleDef
     }
 
     // A pair of skis lying flat, tips towards +z: two planks with turned-up tips and a binding each
-    static Mesh SkisMesh(Color colour)
+    internal static Mesh SkisMesh(Color colour)
     {
         var mb = new MeshBuilder();
         foreach (float x in new[] { -0.09f, 0.09f })
@@ -76,7 +76,7 @@ public sealed class SummitDiscGolfPuzzle : PuzzleDef
     }
 
     // A snowboard lying flat, nose towards +z
-    static Mesh BoardMesh(Color colour)
+    internal static Mesh BoardMesh(Color colour)
     {
         var mb = new MeshBuilder();
         Kit.AddBox(mb, new Vector3(0f, 0f, 0f), new Vector3(0.27f, 0.02f, 1.2f), colour);

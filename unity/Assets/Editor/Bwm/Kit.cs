@@ -515,7 +515,7 @@ namespace Bwm
                 seat.Transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 b.AddScript(seat, "PuzzleSeat");
                 seat.Set("PuzzleSeat", "pose", 0);
-                seat.Set("PuzzleSeat", "clickSize", new Vector3(0.6f, 0.6f, 0.6f));
+                SeatClick(seat, 0.6f, 0.6f);
                 seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, SeatUp, 0f));
             }
             var lamp = new GameObject("Room Light Cabin " + name + " FFC98A 7.0 1.7");
@@ -618,6 +618,17 @@ namespace Bwm
 
         // A colour for a face under cover: BWM/Snowy puts no snow where the vertex colour's alpha is 0
         public static Color Dry(Color c) => new Color(c.r, c.g, c.b, 0f);
+
+        // A seat's click box (the SDK's PuzzleSeat clickCenter and clickSize, in the seat's own space, its top at 0):
+        // standing clear over the seat's own solid parts, from 0.1 m to 1 m over its top, where a player looking at the
+        // seat aims. A 0.6 m box about the seat's top lay half inside the seat's collider, and the game's reach found it
+        // only in a narrow band of steep looks down (players could not sit, 2026-11-25; Winter Walk's SeatAssist, which
+        // sat whoever pressed use near a seat, covered for it until 2026-11-29)
+        public static void SeatClick(Piece seat, float width = 0.8f, float depth = 0.8f)
+        {
+            seat.Set("PuzzleSeat", "clickCenter", new Vector3(0f, 0.55f, 0f));
+            seat.Set("PuzzleSeat", "clickSize", new Vector3(width, 0.9f, depth));
+        }
 
         // A box swept along a run of points (a shed's walls, a hood's roof): across from x0 to x1 along each point's
         // level right, and from bottom[k] to top[k] at point k. Each point's right is the mitre of the two segments that

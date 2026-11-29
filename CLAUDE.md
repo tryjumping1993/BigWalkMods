@@ -404,13 +404,29 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   nothing while it moved (Riders seats whoever stands in a mantrip as it sets off): park test players in the lower
   grotto. The real lights at the junction (room lights within 70 m, the mine's lamp pool) follow the player's own
   camera, so stills taken there with the player elsewhere show the mine's surfaces black.
-- **Skiing** (`winterwalk\SkiDriver.cs`): walking up to a rack (any object named "Ski Rack..." or "Board Rack..."
-  beside the first) puts gear on; on anything whose collider is named "Piste Sheet" the player glides, steering by
+- **Skiing** (`winterwalk\SkiDriver.cs`): picking up a pair of skis or a board (items "Skis n" / "Snowboard n", on
+  stands of a table and a few pairs where the racks were: the gondola's top, both ends of each lift, the lodge,
+  Downhill's pad; and at the summit) puts them on for as long as they are held; put down, they are off. Walking up to
+  a rack put gear on until 2026-11-29 (the user: "walk-up pickup should also be removed for skis and jetpacks"). On
+  anything whose collider is named "Piste Sheet" the player glides, steering by
   where they look; past a kicker's lip they fly (gravity, until the sheet comes back up). The island's sheet, its
   terrain park's kickers and Big Air's kicker all carry that name (give the mesh asset another name: `MeshPiece`
   saves meshes by piece name, and a second "Piste Sheet" asset replaces the first). The ski lift (lodge to the bench
   at the tree line) is a second `GondolaDriver`, set up by `ConfigureLift`, and opens with the gondola; its state is
-  `GondolaDriver.LiftState`. Other players' gear is not shown.
+  `GondolaDriver.LiftState`.
+- **Other players' gear** (`winterwalk\OtherGear.cs`): every PC looks at every `PlayerCharacter`'s hand
+  (`hands.heldProp`) four times a second, and for a jetpack also its pockets (`prop.currentHome.parentCharacter`: a
+  belt or backpack holding one counts as wearing it). A held "Skis n", "Snowboard n" or "Jetpack n" is hidden and the
+  gear model drawn on that player instead (skis under the feet turned the way they move, a jetpack on the back, flames
+  while they rise faster than `FlameRise` 5.5 m/s or speed up upwards by over `FlameAccel` 3 m/s squared: nothing new is
+  sent). `GearItems` (same file) is the list of gear items SkiDriver, JetpackDriver and OtherGear share. **An item's
+  model is under its prop's "Kernal"** (`VanillaItem/Kernal/cowbell/cowbell_large_bell`), which the game moves into the
+  holder's hand while it is held: hiding the prop's own children left a held jetpack in view, so `GearItems.Show` hides
+  the kernal's renderers too (and checks every frame that they stay off). For tests: `tools\record\seattest.py`-style
+  pick-ups (stand 1.1 m off, look 10 to 55 degrees down until the companion's `use` says "prop yes", press use); a full
+  hand picks up nothing, and a long teleport (hundreds of metres) drops what is held, a short one does not.
+  `OtherGear.TestSelf` draws this PC's own player through the others' path (the drivers' own models are switched off
+  meanwhile), `State` says who wears what.
 - **Scripts in PuzzleScripts run inside the game (IL2CPP):** engine methods the game never calls are stripped, so
   `GetComponentsInChildren<T>(bool)` / `GetComponentInChildren<T>(bool)` throw MissingMethodException there
   (GlassBoothTileReset failed every frame, ConsoleShuffle never dealt). Walk children with `BwmFind`
@@ -475,9 +491,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
 - **Disc golf and the summit's ski stand** (`winterwalk\DiscGolf.cs`, the Summit Disc Golf pack): baskets nobody holds
   are stood upright and cannot tip; a "Frisbee nn" let go at 3 m/s or more is flown as a disc (lift, drag, and the roll
   that makes a throw turn then fade; the game's throw speed times `Power` 1.5, the thrower's turning as they let go
-  tilts it) by whichever PC simulates its body, until it hits something; the host lays discs, "Skis n" and
-  "Snowboard n" back in their places after `RestSeconds` 30 lying with nobody within 30 m. A pair of skis or a board
-  in the hand is on the feet (SkiDriver, no time limit; the walk-up racks still work, 20 s off the piste). Every
+  tilts it) by whichever PC simulates its body, until it hits something; the host lays discs, "Skis n",
+  "Snowboard n", "Jetpack n" and Island Gear's tools (its Vanilla Items named "... Gear n" and "... Gear Post n", not
+  the backpacks and belts on hooks) back in their places after `RestSeconds` 30 lying with nobody within 30 m. Every
   throw and landing is logged ("disc golf: ..."): the game's real throw speed is not yet known. Test (host):
   `DiscGolf.TestThrow` m/s with `TestPitch`, `TestBank`, `TestYaw` (-90 throws off the terrace: 20 m/s flew 67 m).
   The summit's crest stands about 4 m up through the terrace's head between the tee and the baskets (seen 2026-11-24).
@@ -490,8 +506,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   or taken from a plinth, each tower's count, and when the SDK's flag and the slot disagree.
 - **Getting unstuck** (`winterwalk\Unstuck.cs`): a player pushing to move or jump for 3 s without moving, on ground
   too steep to use or held up off it, is set down on the game's last safe position or the nearest open spot.
-- **Jetpacks** (`winterwalk\JetpackDriver.cs`): walking up to one of the opened presents under The Tree ("Jetpack
-  Present...") straps a jetpack on (it never runs out of fuel); jump, let go, press jump again in the air and it fires
+- **Jetpacks** (`winterwalk\JetpackDriver.cs`): six items "Jetpack 1".."6" lie in three opened presents under The
+  Tree; picking one up straps it on (worn while held or in a belt or backpack, drawn on the back, the item itself
+  hidden; it never runs out of fuel). Walking up to a present strapped one on until 2026-11-29. Jump, let go, press jump again in the air and it fires
   while held. Jump is read from Rewired (the game's input) by the action named with "jump", else the space bar.
   Firing climbs at up to 8 m/s and pushes the way the camera looks at `Push` 16 m/s squared up to `MaxAcross` 24 m/s
   (seven times a sprint; the user, 2026-11-24: "move the player faster in general (i.e., in the forward direction)");
@@ -503,12 +520,21 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   keeps only the speed that is left, and inside Calm Air no more than a sprint's 3.5 m/s (`CalmDrift`), or coasting
   in at 24 m/s would carry them over a puzzle's walls. `game 'set?path=WinterWalk.JetpackDriver.Worn&value=true'`
   puts one on, `TestFire` fires it without a controller, `TestStick` (1 or -1) is the stick, `Speed` the flight's
-  speed; `Up`, `Back` and `Scale` move the worn model live. Other players' jetpacks are not shown. Flown with these:
+  speed; `Up`, `Back` and `Scale` move the worn model live (OtherGear uses the same three). Flown with these:
   24 m/s in 2.2 s, a stop in 1.5 s with the stick back, 24 m/s kept through the fall, 3.5 m/s on entering the
   Whiteout Maze's Calm Air, an ordinary jump afterwards with no speed left over.
 - **Island Gear** (`IslandGearPuzzle.cs`, a scenery pack): five stations of the game's own tools (binoculars,
   walkie-talkies, megaphone, torches, GPS, map, compass, laser, night vision, a backpack and belt on hooks), at
-  the landing, the plaza, the summit, the lodge and the mining yard. Items are not saved: a reload resets them.
+  the landing, the plaza, the summit, the lodge and the mining yard, each with a 7 m striped mast and banner. Items are
+  not saved: a reload resets them. **Gear posts** (the user, 2026-11-28: "make items more abundant across the island and
+  easier to find"): a crate of a torch, a walkie-talkie, binoculars and a map under a 9 m red and white mast with a green
+  banner and a lamp lit at night, by every railway and mine station and the lift's top (none within 60 m of other gear),
+  and along the trails wherever a lamp of the island's (`WinterIsle.lamps`: its lanterns stand along every path 38 to
+  120 m apart) is more than 150 m from gear (`Cover`): 39 posts on 2026-11-29, 9 lamps in 10 within 121 m of gear, the
+  furthest 210 m (three by the south Lookout have no clear ground for one). Posts keep off other puzzles' sites. The
+  build writes `unity\Land\GearStations.txt`, which `tools\islemap.py` draws on the game's map as orange crosses (so:
+  build IslandGear, run islemap.py, build IslandGear again). Lying tools come back to their crate after 30 s with nobody
+  near (DiscGolf). At the plaza, Very High, uncapped: 126.2 fps with every SDK item, 126.4 with all switched off.
   **Firework posts** (the user, 2026-11-24: "fire-work stations similar to the base game", for a lost player to show the
   others where they are): 13 of them, one beside each gear station and one on the flat of each of the railway's eight
   stations out from the plaza (`FireworkPost`). Each is the SDK's Firework Launcher (the game's Flare Run launcher) on
@@ -664,9 +690,14 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   were spread out from the plaza on 2026-11-21 (four stay there as the hub); `WinterIslePuzzle.FormerSites` keeps their
   old places as coast guards, so the coast (and the railway beside it) did not move. Every island puzzle has a FixedSite.
 - **Dinosaurs** (`DinosaursPuzzle.cs`, a scenery pack; `winterwalk\DinoDriver.cs`; `unity\Assets\PuzzleScripts\DinoControl.cs`):
-  eight friendly dinosaurs (long-necks, plated, horned; Christmas hats and scarves) wander round homes (`Homes`), only at
-  night (`NightFrom` 19 h to `NightTo` 6 h; by day they keep out of sight, showing or hiding only with no player within
-  60 m, and a chase ends at dawn; `ForceNight` for tests). Each PC
+  eight friendly dinosaurs (long-necks, plated, horned; Christmas hats and scarves) wander round homes (`Homes`) at every
+  hour (the user, 2026-11-29: "fix the dinosaurs and make them appear at all times of day"; players could not find
+  them: they came out only from 19 h to 6 h, on homes spread over the far shelves and woods). The homes are now on open
+  lowland within 900 m of the plaza (above the lake, the hamlet's meadow, the headland, the lodge, the east lowland's
+  station), each 45 m or more from water; a waypoint counts only if the straight walk from it back home stays on land
+  (`LandTo`: the first homes stood on the lake's shore and the sea floor, and a long-neck walked 9 m under the sea). All
+  eight seen by day on 2026-11-29; at midnight the game's night shows nothing unlit, them included.
+  `NightFrom` 0 and `NightTo` 24 keep them out; a narrower window brings the old night-only behaviour back. Each PC
   measures its own player's noise (voice loudness from the game's lips, x3 through a megaphone; sprinting, jumping,
   waving, a cowbell) and reports it to the host through DinoControl; past `Threshold` of heard noise (fading to 40 m,
   settling with time) a dinosaur chases the noisiest player at 95 % of the game's sprint speed (`tunings.forwardSprintSpeed`,
@@ -1055,7 +1086,17 @@ fix (needs a second hosting in one game session and five gourds), anything with 
   leave its visibility alone unless they ask.
 - Nothing has been tested with two players. In particular: a standing rider as other players see them (`Riders`
   moves only this PC's player), and seats clicked by a player who is not the host.
-- **Sitting down** (`winterwalk\SeatAssist.cs`, 2026-11-25; the user: "players still can't sit in seats", host too): a PuzzleSeat is clicked on an unseen box on the seat, which the game's reach finds only in a narrow band (at a pizzeria chair: from 0.9 m only with the view 73 degrees down, from 1.3 m at 54 and 73, never looking at the chair's back). Every earlier test aimed by script until the box was found. Now, when use is pressed and the game's reach has nothing (no target, no item), hands empty, not seated, the nearest free seat within `Reach` 1.8 m of the camera and roughly in view (`Cone`; anywhere in front within `Near` 0.9 m) takes the player, by `CmdEnterPose` as Riders does. Tested as host at a table chair (sat from 17 degrees down at 1.3 m) and from a coach's aisle looking level; `SeatAssist.Off`, `State`, `TestUse`. Not tested: a joiner (the command goes to the host). The helper reads Rewired's action "use", which does not exist at the title screen: ask for input actions only in a walk. An F8 mark looking down at a red shape between two arms is the player's own body, not a seat. Never rewrite this file with PowerShell 5's Get-Content/Set-Content: it reads UTF-8 as ANSI and every dash comes back as mojibake.
+- **Sitting down** (the game's own click; the user, 2026-11-25: "players still can't sit in seats"; 2026-11-28: remove
+  the auto-seating): a PuzzleSeat is clicked on an unseen box (`clickCenter`, `clickSize`). Ours were 0.6 m cubes about
+  the seat's top, half inside its collider, and the game's reach found them only in a narrow band of steep looks down.
+  `Kit.SeatClick` now stands the box clear over the seat, 0.1 to 1.0 m above its top and 0.6 to 0.8 m across, at every
+  seat (cabins, the pizzeria, coaches, gondola cabins, lift chairs, mantrips). Players' eyes are about level with it, so
+  a level look or one 30 degrees down sits them. `tools\record\seattest.py` (Winter Walk's SeatAssist off; it was
+  deleted on 2026-11-29) tried a pizzeria chair, a cabin seat and a coach seat with the game's input from 0.9, 1.3 and
+  1.8 m in front, level, 30 and 60 degrees down, and from the other three sides at 1.3 m: 12, 11 and 10 of 15 sat;
+  every level or 30-degree look from 0.9 or 1.3 m in front sat, only 60 degrees down (the floor short of the seat) and
+  some looks from 1.8 m missed. SeatAssist (a use near a seat with nothing under the crosshair sat the player) is gone.
+  An F8 mark looking down at a red shape between two arms is the player's own body, not a seat.
 - A seat is clicked from within about 2 m (the game's reach): from 2.6 m the test player's `use` did nothing, from
   1.4 m it sat. Beside a mantrip that means standing right at its side.
 - Sea cliffs carry big smooth white sheets where the ground shader's "gully" snow lies on 58 degree faces (seen from

@@ -64,6 +64,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<TowerLog>();
             ClassInjector.RegisterTypeInIl2Cpp<Teleporter>();
             ClassInjector.RegisterTypeInIl2Cpp<DiscGolf>();
+            ClassInjector.RegisterTypeInIl2Cpp<OtherGear>();
             var go = new GameObject("WinterWalk");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.hideFlags = HideFlags.HideAndDontSave;
@@ -94,6 +95,7 @@ namespace WinterWalk
             go.AddComponent<TowerLog>();      // gourds placed on and taken from the towers' plinths, for the debug log
             go.AddComponent<Teleporter>();    // the pads to Cast Iron Pizza and back
             go.AddComponent<DiscGolf>();      // baskets that stand up, discs that fly like discs and come back to the rack
+            go.AddComponent<OtherGear>();     // skis, boards and jetpacks drawn on the other players who wear them
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));
         }
     }
@@ -223,7 +225,6 @@ namespace WinterWalk
             using var diag = Diag.Time("sky");
             SunShadows();
             JoinFlood.Tick(Time.unscaledTime);
-            SeatAssist.Tick(Time.unscaledTime);
             CrystalDriver.Tick(Time.unscaledTime);
             SkyCube();
             try

@@ -1,14 +1,14 @@
 // Winter Walk: skiing and snowboarding on the great mountain's pistes.
 //
 // The game moves its players itself, so a slippery surface does nothing. This glides this PC's own player
-// instead. Walking up to a rack ("Ski Rack" / "Board Rack", by the gondola's top station) puts skis or a board on:
-// a model from the island's pack ("Gear Models") is hung under the player. On a piste (the unseen "Piste Sheet"
-// from the pack) a player with gear on runs downhill: gravity along the slope speeds them up, they steer by
-// where they look, turning across the fall line scrubs speed, and looking uphill brakes. Skis turn faster and
-// run faster; a board carves wider. Off the piste the gear comes off after a few seconds.
+// instead. Picking up a pair of skis or a board (items named "Skis n" / "Snowboard n", on stands by the lifts and the
+// huts and at the summit) puts them on: a model from the island's pack ("Gear Models") is hung under the player for
+// as long as they hold it. On a piste (the unseen "Piste Sheet" from the pack) a player with gear on runs downhill:
+// gravity along the slope speeds them up, they steer by where they look, turning across the fall line scrubs speed,
+// and looking uphill brakes. Skis turn faster and run faster; a board carves wider.
 //
 // Only this player is driven, through its own Rigidbody; the game's own networking shows the movement to the
-// others. Other players' gear is not shown yet.
+// others. Other players' gear is drawn on them by OtherGear.
 using System;
 using UnityEngine;
 
@@ -27,7 +27,7 @@ namespace WinterWalk
         public static float TestPush;          // for testing: the stick (1 forward)
 
         const float BodyHeight = 0.75f;         // a standing player's origin above the ground
-        GameObject rackSki, rackBoard, modelSki, modelBoard, worn;
+        GameObject modelSki, modelBoard, worn;
         int wornGear;
         float nextLook, offPisteSince = -1f;
         Vector3 velocity;
@@ -36,73 +36,33 @@ namespace WinterWalk
         // 2026-11-24: "intuitive to use as is most of the equipment in the base game"): pick a pair up and they are on
         // your feet for as long as you hold them, anywhere; put them down and they are off. In the hand they are not
         // drawn on this PC (the pair on the feet is).
-        readonly System.Collections.Generic.List<Prop> gearProps = new System.Collections.Generic.List<Prop>();
-        readonly System.Collections.Generic.List<int> gearKinds = new System.Collections.Generic.List<int>();
-        float nextGearLook, nextCarryCheck;
+        // (the gear items are found by GearItems, in OtherGear.cs, which the jetpacks and other players' gear share)
+        float nextCarryCheck;
         bool fromItem;
         Prop hidden;
-
-        void FindGear()
-        {
-            gearProps.Clear(); gearKinds.Clear();
-            foreach (BigPuzzleSDK.PuzzleItem item in FindObjectsOfType<BigPuzzleSDK.PuzzleItem>())
-            {
-                if (item == null) continue;
-                string n = item.gameObject.name;
-                int kind = n.StartsWith("Skis", StringComparison.Ordinal) ? 1 : n.StartsWith("Snowboard", StringComparison.Ordinal) ? 2 : 0;
-                if (kind == 0) continue;
-                Prop prop = DiscGolf.PropOf(item);
-                if (prop != null) { gearProps.Add(prop); gearKinds.Add(kind); }
-            }
-        }
-
-        static void Show(Prop prop, bool on)
-        {
-            if (prop == null) return;
-            foreach (Component c in prop.GetComponentsInChildren(Il2CppInterop.Runtime.Il2CppType.Of<Renderer>(), true))
-            {
-                Renderer r = c != null ? c.TryCast<Renderer>() : null;
-                if (r != null) r.enabled = on;
-            }
-        }
 
         // which gear this PC's player has in the hand (0 none, 1 skis, 2 a board)
         int Carried(Mirror.NetworkIdentity me)
         {
             PlayerCharacter pc = me.GetComponent<PlayerCharacter>();
             Prop held = pc != null && pc.hands != null ? pc.hands.heldProp : null;
-            int kind = 0;
-            if (held != null)
-                for (int i = 0; i < gearProps.Count; i++)
-                    if (gearProps[i] != null && gearProps[i].Pointer == held.Pointer) { kind = gearKinds[i]; break; }
+            int kind = GearItems.Kind(held);
+            if (kind == 3) kind = 0;      // (a jetpack: JetpackDriver's)
             Prop want = kind != 0 ? held : null;
             if ((want != null ? want.Pointer : IntPtr.Zero) != (hidden != null ? hidden.Pointer : IntPtr.Zero))
             {
-                try { Show(hidden, true); } catch (Exception) { }
+                try { GearItems.Show(hidden, true); } catch (Exception) { }
                 hidden = want;
-                Show(hidden, false);
+                GearItems.Show(hidden, false);
             }
             return kind;
         }
         float airSince;
 
-        // every rack on the island: the first of each found by name, the rest beside it under the same parent
-        // ("Ski Rack 2", "Board Rack 3", ...: by the gondola's top station, the ski lift's two stations, the lodge)
-        readonly System.Collections.Generic.List<Vector3> skiRacks = new System.Collections.Generic.List<Vector3>(), boardRacks = new System.Collections.Generic.List<Vector3>();
-
+        // (Walking up to a rack put gear on until 2026-11-29; the user: "walk-up pickup should also be removed for skis
+        // and jetpacks". The racks are stands of skis and boards to pick up now, as the summit's always was.)
         void Find()
         {
-            rackSki = GameObject.Find("Ski Rack");
-            rackBoard = GameObject.Find("Board Rack");
-            skiRacks.Clear(); boardRacks.Clear();
-            Transform parent = rackSki != null ? rackSki.transform.parent : rackBoard != null ? rackBoard.transform.parent : null;
-            if (parent != null)
-                for (int i = 0; i < parent.childCount; i++)
-                {
-                    Transform c = parent.GetChild(i);
-                    if (c.name.StartsWith("Ski Rack")) skiRacks.Add(c.position);
-                    else if (c.name.StartsWith("Board Rack")) boardRacks.Add(c.position);
-                }
             GameObject models = GameObject.Find("Gear Models");
             if (models != null)
             {
@@ -114,6 +74,7 @@ namespace WinterWalk
 
         void Wear(Transform player)
         {
+            if (worn != null && worn.activeSelf == OtherGear.TestSelf) worn.SetActive(!OtherGear.TestSelf);      // (a test draws it through OtherGear instead)
             if (wornGear == Gear && (worn != null || Gear == 0)) return;
             if (worn != null) Destroy(worn);
             worn = null;
@@ -133,32 +94,22 @@ namespace WinterWalk
             {
                 Mirror.NetworkIdentity me = Mirror.NetworkClient.localPlayer;
                 if (me == null) { State = "no player"; return; }
-                if (Time.unscaledTime >= nextLook && (rackSki == null || modelSki == null) && Setup.Turn())
+                if (Time.unscaledTime >= nextLook && modelSki == null && Setup.Turn())
                 {
                     nextLook = Time.unscaledTime + 2f;
                     Find();
                 }
                 Transform t = me.transform;
                 Vector3 p = t.position;
-                // the racks
-                // (At a rack the time allowed off the piste starts afresh. It used to keep running from the last time the
-                // gear came off, so after one timeout every rack that stands beside its run, not on it, gave gear that
-                // vanished the moment the player stepped away: "the skis don't do anything" at Big Air's hut, 2026-11-24.)
-                bool atRack = false;
-                foreach (Vector3 r in skiRacks) if ((r - p).sqrMagnitude < 2.5f * 2.5f) { Gear = 1; atRack = true; }
-                foreach (Vector3 r in boardRacks) if ((r - p).sqrMagnitude < 2.5f * 2.5f) { Gear = 2; atRack = true; }
-                if (atRack) offPisteSince = -1f;
                 // gear that is a thing: in the hand, it is on
                 float nowT = Time.unscaledTime;
-                bool gearStale = false;
-                foreach (Prop gp in gearProps) if (gp == null) { gearStale = true; break; }
-                if ((gearStale || gearProps.Count == 0) && nowT >= nextGearLook && Setup.Turn()) { nextGearLook = nowT + 5f; hidden = null; FindGear(); }
-                if (gearProps.Count > 0 && nowT >= nextCarryCheck)
+                GearItems.Keep(nowT);
+                if (GearItems.Props.Count > 0 && nowT >= nextCarryCheck)
                 {
                     nextCarryCheck = nowT + 0.1f;
                     int kind = Carried(me);
                     if (kind != 0) { if (!fromItem || Gear != kind) Diag.Event("ski gear: picked up " + (kind == 1 ? "skis" : "a snowboard")); Gear = kind; fromItem = true; }
-                    else if (fromItem) { fromItem = false; if (!atRack) Gear = 0; Diag.Event("ski gear: put down"); }
+                    else if (fromItem) { fromItem = false; Gear = 0; Diag.Event("ski gear: put down"); }
                 }
                 if (fromItem) offPisteSince = -1f;
                 Wear(t);
@@ -195,8 +146,8 @@ namespace WinterWalk
                     if (turned && worn != null) { worn.transform.localRotation = Quaternion.identity; turned = false; }
                     if (offPisteSince < 0f) offPisteSince = Time.unscaledTime;
                     if (fromItem) State = "carrying " + (Gear == 1 ? "skis" : "a snowboard") + ", off the piste";
-                    else if (atRack) State = "at a rack (gear " + Gear + "): the run is a few steps away";
-                    else if (Time.unscaledTime - offPisteSince > OffPisteSeconds) { Gear = 0; State = "gear off: left the piste"; Diag.Event("ski gear came off after " + OffPisteSeconds + " s off the piste at " + p.x.ToString("0") + ", " + p.y.ToString("0") + ", " + p.z.ToString("0")); }
+                    else if (Time.unscaledTime - offPisteSince > OffPisteSeconds)      // (gear set by a test, not held)
+                    { Gear = 0; State = "gear off: left the piste"; Diag.Event("ski gear (set by a test) came off after " + OffPisteSeconds + " s off the piste"); }
                     else State = "off the piste (gear " + Gear + ", " + (OffPisteSeconds - (Time.unscaledTime - offPisteSince)).ToString("0") + " s left)";
                     wasOn = false;
                     Speed = 0f;

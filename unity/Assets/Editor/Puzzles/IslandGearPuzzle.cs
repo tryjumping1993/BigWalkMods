@@ -165,6 +165,9 @@ public sealed class IslandGearPuzzle : PuzzleDef
         Kit.AddBox(mb, L(0f, 0f, 0.15f), new Vector3(3.8f, 0.85f, 0.8f), timber * 1.1f, yaw);                          // the table
         Kit.AddBox(mb, L(0f, 0.9f, 1.05f), new Vector3(4.2f, 1.2f, 0.08f), timber * 0.9f, yaw);                        // the back board
         Kit.AddBox(mb, L(0f, 2.75f, -1.2f), new Vector3(2.2f, 0.4f, 0.06f), new Color(0.1f, 0.33f, 0.18f), yaw);       // the sign over the front
+        for (int k = 0; k < 7; k++)      // a striped mast at its back corner with a banner, to be seen over the trees (2026-11-29)
+            Kit.AddBox(mb, L(2.3f, k * 1.0f, 1.2f), new Vector3(0.18f, 1.0f, 0.18f), k % 2 == 0 ? new Color(0.78f, 0.12f, 0.1f) : new Color(0.95f, 0.95f, 0.92f), yaw);
+        Kit.AddBox(mb, L(2.9f, 5.6f, 1.2f), new Vector3(1.1f, 0.8f, 0.04f), new Color(0.1f, 0.42f, 0.2f), yaw);
         Piece shelter = b.MeshPiece(name, mb.ToMesh(), IsleKit.Snowy(b));
         shelter.Transform.position = b.WorldPoint(lx, lz);
         // a lamp under the roof, lit at night (Winter Walk's RoomLights: "Night" in the marker's name), so the torches
@@ -289,6 +292,7 @@ public sealed class IslandGearPuzzle : PuzzleDef
             Vector2 toward = (WinterIslePuzzle.Plaza - spot).sqrMagnitude > 1f ? (WinterIslePuzzle.Plaza - spot).normalized : Vector2.up;
             float yaw = Mathf.Atan2(-toward.x, -toward.y) * Mathf.Rad2Deg;      // the open front (-z) towards them
             Station(w.name, spot, yaw, w.items);
+            stationSpots.Add(spot);
             built++;
             Debug.Log("[BWM] Island Gear: " + w.name + " at " + Sdk.F(spot.x) + ", " + Sdk.F(spot.y) + " (" + Sdk.F((spot - w.at).magnitude) + " m from where it was wanted)");
         }
@@ -334,6 +338,152 @@ public sealed class IslandGearPuzzle : PuzzleDef
                 Debug.Log("[BWM] Island Gear: " + name + " at " + Sdk.F(spot.x) + ", " + Sdk.F(spot.y) + " (" + Sdk.F((spot - station).magnitude) + " m from its station's middle)");
             }
         }
-        Debug.Log("[BWM] Island Gear: " + built + " gear stations, " + posts + " firework posts");
+        // Gear posts (the user, 2026-11-28: "make items more abundant across the island and easier to find"): a crate
+        // with a torch, a walkie-talkie, binoculars and a map under a tall striped mast with a lamp at its top, by every
+        // railway station, every mine station and the ski lift's top: wherever people arrive, and none within 60 m of
+        // another station or post.
+        var placed = new List<Vector2>(stationSpots);
+        var postWanted = new List<(string name, Vector2 at)>();
+        if (WinterIsleRail.Lines.Count > 0)
+            foreach (RailLine line in WinterIsleRail.Lines)
+                for (int s = 0; s < line.Stops.Count; s++)
+                {
+                    Vector3 here = line.P[line.Stops[s]];
+                    postWanted.Add((line.Names[s] + " Gear Post", new Vector2(here.x, here.z)));
+                }
+        foreach (Vector2 m in MineStations()) postWanted.Add(("Mine Station Gear Post", m));
+        postWanted.Add(("Lift Top Gear Post", WinterIslePuzzle.SkiLiftTop));
+        int gearPosts = 0;
+        foreach (var w in postWanted)
+        {
+            bool near = false;
+            foreach (Vector2 q in placed) if ((q - w.at).magnitude < 60f) { near = true; break; }
+            if (near) continue;
+            // beside it, on clear level ground 9..30 m off (not on a railway's or a mine's track)
+            Vector2 spot = Vector2.zero; bool found = false;
+            foreach (float r in new[] { 10f, 13f, 16f, 20f, 25f, 30f })
+            {
+                for (int k = 0; k < 16 && !found; k++)
+                {
+                    float a = k * Mathf.PI / 8f;
+                    Vector2 c = w.at + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                    if (PostSpot(c) && WinterIsleRail.Distance(c, 16f) > 7f) { spot = c; found = true; }
+                }
+                if (found) break;
+            }
+            if (!found) { Debug.LogWarning("[BWM] Island Gear: no clear ground for a gear post by " + w.name + " at " + Sdk.F(w.at.x) + ", " + Sdk.F(w.at.y)); continue; }
+            Vector2 toward = (w.at - spot).sqrMagnitude > 1f ? (w.at - spot).normalized : Vector2.up;
+            GearPost(w.name + " " + (++gearPosts), spot, Mathf.Atan2(-toward.x, -toward.y) * Mathf.Rad2Deg);
+            placed.Add(spot);
+        }
+        // Along the paths and trails: no lamp of the island's (its lanterns stand along every path and trail 38 to 120 m
+        // apart, and at every puzzle's arrival, cabin and station: WinterIsle.lamps) more than Cover from gear, so no
+        // point on a path is more than about Cover + 60 m from it. The lamp furthest from any gear gets a post first.
+        var lampsAt = new List<Vector2>();
+        string lampFile = System.IO.Path.Combine(Application.dataPath, "..", "..", "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.lamps");
+        if (System.IO.File.Exists(lampFile))
+            foreach (string row in System.IO.File.ReadAllLines(lampFile))
+            {
+                string[] f = row.Split(' ');
+                if (row.StartsWith("#") || f.Length < 3) continue;
+                lampsAt.Add(new Vector2(float.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture)));
+            }
+        const float Cover = 150f;
+        float Nearest(Vector2 p) { float best = float.MaxValue; foreach (Vector2 q in placed) best = Mathf.Min(best, (q - p).magnitude); return best; }
+        bool OffSites(Vector2 c) { foreach (Vector3 s in b.OtherSites) if ((new Vector2(s.x, s.y) - c).magnitude < s.z + 4f) return false; return true; }
+        var noRoom = new List<Vector2>();
+        int trailPosts = 0;
+        for (int guard = 0; guard < 60; guard++)
+        {
+            float worst = 0f; Vector2 at = Vector2.zero;
+            foreach (Vector2 l in lampsAt)
+            {
+                if (noRoom.Contains(l)) continue;
+                float d = Nearest(l);
+                if (d > worst) { worst = d; at = l; }
+            }
+            if (worst <= Cover) break;
+            Vector2 spot = Vector2.zero; bool found = false;
+            foreach (float r in new[] { 6f, 9f, 12f, 16f, 20f, 25f, 30f })
+            {
+                for (int k = 0; k < 16 && !found; k++)
+                {
+                    float a = k * Mathf.PI / 8f;
+                    Vector2 c = at + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                    if (PostSpot(c) && OffSites(c) && WinterIsleRail.Distance(c, 16f) > 7f) { spot = c; found = true; }
+                }
+                if (found) break;
+            }
+            if (!found) { noRoom.Add(at); continue; }
+            Vector2 toward = (at - spot).sqrMagnitude > 1f ? (at - spot).normalized : Vector2.up;
+            GearPost("Trail Gear Post " + (++trailPosts), spot, Mathf.Atan2(-toward.x, -toward.y) * Mathf.Rad2Deg);
+            placed.Add(spot);
+        }
+        {
+            var gaps = new List<float>();
+            foreach (Vector2 l in lampsAt) gaps.Add(Nearest(l));
+            gaps.Sort();
+            Debug.Log("[BWM] Island Gear: " + trailPosts + " trail gear posts; of the island's " + lampsAt.Count + " lamps (along every path and trail) the furthest from gear is "
+                + Sdk.F(gaps.Count > 0 ? gaps[gaps.Count - 1] : 0f) + " m, 9 in 10 within " + Sdk.F(gaps.Count > 0 ? gaps[(int)(gaps.Count * 0.9f)] : 0f) + " m"
+                + (noRoom.Count > 0 ? "; " + noRoom.Count + " with no clear ground near them for a post (at " + string.Join("; ", noRoom.ConvertAll(n => Sdk.F(n.x) + ", " + Sdk.F(n.y))) + ")" : ""));
+            gearPosts += trailPosts;
+        }
+        // where every station and post is, for the island's map picture (tools/islemap.py draws them)
+        var lines = new List<string> { "# x z kind (station | post): Island Gear's gear, written by its build for tools/islemap.py" };
+        foreach (Vector2 p in stationSpots) lines.Add(Sdk.F(p.x) + " " + Sdk.F(p.y) + " station");
+        for (int k = stationSpots.Count; k < placed.Count; k++) lines.Add(Sdk.F(placed[k].x) + " " + Sdk.F(placed[k].y) + " post");
+        System.IO.File.WriteAllLines(System.IO.Path.Combine(Application.dataPath, "..", "Land", "GearStations.txt"), lines);
+        Debug.Log("[BWM] Island Gear: " + built + " gear stations, " + gearPosts + " gear posts, " + posts + " firework posts");
+    }
+
+    readonly List<Vector2> stationSpots = new List<Vector2>();
+
+    // the mine's stations, from the line the island's build wrote beside Winter Walk (x y z kind stop; stop 1 a station)
+    static List<Vector2> MineStations()
+    {
+        var found = new List<Vector2>();
+        string file = System.IO.Path.Combine(Application.dataPath, "..", "..", "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.mineline");
+        if (!System.IO.File.Exists(file)) return found;
+        foreach (string row in System.IO.File.ReadAllLines(file))
+        {
+            string[] f = row.Split(' ');
+            if (f.Length < 5 || row.StartsWith("#") || row.StartsWith("L")) continue;
+            if (f[3] == "0" && f[4] == "1")
+                found.Add(new Vector2(float.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture)));
+        }
+        return found;
+    }
+
+    // A gear post: a crate of four of the game's tools under a striped mast 6 m tall with a green banner and a lamp at its
+    // top (lit at night), so it shows over the trees and in the dark
+    void GearPost(string name, Vector2 at, float yaw)
+    {
+        float lx = at.x - site.x, lz = at.y - site.z;
+        Quaternion t = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 L(float x, float y, float z) => t * new Vector3(x, y, z);
+        var mb = new MeshBuilder();
+        var timber = new Color(0.42f, 0.29f, 0.18f);
+        Kit.AddBox(mb, L(0f, 0f, 0f), new Vector3(1.6f, 0.8f, 0.8f), timber * 1.1f, yaw);                                  // the crate
+        Kit.AddBox(mb, L(0f, 0.8f, 0f), new Vector3(1.7f, 0.06f, 0.9f), timber * 0.8f, yaw);                               // its lid, open on top
+        for (int k = 0; k < 9; k++)
+            Kit.AddBox(mb, L(1.05f, k * 1.0f, 0.3f), new Vector3(0.16f, 1.0f, 0.16f), k % 2 == 0 ? new Color(0.78f, 0.12f, 0.1f) : new Color(0.95f, 0.95f, 0.92f), yaw);      // the mast, 9 m
+        Kit.AddBox(mb, L(1.7f, 7.4f, 0.3f), new Vector3(1.2f, 0.8f, 0.04f), new Color(0.1f, 0.42f, 0.2f), yaw);             // the banner
+        Kit.AddBox(mb, L(1.05f, 9.0f, 0.3f), new Vector3(0.34f, 0.08f, 0.34f), timber * 0.6f, yaw);                        // the lamp's cap
+        Piece post = b.MeshPiece(name, mb.ToMesh(), IsleKit.Snowy(b));
+        post.Transform.position = b.WorldPoint(lx, lz);
+        var glass = new MeshBuilder();
+        Kit.AddGlow(glass, L(1.05f, 8.75f, 0.3f), new Vector3(0.24f, 0.26f, 0.24f), yaw, new Color(1f, 0.82f, 0.45f), (name.Length * 0.17f) % 1f);
+        Piece lamp = b.MeshPiece(name + " Lamp", glass.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); }), false);
+        lamp.Transform.position = post.Transform.position;
+        var lampMark = new GameObject("Room Light Night " + (++lamps) + " FFCB8C 7.0 1.1");
+        lampMark.transform.SetParent(post.Go.transform, false);
+        lampMark.transform.localPosition = L(0.6f, 2.0f, 0f);
+        int[] items = { Torch, Walkie, Binoculars, Map };
+        for (int i = 0; i < items.Length; i++)
+        {
+            Vector3 p = L(-0.55f + i * 0.37f, 0.86f + 0.12f, 0f);
+            b.Part("Vanilla Item", lx + p.x, lz + p.z, p.y, yaw + 180f).Named(name + " " + i)
+                .Set("PuzzleVanillaItem", "itemType", items[i]).Set("PuzzleVanillaItem", "savesOnReload", false);
+        }
     }
 }
