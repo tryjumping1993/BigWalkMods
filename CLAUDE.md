@@ -738,10 +738,20 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   while its pilot talks on the front radio (they steer by looking). **The SDK's own Intercom Mic copies the ring room's
   radio, loaded only in a lobby of four:** in smaller walks every intercom of other puzzles was missing (Midnight
   Finale's microphones: "isn't loaded in this lobby" in the log); `Radios.Apply` gives the SDK the lookouts' radios as
-  its first models. Tests: `Radios.State`, `Last`, `Channel`, `Trim`; `tools
-ecord
-adiotest.py` sits the test player in
-  each vehicle, aims at the radio, asks the reach, holds use.
+  its first models. A vehicle's radio's click box is 2.5 times its trimmed switch (half size it was 12 cm: missed from a
+  seat). Tests: `Radios.State`, `Last`, `Channel`, `Trim`; `tools\record\radiotest.py` sits the test player in each
+  vehicle, aims at the radio, asks the reach, holds use; `towershots.py`. Tested alone on 2026-11-29: 25 radios (6
+  mantrips, 4 coaches, 10 plane seats, 5 towers) on the channel `RadioA` (the walkie-talkies'), no id taken by anything
+  else; from the front seat of a mantrip, the front row of a coach and both seats of a plane the reach finds the radio and
+  holding use sends ("talking") while the other 24 report "hearing"; standing, a tower's radio the same. Not tested: a
+  second player hearing it (the voice itself), a walkie-talkie hearing it, PlaneDriver holding course in flight.
+- **Seated players reach what is in front of them** (`winterwalk\SeatReach.cs`, 2026-11-29): a seated player's camera is
+  just behind their own seat's click box ("trigger", `Kit.SeatClick`) at its height, and the game's reach stopped at it
+  8 cm from the eye and found nothing (one's own seat is not a target): from any seat of ours nothing ahead could be
+  clicked, the mantrips' stop buttons and the coaches' throttles included (until then only pressed by the companion's
+  `use?name=`, which skips the reach). While this PC's player sits in a PuzzleSeat (the game moves the player's body,
+  `PlayerCharacter.kernal`, into the seat's "pose") that seat's box is switched off on this PC alone. Tested: from a
+  mantrip's front seat the reach found "Mine Stop 1" and a press let the held mantrips go.
 - **The railway** (`WinterIsleRail.cs`, built by the island's pack) is a network in `unity\Land\WinterIsle.railnet`
   (`LINE name closed|open`, `P x y z` every 4 m in running order, `S index name`). **Since release S (2026-11-29)** it
   is one double-track open line, "line", 948 m along the north lowland with three stations, Plaza (-856, -865, west of
