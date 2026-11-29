@@ -235,6 +235,17 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
                     }
         }
         hasDescent = true;
+        // the path as built, for the tools (tools/sites/droptest.py, tools/record/cavern.py): world x y z of the floor's
+        // middle and the passage's half-width, one a metre
+        {
+            var text = new System.Text.StringBuilder("# the Crystal Cavern's way down as built: x y z halfwidth (world metres), from the grotto to the plate\n");
+            foreach (Node nd in nodes)
+            {
+                Vector3 wpt = nd.c + rootPos;
+                text.Append(Sdk.F(wpt.x)).Append(' ').Append(Sdk.F(wpt.y)).Append(' ').Append(Sdk.F(wpt.z)).Append(' ').Append(Sdk.F(nd.w)).Append('\n');
+            }
+            System.IO.File.WriteAllText(System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Land", "CrystalCavern.descent")), text.ToString());
+        }
 
         // ---- clearances: the build fails on any ----
         string lineFile = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "..", "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.mineline"));
@@ -1085,8 +1096,13 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         way.Transform.localScale = new Vector3(MouthX - PassageIn > 0f ? 1f : PassageIn - MouthX - 2f, 14f, 26f);
         // the way down: its lights, and a box round the corkscrew and the grottos (its face towards the line 7 m off it)
         for (int i = 0; i < descentLights.Count; i++) RoomLight("Descent " + (i + 1), descentLights[i].at, descentLights[i].colour, descentLights[i].range, descentLights[i].power);
-        Piece down = b.Empty("Indoors Crystal Descent", screwCentre.x, screwCentre.z, (ScrewTop + floorJ) * 0.5f, false);
-        down.Transform.localScale = new Vector3(2f * ScrewRadius + 10f, ScrewTop - floorJ + 12f, 2f * ScrewRadius + 10f);
+        // (from the plate, 5.4 m from the line's middle, out past the middle grotto's far wall; across, the corkscrew and the
+        // grottos. Centred on the corkscrew it left out the middle grotto's outer half and the last 1.6 m before the plate:
+        // tools/sites/droptest.py found Winter Walk letting the mist and the sky's light in there)
+        float boxNear = WinterIsleMine.HalfWidth - 0.05f + WinterIsleMine.JunctionDepth, boxFar = ScrewFromLine + ScrewRadius + 2.6f + 6f + 1.5f;
+        Vector3 boxAt = plateLocal - plateInto * boxNear + plateInto * ((boxNear + boxFar) * 0.5f);
+        Piece down = b.Empty("Indoors Crystal Descent", boxAt.x, boxAt.z, (ScrewTop + floorJ) * 0.5f, false);
+        down.Transform.localScale = new Vector3(2f * (ScrewRadius + 2.6f + 6f + 1.5f), ScrewTop - floorJ + 12f, boxFar - boxNear);
         down.Transform.rotation = b.Root.transform.rotation * Quaternion.LookRotation(plateInto, Vector3.up);
     }
 }

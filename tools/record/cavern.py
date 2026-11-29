@@ -2,7 +2,7 @@
 through with test shots. Frames are the companion's 'shot'; the videos go to Z:\\Temp\\claude\\BigWalkMods\\videos\\.
 
   python cavern.py [way] [hall] [puzzle] [down] [stills]  (the three videos with no argument; down: the way down to the
-                                                          mine, after tools/sites/descent.py; stills: the gallery's)
+                                                          mine; stills: the gallery's)
 
 The outside camera is one no player has. The player stands where the scene wants the sky and the lamps to be:
 Winter Walk goes by the player's own camera (outside: snowfall and daylight; inside: none).
@@ -129,10 +129,11 @@ def puzzle():
 
 def down():
     """The way down to the mine: from the south-east grotto along the crystals, round the corkscrew, through the lower
-    grotto and the adit into the mine's tunnel. The path is tools/sites/descent.py's (run it first). The player is
+    grotto and the adit into the mine's tunnel. The path is the one the cavern's last build laid (unity/Land/CrystalCavern.descent). The player is
     moved along every 50 m so the lights near the camera are lit (Winter Walk lights what is near the player's own)."""
     import os
-    nodes = [tuple(float(v) for v in l.split()) for l in open(r"Z:\Temp\claude\BigWalkMods\descent-nodes.txt")]
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    nodes = [tuple(float(v) for v in l.split()[:3]) for l in open(os.path.join(repo, "unity", "Land", "CrystalCavern.descent")) if l.strip() and not l.startswith("#")]
     J = None
     for row in open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "unity", "Land", "WinterIsle.mine")):
         q = row.split()

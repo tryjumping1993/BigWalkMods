@@ -387,11 +387,14 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   game's input, stalled 11 times at the same spots on every run. The floor is also one plane, the nearest segment's slope
   carried past its ends (each segment's own floor, clamped at its ends and the lowest taken, made a staircase 0.4 m low).
   **A rock face that loses its collider must have ramp under it:** the first version left a hole where the ramp began,
-  and a test player fell 58 m to the mine. Checks after any change to the way down: `Z:\Temp\claude\BigWalkMods\videos\drop_test.py`
-  style set-downs (the player 1 m over the floor at points along it and 2 m to each side: none may fall; the last 5 m
-  before the plate are only 1.8 m wide, so 2 m to the side there is inside the rock), and `tools\perf\walk.ps1` up and down
-  with routes every 8 m and every 2 m over the top. On 2026-11-28, final: up 241 m in 188 s, down 238 m in 167 s, the top
-  densely, and from the mound to the way down, all with no stall; 135 set-downs, none fell. A walk test that reports
+  and a test player fell 58 m to the mine. Checks after any change to the way down: `tools\sites\droptest.py` (the
+  player set down 1 m over the floor every 3 m along it and out to 0.7 of the half-width each side, and in a fan round the
+  corkscrew's foot: none may fall, and `CrystalDriver.Cave` must read 1 everywhere, or the mist and the sky's light come
+  in), and `tools\perf\walk.ps1` up and down with routes every 8 m and every 2 m over the top. Both read the path as the
+  cavern's last build laid it, `unity/Land/CrystalCavern.descent` (x y z half-width a metre); `descent.py` is the prototype.
+  The box "Indoors Crystal Descent" runs from the plate (5.4 m from the line's middle) out past the middle grotto: centred
+  on the corkscrew, it left out the middle grotto's outer half and the last 1.6 m before the plate. On 2026-11-28, final: up 241 m in 188 s, down 238 m in 167 s, the top
+  densely, and from the mound to the way down, all with no stall; 279 set-downs to the band's edge, none fell. A walk test that reports
   "stuck" at exactly the same coordinates on every run is geometry; check the player's ground (`player`: grip, collider)
   and cast `look` rays at knee height before blaming the route. Every fourth marker crystal is in one of the great
   crystals' colours: from inside the south-east grotto a red one shows in the way down's mouth (not from the mound).
