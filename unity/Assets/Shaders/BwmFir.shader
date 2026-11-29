@@ -74,11 +74,12 @@ Shader "BWM/Fir"
         #define BWM_SHED_MOST 12
         float4 _BwmShedA[BWM_SHED_MOST];      // the trunk's x and z, the crown's radius, seconds since the release
         float4 _BwmShedB[BWM_SHED_MOST];      // the ground's height, the tree's height, the snow it keeps (0..1), how far its branches dip (m)
-        float _BwmShedCount;
+        float _BwmShedCount;      // trees remembered (their snow is still coming back)
+        float _BwmShedActive;     // the first this many are dipping now (usually none: nothing to do for every vertex)
         float3 BwmShedMove(float3 p)
         {
             float3 d = float3(0, 0, 0);
-            int count = (int)_BwmShedCount;
+            int count = (int)_BwmShedActive;
             [loop] for (int k = 0; k < count; k++)
             {
                 float4 a = _BwmShedA[k];
@@ -100,6 +101,7 @@ Shader "BWM/Fir"
             float3 p = TransformObjectToWorld(positionOS);
             return p + BwmShedMove(p);
         }
+        // (per vertex, passed on to the pixels: a loop over a dozen trees for every pixel of every fir cost 7 % of the 1% low)
         float BwmShedKeep(float3 p)
         {
             float keep = 1.0;
@@ -162,6 +164,7 @@ Shader "BWM/Fir"
                 float2 uv : TEXCOORD2;
                 float fogFactor : TEXCOORD3;
                 float4 tangentWS : TEXCOORD4;
+                float shedKeep : TEXCOORD5;      // the snow a tree that has just shed keeps here (BwmShedKeep)
                 half4 color : COLOR;
             };
 
@@ -171,6 +174,7 @@ Shader "BWM/Fir"
                 float3 positionWS = BwmShedPlace(v.positionOS.xyz);      // (a tree shedding its snow dips its branches)
                 o.positionCS = TransformWorldToHClip(positionWS);
                 o.positionWS = positionWS;
+                o.shedKeep = _BwmShedCount > 0.5 ? BwmShedKeep(positionWS) : 1.0;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.tangentWS = float4(TransformObjectToWorldDir(v.tangentOS.xyz), v.tangentOS.w);
                 o.uv = v.uv;
@@ -227,7 +231,7 @@ Shader "BWM/Fir"
                         * smoothstep(0.6, 0.72, Noise3(positionWS * float3(5, 2.2, 5) + 3.1)) * (bark ? 1.0 : 0.0));      // (in small patches: a full strip read as a white stripe down the trunk)
                 if (core) snow = 0.75 * smoothstep(0.2, 0.6, geometric.y + (clumps - 0.5) * 0.4);      // (the distant version's crown takes snow too, or it reads dark green beside the snowy near trees)
                 // the snowpack as it is now (BwmCover.hlsl): as the snow on the ground thins the crown sheds in clumps
-                float holds = BwmCoverSnow(positionWS) * BwmShedKeep(positionWS);      // (and a tree that has just shed keeps less)
+                float holds = BwmCoverSnow(positionWS) * i.shedKeep;      // (and a tree that has just shed keeps less)
                 snow *= smoothstep(clumps * 0.8, clumps * 0.8 + 0.2, holds);
 
                 Light sun = BwmSun(positionWS);

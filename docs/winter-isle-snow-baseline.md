@@ -62,3 +62,21 @@ Same script, places and settings (`python tools\perf\snowbase.py stage2`), the g
   collider's name every frame).
 - The window is sent at most ten times a second, 0.08 to 0.09 ms a send; the tracks no longer appear among Winter Walk's
   three dearest drivers in the heartbeat (they were 0.20 ms a frame).
+
+## Stage 4 (2026-11-29): the cover drawn, firs that shed, spindrift, powder
+
+Same script and places (`python tools\perf\snowbase.py stage4`), a fresh game start.
+
+| Place | Clear: fps / 1% low / worst | Blizzard: fps / 1% low / worst |
+|---|---|---|
+| shore | 111.4 / 66.7 / 58.5 ms | 109.4 / 62.6 / 41.3 ms |
+| grove | 130.2 / 77.9 / 43.8 ms | 127.1 / 73.8 / 41.8 ms |
+| piste | 133.6 / 71.2 / 52.2 ms | 130.7 / 77.9 / 39.5 ms |
+| summit | 163.0 / 109.9 / 37.2 ms | 162.9 / 115.2 / 39.3 ms |
+| roofed | 144.1 / 79.1 / 39.7 ms | 144.7 / 77.0 / 39.1 ms |
+| ski run | 127.4 / 68.1 / 66.1 ms | |
+
+The grove's blizzard is the plan's "storm in dense woods": firs shedding two a second at most and spindrift, 1% low
+above the baseline's. The summit and roofed places were then measured with the snow's systems on and off in one
+session (`docs\winter-isle-snow-gates.md`): the summit is better with them on, and the roofed place's cost (7 % of
+the 1% low) was the fir shader's per-pixel loop over shed trees, now per vertex and within noise.

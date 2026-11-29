@@ -34,7 +34,8 @@ namespace WinterWalk
         const int Most = 12;                       // releases remembered (the fir shader's BWM_SHED_MOST)
         public static int MaxActive = 8;           // falling at once
         public static float Reach = 35f;           // metres from the camera
-        public static float RechargeMinutes = 4f;  // a shed tree's snow back in this many minutes of full snowfall
+        public static float RechargeMinutes = 2f;  // a shed tree's snow back in this many minutes of full snowfall
+        public static float DryMinutes = 3f;       // ...and in this many with none (frost: it is only a little less snow)
         public static int TestRelease;
         public static float ForceGust = -1f;
         public static string State = "not started";
@@ -211,7 +212,7 @@ namespace WinterWalk
                 if (!isle || q == 0)
                 {
                     if (spinOn && spindrift != null) { spindrift.gameObject.SetActive(false); spinOn = false; }
-                    if (shedShown) { Shader.SetGlobalFloat("_BwmShedCount", 0f); shedShown = false; }
+                    if (shedShown) { Shader.SetGlobalFloat("_BwmShedCount", 0f); Shader.SetGlobalFloat("_BwmShedActive", 0f); shedShown = false; }
                     State = !walk ? "no walk" : q == 0 ? "off (SnowEffectsQuality 0)" : "off the island";
                     return;
                 }
@@ -314,32 +315,45 @@ namespace WinterWalk
         // Snowfall loads the shed trees again; the shader is told where they are and how much they hold
         void Recharge(float dt, float now)
         {
-            float back = dt * Math.Max(0.05f, SnowClimate.Rate) * (SnowClimate.Snowing / (RechargeMinutes * 60f) + 1f / 1200f);
-            int n = 0;
+            float back = dt * Math.Max(0.05f, SnowClimate.Rate) * (SnowClimate.Snowing / (RechargeMinutes * 60f) + 1f / (DryMinutes * 60f));
             if (arrayA == null)
             {
                 arrayA = new Il2CppStructArray<Vector4>(Most); arrayB = new Il2CppStructArray<Vector4>(Most);
-                idA = Shader.PropertyToID("_BwmShedA"); idB = Shader.PropertyToID("_BwmShedB"); idCount = Shader.PropertyToID("_BwmShedCount");
+                idA = Shader.PropertyToID("_BwmShedA"); idB = Shader.PropertyToID("_BwmShedB"); idCount = Shader.PropertyToID("_BwmShedCount"); idActive = Shader.PropertyToID("_BwmShedActive");
             }
+            int n = 0, active = 0;
             for (int k = 0; k < Most; k++)
             {
                 if (!sheds[k].used) continue;
                 if (now - sheds[k].start > 2f) sheds[k].kept += back;
-                if (sheds[k].kept >= 1f) { sheds[k].used = false; continue; }
-                int t = sheds[k].tree;
-                arrayA[n] = new Vector4(fx[t], fz[t], fr[t], Math.Min(99f, now - sheds[k].start));
-                arrayB[n] = new Vector4(fy[t], fh[t], sheds[k].kept, Dip * (0.25f + 0.075f * fh[t]));
-                n++;
+                if (sheds[k].kept >= 1f) sheds[k].used = false;
+                else if (now - sheds[k].start <= 2f) active++;
             }
+            // (sent every frame while a tree dips, else four times a second: the snow comes back slowly)
+            if (active == 0 && !shedShown && Used() == 0) return;
+            if (active == 0 && now < nextSend) return;
+            nextSend = now + 0.25f;
+            // the dipping trees first: the shader moves vertices for those alone
+            for (int pass = 0; pass < 2; pass++)
+                for (int k = 0; k < Most; k++)
+                {
+                    if (!sheds[k].used || (now - sheds[k].start <= 2f) != (pass == 0)) continue;
+                    int t = sheds[k].tree;
+                    arrayA[n] = new Vector4(fx[t], fz[t], fr[t], Math.Min(99f, now - sheds[k].start));
+                    arrayB[n] = new Vector4(fy[t], fh[t], sheds[k].kept, Dip * (0.25f + 0.075f * fh[t]));
+                    n++;
+                }
             if (n > 0)
             {
                 Shader.SetGlobalVectorArray(idA, arrayA);
                 Shader.SetGlobalVectorArray(idB, arrayB);
-                Shader.SetGlobalFloat(idCount, n);
                 shedShown = true;
             }
-            else if (shedShown) { Shader.SetGlobalFloat(idCount, 0f); shedShown = false; }
+            else shedShown = false;
+            Shader.SetGlobalFloat(idCount, n);
+            Shader.SetGlobalFloat(idActive, active);
         }
+        int idActive; float nextSend;
 
         // Snow streaming low over open ground in a wind
         void Spindrift(Vector3 c, float gust, bool sheltered, int q)

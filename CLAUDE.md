@@ -915,8 +915,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   `_BwmWindHeight`, `_BwmGrainNormal`, `_BwmSnowMaps`) that Winter Walk sets from the island's materials, so snow
   on trees and props is smooth in the editor and on any pack loaded without the island.
 - **Persistent snow** (the plan: `docs\winter-isle-snow-plan.md`; stages 1 to 4 built 2026-11-29, NOT released: the
-  plan ships only after its gates, and the multiplayer gate is a walk with friends). Snow depth is visual only:
-  walking, skiing, items and puzzles use the same colliders as before.
+  plan ships only after its gates, and the multiplayer gate is a walk with friends; where each gate stands, with the
+  evidence and the friends' checklist: `docs\winter-isle-snow-gates.md`; measurements: `docs\winter-isle-snow-baseline.md`).
+  Snow depth is visual only: walking, skiing, items and puzzles use the same colliders as before.
   - **The climate map** (island build, before `WinterIsleSeams`): `WinterIsle.snowclimate` beside the plugin, an 8 m grid
     (238 x 195) of height, slope, aspect, the firs' shelter, exposure, lee/windward to the prevailing north-west wind
     (1, -1), flags (land, waterline, built, cut, piste, path) and per 64 m block a fingerprint of the ground.
@@ -943,7 +944,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     when the newest will not). Deleting the game's save deletes it. A changed piece of ground drops only its blocks; a
     file that names another save is refused. The weather's clock is the network clock plus `SnowClimate.WeatherOffset`,
     so a storm resumes. `tools\snow\savefixture.py show|cut|moved|other|restore` makes the broken copies the recovery
-    tests need (game closed).
+    tests need (game closed); `tools\snow\persisttest.py make|check <label>|away` notes points along a walk and a ski
+    line and compares them after leaving the island, a pack reload and a restart.
   - **Friends** (same file): a joiner whose host's lobby says `bcwsnow` 1 (JoinVersion) says hello on message 0xB5A1
     (never before: the game drops a player sent a message it has no handler for); the host sends the snowpack every
     5 s and every block nearest that friend first (`ChunkBytes` 4096, `CatchUpBytesPerSecond` 32768, held while
@@ -956,7 +958,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     melt back below 30 mm. At the authored winter's depths nothing differs from before.
   - **Effects** (`winterwalk\SnowEffects.cs`, prototypes in the island pack's "Snow Effects"): gusts (a blizzard) and
     thaws shake firs within 35 m of the camera, at most 8 at a time: the fir shader dips their branches in all five
-    passes (`_BwmShedA/B`, 12 remembered) and thins their snow until snowfall recharges it, powder falls from the crown
+    passes (`_BwmShedA/B`, 12 remembered; the dipping ones first, `_BwmShedActive`, so the vertex loop is empty nearly
+    always; the snow they keep is worked out per vertex: per pixel it cost 7 % of the 1% low by the plaza) and thins
+    their snow until snowfall recharges it (2 min of full snow, 3 without), powder falls from the crown
     and puffs where it lands; spindrift streams low in a wind (a blizzard; always a little above 250 m); skis, and boots
     in deep fresh snow, kick up powder. Nothing airborne where `MineDriver.Sheltered` (now also what the blizzard's
     snowfall asks), and a teleport restarts the falling snow at the new place. Config `SnowEffectsQuality` 0..3.
@@ -1078,7 +1082,7 @@ viewpoint in turn (hour set, uncapped, Very High), then the process's memory and
 Memory" counters); `tools\perf\walk.ps1 -Route "x,z;x,z" [-Sprint] [-Start "x,y,z"]` walks the test player there
 with the game's own input and reports distance, pace, frame times and where it got stuck. It teleports only at the
 start: a teleported player is seated (`isSittingLocal`) and forward input does nothing until a jump stands them up
-(`sit?stand` does not). It turns with the look stick (`stickLookX`, about 40 degrees a second at full tilt). It walks
+(`sit?stand` does not; the first jump does not always take: jump again while `player` says `isSittingLocal=True`). It turns with the look stick (`stickLookX`, about 40 degrees a second at full tilt). It walks
 straight at each point, so the dense woods stop it: give it routes over open ground or along paths. Measured
 2026-11-22: 1.8 m/s walking, 3.6 m/s sprinting on clear stretches (the game's 2 and 3.5). Both append to
 `logs\perf-measure.log`. For the base game alone, move the `.puzzlepack` files out of the profile for one run.
