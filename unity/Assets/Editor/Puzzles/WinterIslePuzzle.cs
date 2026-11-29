@@ -29,10 +29,17 @@ public sealed class WinterIslePuzzle : PuzzleDef
 
     // The box of sea the island may fill (world metres). It runs past the terrain square's edge at -1024, which
     // the game allows: land there holds players like any other.
-    const float X0 = -3120f, X1 = -360f, Z0 = -2700f, Z1 = -501f, Cell = 3f;      // (grown west and south for the great mountain; still a whole number of cells from the old corner)
+    // (The box, the ovals and the mountain's place, height and radii are the island's knobs (release S, 2026-11-29: the
+    // user wants half the area). They hold the island as it stood; a trial build reads others from the file named by the
+    // environment variable BWM_ISLE_KNOBS, see Knobs below.)
+    static float X0 = -3120f, X1 = -360f, Z0 = -2700f, Z1 = -501f;      // (grown west and south for the great mountain; still a whole number of cells from the old corner)
+    const float Cell = 3f;
+    // where the box cuts the land, the coast stands RimInset inside it, wavering by RimWobble at RimFreq (a box cutting
+    // the mountain's foot left long straight coasts at 45 +- 15 m: a smaller island wants a deeper, broader wobble)
+    static float RimInset = 45f, RimWobble = 30f, RimFreq = 0.013f;
     // The island's outline: two overlapping ovals (west and east), roughened by coves; the east one reaches the
     // causeway and is cut back where it would come within a channel's width of the mainland
-    static readonly (Vector2 centre, Vector2 radius)[] Ovals = { (new Vector2(-1230f, -1060f), new Vector2(620f, 420f)), (new Vector2(-740f, -870f), new Vector2(295f, 320f)) };
+    static (Vector2 centre, Vector2 radius)[] Ovals = { (new Vector2(-1230f, -1060f), new Vector2(620f, 420f)), (new Vector2(-740f, -870f), new Vector2(295f, 320f)) };
     const float Channel = 50f;          // open water kept between the island and the mainland
     const float Skirt = 24f;            // how far the submerged rim runs out from the coast
     static readonly Vector2 ShorePoint = new Vector2(-468f, -700f);     // where the causeway meets the mainland
@@ -75,7 +82,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
     {
         get
         {
-            const float along = 478f;
+            float along = 478f * SkiK;
             float angle = SkiBearing - (RunOffset(1, along) + RunOffset(2, along)) * 0.5f;
             return Peak + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * along;
         }
@@ -108,15 +115,25 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // (about 185 m). Three sides are steep and craggy. The fourth, facing east-north-east towards the old island,
     // is the ski face: a broad, even apron falling about 21 degrees for a kilometre and a half to the shore
     // below the lake, kept clear of rocks and trees. The top is a small level summit.
-    public static readonly Vector2 Peak = new Vector2(-2250f, -1900f);
-    public const float PeakHeight = 580f, SummitFlat = 26f;
-    const float SteepRadius = 650f, SkiRadius = 1450f, SkiBearing = 0.32f, SkiHalfWidth = 0.95f;      // radians: the bearing from the peak, and the face's half-width
+    public static Vector2 Peak = new Vector2(-2250f, -1900f);
+    public static float PeakHeight = 580f;
+    public const float SummitFlat = 26f;
+    static float SteepRadius = 650f, SkiRadius = 1450f;
+    static float SkiBearing = 0.32f, SkiHalfWidth = 0.95f;      // radians: the bearing from the peak, and the face's half-width
+    // Distances along the ski face are written for a face 1450 m long, and on the steep sides for a radius of 650 m:
+    // these scale them to the knobs (1 for the island as it stood). The face's top 150 m (the band under the summit and
+    // the headwall, with the middle run's ramp through them) keep their size: compressed with the rest, the ramp became
+    // an 11 m cliff and the summit could not be walked to (a trial of 2026-11-29)
+    public static float SkiK => SkiRadius / 1450f;
+    public static float SteepK => SteepRadius / 650f;
+    static float HalfK => SkiHalfWidth / 0.95f;
+    static float FaceAt(float metres) => metres <= 150f ? metres : 150f + (metres - 150f) * ((SkiRadius - 150f) / 1300f);
     // 1 on the middle of the ski face, 0 off it
     public static float SkiFace(Vector2 p)
     {
         Vector2 d = p - Peak;
         float off = Mathf.Abs(Mathf.DeltaAngle(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, SkiBearing * Mathf.Rad2Deg)) * Mathf.Deg2Rad;
-        off += (Mathf.PerlinNoise(d.magnitude * 0.0065f, 1.3f + (d.x * d.y > 0f ? 0f : 5f)) - 0.5f) * 0.24f;      // the face's sides are buttresses and bays, not one straight wall
+        off += (Mathf.PerlinNoise(d.magnitude * 0.0065f, 1.3f + (d.x * d.y > 0f ? 0f : 5f)) - 0.5f) * 0.24f * HalfK;      // the face's sides are buttresses and bays, not one straight wall
         return 1f - Smooth((off - SkiHalfWidth * 0.5f) / (SkiHalfWidth * 0.5f));
     }
     // Cirques on the steep sides: (bearing from the peak in radians, distance to the bowl's middle, radius, floor height)
@@ -150,12 +167,12 @@ public sealed class WinterIslePuzzle : PuzzleDef
     {
         Vector2 d = p - Peak;
         float along = d.magnitude;
-        if (along < 540f || along > SkiRadius - 120f) return 0f;      // none in the open bowl: rock there stood as a wall across its lip
+        if (along < 540f * SkiK || along > SkiRadius - 120f) return 0f;      // none in the open bowl: rock there stood as a wall across its lip
         float off = Mathf.DeltaAngle(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, SkiBearing * Mathf.Rad2Deg) * Mathf.Deg2Rad;
         off += (Mathf.PerlinNoise(along * 0.004f + 7.1f, 3.3f) - 0.5f) * 0.3f;      // the ribs wander as they descend
         float rib = Mathf.Max(1f - Smooth(Mathf.Abs(off - 0.27f) / 0.075f), 1f - Smooth(Mathf.Abs(off + 0.25f) / 0.065f));
         // broken into lengths, with gaps where one run crosses to the next
-        return rib * Smooth((Mathf.PerlinNoise(along * 0.006f + 1.7f, off > 0f ? 9.9f : 4.4f) - 0.38f) / 0.12f) * Smooth((along - 540f) / 80f);
+        return rib * Smooth((Mathf.PerlinNoise(along * 0.006f + 1.7f, off > 0f ? 9.9f : 4.4f) - 0.38f) / 0.12f) * Smooth((along - 540f * SkiK) / 80f);
     }
     // The pistes: above the tree line the whole upper face is open snow; below it three runs wind down through
     // the forest, each a cleared ribbon 50 to 70 m wide, swinging from side to side and meeting at the bottom.
@@ -173,7 +190,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         Vector2 d = p - Peak;
         float along = d.magnitude;
         float off = Mathf.DeltaAngle(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, SkiBearing * Mathf.Rad2Deg) * Mathf.Deg2Rad;
-        float open = withBowl ? 1f - Smooth((along - 380f) / 140f) : 0f;      // the bowl under the summit, all open
+        float open = withBowl ? 1f - Smooth((along - 380f * SkiK) / (140f * SkiK)) : 0f;      // the bowl under the summit, all open
         float best = 0f;
         for (int run = 0; run < 3; run++)
         {
@@ -188,8 +205,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // A cat track: a narrow groomed lane cut level across the forest from the left run to the right one, where the
     // middle pitch eases into the lower one (1 on it). It runs along a contour, so it is level, and cuts through the
     // spurs between the runs in a notch.
-    public const float CatTrackAlong = 925f;
-    public const float HalfPipeAlong = 1170f;      // where the terrain park's half-pipe begins, on the right-hand run
+    public static float CatTrackAlong => 925f * SkiK;
+    public static float HalfPipeAlong => 1170f * SkiK;      // where the terrain park's half-pipe begins, on the right-hand run
     static float CatTrack(float along, float off)
     {
         float lane = 1f - Smooth((Mathf.Abs(along - CatTrackAlong) - 3.5f) / 2.5f);
@@ -209,19 +226,19 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // two to four real bends of 15 to 30 degrees on the way down, the side runs drawing in over the last 600 m and
     // joining the middle one's line, which straightens for the run-out; wide on open pitches and narrow in places,
     // by a factor of two or three (the mountain-shots.sh camera follows run 1: keep its swing() in step)
-    static float RunSwing(int run, float along) => 0.05f * Mathf.Sin(along / (run == 1 ? 115f : 100f + run * 12f) + run * 2.1f) * Smooth((along - 300f) / 200f);
+    static float RunSwing(int run, float along) => 0.05f * Mathf.Sin(along / ((run == 1 ? 115f : 100f + run * 12f) * SkiK) + run * 2.1f) * Smooth((along - 300f * SkiK) / (200f * SkiK));
     // (the two side runs join it at different places: the left one half-way down, the right one near the foot; joined
     // at the same place they drew a heart round the forest between)
     static float RunOffset(int run, float along)
     {
-        float main = RunSwing(1, along) * (1f - Smooth((along - (SkiRadius - 230f)) / 130f));
+        float main = RunSwing(1, along) * (1f - Smooth((along - (SkiRadius - 230f * SkiK)) / (130f * SkiK)));
         if (run == 1) return main;
-        float join = run == 0 ? Smooth((1010f - along) / 380f) : Smooth((SkiRadius - 110f - along) / 420f);
+        float join = run == 0 ? Smooth((1010f * SkiK - along) / (380f * SkiK)) : Smooth((SkiRadius - 110f - along) / (420f * SkiK));
         return (run == 0 ? -0.3f : 0.36f) * join + Mathf.Lerp(main, RunSwing(run, along), join);
     }
     // narrow throats and wide pitches: from a third to one and a half times the run's usual width
     static float RunHalf(int run, float along) => (run == 1 ? 20f : 14f) * (0.35f + 1.2f * Mathf.PerlinNoise(along * 0.0065f + run * 3.1f, 0.5f))
-        + 8f * Smooth((along - (SkiRadius - 330f)) / 170f);
+        + 8f * Smooth((along - (SkiRadius - 330f * SkiK)) / (170f * SkiK));
     // Where the ski lodge and its hut stand, beside run 1's foot (section 12 builds them there)
     public static (Vector2 lodge, Vector2 hut) LodgeSpots()
     {
@@ -272,7 +289,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             {
                 float at = m + 0.5f, degrees = SkiSteps[0].degrees;
                 for (int g = 1; g < SkiSteps.Length; g++)
-                    degrees += (SkiSteps[g].degrees - SkiSteps[g - 1].degrees) * Smooth((at - SkiSteps[g].at + SkiSteps[g].ramp * 0.5f) / SkiSteps[g].ramp);
+                    degrees += (SkiSteps[g].degrees - SkiSteps[g - 1].degrees) * Smooth((at - FaceAt(SkiSteps[g].at) + SkiSteps[g].ramp * 0.5f) / SkiSteps[g].ramp);
                 if (m < SkiRadius) total += Mathf.Tan(degrees * Mathf.Deg2Rad);
                 drop[m + 1] = total;
             }
@@ -287,8 +304,9 @@ public sealed class WinterIslePuzzle : PuzzleDef
     {
         float metres = Mathf.Clamp01(u) * SkiRadius;
         float share = SkiTable(metres);
-        if (gap > 0f && metres > BandTop && metres < BandFoot)
-            share = Mathf.Lerp(share, Mathf.Lerp(SkiTable(BandTop), SkiTable(BandFoot), (metres - BandTop) / (BandFoot - BandTop)), gap);
+        float top = BandTop, foot = BandFoot;      // (the face's top keeps its size: see FaceAt)
+        if (gap > 0f && metres > top && metres < foot)
+            share = Mathf.Lerp(share, Mathf.Lerp(SkiTable(top), SkiTable(foot), (metres - top) / (foot - top)), gap);
         return share;
     }
     static float MountainRadius(Vector2 p) => Mathf.Lerp(SteepRadius, SkiRadius, SkiFace(p));
@@ -296,7 +314,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
     static float MountainReach(Vector2 p)
     {
         float reach = MountainRadius(p) - (p - Peak).magnitude;
-        foreach (var lesser in LesserPeaks) reach = Mathf.Max(reach, lesser.radius - (p - Peak - lesser.off).magnitude);
+        foreach (var lesser in LesserPeaks) reach = Mathf.Max(reach, lesser.radius * SteepK - (p - Peak - lesser.off * SteepK).magnitude);
         return reach;
     }
     static float SoftMax(float a, float b, float k) { float h = Mathf.Clamp01(0.5f + 0.5f * (a - b) / k); return Mathf.Lerp(b, a, h) + k * h * (1f - h); }
@@ -304,7 +322,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
     {
         float ski = SkiFace(p);
         // off the ski face the whole mass is pushed about by a slow noise, so no contour is a circle
-        Vector2 q = p + new Vector2(Mathf.PerlinNoise(p.x * 0.0021f + 5.5f, p.y * 0.0021f + 1.1f) - 0.5f, Mathf.PerlinNoise(p.x * 0.0021f + 9.2f, p.y * 0.0021f + 6.6f) - 0.5f) * (230f * (1f - ski) * Smooth((p - Peak).magnitude / 260f));      // and not at the top, so the summit stays where Peak says
+        Vector2 q = p + new Vector2(Mathf.PerlinNoise(p.x * 0.0021f + 5.5f, p.y * 0.0021f + 1.1f) - 0.5f, Mathf.PerlinNoise(p.x * 0.0021f + 9.2f, p.y * 0.0021f + 6.6f) - 0.5f) * (230f * SteepK * (1f - ski) * Smooth((p - Peak).magnitude / (260f * SteepK)));      // and not at the top, so the summit stays where Peak says
         Vector2 dq = q - Peak;
         // the top is a short crest across the head of the ski face, not a point: its middle is the summit, its ends
         // a little lower, with a notch or two
@@ -327,18 +345,18 @@ public sealed class WinterIslePuzzle : PuzzleDef
             float skiH = PeakHeight * SkiProfile(u, gap);
             // rollers: low swells across the fall line every 70 to 100 m, a metre or two high, on the bowl and the
             // pitches (not on the bench or the run-out, which stay gentle)
-            float benchHere = Smooth((alongFace - 440f) / 20f) * (1f - Smooth((alongFace - 500f) / 20f));
+            float benchHere = Smooth((alongFace - 440f * SkiK) / 20f) * (1f - Smooth((alongFace - 500f * SkiK) / 20f));
             skiH += 1.0f * Mathf.Sin(alongFace * (6.2831853f / 85f) + (Mathf.PerlinNoise(alongFace * 0.004f, skiOff * 2f + 3f) - 0.5f) * 4f)
-                * Smooth((alongFace - 160f) / 60f) * (1f - Smooth((alongFace - 1290f) / 60f)) * (1f - 0.85f * benchHere)
+                * Smooth((alongFace - 160f * SkiK) / 60f) * (1f - Smooth((alongFace - 1290f * SkiK) / 60f)) * (1f - 0.85f * benchHere)
                 * (0.6f + 0.8f * Mathf.PerlinNoise(skiOff * 4f + 1.7f, alongFace * 0.003f));
             // the bowl's arms: a rocky ridge on each side, running out from under the summit and dying away into the
             // forest's spurs, so the bowl is a basin held between walls (the northern arm the higher, 110 m over the
             // bowl's floor at its highest, the southern 80), with notches along their crests
             // (they run on down beside the outer runs as forested ridges, lower as they go, so from the runs there is
             // always a ridge standing over the trees on either side)
-            float armRise = Smooth((alongFace - 50f) / 110f) * (1f - Smooth((alongFace - 950f) / 320f)) * (1f - 0.55f * Smooth((alongFace - 450f) / 450f));
-            skiH += 110f * Mathf.Exp(-Mathf.Pow((skiOff + 0.55f) / 0.11f, 2f)) * armRise * (0.72f + 0.5f * Mathf.PerlinNoise(alongFace * 0.011f, 4.2f));
-            skiH += 80f * Mathf.Exp(-Mathf.Pow((skiOff - 0.57f) / 0.1f, 2f)) * armRise * (0.72f + 0.5f * Mathf.PerlinNoise(alongFace * 0.011f, 9.6f));
+            float armRise = Smooth((alongFace - 50f * SkiK) / (110f * SkiK)) * (1f - Smooth((alongFace - 950f * SkiK) / (320f * SkiK))) * (1f - 0.55f * Smooth((alongFace - 450f * SkiK) / (450f * SkiK)));
+            skiH += 110f * Mathf.Exp(-Mathf.Pow((skiOff + 0.55f * HalfK) / (0.11f * HalfK), 2f)) * armRise * (0.72f + 0.5f * Mathf.PerlinNoise(alongFace * 0.011f, 4.2f));
+            skiH += 80f * Mathf.Exp(-Mathf.Pow((skiOff - 0.57f * HalfK) / (0.1f * HalfK), 2f)) * armRise * (0.72f + 0.5f * Mathf.PerlinNoise(alongFace * 0.011f, 9.6f));
             h = Mathf.Lerp(h, skiH, ski);
         }
         // aretes and cirques: five spurs run out from the summit with bowls hollowed between them (steep sides only)
@@ -357,9 +375,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 float lateral = Mathf.DeltaAngle(angle * Mathf.Rad2Deg, wander * Mathf.Rad2Deg) * Mathf.Deg2Rad * r;
                 float width = 8f + r * 0.045f;
                 if (Mathf.Abs(lateral) > width * 4f) continue;
-                float cut = couloir.depth * Smooth((r - 70f) / 150f) * (1f - Smooth((r - couloir.end) / 80f));
+                float end = couloir.end * SteepK;
+                float cut = couloir.depth * Smooth((r - 70f) / 150f) * (1f - Smooth((r - end) / 80f));
                 h -= cut * Mathf.Exp(-Mathf.Pow(lateral / width, 2f)) * (1f - ski);
-                float fan = 20f * Mathf.Exp(-Mathf.Pow(lateral / (width * 2.6f), 2f)) * Mathf.Exp(-Mathf.Pow((r - couloir.end - 60f) / 75f, 2f));
+                float fan = 20f * Mathf.Exp(-Mathf.Pow(lateral / (width * 2.6f), 2f)) * Mathf.Exp(-Mathf.Pow((r - end - 60f) / 75f, 2f));
                 h += fan * (1f - ski) * Smooth(h / 60f);
             }
         }
@@ -367,11 +386,11 @@ public sealed class WinterIslePuzzle : PuzzleDef
         // and walls rising steeply to the ridges round it, so the ridges between are aretes
         foreach (var cirque in Cirques)
         {
-            Vector2 at = Peak + new Vector2(Mathf.Cos(cirque.bearing), Mathf.Sin(cirque.bearing)) * cirque.distance;
-            float cd = (q - at).magnitude;
-            if (cd < cirque.radius * 1.4f)
+            Vector2 at = Peak + new Vector2(Mathf.Cos(cirque.bearing), Mathf.Sin(cirque.bearing)) * (cirque.distance * SteepK);
+            float cd = (q - at).magnitude, cr = cirque.radius * SteepK;
+            if (cd < cr * 1.4f)
             {
-                float bowl = cirque.floor + Mathf.Pow(cd / cirque.radius, 2.4f) * 420f + (Mathf.PerlinNoise(q.x * 0.02f, q.y * 0.02f) - 0.5f) * 18f;
+                float bowl = cirque.floor + Mathf.Pow(cd / cr, 2.4f) * 420f + (Mathf.PerlinNoise(q.x * 0.02f, q.y * 0.02f) - 0.5f) * 18f;
                 h = Mathf.Lerp(h, Mathf.Min(h, bowl), 1f - ski);
             }
         }
@@ -380,6 +399,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         for (int lp = 0; lp < LesserPeaks.Length; lp++)
         {
             var lesser = LesserPeaks[lp];
+            lesser.off *= SteepK; lesser.radius *= SteepK;      // (a copy: the table keeps the 650 m mountain's)
             Vector2 lrel = q - Peak - lesser.off;
             Vector2 outward = lesser.off.normalized, across = new Vector2(-outward.y, outward.x);
             float ld;
@@ -428,7 +448,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             }
             float spurH = 18f * Smooth((clearOfRuns - 8f) / 55f) * (0.6f + 0.8f * Mathf.PerlinNoise(p.x * 0.006f + 3.1f, p.y * 0.006f + 7.9f));
             spurH *= 1f - (1f - Smooth((Mathf.Abs(alongSpur - CatTrackAlong) - 6f) / 14f));      // the cat track cuts through in a notch
-            h += ski * spurH * Smooth((alongSpur - 480f) / 160f) * (1f - Smooth((alongSpur - 1250f) / 120f));
+            h += ski * spurH * Smooth((alongSpur - 480f * SkiK) / (160f * SkiK)) * (1f - Smooth((alongSpur - 1250f * SkiK) / (120f * SkiK)));
         }
         float berm = 0f;      // (a bank along each piste's edge showed bare and drew a brown outline round every run)      // a low bank along each piste's edge
         return Mathf.Max(0f, h + Mathf.Lerp(rough, roll, ski * (1f - rib)) * body + rib * ski * 16f * body + berm);
@@ -1141,8 +1161,78 @@ public sealed class WinterIslePuzzle : PuzzleDef
         Debug.Log("[BWM] Winter Isle tiny lights: " + onMountain + " on the mountain's spiral, " + onPistes + " along the ski runs and the cat track, " + onRail + " along the railway (written to WinterIsle.glow); " + pooledBulbs + " with a pool on the snow, baked into a " + W + " x " + H + " map");
     }
 
+    // ---- trial builds of the ground alone (release S, 2026-11-29) ----
+    // With the environment variable BWM_ISLE_KNOBS naming a JSON file of KnobFile, the build takes the knobs from it,
+    // shapes and levels the ground (steps 0 to 3d: no railway, nothing built), writes the height grid to 'landOut' (the
+    // .land format: x0 z0 cell nx nz, then heights row by row, NaN off the land), logs the land's area and stops. Run it
+    // with -NoExport -NoPreview and put the island's scene back afterwards (git checkout): nothing else is touched.
+    [System.Serializable]
+    class KnobFile
+    {
+        public float x0, x1, z0, z1, peakX, peakZ, peakHeight, steepRadius, skiRadius, skiBearing, skiHalfWidth, rimInset, rimWobble, rimFreq;      // 0: keep the island's own
+        public float[] ovals;                 // centre x, centre z, radius x, radius z for each oval
+        public float[] sites;                 // x, z, radius for each puzzle site: these replace the other puzzles' sites
+        public bool dropFormerSites;          // the old sites that guard the coast's line (FormerSites) left out
+        public string landOut;
+    }
+    static string trialOut;
+    static bool dropFormerSites;
+
+    static void LoadKnobs(PuzzleBuilder b)
+    {
+        trialOut = null; dropFormerSites = false;
+        string file = System.Environment.GetEnvironmentVariable("BWM_ISLE_KNOBS");
+        if (string.IsNullOrEmpty(file) || !System.IO.File.Exists(file)) return;
+        var k = JsonUtility.FromJson<KnobFile>(System.IO.File.ReadAllText(file));
+        if (k.x0 != 0f) X0 = k.x0;
+        if (k.x1 != 0f) X1 = k.x1;
+        if (k.z0 != 0f) Z0 = k.z0;
+        if (k.z1 != 0f) Z1 = k.z1;
+        if (k.peakX != 0f || k.peakZ != 0f) Peak = new Vector2(k.peakX, k.peakZ);
+        if (k.peakHeight != 0f) PeakHeight = k.peakHeight;
+        if (k.steepRadius != 0f) SteepRadius = k.steepRadius;
+        if (k.skiRadius != 0f) SkiRadius = k.skiRadius;
+        if (k.skiBearing != 0f) SkiBearing = k.skiBearing;
+        if (k.skiHalfWidth != 0f) SkiHalfWidth = k.skiHalfWidth;
+        if (k.rimInset != 0f) RimInset = k.rimInset;
+        if (k.rimWobble != 0f) RimWobble = k.rimWobble;
+        if (k.rimFreq != 0f) RimFreq = k.rimFreq;
+        skiTable = null;
+        if (k.ovals != null && k.ovals.Length >= 4)
+        {
+            Ovals = new (Vector2, Vector2)[k.ovals.Length / 4];
+            for (int i = 0; i < Ovals.Length; i++) Ovals[i] = (new Vector2(k.ovals[i * 4], k.ovals[i * 4 + 1]), new Vector2(k.ovals[i * 4 + 2], k.ovals[i * 4 + 3]));
+        }
+        if (k.sites != null && k.sites.Length >= 3)
+        {
+            b.OtherSites.Clear();
+            for (int i = 0; i + 2 < k.sites.Length; i += 3) b.OtherSites.Add(new Vector3(k.sites[i], k.sites[i + 1], k.sites[i + 2]));
+        }
+        dropFormerSites = k.dropFormerSites;
+        trialOut = string.IsNullOrEmpty(k.landOut) ? null : k.landOut;
+        Debug.Log("[BWM] Winter Isle knobs from " + file + ": box " + X0 + ".." + X1 + " x " + Z0 + ".." + Z1 + ", peak " + Peak + " " + PeakHeight + " m, steep radius " + SteepRadius + ", ski face " + SkiRadius + " at " + SkiBearing + " +- " + SkiHalfWidth
+            + ", " + Ovals.Length + " ovals, " + b.OtherSites.Count + " sites" + (trialOut != null ? "; the ground alone, to " + trialOut : ""));
+    }
+
+    static void WriteTrial(int nx, int nz, int count, float[] height, PuzzleBuilder b)
+    {
+        int land = 0;
+        using (var w = new System.IO.BinaryWriter(System.IO.File.Create(trialOut)))
+        {
+            w.Write(X0); w.Write(Z0); w.Write(Cell); w.Write(nx); w.Write(nz);
+            for (int k = 0; k < count; k++)
+            {
+                bool on = height[k] > 0.2f;
+                if (on) land++;
+                w.Write(on ? height[k] : float.NaN);
+            }
+        }
+        Debug.Log("[BWM] Winter Isle trial: the land is " + Sdk.F(land * Cell * Cell / 1e6f) + " km2 (" + land + " points of " + count + "), written to " + trialOut + "; nothing else was built");
+    }
+
     public override void Build(PuzzleBuilder b)
     {
+        LoadKnobs(b);
         Vector3 root = b.Root.transform.position;      // on the sea floor, at the box's centre
         Lamps.Clear();
         int nx = Mathf.RoundToInt((X1 - X0) / Cell), nz = Mathf.RoundToInt((Z1 - Z0) / Cell);
@@ -1208,7 +1298,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             g = Mathf.Min(g, Mathf.Min(ToLine(p, Creek, out _), ToLine(p, Gorge)));
             g = Mathf.Min(g, (p - ShorePoint).magnitude - 90f);
             foreach (Vector3 site in b.OtherSites) g = Mathf.Min(g, (p - new Vector2(site.x, site.y)).magnitude - site.z);
-            foreach (Vector3 s in FormerSites) g = Mathf.Min(g, (p - new Vector2(s.x, s.y)).magnitude - s.z);
+            if (!dropFormerSites) foreach (Vector3 s in FormerSites) g = Mathf.Min(g, (p - new Vector2(s.x, s.y)).magnitude - s.z);
             return g;
         }
         var inside = new float[count];
@@ -1239,7 +1329,9 @@ public sealed class WinterIslePuzzle : PuzzleDef
             // the coves can push the coast outwards, but never off the grid (the land would end there in a straight
             // cut): the coast stays about 45 m inside it, wavering, with room for the submerged rim
             float toGrid = Mathf.Min(Mathf.Min(p.x - X0, X1 - p.x), Mathf.Min(p.y - Z0, Z1 - p.y));
-            float rim = toGrid - 45f + (Mathf.PerlinNoise(p.x * 0.013f + 5.1f, p.y * 0.013f + 9.4f) - 0.5f) * 30f;
+            // (the west and south edges, which cut the mountain's foot, by the knobs; the north and east as ever)
+            float rim = Mathf.Min(Mathf.Min(p.x - X0, p.y - Z0) - RimInset + (Mathf.PerlinNoise(p.x * RimFreq + 5.1f, p.y * RimFreq + 9.4f) - 0.5f) * RimWobble,
+                                  Mathf.Min(X1 - p.x, Z1 - p.y) - 45f + (Mathf.PerlinNoise(p.x * 0.013f + 5.1f, p.y * 0.013f + 9.4f) - 0.5f) * 30f);
             inside[k] = Mathf.Min(Mathf.Min(toMainland, toEdge) + coves, rim);
             offMainland[k] = Mathf.Min(toMainland, toGrid - 45f);
         }
@@ -1323,7 +1415,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         }
 
         // 3. Level the plaza and every puzzle site on the island, each at the height the land has at its centre
-        bool rail = WinterIsleRail.Load();      // the mountain railway's line (tools/railroute.py): benched in 3c
+        bool rail = trialOut == null && WinterIsleRail.Load();      // the mountain railway's line (tools/railroute.py): benched in 3c (not in a trial of the ground alone)
         if (!rail) Debug.LogWarning("[BWM] Winter Isle: no railway (unity/Land/WinterIsle.rail: run tools\\railroute.py)");
         var sites = new List<Vector2>();
         var flats = new List<(Vector2 at, float radius, float blend)> { (Plaza, PlazaRadius, 16f), (Summit, SummitRadius, 14f), (GondolaBottom, 10f, 9f) };
@@ -1661,6 +1753,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 + "); " + grown + " points of ground grown out from them in " + rings + " rings" + (reachedBox > 0 ? "; " + reachedBox + " TIMES THE ISLAND'S BOX STOPPED IT (an open edge is left there)" : ""));
         }
         CloseCoast("the benching");
+        if (trialOut != null) { WriteTrial(nx, nz, count, height, b); return; }
 
         // 4. Where the causeway lands; then paths from the plaza to the landing and to every site, by the easiest
         //    gradient (Dijkstra over the grid: steep steps cost a great deal, very steep ones are not allowed)
@@ -3626,7 +3719,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
             // floor six metres across and its walls curving up to vertical three and a half metres up, with a deck along
             // each top. Riders swing from wall to wall (Winter Walk flies them off the lips and lands them back)
             var pipe = new MeshBuilder();
-            const float PipeFrom = HalfPipeAlong, PipeTo = HalfPipeAlong + 60f, PipeFloor = 3f, PipeR = 3.5f, PipeDeck = 1.6f;
+            float PipeFrom = HalfPipeAlong, PipeTo = HalfPipeAlong + 60f;
+            const float PipeFloor = 3f, PipeR = 3.5f, PipeDeck = 1.6f;
             float[] pipeAcross = { -(PipeFloor + PipeR + PipeDeck), -(PipeFloor + PipeR), -(PipeFloor + PipeR * 0.95f), -(PipeFloor + PipeR * 0.8f), -(PipeFloor + PipeR * 0.55f), -(PipeFloor + PipeR * 0.25f), -PipeFloor, PipeFloor, PipeFloor + PipeR * 0.25f, PipeFloor + PipeR * 0.55f, PipeFloor + PipeR * 0.8f, PipeFloor + PipeR * 0.95f, PipeFloor + PipeR, PipeFloor + PipeR + PipeDeck };
             float PipeUp(float x)
             {
