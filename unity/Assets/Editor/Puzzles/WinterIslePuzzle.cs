@@ -37,6 +37,11 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // where the box cuts the land, the coast stands RimInset inside it, wavering by RimWobble at RimFreq (a box cutting
     // the mountain's foot left long straight coasts at 45 +- 15 m: a smaller island wants a deeper, broader wobble)
     static float RimInset = 45f, RimWobble = 30f, RimFreq = 0.013f;
+    // the box as it was until release S: the random knolls, coves and islets are drawn over it
+    const float OldX0 = -3120f, OldX1 = -360f, OldZ0 = -2700f, OldZ1 = -501f;
+    static int OldRow => Mathf.RoundToInt((OldX1 - OldX0) / Cell) + 1;
+    static int OldCount => OldRow * (Mathf.RoundToInt((OldZ1 - OldZ0) / Cell) + 1);
+    static Vector2 OldAt(int k) => new Vector2(OldX0 + (k % OldRow) * Cell, OldZ0 + (k / OldRow) * Cell);
     // The island's outline: two overlapping ovals (west and east), roughened by coves; the east one reaches the
     // causeway and is cut back where it would come within a channel's width of the mainland
     static (Vector2 centre, Vector2 radius)[] Ovals = { (new Vector2(-1230f, -1060f), new Vector2(620f, 420f)), (new Vector2(-740f, -870f), new Vector2(295f, 320f)) };
@@ -1269,11 +1274,14 @@ public sealed class WinterIslePuzzle : PuzzleDef
         // 0. Granite knolls, kept off the plaza and the puzzle sites
         knolls.Clear();
         var knollRandom = new System.Random(1717);
+        // (drawn over the box the island had until release S, and those outside today's box dropped, so a smaller island
+        // keeps the knolls, coves and islets of the ground it keeps)
         for (int tries = 0; tries < 1600 && knolls.Count < 170; tries++)
         {
-            var at = new Vector2(X0 + (float)knollRandom.NextDouble() * (X1 - X0), Z0 + (float)knollRandom.NextDouble() * (Z1 - Z0));
+            var at = new Vector2(OldX0 + (float)knollRandom.NextDouble() * (OldX1 - OldX0), OldZ0 + (float)knollRandom.NextDouble() * (OldZ1 - OldZ0));
             float radius = 14f + (float)knollRandom.NextDouble() * 22f, tall = 4f + (float)knollRandom.NextDouble() * 9f;
             if (tries % 2 == 1) { radius *= 0.6f; tall *= 0.7f; }      // half of them smaller: humps and hillocks
+            if (at.x < X0 || at.x > X1 || at.y < Z0 || at.y > Z1) continue;
             bool clear = (at - Plaza).magnitude > PlazaRadius + radius + 25f && (at - Lake).magnitude > LakeRadius + radius + 10f;
             foreach (Vector3 site in b.OtherSites)
                 if ((at - new Vector2(site.x, site.y)).magnitude < site.z + radius + 15f) clear = false;
@@ -1342,7 +1350,9 @@ public sealed class WinterIslePuzzle : PuzzleDef
         var coveRandom = new System.Random(808);
         for (int tries = 0; tries < 60000 && coveList.Count < 4; tries++)
         {
-            int k = coveRandom.Next(count);
+            Vector2 drawn = OldAt(coveRandom.Next(OldCount));
+            if (drawn.x < X0 || drawn.x > X1 || drawn.y < Z0 || drawn.y > Z1) continue;
+            int k = Cell_(drawn);
             if (Mathf.Abs(inside[k]) > 4f || offMainland[k] < 160f) continue;
             Vector2 p = At(k);
             if (Mathf.Min(Mathf.Min(p.x - X0, X1 - p.x), Mathf.Min(p.y - Z0, Z1 - p.y)) < 150f || Guard(p) < 230f || RidgeHeight(p) > 10f) continue;
@@ -1366,8 +1376,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
         var isletRandom = new System.Random(4242);
         for (int tries = 0; tries < 20000 && islets.Count < 7; tries++)
         {
-            int k = isletRandom.Next(count);
+            Vector2 drawn = OldAt(isletRandom.Next(OldCount));
             float radius = 10f + (float)isletRandom.NextDouble() * 14f;
+            if (drawn.x < X0 || drawn.x > X1 || drawn.y < Z0 || drawn.y > Z1) continue;
+            int k = Cell_(drawn);
             if (inside[k] > -48f - radius || inside[k] < -120f || offMainland[k] < 60f + radius) continue;
             Vector2 p = At(k);
             bool apart = true;
