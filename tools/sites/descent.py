@@ -11,7 +11,7 @@ import math, os
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CX, CY, CZ = -2392.0, 116.0, -2356.0
-R, D, SLOPE, TOP = 17.0, 29.0, 0.28, -4.0
+R, D, SLOPE, TOP = 19.0, 31.0, 0.28, -4.0
 HALF_WIDTH, DEPTH = 1.45, 4.0
 GROTTO_AT, GROTTO_HALF = (24.0, 4.0, -33.0), (12.0, 8.0, 11.0)
 OUT = r"Z:\Temp\claude\BigWalkMods\descent-nodes.txt"
@@ -32,10 +32,11 @@ centre = (lineAt[0] + into[0] * D, lineAt[1] + into[1] * D)
 tip = (GROTTO_AT[0] + GROTTO_HALF[0] * 0.83, 0.3, GROTTO_AT[2])
 bottom = math.atan2(-into[1], -into[0])
 towards = math.atan2(tip[2] - centre[1], tip[0] - centre[0])
+beta = math.acos(min(1.0, R / max(math.hypot(tip[0] - centre[0], tip[2] - centre[1]), R + 0.01)))   # the way in meets the circle along it
 drop = TOP - floorJ
 best = None
 for sense in (1, -1):
-    t = ((bottom - towards) * sense) % (2 * math.pi)
+    t = ((bottom - (towards + sense * beta)) * sense) % (2 * math.pi)
     while drop / (t * R * 0.92) > SLOPE:
         t += 2 * math.pi
     if best is None or t < best[0]:

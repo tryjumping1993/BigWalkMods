@@ -127,7 +127,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
     // writes it to unity/Land/WinterIsle.mine: build WinterIsle first, and this pack again whenever the line changes.
     // tools\sites\descent.py lays the same out from the files and prints its clearances.
     public static Vector3 MineTarget => new Vector3(Centre.x + 50f, Floor - 55f, Centre.y - 58f);
-    const float ScrewRadius = 17f, ScrewFromLine = 29f, ScrewSlope = 0.28f, ScrewTop = -4f;      // (a ramp of 1 in 3.6, two turns: at 1 in 4 it took three, 365 m)
+    const float ScrewRadius = 19f, ScrewFromLine = 31f, ScrewSlope = 0.28f, ScrewTop = -4f;      // (a ramp of 1 in 3.6, two turns: at 1 in 4 it took three, 365 m)
     struct Node { public Vector3 c; public float w, h; public bool calm; }      // c: the floor's middle; calm: walls without wobble
     static readonly List<Node> nodes = new List<Node>();
     static readonly Dictionary<long, List<int>> nodeGrid = new Dictionary<long, List<int>>();
@@ -154,12 +154,17 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         float r = ScrewRadius;
         Vector3 tip = new Vector3(Grottos[1].at.x + Grottos[1].half.x * 0.83f, 0.3f, Grottos[1].at.z);      // the south-east grotto's east end, on its floor
         float bottomAngle = Mathf.Atan2(-plateInto.z, -plateInto.x);                                        // the corkscrew's foot faces the line
-        float towards = Mathf.Atan2(tip.z - screwCentre.z, tip.x - screwCentre.x);                          // ...and its top the grotto
+        // ...and the way in from the grotto meets its top along it: the top is where a straight line from the grotto touches
+        // the circle (with the top facing the grotto, the way in came at the centre and turned 100 degrees in 8 m onto the
+        // corkscrew; on the inside of that hairpin the walkway folded over itself and the test player stopped dead)
+        float towards = Mathf.Atan2(tip.z - screwCentre.z, tip.x - screwCentre.x);
+        float tipDist = new Vector2(tip.x - screwCentre.x, tip.z - screwCentre.z).magnitude;
+        float beta = Mathf.Acos(Mathf.Clamp(r / Mathf.Max(tipDist, r + 0.01f), -1f, 1f));
         float drop = ScrewTop - floorJ, total = float.MaxValue;
         int sense = 1;
         foreach (int sg in new[] { 1, -1 })
         {
-            float t = Mathf.Repeat((bottomAngle - towards) * sg, 2f * Mathf.PI);
+            float t = Mathf.Repeat((bottomAngle - (towards + sg * beta)) * sg, 2f * Mathf.PI);
             while (drop / (t * r * 0.92f) > ScrewSlope) t += 2f * Mathf.PI;
             if (t < total) { total = t; sense = sg; }
         }
@@ -170,7 +175,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         void Add(Vector3 c, float w, float h, bool calm = false) => nodes.Add(new Node { c = c, w = w, h = h, calm = calm });
         // in: level out of the grotto, then a curve down that meets the corkscrew along its run
         Vector3 exitDir = new Vector3(top.x - tip.x, 0f, top.z - tip.z).normalized;
-        for (float s = -5f; s <= 4f; s += 1f) Add(tip + exitDir * s, 2.8f, 4.6f);
+        for (float s = -5f; s <= 4f; s += 1f) Add(tip + exitDir * s, 3.4f, 4.8f);
         Vector3 p0 = tip + exitDir * 4f, p1 = p0 + exitDir * 7f, p2 = top - Tangent(topAngle) * 8f, p3 = top;
         int inSteps = Mathf.CeilToInt((p3 - p0).magnitude + 4f);
         for (int i = 1; i <= inSteps; i++)
@@ -178,7 +183,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             float u = (float)i / inSteps, v = 1f - u;
             Vector3 q = v * v * v * p0 + 3f * v * v * u * p1 + 3f * v * u * u * p2 + u * u * u * p3;
             q.y = Mathf.Lerp(0.3f, ScrewTop, Smooth(u));
-            Add(q, 2.7f, 4.4f);
+            Add(q, 3.4f, 4.7f);
         }
         int inCount = nodes.Count;
         // the corkscrew: level for its last eighth (the lower grotto's floor), widened half way into the middle grotto
@@ -195,7 +200,9 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         {
             float u = (float)i / screwSteps;
             float bump = Smooth(1f - Mathf.Abs(u - uMid) * length / 11f);
-            Add(Ring(topAngle + sense * total * u, YAt(u), 2.6f * bump), 2.6f + 3.4f * bump, 4.3f + 3.2f * bump);
+            // (3.4 m to either side: at 2.6 the flat floor was 2.2 m each way, and a walker 1 m off the middle met the lumpy
+            // corner where the floor turns up into the wall, which the 1.5 m grid makes; the test player stalled there)
+            Add(Ring(topAngle + sense * total * u, YAt(u), 2.6f * bump), 3.4f + 2.6f * bump, 4.7f + 2.8f * bump);
         }
         middleAt = Ring(topAngle + sense * total * uMid, YAt(uMid), 2.6f);
         Vector3 foot = nodes[nodes.Count - 1].c;
@@ -206,7 +213,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         {
             Vector3 q = Vector3.Lerp(foot, neckEnd, s / neckLength); q.y = floorJ;
             bool calm = (q - plateLocal).magnitude < 5f;
-            Add(q, calm ? 1.8f : 2.4f, calm ? 3.2f : 4f, calm);
+            Add(q, calm ? 1.8f : 3.0f, calm ? 3.2f : 4.2f, calm);
         }
         Add(neckEnd, 1.8f, 3.2f, true);
         // the lower grotto: round the foot and the level run into it, its long way along the line, its floor the neck's
@@ -282,7 +289,11 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         float best = 1e6f;
         if (nodeGrid.TryGetValue(NodeKey(Mathf.FloorToInt(p.x / NodeCell), Mathf.FloorToInt(p.y / NodeCell), Mathf.FloorToInt(p.z / NodeCell)), out List<int> list))
         {
-            float wobble = -1f;
+            // The walls are the union of the segments' tubes; the floor is ONE plane, the nearest segment's own slope carried
+            // past its ends. (Each segment with its own floor, clamped at its ends, and the lowest of them taken, made a
+            // staircase of 1 m treads on the ramps, 0.4 m below where it should be; on the 1.5 m grid that came out as small
+            // ridges every few metres, at which the test player stalled walking up the corkscrew, always at the same spots.)
+            float wobble = -1f, walls = 1e6f, nearest = float.MaxValue, floorY = 0f;
             foreach (int i in list)
             {
                 Node a = nodes[i], bb = nodes[i + 1];
@@ -293,9 +304,17 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
                 if (!(a.calm && bb.calm)) { if (wobble < 0f) wobble = Fbm(p * 0.3f, 71); w *= 1f + (wobble - 0.5f) * 0.3f; }
                 float dx = p.x - c.x, dz = p.z - c.z, dy = p.y - (c.y + 0.35f * h);
                 float across = Mathf.Sqrt(dx * dx + dz * dz) / w, upDown = dy / (0.65f * h);
-                float d = Mathf.Max((Mathf.Sqrt(across * across + upDown * upDown) - 1f) * w, c.y - p.y);
-                if (d < best) best = d;
+                walls = Mathf.Min(walls, (Mathf.Sqrt(across * across + upDown * upDown) - 1f) * w);
+                float near = (p - c).sqrMagnitude;
+                if (near < nearest)
+                {
+                    nearest = near;
+                    float flat2 = ab.x * ab.x + ab.z * ab.z;
+                    float tf = flat2 > 1e-6f ? ((p.x - a.c.x) * ab.x + (p.z - a.c.z) * ab.z) / flat2 : t;
+                    floorY = a.c.y + ab.y * Mathf.Clamp(tf, -1.5f, 2.5f);
+                }
             }
+            if (walls < 1e5f) best = Mathf.Max(walls, floorY - p.y);
         }
         foreach (Room rm in rooms)
         {
@@ -309,6 +328,45 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         }
         return best;
     }
+    // The walkway: on the way down below WalkFrom, players walk on a hidden ramp laid on the designed floor (the floor plane of
+    // the nearest segment), and the rock's own floor faces over it are drawn only, as the mine's tunnels are drawn and its
+    // "Mine Walls" are the collider. On a 1.5 m grid the rock's floor is lumpy where it turns up into the walls and where the
+    // path runs across the grid's diagonal, and the test player, walking up the corkscrew with the game's input, stalled at
+    // the same spots on every run (2026-11-28). WalkHalf of the passage's width is ramp; the rock floor within WalkBare of
+    // it loses its collider.
+    const float WalkFrom = -0.5f, WalkHalf = 0.8f, WalkBare = 0.74f;
+    static bool OverWalkway(Vector3 p, out float floorAt)
+    {
+        floorAt = 0f;
+        if (!hasDescent || !nodeGrid.TryGetValue(NodeKey(Mathf.FloorToInt(p.x / NodeCell), Mathf.FloorToInt(p.y / NodeCell), Mathf.FloorToInt(p.z / NodeCell)), out List<int> list)) return false;
+        // (the nearest segment of all, which must itself carry ramp, and the point alongside it, not past its ends: the first
+        // version took the nearest of the ramp's segments only, so the rock floor just uphill of where the ramp begins lost
+        // its collider with nothing under it, and the test player fell through it 58 m to the mine)
+        float nearest = float.MaxValue, lateral = 0f, width = 0f, floorY = 0f, along = 0f;
+        int seg = -1;
+        foreach (int i in list)
+        {
+            Node a = nodes[i], bb = nodes[i + 1];
+            Vector3 ab = bb.c - a.c;
+            float t = Mathf.Clamp01(Vector3.Dot(p - a.c, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f));
+            Vector3 c = a.c + ab * t;
+            float near = (p - c).sqrMagnitude;
+            if (near >= nearest) continue;
+            nearest = near;
+            seg = i;
+            float flat2 = ab.x * ab.x + ab.z * ab.z;
+            along = flat2 > 1e-6f ? ((p.x - a.c.x) * ab.x + (p.z - a.c.z) * ab.z) / flat2 : t;
+            floorY = a.c.y + ab.y * Mathf.Clamp(along, -1.5f, 2.5f);
+            lateral = Mathf.Sqrt((p.x - c.x) * (p.x - c.x) + (p.z - c.z) * (p.z - c.z));
+            width = Mathf.Lerp(a.w, bb.w, t);
+        }
+        floorAt = floorY;
+        // (past a segment's end it must run on into another that carries ramp: on the outside of a bend a point is nearest a
+        // node, not any segment's middle, and the ramp, whose strips turn with the path, does cover it)
+        bool Carried(int i) => i >= 1 && i + 1 < nodes.Count && nodes[i].c.y <= WalkFrom && nodes[i + 1].c.y <= WalkFrom;
+        return seg >= 0 && Carried(seg) && (along >= 0f || Carried(seg - 1)) && (along <= 1f || Carried(seg + 1)) && lateral < WalkBare * width && Mathf.Abs(p.y - floorY) < 0.9f;
+    }
+
     // The cave's rock faces on the mine's side of the plate, near it: left out (the plate, the adit and the tunnel are the island's)
     static bool BehindPlate(Vector3 g)
     {
@@ -670,13 +728,24 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
                     has[i, j, k] = true;
                 }
         var rock = new MeshBuilder();
+        var rockFloor = new MeshBuilder();
         int quads = 0;
         void Face(int i0, int j0, int k0, int i1, int j1, int k1, int i2, int j2, int k2, int i3, int j3, int k3, Vector3 air)
         {
             if (!has[i0, j0, k0] || !has[i1, j1, k1] || !has[i2, j2, k2] || !has[i3, j3, k3]) return;
             Vector3 a = cell[i0, j0, k0], bb = cell[i1, j1, k1], c = cell[i2, j2, k2], d = cell[i3, j3, k3];
-            if (BehindPlate((a + bb + c + d) * 0.25f)) return;
-            Rock(rock, a, bb, c, air); Rock(rock, a, c, d, air);
+            Vector3 mid = (a + bb + c + d) * 0.25f;
+            if (BehindPlate(mid)) return;
+            // (any face of the floor, by its own facing: on a slope much of the floor is made on the grid's level edges, whose
+            // faces count as facing sideways, and those kept their colliders, lumps standing over the ramp)
+            Vector3 n = Vector3.Cross(bb - a, c - a) + Vector3.Cross(c - a, d - a);
+            if (Vector3.Dot(n, air) < 0f) n = -n;
+            bool floorFacing = n.sqrMagnitude > 1e-8f && n.normalized.y > 0.45f;
+            // ...and every face below knee height within the walkway's band, whatever its facing: where the ramp in meets the
+            // corkscrew a steep crease of the rock's floor stood up through the ramp, and the test player stopped dead at it
+            bool over = OverWalkway(mid, out float floorAt);
+            MeshBuilder target = over && (floorFacing || mid.y < floorAt + 0.6f) ? rockFloor : rock;      // (drawn only: the walkway is under it)
+            Rock(target, a, bb, c, air); Rock(target, a, c, d, air);
             quads++;
         }
         for (int i = 0; i < nx; i++)
@@ -736,9 +805,29 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         Piece rockPiece = b.MeshPiece("Cavern Rock", rock.ToMesh(), rockMaterial, true);
         var rockRenderer = rockPiece.Go.GetComponent<MeshRenderer>();
         if (rockRenderer != null) rockRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
+        // the way down's floor: the rock's floor faces drawn, and the hidden ramp players walk on
+        int walkQuads = 0;
+        if (hasDescent)
+        {
+            b.MeshPiece("Cavern Rock Floor", rockFloor.ToMesh(), rockMaterial, false);
+            var ramp = new MeshBuilder();
+            for (int i = 1; i + 1 < nodes.Count; i++)
+            {
+                Node a = nodes[i], bb = nodes[i + 1];
+                if (a.c.y > WalkFrom || bb.c.y > WalkFrom) continue;
+                Vector3 Side(int k) { Vector3 d = nodes[Mathf.Min(k + 1, nodes.Count - 1)].c - nodes[Mathf.Max(k - 1, 0)].c; d.y = 0f; d.Normalize(); return new Vector3(d.z, 0f, -d.x); }
+                Vector3 sa = Side(i) * (WalkHalf * a.w), sb = Side(i + 1) * (WalkHalf * bb.w), up = Vector3.up * 0.04f;
+                Vector3 p0 = a.c - sa + up, p1 = a.c + sa + up, p2 = bb.c + sb + up, p3 = bb.c - sb + up;
+                ramp.Tri(p0, p2, p1, Color.white); ramp.Tri(p0, p3, p2, Color.white);
+                ramp.Tri(p0, p1, p2, Color.white); ramp.Tri(p0, p2, p3, Color.white);      // (both ways, as the mine's walls)
+                walkQuads++;
+            }
+            Piece walk = b.MeshPiece("Cavern Walkway", ramp.ToMesh(), rockMaterial, true);
+            walk.Go.GetComponent<MeshRenderer>().enabled = false;
+        }
         Debug.Log("[BWM] Crystal Cavern: rock of " + quads + " faces on a " + nx + " x " + ny + " x " + nz + " grid, " + spikes + " spikes, lit by " + lamps.Count + " crystals ("
             + scenery + " clusters in the chamber, " + along + " along the passage, " + descentCrystals + " on the way down), " + stars + " sparks");
-        Debug.Log("[BWM] Crystal Cavern: " + descentNote);
+        Debug.Log("[BWM] Crystal Cavern: " + descentNote + "; a walkway of " + walkQuads + " metres under it");
 
         // ---- 3. the crystals ----
         Material crystal = b.ShaderMaterial("BWM/Crystal", "Cavern Crystal");

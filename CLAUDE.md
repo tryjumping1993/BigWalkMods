@@ -360,11 +360,11 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   shot out in order to the win, a wrong crystal, one shot twice. Not tested: a second player (their shots reach the
   host as an event; their beams). It is not on the puzzle variety page (that page is the review of the 29 reworked).
 - **The way down to the mine** (the user, 2026-11-28: "expand the caverns to link up with the mine at one point. Light
-  the path from the big cavern to the mine with crystals"): from the south-east grotto's east end, level, then over the
-  mine's line (50 m above it), down a corkscrew on the line's far side (radius 17 m, two turns, a ramp of 0.28, its
-  centre 29 m from the line), widened half way into a middle grotto, into a lower grotto beside the line, and a neck to
-  the plate at the end of a 4 m lined adit from the tunnel's wall: 261 m in all, a crouch only through the tunnel's
-  window. The island's build picks the junction (`WinterIsleMine.ChooseJunction`: the straight tunnel nearest
+  the path from the big cavern to the mine with crystals"): from the south-east grotto's east end, level, then a
+  straight ramp in that meets the corkscrew along it (where a line from the grotto touches its circle), down the corkscrew
+  on the line's far side (radius 19 m, 1.8 turns, a ramp of 0.27, its centre 31 m from the line; the passage 3.4 m to
+  either side), widened half way into a middle grotto, into a lower grotto beside the line, and a neck to the plate at
+  the end of a 4 m lined adit from the tunnel's wall: 276 m in all, a crouch only through the tunnel's window. The island's build picks the junction (`WinterIsleMine.ChooseJunction`: the straight tunnel nearest
   `CrystalCavernPuzzle.MineTarget`, clear of stations, sheds and bends for 28 m each way, the adit on the side away from
   the chamber; no cross-cut within 40 m) and writes it to `unity/Land/WinterIsle.mine` as a "J" line; the cavern's
   build reads it (`LoadJunction`) and lays the way out (`DesignDescent`). **Build order: WinterIsle, then CrystalCavern
@@ -376,9 +376,25 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   alternate walls (pale teal, every fourth in one of the great crystals' colours), more in the grottos, two flanking the
   plate's opening (seen through the adit from a halted mantrip), a miners' lamp on the plate and one in the adit (mine
   lamps: real lights from MineDriver), room lights along the way; the box "Indoors Crystal Descent" (in CrystalDriver's
-  and MineDriver's lists) takes the sky's light away. Walked with `tools\perf\walk.ps1` both ways on 2026-11-28 (up
-  238 m in 267 s at a median 1.6 m/s, down 224 m in 162 s, no rescue). `tools\sites\descent.py` lays the same out from
+  and MineDriver's lists) takes the sky's light away. `tools\sites\descent.py` lays the same out from
   the files (clearances, and the path's points for walking and recording); `tools\record\cavern.py down` records it.
+  **Players walk on a hidden ramp** ("Cavern Walkway", collider only, renderer off, as the mine's "Mine Walls"): laid on the
+  designed floor 0.8 of the passage's width across, wherever the path is below -0.5 m; the rock's floor over it (every face
+  facing up, and every face below knee height within 0.74 of the width, alongside a segment that carries ramp or at a
+  bend between two) is drawn only ("Cavern Rock Floor"). On a 1.5 m grid the rock's own floor was lumpy where it turns up
+  into the walls, where the path runs across the grid's diagonal, and at the corkscrew's top, which the ramp in met in a
+  hairpin (100 degrees in 8 m) until it was made to meet the corkscrew along it: the test player, walking up with the
+  game's input, stalled 11 times at the same spots on every run. The floor is also one plane, the nearest segment's slope
+  carried past its ends (each segment's own floor, clamped at its ends and the lowest taken, made a staircase 0.4 m low).
+  **A rock face that loses its collider must have ramp under it:** the first version left a hole where the ramp began,
+  and a test player fell 58 m to the mine. Checks after any change to the way down: `Z:\Temp\claude\BigWalkMods\videos\drop_test.py`
+  style set-downs (the player 1 m over the floor at points along it and 2 m to each side: none may fall; the last 5 m
+  before the plate are only 1.8 m wide, so 2 m to the side there is inside the rock), and `tools\perf\walk.ps1` up and down
+  with routes every 8 m and every 2 m over the top. On 2026-11-28, final: up 241 m in 188 s, down 238 m in 167 s, the top
+  densely, and from the mound to the way down, all with no stall; 135 set-downs, none fell. A walk test that reports
+  "stuck" at exactly the same coordinates on every run is geometry; check the player's ground (`player`: grip, collider)
+  and cast `look` rays at knee height before blaming the route. Every fourth marker crystal is in one of the great
+  crystals' colours: from inside the south-east grotto a red one shows in the way down's mouth (not from the mound).
   **A test player teleported into the adit while a mantrip halted there ended up seated in it**, and `sit?stand` did
   nothing while it moved (Riders seats whoever stands in a mantrip as it sets off): park test players in the lower
   grotto. The real lights at the junction (room lights within 70 m, the mine's lamp pool) follow the player's own
