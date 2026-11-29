@@ -707,6 +707,19 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   shop) stops the snowfall inside (MineDriver). Vertex colours are read as linear: for a colour to look as written,
   use `new Color(...).linear` (the pizzeria's `B(r, g, b)` does). **Summit Disc Golf** (`SummitDiscGolfPuzzle.cs`)
   puts two carryable baskets and six frisbees on its terrace.
+- **The island's knobs and a build of its ground alone** (release S, 2026-11-29: the user wants half the area). The
+  box, ovals, peak, its height, `SteepRadius`, `SkiRadius`, the face's bearing and half-width, and the coast's margin on
+  the box's west and south edges (`RimInset`, `RimWobble`, `RimFreq`) are static fields in `WinterIslePuzzle.cs`; the
+  mountain's distances scale with them (`SkiK` along the face, except its top 150 m: `FaceAt`; `SteepK` on the steep
+  sides; `HalfK` across the face). The knolls, coves and islets are drawn over the old box (`OldX0`..) and dropped
+  outside the new one. At today's values the island is byte-identical. With `BWM_ISLE_KNOBS` naming a JSON `KnobFile`,
+  `bwm.ps1 build WinterIsle -NoExport -NoPreview` shapes and levels the ground only, writes its height grid to `landOut`
+  and stops (35 s). `tools\sites\shrinkplan.py <layout.json>` runs that and reports the area (what goes by region, used
+  or not), walking distances from the plaza over 27-degree steps (the summit too) and draws both islands;
+  `resite.py` finds sites for displaced puzzles; `shrinkdraw.py` draws the plan with the mine's legs and ride times.
+  Layouts live in `Z:\Temp\claude\BigWalkMods\trial\`. The proposal awaiting the user's OK is `halfR4.json`
+  (1.80 km2; the artifact "Half-Size Winter Isle", from `shots\shrink-site\`). A smaller mountain loses its way up
+  easily: a steep radius under 460 m, a narrower face or a peak moved a little lost it in trials.
 - **Where puzzles go:** `tools\sites\sitecheck.py` checks a layout (`{"sites": {"Name": [x, z]}}`) against
   everything the island has (railway bench and track, pistes, airport, lifts, lake, plaza, coast, other sites 70 m apart,
   how much levelling) with the island's geometry ported exactly (`islegeom.py`); `--current` checks today's sites,
