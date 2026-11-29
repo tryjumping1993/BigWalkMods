@@ -759,6 +759,7 @@ public static class WinterIsleRail
             Kit.AddBox(coach, new Vector3(0f, 0.7f, -3.2f + row * 2.1f - 0.45f), new Vector3(2.2f, 0.8f, 0.12f), Kit.Dry(wood));
         }
         Kit.AddBox(coach, new Vector3(-0.85f, 0.7f, 4.05f), new Vector3(0.14f, 1.0f, 0.14f), gold);        // the throttle's stand, at the front on the left
+        Kit.AddBox(coach, new Vector3(0.75f, 0.7f, 4.0f), new Vector3(0.56f, 0.55f, 0.36f), Kit.Dry(wood * 0.8f));      // the radio's cabinet, on the right
         Mesh locoMesh = b.SaveMesh("Train Locomotive", loco.ToMesh()), coachMesh = b.SaveMesh("Train Coach", coach.ToMesh());
         Material mat = b.ShaderMaterial("BWM/Snowy", "Train", m => m.SetFloat("_SnowLine", 0.8f));
         var trainsRoot = new GameObject("Trains");
@@ -789,6 +790,12 @@ public static class WinterIsleRail
                     throttle.Set("PuzzleSimPressSwitch", "timeoutSeconds", 4f);
                     throttle.On("PuzzleSimPressSwitch", "onSuccess", railControl, "Throttle", t);
                     if (c == 0) continue;
+                    // the radio (2026-11-29): a mark for Winter Walk's copy of the game's fixed radio (Radios), on its cabinet
+                    // facing the seats
+                    var radio = new GameObject("Fixed Radio Train " + t + " Coach " + c);
+                    radio.transform.SetParent(car.transform, false);
+                    radio.transform.localPosition = new Vector3(0.75f, 1.25f, 3.98f);
+                    radio.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
                     for (int row = 0; row < 4; row++)
                         for (int sgn = -1; sgn <= 1; sgn += 2)
                         {

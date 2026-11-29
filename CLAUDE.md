@@ -713,7 +713,35 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   A save stores how many gourds, and fills the list from the first (a save made before the reorder with 5 to 9 gourds
   had the gondola open; it now has the hangar open and the gondola shut until ten). The SDK's
   plinths take only modded gourds, which is how "island gourds only" holds. An idle player falls asleep (red, then
-  dark screen): keep that in mind when a test sits still.
+  dark screen): keep that in mind when a test sits still. **Since 2026-11-29 the towers are the base game's height**
+  (the user: "convert the towers to be the same size as the ones in the base game"; the lookouts, the base game's gourd
+  towers, stand 16.5 m to their roof and 15 m across): the airport, mine and train towers are grown whole to 16.5 m to
+  the top of their main body (`TheTreePuzzle.Grown`, about each one's foot: 1.27, 1.55, 1.23 times), their plinth arcs,
+  button posts and lights moved out by as much; being slender they are 7 to 10 m across. The summit's pavilion is
+  grown 1.25 times (its eave must keep inside 5.4 m of the gondola's top station). The tree is 19 m already.
+- **Radios** (`winterwalk\Radios.cs`, 2026-11-29; the user: "permanent radios to planes, mantrips, and [trains] so that
+  players can click them during travel and communicate with others ... and near the towers"; and "you don't need to use
+  the SDK for anything in particular. It shouldn't even be the first choice if there is a better implementation in the
+  original game or you can implement custom"). They are the game's own fixed radio, the set on every lookout's roof (a
+  speaker and a microphone on a stand with a 10 m antenna; hold its switch to talk), copied by Winter Walk. The packs
+  only mark the places with empty objects "Fixed Radio <where>" (not "Radio ...": Radio Silence has "Radio Hush" boxes): the front of each mantrip (opposite the stop button), a
+  cabinet at each coach's front, before each seat of each plane ("Radio Plane N Front", "... Back"), beside each tower's
+  button post ("Fixed Radio Tower <name>", whole, with its antenna). **A copy of a game object that talks over the network
+  needs network ids of its own** (the game's "tickets": `PeckSwitch` and `TrackedPeckState` are `LobbyNetworking.ITicketed`,
+  registered in `TicketOffice.tickets`; a copy carries its original's): before a copy wakes each gets a new one, from
+  60000 up in the order of the marks' paths, skipping every id the game's own objects use (the same world and packs on
+  every PC give the same ids; the SDK's copies take theirs from 1000 up), with `useTicket` and a `SeaShell.ShellReference`,
+  then the office's entries are put right (as the SDK's `PuzzleButton` does). Save and culling parts are taken out.
+  Ours are tuned to the walkie-talkies' channel (`RadioVoiceAssigner.roomName`); a vehicle's is trimmed (stand, antenna
+  and broadcast light off, the microphone's colliders off since a collider moved with a vehicle shoves riders, half
+  size, its speaker on the mark), all turned so the microphone faces the mark's +z. PlaneDriver holds the plane's course
+  while its pilot talks on the front radio (they steer by looking). **The SDK's own Intercom Mic copies the ring room's
+  radio, loaded only in a lobby of four:** in smaller walks every intercom of other puzzles was missing (Midnight
+  Finale's microphones: "isn't loaded in this lobby" in the log); `Radios.Apply` gives the SDK the lookouts' radios as
+  its first models. Tests: `Radios.State`, `Last`, `Channel`, `Trim`; `tools
+ecord
+adiotest.py` sits the test player in
+  each vehicle, aims at the radio, asks the reach, holds use.
 - **The railway** (`WinterIsleRail.cs`, built by the island's pack) is a network in `unity\Land\WinterIsle.railnet`
   (`LINE name closed|open`, `P x y z` every 4 m in running order, `S index name`). **Since release S (2026-11-29)** it
   is one double-track open line, "line", 948 m along the north lowland with three stations, Plaza (-856, -865, west of

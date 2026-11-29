@@ -1590,6 +1590,14 @@ public static class WinterIsleMine
                 stop.Set("PuzzleSimPressSwitch", "activeSeconds", 1f);
                 stop.Set("PuzzleSimPressSwitch", "timeoutSeconds", 4f);
                 stop.On("PuzzleSimPressSwitch", "onSuccess", mineControl, "Stop", i);
+                // the radio (2026-11-29, the user: "permanent radios ... so that players can click them during travel"): a mark
+                // where Winter Walk puts a copy of the game's own fixed radio, trimmed to its speaker and microphone and tuned
+                // to the walkie-talkies' channel (Radios); on the plate at the front of the well, the other side from the stop
+                // button, facing the seats
+                var radio = new GameObject("Fixed Radio Mantrip " + i);
+                radio.transform.SetParent(trip.transform, false);
+                radio.transform.localPosition = new Vector3(-0.45f, -0.17f + 0.62f, 0.98f);
+                radio.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             }
         }
 

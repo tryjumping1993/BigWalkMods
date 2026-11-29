@@ -38,6 +38,7 @@ namespace WinterWalk
             SdkSpeedups.Apply();      // quicker lookups for the SDK's puzzle builds
             JoinFlood.Apply();        // a joining friend gets the puzzles' state in shares the game can send
             JoinVersion.Apply();      // a friend whose copy does not match is told which version the host has
+            Radios.Apply();           // the SDK's Intercom Mic copies the lookouts' fixed radio, which every lobby has
             ClassInjector.RegisterTypeInIl2Cpp<DiagDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<SkyDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<Dresser>();
@@ -65,6 +66,8 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<Teleporter>();
             ClassInjector.RegisterTypeInIl2Cpp<DiscGolf>();
             ClassInjector.RegisterTypeInIl2Cpp<OtherGear>();
+            ClassInjector.RegisterTypeInIl2Cpp<Radios>();
+            ClassInjector.RegisterTypeInIl2Cpp<SeatReach>();
             ClassInjector.RegisterTypeInIl2Cpp<FightClub>();
             var go = new GameObject("WinterWalk");
             UnityEngine.Object.DontDestroyOnLoad(go);
@@ -98,6 +101,8 @@ namespace WinterWalk
             go.AddComponent<Teleporter>();    // the pads to Cast Iron Pizza and back
             go.AddComponent<DiscGolf>();      // baskets that stand up, discs that fly like discs and come back to the rack
             go.AddComponent<OtherGear>();     // skis, boards and jetpacks drawn on the other players who wear them
+            go.AddComponent<Radios>();        // the fixed radios in the vehicles and by the towers, on the walkie-talkies' channel
+            go.AddComponent<SeatReach>();     // a seated player's own seat's click box off, so they can reach what is in front
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));
         }
     }

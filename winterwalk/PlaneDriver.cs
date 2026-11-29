@@ -257,6 +257,9 @@ namespace WinterWalk
                 offset = Mathf.DeltaAngle(p.yaw, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
                 wantPitch = Mathf.Asin(Mathf.Clamp(look.y, -1f, 1f)) * Mathf.Rad2Deg * 1.3f + 6f;      // the view looks a little down on the nose
             }
+            // while the pilot talks on the radio before them, the plane holds its course: they steer by looking, and the
+            // radio sits on the nose below the view (Radios)
+            if (Radios.Talking(p.model, "Front")) { offset = 0f; wantPitch = p.pitch; }
             if (!float.IsNaN(TestYaw)) offset = Mathf.DeltaAngle(p.yaw, TestYaw);
             if (!float.IsNaN(TestPitch)) wantPitch = TestPitch;
             wantPitch = Mathf.Clamp(wantPitch, -MaxPitch, MaxPitch);

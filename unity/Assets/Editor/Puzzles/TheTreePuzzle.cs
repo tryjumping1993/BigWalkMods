@@ -30,6 +30,31 @@ public sealed class TheTreePuzzle : PuzzleDef
     static readonly Color Stone = new Color(0.50f, 0.52f, 0.56f);
     static readonly Color Wood = new Color(0.36f, 0.25f, 0.17f);
     static readonly Color Gold = new Color(1f, 0.78f, 0.2f);
+    // The base game's gourd towers (the lookouts: the blue tube, the red cone, the yellow zigzag, the green hourglass) stand
+    // 16.5 m to their roof and 15 m across. Ours are each grown, keeping their own shape, to stand that high to the top of
+    // their main body (the user, 2026-11-29: "convert the towers to be the same size as the ones in the base game"); being
+    // slender, they are 7 to 10 m across. The tree is 19 m already.
+    const float TowerHeight = 16.5f;
+
+    // A mesh grown by 's' about 'about' (a tower's foot)
+    static Mesh Grown(Mesh m, Vector3 about, float s)
+    {
+        Vector3[] v = m.vertices;
+        for (int i = 0; i < v.Length; i++) v[i] = about + (v[i] - about) * s;
+        m.vertices = v;
+        m.RecalculateBounds();
+        return m;
+    }
+
+    // A radio by a tower (2026-11-29, the user: "add permanent radios near the towers"): a mark where Winter Walk puts a
+    // copy of the game's own fixed radio, whole (its stand, its microphone, its 10 m antenna), tuned to the walkie-talkies'
+    // channel (Radios), as the base game's towers have one on their roofs. The radio's foot is 0.23 m under the mark; it
+    // faces 'yaw', its microphone towards whoever stands there
+    static void TowerRadio(PuzzleBuilder b, string tower, Vector2 at, float yaw)
+    {
+        Piece mark = b.Empty("Fixed Radio Tower " + tower, at.x, at.y, 0.23f, true);
+        mark.Transform.rotation = b.Root.transform.rotation * Quaternion.Euler(0f, yaw, 0f);
+    }
 
     public override void Build(PuzzleBuilder b)
     {
@@ -188,6 +213,7 @@ public sealed class TheTreePuzzle : PuzzleDef
         b.Box("Button Post", 0f, -(RingRadius + 3.2f), new Vector3(0.3f, 1.35f, 0.22f), Wood, 0f, 0f, false);
         Piece button = b.Part("Button Hold", 0f, -(RingRadius + 3.2f) - 0.11f, 1.15f, 180f, false);
         Sdk.Add(b.AddScript(button, "TowerButton"), "plinths", plinths.ToArray());
+        TowerRadio(b, "Tree", new Vector2(2.4f, -(RingRadius + 3.4f)), 180f);
 
         // ---- lights round the plaza: a sixteen-sided ring, open to the south where the path comes in ----
         var ring = new List<Vector3>();
@@ -256,27 +282,30 @@ public sealed class TheTreePuzzle : PuzzleDef
         foreach (int sx in new[] { -1, 1 })
             foreach (int sz in new[] { -1, 1 })
                 Kit.AddBox(frame, At(-1.2f + sz * 1.3f, sx * 1.3f, 8.7f), new Vector3(0.2f, 1.7f, 0.2f), timber, yaw);
-        b.MeshPiece("Mine Tower", frame.ToMesh(), snowy);
+        const float MineGrow = TowerHeight / 10.65f;      // (the cap's top)
+        float out1 = (MineGrow - 1f) * 2.2f;              // how much further out its sides stand
+        b.MeshPiece("Mine Tower", Grown(frame.ToMesh(), At(-1.2f, 0f, 0f), MineGrow), snowy);
 
         for (int i = 0; i < MinePlinths; i++)
         {
             float a = (i - (MinePlinths - 1) / 2f) * 0.5f;
-            Vector2 p = toTrack * (-1.2f + Mathf.Cos(a) * 4.3f) + along * (Mathf.Sin(a) * 4.3f);
+            Vector2 p = toTrack * (-1.2f + Mathf.Cos(a) * (4.3f + out1)) + along * (Mathf.Sin(a) * (4.3f + out1));
             Vector2 facing = (toTrack * Mathf.Cos(a) + along * Mathf.Sin(a)).normalized;
             Piece plinth = b.Empty("Mine Plinth " + (i + 1), c.x + p.x, c.y + p.y, 0.15f, true);
             plinth.Transform.rotation = b.Root.transform.rotation * Quaternion.Euler(0f, Mathf.Atan2(facing.x, facing.y) * Mathf.Rad2Deg, 0f);
             plinths.Add(b.AddScript(plinth, "PuzzleGourdPlinth"));
         }
-        Vector2 post = toTrack * 1.4f - along * 3.6f;
+        Vector2 post = toTrack * (1.4f + out1) - along * (3.6f + out1);
         b.Box("Mine Button Post", c.x + post.x, c.y + post.y, new Vector3(0.3f, 1.35f, 0.22f), Wood, 0f, yaw, true);
         Vector2 face = post + toTrack * 0.11f;
         Piece button = b.Part("Button Hold", c.x + face.x, c.y + face.y, 1.15f, yaw, true);
         foreach (UnityEngine.Object p in plinths) button.On("PuzzleButton", "onPressed", p, "HoldToOpen");
+        TowerRadio(b, "Mine", c + post - along * 2.4f, yaw);
         var lights = new List<Vector3>();
         for (int i = 0; i <= 6; i++)
         {
             float a = (i - 3) * 0.5f;
-            Vector2 p = toTrack * (-1.2f + Mathf.Cos(a) * 5.6f) + along * (Mathf.Sin(a) * 5.6f);
+            Vector2 p = toTrack * (-1.2f + Mathf.Cos(a) * (5.6f + out1)) + along * (Mathf.Sin(a) * (5.6f + out1));
             lights.Add(new Vector3(c.x + p.x, 2.2f, c.y + p.y));
         }
         Kit.LightString(b, "Mine Tower Lights", lights, 0.3f, 0.5f, true, true, 31);
@@ -306,6 +335,7 @@ public sealed class TheTreePuzzle : PuzzleDef
         Vector2 face = post + toFront * 0.11f;
         Piece button = b.Part("Button Hold", c.x + face.x, c.y + face.y, 1.15f, yaw, true);
         foreach (UnityEngine.Object p in plinths) button.On("PuzzleButton", "onPressed", p, "HoldToOpen");
+        TowerRadio(b, prefix, c + post - along * 2.4f, yaw);
         var lights = new List<Vector3>();
         for (int i = 0; i <= 6; i++)
         {
@@ -348,9 +378,10 @@ public sealed class TheTreePuzzle : PuzzleDef
         Kit.AddBox(frame, At(0f, 0f, 12.95f), new Vector3(0.15f, 1.6f, 0.15f), steel, yaw);            // the beacon's mast
         Kit.AddGlow(glow, At(0f, 0f, 11.75f), new Vector3(4.7f, 1.3f, 4.7f), yaw, new Color(1f, 0.85f, 0.55f), 0.2f);      // the lit windows
         Kit.AddGlow(glow, At(0f, 0f, 14.7f), new Vector3(0.4f, 0.4f, 0.4f), yaw, new Color(1f, 0.15f, 0.1f), 0.7f);        // the beacon
-        b.MeshPiece("Airport Tower", frame.ToMesh(), snowy);
-        b.MeshPiece("Airport Tower Windows", glow.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); }), false);
-        return PlinthArc(b, "Airport", spot, toFront, 1.2f, 5f, 41);
+        const float AirportGrow = TowerHeight / 12.95f;      // (the roof's top)
+        b.MeshPiece("Airport Tower", Grown(frame.ToMesh(), At(0f, 0f, 0f), AirportGrow), snowy);
+        b.MeshPiece("Airport Tower Windows", Grown(glow.ToMesh(), At(0f, 0f, 0f), AirportGrow), b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); }), false);
+        return PlinthArc(b, "Airport", spot, toFront, 1.2f + (AirportGrow - 1f) * 2.6f, 5f, 41);
     }
 
     // The railway's water tower, beside the Plaza Halt (WinterIsleRail.TowerSpot): a timber tank with iron hoops and
@@ -384,8 +415,9 @@ public sealed class TheTreePuzzle : PuzzleDef
         Kit.AddStar(mb, At(0f, 0f, 13.9f), 0.45f, 0.08f, Gold);
         Kit.AddBox(mb, At(-2.6f, 0f, 8.2f), new Vector3(0.45f, 0.45f, 2.6f), iron, yaw);                  // the spout, towards the track
         Kit.AddBox(mb, At(2.74f, 0f, 8.5f), new Vector3(1.3f, 1.3f, 0.12f), green, yaw);                 // a wreath on the tank's front
-        b.MeshPiece("Train Tower", mb.ToMesh(), snowy);
-        return PlinthArc(b, "Train", spot, toFront, 1.0f, 4.6f, 51);
+        const float TrainGrow = TowerHeight / 13.38f;      // (the roof's top)
+        b.MeshPiece("Train Tower", Grown(mb.ToMesh(), At(0f, 0f, 0f), TrainGrow), snowy);
+        return PlinthArc(b, "Train", spot, toFront, 1.0f + (TrainGrow - 1f) * 2.8f, 4.6f, 51);
     }
 
     // The summit sanctuary, at WinterIslePuzzle.Summit: twenty plinths in a ring round a great gold star on a
@@ -427,15 +459,18 @@ public sealed class TheTreePuzzle : PuzzleDef
             pavilion.Quad(i0, i1, e1, e0, Gold);        // a gold band round the eave
             pavilion.Quad(i0, e0, e1, i1, Gold);
         }
-        b.MeshPiece("Summit Pavilion", pavilion.ToMesh(), snowy, true);
+        // (grown towards the base game's towers' height, but its eave kept inside 5.4 m: the gondola's top station
+        // reaches in to 5.5 m; with the star the summit stands about 17 m)
+        const float SummitGrow = 1.25f;
+        b.MeshPiece("Summit Pavilion", Grown(pavilion.ToMesh(), Here(0f, 0f, 0f), SummitGrow), snowy, true);
         var star = new MeshBuilder();
-        Kit.AddStar(star, Here(0f, 0f, Apex + 2.1f), 2.0f, 0.45f, Gold);
+        Kit.AddStar(star, Here(0f, 0f, (Apex + 2.1f) * SummitGrow), 2.0f * SummitGrow, 0.45f * SummitGrow, Gold);
         b.MeshPiece("Summit Star", star.ToMesh(), bare, false);
         // a second star crossing the first, so it reads from every side
         var star2 = new MeshBuilder();
-        Kit.AddStar(star2, Vector3.zero, 2.0f, 0.45f, Gold);
+        Kit.AddStar(star2, Vector3.zero, 2.0f * SummitGrow, 0.45f * SummitGrow, Gold);
         Piece cross = b.MeshPiece("Summit Star Cross", star2.ToMesh(), bare, false);
-        cross.Transform.position = b.Root.transform.position + Here(0f, 0f, Apex + 2.1f);
+        cross.Transform.position = b.Root.transform.position + Here(0f, 0f, (Apex + 2.1f) * SummitGrow);
         cross.Transform.rotation = Quaternion.Euler(0f, 90f, 0f);
 
         var plinths = new List<UnityEngine.Object>();
@@ -454,6 +489,7 @@ public sealed class TheTreePuzzle : PuzzleDef
         Vector2 face = post + toGondola * 0.11f;
         Piece button = b.Part("Button Hold", c.x + face.x, c.y + face.y, 1.15f, Mathf.Atan2(toGondola.x, toGondola.y) * Mathf.Rad2Deg, true);
         foreach (UnityEngine.Object p in plinths) button.On("PuzzleButton", "onPressed", p, "HoldToOpen");
+        TowerRadio(b, "Summit", c + post + new Vector2(toGondola.y, -toGondola.x) * 2.4f, Mathf.Atan2(toGondola.x, toGondola.y) * Mathf.Rad2Deg);
 
         // lights: a ring round the sanctuary on short posts
         var ring = new List<Vector3>();
