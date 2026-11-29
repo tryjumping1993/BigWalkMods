@@ -1,12 +1,14 @@
 // The Tree: the winter edition's gourd tower, a great Christmas tree in the island's central plaza.
 //
-// Every puzzle on the island rewards a gourd. The first five go round the tree's foot: five plinths, and holding
-// the button opens the next empty one. When all five hold a gourd the gondola opens (Winter Walk's
-// GondolaDriver watches "Tree Plinth 1".."5"). The next five go to the mine tower (the mine), five to the airport's
-// control tower (the biplanes), five to the railway's water tower by the Plaza Halt (the trains), and the last
-// twenty to the summit, where a ring of plinths stands round a great gold star with its own hold button.
+// Every puzzle on the island rewards a gourd. The first five go to the airfield's control tower by the bridge (its
+// hangar's planes; Winter Walk's PlaneDriver watches "Airport Plinth 1".."5"), the next five round the tree's foot:
+// five plinths, and holding the button opens the next empty one. When all five hold a gourd the gondola opens (Winter
+// Walk's GondolaDriver watches "Tree Plinth 1".."5"). The next five go to the mine tower (the mine), five to the
+// railway's water tower by the Plaza Halt (the trains), and the last twenty to the summit, where a ring of plinths
+// stands round a great gold star with its own hold button. (Until 2026-11-29 the tree's came first and the airport's
+// third.)
 //
-// All 45 plinths are in this one pack and in one Tower Button list (tree first), because the SDK puts gourds
+// All 45 plinths are in this one pack and in one Tower Button list (airport first), because the SDK puts gourds
 // back from a save only into the plinths of a single Tower-type pack; a summit in a pack of its own would lose
 // its gourds on every reload. The SDK shows only as many plinths as there are modded puzzles installed, first
 // first, so the summit's plinths appear as puzzles are added. Lights wind up the tree and ring the plaza.
@@ -161,20 +163,23 @@ public sealed class TheTreePuzzle : PuzzleDef
         Kit.LightString(b, "Tree Lights", spiral, 0.06f, 0.42f, false, false, 5);
 
         // ---- the first five: a ring of plinths round the tree, facing outwards, filled clockwise from the south ----
-        var plinths = new List<UnityEngine.Object>();
+        var treePlinths = new List<UnityEngine.Object>();
         for (int i = 0; i < TreePlinths; i++)
         {
             float a = Mathf.PI * 1.5f - 2f * Mathf.PI * i / TreePlinths;      // start at -z (south), go clockwise seen from above
             float x = Mathf.Cos(a) * RingRadius, z = Mathf.Sin(a) * RingRadius;
             Piece plinth = b.Empty("Tree Plinth " + (i + 1), x, z, 0.3f, false);
             plinth.Transform.rotation = b.Root.transform.rotation * Quaternion.Euler(0f, Mathf.Atan2(x, z) * Mathf.Rad2Deg, 0f);
-            plinths.Add(b.AddScript(plinth, "PuzzleGourdPlinth"));
+            treePlinths.Add(b.AddScript(plinth, "PuzzleGourdPlinth"));
         }
-        // the list fills in this order: the tree's five (the gondola), the mine tower's five (the mine), the airport
-        // tower's five (the biplanes), the train tower's five (the railway), the summit's twenty. A save fills them from
-        // the first, whatever order they were filled in
-        plinths.AddRange(MineTower(b, snowy));
+        // the list fills in this order: the airport tower's five (the hangar's planes; first since 2026-11-29, the user:
+        // the airstrip "just closer to the beginning of the mod"), the tree's five (the gondola), the mine tower's five
+        // (the mine), the train tower's five (the railway), the summit's twenty. A save fills them from the first,
+        // whatever order they were filled in
+        var plinths = new List<UnityEngine.Object>();
         plinths.AddRange(AirportTower(b, snowy));
+        plinths.AddRange(treePlinths);
+        plinths.AddRange(MineTower(b, snowy));
         plinths.AddRange(TrainTower(b, snowy));
         var summitPlinths = Summit(b, stone, bare, snowy);
         plinths.AddRange(summitPlinths);

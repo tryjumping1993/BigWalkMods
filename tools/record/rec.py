@@ -148,34 +148,36 @@ def ski():
 
 
 def plane():
+    # the airfield by the bridge (2026-11-29): plane 4 on the apron, sat in by the test command, taxied to the strip,
+    # off along it to the east-north-east, a turn, then the pilot jumps out in the air and the host brings it down
     P = "WinterWalk.PlaneDriver."
-    stand_at(-828, 22.5, -1885, 270)
-    setv(P + "TestPitch", 0); setv(P + "TestYaw", 270); setv(P + "TestThrottle", 0.01)
+    setv(P + "ForceOpen", "true")
+    path, s = find("Plane Stand 4")
+    stand_at(s[0] + 3.0, s[1] + 1.0, s[2] + 1.0, 250)
+    setv(P + "TestPitch", 0); setv(P + "TestYaw", 340); setv(P + "TestThrottle", 0)
     sc = Scene("plane", 24)
-    d = (-1.0, 0.0)
+    d = (-0.34, 0.94)
     p, v = player()
-    for i in range(10):                           # walking up to the cockpit
-        sc.shot(chase(p, d, 9, 3.0, 5), [p[0] - 4, p[1], p[2]])
-    setv(P + "TestBoard", "true"); time.sleep(0.6)
-    for i in range(10):                           # aboard
+    for i in range(10):                           # beside it
+        sc.shot(chase(p, d, 9, 3.0, 5), [p[0], p[1], p[2]])
+    setv(P + "TestBoard", "true"); time.sleep(1.5)
+    print("  plane aboard:", getv(P + "State"), "|", getv(P + "Last"))
+    for i in range(10):
         p, v = player(); sc.shot(chase(p, d, 9, 3.0, 5), [p[0], p[1] - 0.3, p[2]])
     slow(0.2)
-    setv(P + "TestThrottle", 1)
-    for i in range(420):
+    setv(P + "TestThrottle", 0.25)                # a quarter of the stick: taxiing
+    for i in range(380):
         p, v = player(); d = heading(v, d)
-        sc.shot(chase(p, d, 11, 3.2, 4.5), [p[0] + d[0] * 2, p[1] - 0.2, p[2] + d[1] * 2])
-        if i == 40: setv(P + "TestYaw", 180)       # onto the runway
-        if i == 110: setv(P + "TestPitch", 14)     # lift off
-        if i == 260: setv(P + "TestYaw", 100); setv(P + "TestPitch", 4)      # a banked turn
+        sc.shot(chase(p, d, 13, 3.4, 4.5), [p[0] + d[0] * 2, p[1] - 0.2, p[2] + d[1] * 2])
+        if i == 30: setv(P + "TestYaw", 70)        # onto the strip and along it
+        if i == 60: setv(P + "TestThrottle", 1)    # full power
+        if i == 100: setv(P + "TestPitch", 14)     # lift off
+        if i == 240: setv(P + "TestYaw", 160); setv(P + "TestPitch", 4)      # a banked turn
         if i % 60 == 0: print("  plane", i, getv(P + "State"))
     slow(1)
-    # down in the sea just off the runway's end: the pilot is put out to swim and the plane goes back to its stand
-    setv(P + "TestPitch", -30)
-    for i in range(60):
-        if "parked" in getv(P + "State"): break
-        time.sleep(1)
-    print("  plane after:", getv(P + "State"))
     setv(P + "TestThrottle", 0); setv(P + "TestYaw", "NaN"); setv(P + "TestPitch", "NaN")
+    g("press?action=jump&ms=200"); time.sleep(1)      # out, in the air: the host brings the plane down
+    print("  plane after the jump:", getv(P + "State"))
     sc.encode()
 
 

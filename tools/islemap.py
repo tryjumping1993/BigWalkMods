@@ -70,11 +70,12 @@ if os.path.exists(line_file):
             dr.line([P(*pts[i]), P(*pts[i + 1])], fill=(120, 20, 30, 255) if kinds[i] != 1 else (120, 20, 30, 170), width=5 if kinds[i] != 1 else 3)
         for i in stops:
             px, pz = P(*pts[i]); dr.rectangle([px - 8, pz - 8, px + 8, pz + 8], fill=(255, 255, 255, 255), outline=(120, 20, 30, 255), width=3)
-# the airport's runway and the summit's airstrip (WinterIsleAirport.cs)
+# the airfield's strip by the bridge and the summit's airstrip (WinterIsleAirport.cs; the airfield moved there from the
+# south-east shelf on 2026-11-29)
 def strip(cx, cz, bearing, u0, u1, half, colour):
     a = math.radians(bearing); fx, fz = math.sin(a), math.cos(a); rx, rz = fz, -fx
     dr.polygon([P(cx + fx * u + rx * v, cz + fz * u + rz * v) for u, v in ((u0, -half), (u1, -half), (u1, half), (u0, half))], fill=colour)
-strip(-870, -1855, 180, -160, 160, 22, (70, 70, 80, 255))
+strip(-530, -870, 70, -95, 95, 15, (70, 70, 80, 255))
 strip(-2250, -1900, 308, 34, 168, 10, (110, 80, 50, 255))
 # the Lookouts' four stations (LookoutsPuzzle.cs)
 for lx, lz in ((-1400, -980), (-1250, -2000), (-2244.5, -1915), (-2750, -2120)):
@@ -82,7 +83,7 @@ for lx, lz in ((-1400, -980), (-1250, -2000), (-2244.5, -1915), (-2750, -2120)):
 sites = {}
 for f in glob.glob(os.path.join(REPO, "unity", "Assets", "Puzzles", "*", "site.json")):
     name = os.path.basename(os.path.dirname(f))
-    if name in ("WinterIsle", "BwmTutorial", "IslandGear"): continue
+    if name in ("WinterIsle", "BwmTutorial", "IslandGear", "Airfield", "Dinosaurs"): continue      # (scenery: the strip is drawn; the dinosaurs' pack sits at the plaza)
     s = json.load(open(f)); sites[name] = (s["x"], s["z"])
 order = sorted((n for n in sites if n != "TheTree"), key=lambda n: (-sites[n][1], sites[n][0]))
 colours = [(220, 40, 40), (30, 150, 70), (40, 100, 220), (240, 190, 40), (160, 60, 170), (240, 120, 30)]
@@ -127,7 +128,7 @@ for i, n in enumerate(order):
     kd.text((w + 66, y + 1), n, fill=(235, 235, 235, 255), font=f)
 y = 84 + len(order) * 34 + 14
 for label in ("green triangle: The Tree (plaza)", "gold star: the summit", "dark square: mine tower", "red line: gondola", "white line: causeway",
-              "dark red line: railway (dashed in tunnels)", "white squares: railway stations", "grey strip: airport runway", "brown strip: summit airstrip", "white diamonds: lookouts",
+              "dark red line: railway (dashed in tunnels)", "white squares: railway stations", "grey strip: the airfield (planes)", "brown strip: summit airstrip", "white diamonds: lookouts",
               "orange crosses: gear stations and posts (tools to take)"):
     kd.text((w + 24, y), label, fill=(200, 205, 215, 255), font=font(20)); y += 26
 sheet.convert("RGB").save(os.path.join(REPO, "docs", "winter-isle-map.png"))

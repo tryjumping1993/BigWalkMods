@@ -43,6 +43,14 @@ namespace WinterWalk
         readonly List<Vector3> players = new List<Vector3>();
         bool wasOff;
 
+        // under a "Plane Stand" (the Airfield pack's planes): its place here is only where the plane was parked
+        static bool OnAPlane(Transform t)
+        {
+            for (int up = 0; up < 4 && t != null; up++, t = t.parent)
+                if (t.name.StartsWith("Plane Stand", StringComparison.Ordinal)) return true;
+            return false;
+        }
+
         void Scan()
         {
             WakeAll();
@@ -59,6 +67,7 @@ namespace WinterWalk
                     string type = b.GetIl2CppType().Name;
                     if (!type.StartsWith("Puzzle", StringComparison.Ordinal) || Never.Contains(type)) continue;
                     if (b.GetIl2CppType().Namespace != "BigPuzzleSDK") continue;      // only the SDK's own (not our scripts)
+                    if (OnAPlane(b.transform)) continue;      // a plane's seats fly away from where they were seen here
                     Vector3 at = b.transform.position;
                     p.parts.Add(new Part { b = b, x = at.x, z = at.z });
                     if (at.x < p.x0) p.x0 = at.x; if (at.x > p.x1) p.x1 = at.x;

@@ -27,7 +27,7 @@ public sealed class DinosaursPuzzle : PuzzleDef
         // stood on the lake's shore and on the sea floor off the headland, and a long-neck was seen walking 9 m under water)
         (new Vector2(-740f, -1050f), 30f, 0),       // above the lake's south shore
         (new Vector2(-610f, -965f), 35f, 1),        // the meadow between the hamlet and the lake
-        (new Vector2(-510f, -950f), 40f, 0),        // the headland's high ground east of the lake
+        (new Vector2(-760f, -930f), 35f, 0),        // south of the plaza (the headland's high ground is the airfield's since 2026-11-29)
         (new Vector2(-960f, -1215f), 35f, 2),       // the east lowland, by its railway station
         (new Vector2(-1015f, -1590f), 35f, 1),      // by the lodge and the ski lift
         (new Vector2(-890f, -1605f), 40f, 0),       // north of the airport's runway

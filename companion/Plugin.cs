@@ -686,6 +686,13 @@ namespace BwmCompanion
                 if (!nearest) break;
             }
             if (best == null) return "ERROR no object named '" + name + "'";
+            // &pitch=&yaw=&roll= (degrees) turns it instead of moving it when no x is given; with x, both
+            if (!r.Has("x"))
+            {
+                best.rotation = Quaternion.Euler(r.Num("pitch"), r.Num("yaw"), r.Num("roll"));
+                return "turned " + PathOf(best) + " to " + V(best.eulerAngles);
+            }
+            if (r.Has("yaw") || r.Has("pitch") || r.Has("roll")) best.rotation = Quaternion.Euler(r.Num("pitch"), r.Num("yaw"), r.Num("roll"));
             var target = new Vector3(r.Num("x"), r.Num("y"), r.Num("z"));
             string from = V(best.position);
             Rigidbody body = best.GetComponent<Rigidbody>();

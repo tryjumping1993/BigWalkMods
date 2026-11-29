@@ -40,7 +40,7 @@ public sealed class IslandGearPuzzle : PuzzleDef
                     var p = want + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
                     float lo, hi;
                     if (strict ? !b.Ground.Range(p.x, p.y, 3f, 2.2f, out lo, out hi) : !Level(p, out lo, out hi)) continue;
-                    if (hi - lo > 1.2f || lo < 1f) continue;
+                    if (hi - lo > 1.2f || lo < 1f || !ClearOfMine(p)) continue;
                     spot = p;
                     return true;
                 }
@@ -147,7 +147,32 @@ public sealed class IslandGearPuzzle : PuzzleDef
             if (!b.Ground.At(p.x + o.x, p.y + o.y, out float y)) return false;
             lo = Mathf.Min(lo, y); hi = Mathf.Max(hi, y);
         }
-        return lo >= 1f && hi - lo <= 0.6f && DressingClear(p);
+        return lo >= 1f && hi - lo <= 0.6f && DressingClear(p) && ClearOfMine(p);
+    }
+
+    // Off the mine's line wherever it runs near the surface (its open track at the stations, the mouths, shallow
+    // tunnels and sheds): the mine's bore audit of 2026-11-29 found a gear post standing on the track in a station's
+    // mouth (-2505, -2511), in the mantrips' way
+    List<Vector3> minePts;
+    bool ClearOfMine(Vector2 p)
+    {
+        if (minePts == null)
+        {
+            minePts = new List<Vector3>();
+            string file = System.IO.Path.Combine(Application.dataPath, "..", "..", "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.mineline");
+            if (System.IO.File.Exists(file))
+                foreach (string row in System.IO.File.ReadAllLines(file))
+                {
+                    string[] f = row.Split(' ');
+                    if (row.StartsWith("#") || row.StartsWith("L") || f.Length < 3) continue;
+                    var ci = System.Globalization.CultureInfo.InvariantCulture;
+                    minePts.Add(new Vector3(float.Parse(f[0], ci), float.Parse(f[1], ci), float.Parse(f[2], ci)));
+                }
+        }
+        if (!b.Ground.At(p.x, p.y, out float gy)) return true;
+        foreach (Vector3 m in minePts)
+            if (m.y > gy - 8f && (new Vector2(m.x, m.z) - p).sqrMagnitude < 9f * 9f) return false;
+        return true;
     }
 
     void Station(string name, Vector2 at, float yaw, int[] items)

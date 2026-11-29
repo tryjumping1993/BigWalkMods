@@ -464,7 +464,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   - **A PuzzleSeat's sitting point is not the seat's top.** The game puts the middle of a seated player's round body about 0.2 m below the point, so with the point on the seat every seat of ours had the body inside it (coach benches, cabins, the pizzeria's chairs and stools: only the head and hands showed). `Kit.SeatUp` (0.45) is the `seatOffset` every seat now sets; tried live by moving a seat's `pose` with the companion's `move?name=pose`. The same with the chair pose (0) and the chairlift poses (12, 13). The game's train-seat poses (14 to 18) are not used.
   - **A seated rider's eyes are about 0.4 m behind the sitting point** (the poses' camera offsets): a gondola cabin's bench stood against its back wall and the rider's eyes were inside the wall (a red screen). The bench now stands 0.3 m clear. Sitting turns the view to the seat's facing.
   - **Faces under cover take no snow:** `BWM/Snowy` puts none where the vertex colour's alpha is 0; `Kit.Dry(colour)` makes such a colour (coach floors and benches, cabin floors and benches). The mantrips are painted white and already had `_SnowLine` 2: that is paint, not snow.
-  - **The pilot:** a player sat down by `Driven` (the game's ground-sit) has the body about 0.5 m below their origin. `PlaneDriver.SeatHeight` is 2.6 (it was 1.55), the fuselage's third section is a cockpit well 0.55 m deep, and the upper wing is 3.6 m up (at 3.0 it lay across the pilot's view).
+  - **The pilot** (of the biplanes before 2026-11-29): a player sat down by `Driven` (the game's ground-sit) has the body about 0.5 m below their origin. The pushers seat their pilot in a PuzzleSeat instead.
   - **Skis turn to the way they run** (`SkiDriver`: the worn model's rotation is the velocity's on the slope); they used to hang at the body's own facing.
 - **Riding on foot** (`winterwalk\Riders.cs`): our vehicles are set down at a new place every frame, with plain
   colliders; a player standing in one was shoved, not carried, and ended wedged in a wall. Now this PC's player is moved
@@ -531,7 +531,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   banner and a lamp lit at night, by every railway and mine station and the lift's top (none within 60 m of other gear),
   and along the trails wherever a lamp of the island's (`WinterIsle.lamps`: its lanterns stand along every path 38 to
   120 m apart) is more than 150 m from gear (`Cover`): 39 posts on 2026-11-29, 9 lamps in 10 within 121 m of gear, the
-  furthest 210 m (three by the south Lookout have no clear ground for one). Posts keep off other puzzles' sites. The
+  furthest 210 m (three by the south Lookout have no clear ground for one). Posts keep off other puzzles' sites, and
+  every Island Gear spot keeps 9 m off the mine's line wherever it runs within 8 m of the surface (`ClearOfMine`: the
+  bore audit found release B's "Mine Station Gear Post 13" standing on the track in a station's mouth). The
   build writes `unity\Land\GearStations.txt`, which `tools\islemap.py` draws on the game's map as orange crosses (so:
   build IslandGear, run islemap.py, build IslandGear again). Lying tools come back to their crate after 30 s with nobody
   near (DiscGolf). At the plaza, Very High, uncapped: 126.2 fps with every SDK item, 126.4 with all switched off.
@@ -630,10 +632,12 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   after midnight is first light) and shoot from the player's own camera (the lamps go by `Camera.main`):
   `shots\lamps2-*.png`.
 - **Towers:** the SDK supports one tower button list, and shows one plinth per puzzle loaded, first in the list
-  first. The Tree's list is its own five plinths (the gondola), then the mine tower's five (the mine), the airport
-  tower's five (the biplanes), the train tower's five (the railway), then the summit's twenty; every tower but the
-  tree's has its own hold button wired to `HoldToOpen`. So the mine opens once ten puzzles exist, the airport at
-  fifteen, the railway at twenty. A save stores how many gourds, and fills the list from the first. The SDK's
+  first. The Tree's list is the airfield tower's five (the hangar's planes; first since 2026-11-29, the user: "just
+  closer to the beginning of the mod"), then its own five plinths (the gondola), the mine tower's five (the mine), the
+  train tower's five (the railway), then the summit's twenty; every tower but the tree's has its own hold button wired
+  to `HoldToOpen`. So the hangar opens at five gourds, the gondola at ten, the mine at fifteen, the railway at twenty.
+  A save stores how many gourds, and fills the list from the first (a save made before the reorder with 5 to 9 gourds
+  had the gondola open; it now has the hangar open and the gondola shut until ten). The SDK's
   plinths take only modded gourds, which is how "island gourds only" holds. An idle player falls asleep (red, then
   dark screen): keep that in mind when a test sits still.
 - **The railway** (`WinterIsleRail.cs`, built by the island's pack) is a network in `unity\Land\WinterIsle.railnet`
@@ -658,13 +662,34 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   were pushed), `State`. The tower (a water tower) stands beside the Plaza station
   (`WinterIsleRail.TowerSpot`). The summit lift (a second `Chairlift` in the island's step 11b, a third
   `GondolaDriver` in Winter Walk) climbs from beyond the spur's buffers to the summit.
-- **The airport** (`WinterIsleAirport.cs`, the island's pack): a runway on the south-east shelf, a hangar with three
-  biplanes behind doors ("Airport Gates"), a fourth on the apron, the control tower (The Tree's, with "Airport
-  Plinth 1".."5"), and the summit's airstrip, a deck on stilts out north-west from the crest with two more.
-  `winterwalk\PlaneDriver.cs`: walking up to a parked plane's cockpit boards it; forward is the throttle, the plane
-  turns and climbs towards where the camera looks, and jump climbs out once stopped on the ground. For tests:
-  `PlaneDriver.ForceOpen`, `TestBoard`, `TestThrottle`, `TestYaw`, `TestPitch`, `TestLeave`. Other players see the
-  pilot fly but not the plane. `game actions` lists the game's input actions (Rewired) with their live values.
+- **The airfield** (2026-11-29; the user: planes "near the bridge at an airstrip the players can unlock ... closer to
+  the beginning of the mod", "a plane with a back propeller ... a two-seat compartment design and it just flies", "you
+  can't currently see other players flying around"). `WinterIsleAirport.cs` (the island's pack) levels its ground: a
+  190 m strip at (-530, -870) heading 70 degrees, its apron and hangar on the side away from Midnight Finale (60 m
+  north), 120 m from the bridge's landing, found by a search of the height grid for little levelling near the
+  landing clear of puzzles, rail, mine and water. It also builds the summit's airstrip deck (a place to land; no planes
+  there now) and holds the plane's model (`AddPusher`: an open pod with two seats one behind the other, a low straight
+  wing, twin booms, a pusher propeller between them; 9.8 m long, 11 m across). The **Airfield** scenery pack
+  (`AirfieldPuzzle.cs`) builds the strip's marks and lights, a three-bay hangar whose doors ("Airport Gates") open at the
+  airport tower's five gourds (The Tree's tower at `TowerSpot`), a windsock, and five planes ("Planes/Plane Stand
+  N/Model" with "Propeller", "Seat Front", "Seat Back": the game's own PuzzleSeats): three in the hangar, two on the
+  apron from the start. Build order: WinterIsle, then Airfield and TheTree. `winterwalk\PlaneDriver.cs`: whoever sits
+  in the front seat flies it from their own PC (forward on the stick is the throttle; a look off the nose turns it that
+  way, since the seated view turns with the seat's yaw but not its pitch or roll, found by tilting a seat under a seated
+  test player; looking up climbs, and on the strip it lifts off at 17 m/s); the back seat rides; jump stands up (in the
+  air: falls). The plane is moved, not the players: the game carries everyone seated in it on every PC. The pilot's PC
+  reports the pose ten times a second through the pack's `PlaneControl` script (`unity\Assets\PuzzleScripts\`, a
+  `SyncedEvent` to the host, at most 30 a second a player); the host publishes every plane's pose as one `SyncedString`
+  and flies the planes nobody flies (one left in the air comes down; one away from its stand with nobody within 30 m
+  for 30 s goes back). Other PCs move their copy towards the last pose heard, carried on at its speed. A moving plane
+  has no collider (one moved every frame shoves players); rays from its nose and wingtips stop it on what it would
+  hit; a plane in the sea floats. Planes' seats are left out of the puzzle sleeper (it caches where each part was).
+  Tests: `PlaneDriver.ForceOpen`, `TestBoard` / `TestBack` (sit in the nearest plane), `TestThrottle`, `TestYaw` (a
+  heading), `TestPitch`, `TestGhost k` (the host draws plane k again 14 m to its right from the published poses alone,
+  as another PC would), `State`, `Last`; `get?path=PlaneControl.Poses`; `tools\record\rec.py plane`. Until 2026-11-29:
+  biplanes on the south-east shelf and the summit deck, boarded by walking up to the cockpit, flown by driving the
+  pilot's own body with a copy of the plane hung round them that only their PC drew. `game actions` lists the game's
+  input actions (Rewired) with their live values.
 - **Cast Iron Pizza** (`CastIronPizzaPuzzle.cs`, a scenery pack): the user's own restaurant, from their photos and
   logo, on a terrace built out level from the summit over the south-west face (a stone bastion near the summit, a
   braced trestle further out), at about the real shop's proportions (9 x 14 m, one door, two windows). Coordinates in
@@ -693,8 +718,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   eight friendly dinosaurs (long-necks, plated, horned; Christmas hats and scarves) wander round homes (`Homes`) at every
   hour (the user, 2026-11-29: "fix the dinosaurs and make them appear at all times of day"; players could not find
   them: they came out only from 19 h to 6 h, on homes spread over the far shelves and woods). The homes are now on open
-  lowland within 900 m of the plaza (above the lake, the hamlet's meadow, the headland, the lodge, the east lowland's
-  station), each 45 m or more from water; a waypoint counts only if the straight walk from it back home stays on land
+  lowland within 900 m of the plaza (above the lake, south of the plaza, the hamlet's meadow, the lodge, the east
+  lowland's station), each 45 m or more from water and 70 m from the airfield; a waypoint counts only if the straight walk from it back home stays on land
   (`LandTo`: the first homes stood on the lake's shore and the sea floor, and a long-neck walked 9 m under the sea). All
   eight seen by day on 2026-11-29; at midnight the game's night shows nothing unlit, them included.
   `NightFrom` 0 and `NightTo` 24 keep them out; a narrower window brings the old night-only behaviour back. Each PC

@@ -1,22 +1,32 @@
-// Winter Walk: the biplanes.
+// Winter Walk: the planes (the Airfield pack's two-seat pushers, by the bridge).
 //
-// The island's pack parks biplanes in the airport's hangar on the south-east shore and on the summit's airstrip
-// ("Biplanes/Biplane Stand N", each with its model as "Model", whose propeller is "Propeller"). Once the airport
-// tower's five plinths ("Airport Plinth 1".."5", The Tree's pack) all hold a gourd, the hangar's doors ("Airport
-// Gates") go and walking up to a parked plane's cockpit boards it: the parked model is hidden on this PC and a copy
-// of it flies with the player.
+// Each plane is "Planes/Plane Stand N/Model" with its propeller "Propeller" and two of the game's own seats, "Seat Front"
+// and "Seat Back" (PuzzleSeats: a player clicks one to sit, jump stands them up). Whoever sits in the front seat flies it
+// from their own PC: forward on the move stick (or W) opens the throttle, back slows it (on the ground, brakes); looking
+// off the nose turns the plane that way (the view turns with the seat, so a look to the left keeps it turning left until
+// the view is ahead again), looking up or down climbs or dives, and on the strip it lifts off once fast enough with the
+// view raised. Whoever sits in the back seat rides. Stop on the ground and jump to climb out (jumping out in the air
+// falls). The plane is moved, not the players: the game carries everyone seated in it, on every PC.
 //
-// Flying: hold forward (the move stick, or W) to open the throttle; the plane turns and climbs towards where the
-// camera looks. On the ground it taxis, and lifts off once it is fast enough and the camera looks up. Let go of
-// forward to cruise; hold back to slow down (on the ground, to brake). Land by flying low and slow over level ground,
-// stop, and press jump to climb out: the plane stays parked where it stopped, for anyone on this PC to take again.
-// Fly into the ground or a mountain too fast and the flight is over where it struck.
+// Seen by everyone (the user, 2026-11-29: "you can't currently see other players flying around"): the pilot's PC
+// reports its plane's pose about ten times a second through the pack's PlaneControl script; the host keeps every
+// plane's pose and publishes them as one synced text, and every other PC moves its copy of each plane towards the last
+// pose it heard, carried on at its speed in between. The host also flies the planes nobody flies: one left in the air
+// comes down, one standing away from its stand with nobody within NobodyWithin for RestSeconds goes back to it.
+// Until 2026-11-29 the planes were biplanes boarded by walking up to the cockpit, and only the pilot's PC knew where
+// the plane was: everyone else saw the pilot fly alone and the plane still parked.
 //
-// Only this player is driven, through its own Rigidbody, as the skiing and the jetpack are; the game's networking
-// shows the player flying to the others, but not the plane (nothing tells one PC what another flies), and the
-// parked planes stay at their stands on other PCs.
+// The hangar's doors ("Airport Gates") open once the airport tower's five plinths ("Airport Plinth 1".."5", The Tree's
+// pack, first in its tower list) hold gourds; the two planes on the apron are there for anyone from the start.
+//
+// Tests: ForceOpen; TestBoard / TestBack (sit this PC's player in the front / back seat of the nearest plane within
+// 60 m), TestThrottle (the stick), TestYaw (a heading to turn to; NaN follows the view), TestPitch; TestGhost k (the
+// host draws a copy of plane k, without colliders or seats, 14 m to its right, moved only from the published poses, as
+// another PC would see it); State, Last.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
 using UnityEngine;
 
 namespace WinterWalk
@@ -25,58 +35,87 @@ namespace WinterWalk
     {
         public PlaneDriver(IntPtr ptr) : base(ptr) { }
 
-        // the player's origin above the ground while the plane stands on its wheels. It was 1.55, a standing pilot's
-        // height in the cockpit; a pilot now sits (Driven), which drops the body about half a metre, and from outside
-        // only a sliver of them showed at the wing root, inside the fuselage (seen in the recording of 2026-11-28).
-        public static float SeatHeight = 2.6f;      // (tried live at 2.35, 2.65 and 2.9 with the cockpit well: at 2.6 the round body sits in the well, its top half over the rim)
-        const float BoardReach = 3.2f;      // how near the cockpit a player must come to board
         const float TopSpeed = 34f, Cruise = 24f, SlowFlight = 15f, Stall = 12f, Takeoff = 17f;
         const float Accel = 5f, Brake = 6f;
         const float TurnRate = 55f, PitchRate = 32f, MaxPitch = 32f;
+        public static float TurnPerDegree = 1.4f;      // degrees a second of turn for each degree the view is off the nose
+        public static float RestSeconds = 30f, NobodyWithin = 30f;
 
-        public static bool ForceOpen;       // for testing: board without the airport tower's gourds
-        public static bool Open;            // read-only: whether the planes can be flown
-        public static bool Flying;          // read-only: whether this player is in a plane
-        public static float Speed;          // read-only: airspeed, metres a second
-        public static string State = "not loaded";
-        // for testing without a controller: board the nearest plane within 60 m, hold the throttle, steer to a yaw
-        // and pitch (degrees; NaN follows the camera), climb out
-        public static bool TestBoard, TestLeave;
+        public static bool ForceOpen;       // for testing: open the hangar without the airport tower's gourds
+        public static bool Open;            // read-only: whether the hangar is open
+        public static bool Flying;          // read-only: whether this PC's player sits in a plane (either seat)
+        public static bool Piloting;        // read-only: ... in its front seat
+        public static float Speed;          // read-only: the airspeed of the plane this player is in
+        public static string State = "not loaded", Last = "";
+        public static bool TestBoard, TestBack;
         public static float TestThrottle, TestYaw = float.NaN, TestPitch = float.NaN;
+        public static int TestGhost;
 
-        readonly List<GameObject> parked = new List<GameObject>();      // planes that can be boarded (the stands' models, then any left where they landed)
-        GameObject flown, flownFrom, gates;
-        bool found;
-        Transform propeller;
-        float nextLook, nextPlinthCheck, yaw, pitch, bank, slowFor, leftAt = -10f;
-        bool wasJump, towerComplete, awayFirst;
+        sealed class Plane
+        {
+            public int k; public Transform model, prop; public MeshCollider col;
+            public PlayerPose front, back;
+            public Vector3 home; public float homeYaw;
+            public Vector3 pos; public float yaw, pitch, bank, speed, spin;
+            public bool onGround = true, atHome = true;
+            public Vector3 tPos; public float tYaw, tPitch, tBank, tSpeed, tAt = -1f;      // the pose last heard
+            public float reportedAt = -10f, restSince = -1f, sentAt;
+        }
+        readonly List<Plane> planes = new List<Plane>();
+        GameObject gates, ghost; Transform ghostProp; int ghostOf;
+        bool found, towerComplete;
+        float nextLook, nextAlive, nextPlinthCheck, nextPublish;
         readonly List<BigPuzzleSDK.PuzzleGourdPlinth> plinths = new List<BigPuzzleSDK.PuzzleGourdPlinth>();
         static int jumpAction = -2, forwardAction = -2;
-        float nextAlive;
+        static MethodInfo enterPose;
+        // the pack's PlaneControl (another assembly: by reflection)
+        static MethodInfo reportM, publishM; static FieldInfo posesF, versionF, inboxF; static PropertyInfo presentP;
+        int seenVersion = -1;
+
+        static bool IsHost { get { try { return Mirror.NetworkServer.active; } catch (Exception) { return false; } } }
+        static string F(float v, string f) => v.ToString(f, CultureInfo.InvariantCulture);
 
         void Find()
         {
-            parked.Clear();
+            planes.Clear();
             found = false;
-            // a new walk: nothing of the walk before is kept. Until 2026-11-24 the tower's plinths and the hangar's
-            // doors were kept for the whole game session, so after hosting a second time the driver watched five
-            // plinths that no longer existed ("0 of 5 gourds" for ever) and doors that were gone: the user's five
-            // gourds on the airport tower opened nothing.
+            // a new walk: nothing of the walk before is kept (the tower's plinths and the hangar's doors included: until
+            // 2026-11-24 they were kept for the whole game session, and a second hosting watched plinths that were gone)
             plinths.Clear(); towerComplete = false; nextPlinthCheck = 0f;
-            gates = null;
-            if (flown != null) { try { UnityEngine.Object.Destroy(flown); } catch (Exception) { } flown = null; }
-            GameObject planes = GameObject.Find("Biplanes");
-            if (planes == null) return;
-            for (int i = 0; i < planes.transform.childCount; i++)
+            gates = null; seenVersion = -1;
+            DropGhost();
+            GameObject root = GameObject.Find("Planes");
+            if (root == null) return;
+            for (int i = 0; i < root.transform.childCount; i++)
             {
-                Transform stand = planes.transform.GetChild(i);
-                if (!stand.name.StartsWith("Biplane Stand")) continue;
+                Transform stand = root.transform.GetChild(i);
+                if (!stand.name.StartsWith("Plane Stand ", StringComparison.Ordinal)) continue;
                 Transform model = stand.Find("Model");
-                if (model != null) parked.Add(model.gameObject);
+                if (model == null || !int.TryParse(stand.name.Substring(12), NumberStyles.Integer, CultureInfo.InvariantCulture, out int k)) continue;
+                var p = new Plane { k = k, model = model, prop = model.Find("Propeller"), col = model.GetComponent<MeshCollider>() };
+                p.home = model.position; p.homeYaw = model.eulerAngles.y;
+                p.pos = p.home; p.yaw = p.homeYaw;
+                planes.Add(p);
             }
-            if (gates == null) gates = GameObject.Find("Airport Gates");
-            found = parked.Count > 0;
+            planes.Sort((a, b) => a.k.CompareTo(b.k));
+            gates = GameObject.Find("Airport Gates");
+            found = planes.Count > 0;
+            if (found) Plugin.L.LogInfo("Winter Walk: planes: " + planes.Count + " at the airfield");
         }
+
+        static void Seats(Plane p)
+        {
+            if (p.front != null && p.back != null) return;
+            foreach (string n in new[] { "Seat Front", "Seat Back" })
+            {
+                Transform s = p.model.Find(n);
+                Transform poseT = s != null ? s.Find("pose") : null;
+                PlayerPose pose = poseT != null ? poseT.GetComponent<PlayerPose>() : null;
+                if (n == "Seat Front") p.front = pose; else p.back = pose;
+            }
+        }
+
+        static bool Occupied(PlayerPose pose) { try { return pose != null && pose.occupant != null; } catch (Exception) { return false; } }
 
         static void FindActions()
         {
@@ -94,17 +133,7 @@ namespace WinterWalk
                 }
             }
             catch (Exception) { }
-            Plugin.L.LogInfo("Winter Walk: planes read jump from " + (jumpAction >= 0 ? "Rewired action " + jumpAction : "the space bar") + ", the throttle from " + (forwardAction >= 0 ? "Rewired action " + forwardAction : "W and S"));
-        }
-
-        static bool Jump()
-        {
-            try
-            {
-                if (jumpAction >= 0) { Rewired.Player p = Rewired.ReInput.players.GetPlayer(0); if (p != null) return p.GetButton(jumpAction); }
-            }
-            catch (Exception) { jumpAction = -1; }
-            try { return Input.GetKey(KeyCode.Space); } catch (Exception) { return false; }
+            Plugin.L.LogInfo("Winter Walk: planes read the throttle from " + (forwardAction >= 0 ? "Rewired action " + forwardAction : "W and S"));
         }
 
         float Forward() => TestThrottle != 0f ? TestThrottle : Stick();
@@ -125,7 +154,7 @@ namespace WinterWalk
         {
             if (Time.unscaledTime < nextPlinthCheck) return towerComplete;
             nextPlinthCheck = Time.unscaledTime + 1f;
-            plinths.RemoveAll(p => p == null);      // a new walk builds the packs again: plinths of the walk before are gone
+            plinths.RemoveAll(p => p == null);
             if (plinths.Count < 5)
             {
                 plinths.Clear();
@@ -139,191 +168,379 @@ namespace WinterWalk
             int filled = 0;
             foreach (BigPuzzleSDK.PuzzleGourdPlinth plinth in plinths) if (Towers.Filled(plinth)) filled++;
             towerComplete = plinths.Count == 5 && filled == 5;
-            if (!towerComplete) State = plinths.Count < 5 ? "waiting: the airport tower shows " + plinths.Count + " of 5 plinths (the towers show one plinth per puzzle loaded, The Tree's and the mine's first)" : "waiting: " + filled + " of 5 gourds on the airport tower";
             return towerComplete;
         }
 
-        // the height of whatever is under 'p' (ignoring the player), as a distance below p; 99 if nothing within 40 m
-        static float Gap(Vector3 p, Transform me)
+        // ---- PlaneControl ----
+        static bool Control()
+        {
+            if (reportM != null) return presentP == null || (bool)presentP.GetValue(null);
+            foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type t = asm.GetType("PlaneControl");
+                if (t == null) continue;
+                reportM = t.GetMethod("Report"); publishM = t.GetMethod("Publish");
+                posesF = t.GetField("Poses"); versionF = t.GetField("PosesVersion"); inboxF = t.GetField("Inbox");
+                presentP = t.GetProperty("Present");
+                return reportM != null && (presentP == null || (bool)presentP.GetValue(null));
+            }
+            return false;
+        }
+
+        static string Pose(int k, Vector3 p, float yaw, float pitch, float bank, float speed) =>
+            k + " " + F(p.x, "0.00") + " " + F(p.y, "0.00") + " " + F(p.z, "0.00") + " " + F(Mathf.Repeat(yaw, 360f), "0.0") + " " + F(pitch, "0.0") + " " + F(bank, "0.0") + " " + F(speed, "0.0");
+
+        static bool Parse(string s, out int k, out Vector3 p, out float yaw, out float pitch, out float bank, out float speed)
+        {
+            k = 0; p = Vector3.zero; yaw = pitch = bank = speed = 0f;
+            string[] f = s.Trim().Split(' ');
+            if (f.Length < 8 || !int.TryParse(f[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out k)) return false;
+            float[] v = new float[7];
+            for (int i = 0; i < 7; i++) if (!float.TryParse(f[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]) || float.IsNaN(v[i])) return false;
+            p = new Vector3(v[0], v[1], v[2]); yaw = v[3]; pitch = v[4]; bank = v[5]; speed = v[6];
+            return true;
+        }
+
+        Plane ByNumber(int k) { foreach (Plane p in planes) if (p.k == k) return p; return null; }
+
+        static void Hear(Plane p, Vector3 pos, float yaw, float pitch, float bank, float speed, float now)
+        {
+            p.tPos = pos; p.tYaw = yaw; p.tPitch = pitch; p.tBank = bank; p.tSpeed = speed; p.tAt = now;
+        }
+
+        // ---- the ground under a plane, and what stands in its way ----
+        static bool Ours(RaycastHit hit, Transform model)
+        {
+            Collider c = hit.collider;
+            if (c == null || c.isTrigger) return true;
+            if (hit.rigidbody != null) return true;            // players, carried things
+            if (c.transform.IsChildOf(model)) return true;
+            return c.name == "FloatFloorCollider";             // the swimmers' floor: the sea, not ground
+        }
+
+        // how far the wheels are above what is under them (negative: below it); 99 when nothing is within 60 m
+        static float Gap(Vector3 wheels, Transform model)
         {
             float gap = 99f;
-            foreach (RaycastHit hit in Physics.RaycastAll(p + Vector3.up * 0.5f, Vector3.down, 40f, ~0, QueryTriggerInteraction.Ignore))
-            {
-                if (hit.collider == null || hit.collider.transform.IsChildOf(me)) continue;
-                gap = Mathf.Min(gap, hit.distance - 0.5f);
-            }
+            foreach (RaycastHit hit in Physics.RaycastAll(wheels + Vector3.up * 1.5f, Vector3.down, 60f, ~0, QueryTriggerInteraction.Ignore))
+                if (!Ours(hit, model)) gap = Mathf.Min(gap, hit.distance - 1.5f);
             return gap;
         }
 
-        void Board(Transform player, GameObject plane)
+        // whether moving by 'step' runs the nose (or, in the air, a wingtip) into something
+        static bool Blocked(Plane p, Vector3 step, bool onGround)
         {
-            flownFrom = plane;
-            flown = Instantiate((UnityEngine.Object)plane).Cast<GameObject>();      // a copy of this very plane, without its colliders
-            foreach (Collider c in flown.GetComponentsInChildren<Collider>(true)) Destroy(c);
-            flown.SetActive(true);
-            propeller = flown.transform.Find("Propeller");
-            yaw = plane.transform.eulerAngles.y;
-            pitch = 0f; bank = 0f; Speed = 0f; slowFor = 0f;
-            plane.SetActive(false);
-            parked.Remove(plane);
-            Flying = true;
-            Vector3 seat = plane.transform.position + Vector3.up * SeatHeight;
-            Diag.Touched("plane");
-            player.position = seat;
-            PlayerCharacter pc = player.GetComponent<PlayerCharacter>();
-            if (pc != null && pc.rb != null) { pc.rb.position = seat; pc.rb.linearVelocity = Vector3.zero; }
-            Plugin.L.LogInfo("Winter Walk: boarded a biplane at " + plane.transform.position);
+            float len = step.magnitude;
+            if (len < 1e-4f) return false;
+            Vector3 dir = step / len;
+            Quaternion q = Quaternion.Euler(-p.pitch, p.yaw, p.bank);
+            Vector3 fwd = q * Vector3.forward, right = q * Vector3.right, up = q * Vector3.up;
+            var from = new List<Vector3> { p.pos + fwd * 3.2f + up * 1.0f };
+            if (!onGround) { from.Add(p.pos + right * 5.3f + up * 0.75f - fwd * 0.4f); from.Add(p.pos - right * 5.3f + up * 0.75f - fwd * 0.4f); }
+            foreach (Vector3 o in from)
+                foreach (RaycastHit hit in Physics.RaycastAll(o, dir, len + 0.6f, ~0, QueryTriggerInteraction.Ignore))
+                    if (!Ours(hit, p.model)) return true;
+            return false;
         }
 
-        void Leave(Transform player, string why, bool lost = false)
+        // ---- the plane this PC's player flies ----
+        void Fly(Plane p, float dt)
         {
-            Flying = false;
-            if (lost && flown != null)
+            float gap = Gap(p.pos, p.model);
+            bool onGround = gap < 0.35f;
+            float throttle = Forward();
+            Camera cam = Camera.main;
+            float offset = 0f, wantPitch = 0f;
+            if (cam != null)
             {
-                // a plane lost at sea is back on its stand (the one it was taken from, if that is a stand's)
-                try { Destroy(flown); } catch (Exception) { }
-                if (flownFrom != null) { flownFrom.SetActive(true); parked.Add(flownFrom); }
-                flown = null;
+                Vector3 look = cam.transform.forward;
+                offset = Mathf.DeltaAngle(p.yaw, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
+                wantPitch = Mathf.Asin(Mathf.Clamp(look.y, -1f, 1f)) * Mathf.Rad2Deg * 1.3f + 6f;      // the view looks a little down on the nose
             }
-            if (flown != null)
+            if (!float.IsNaN(TestYaw)) offset = Mathf.DeltaAngle(p.yaw, TestYaw);
+            if (!float.IsNaN(TestPitch)) wantPitch = TestPitch;
+            wantPitch = Mathf.Clamp(wantPitch, -MaxPitch, MaxPitch);
+            // on the ground the stick sets the speed (a little forward taxis slowly: an all-or-nothing throttle ran the
+            // test plane off the strip's far edge before it could turn onto it); in the air forward is full power, back
+            // slow flight, neither a cruise
+            float target = onGround ? (throttle > 0.1f ? TopSpeed * Mathf.Clamp01(throttle) : 0f)
+                                    : (throttle > 0.3f ? TopSpeed : throttle < -0.3f ? SlowFlight : Cruise);
+            p.speed = Mathf.MoveTowards(p.speed, target, (target > p.speed ? Accel : Brake) * dt);
+            float rate = Mathf.Clamp(offset * TurnPerDegree, -TurnRate, TurnRate);
+            if (onGround) rate *= 0.6f * Mathf.Clamp01(p.speed / 6f);
+            p.yaw += rate * dt;
+            p.bank = Mathf.Lerp(p.bank, onGround ? 0f : Mathf.Clamp(-rate * 0.7f, -40f, 40f), dt * 3f);
+            if (onGround && (p.speed < Takeoff || wantPitch < 4f)) wantPitch = 0f;
+            p.pitch = Mathf.MoveTowards(p.pitch, wantPitch, PitchRate * dt);
+            Vector3 v = Quaternion.Euler(-p.pitch, p.yaw, 0f) * Vector3.forward * p.speed;
+            if (onGround && p.pitch <= 0.5f) v.y = Mathf.Clamp(-gap * 6f, -3f, 3f);      // on its wheels
+            else if (p.speed < Stall) v.y -= (Stall - p.speed) * 0.8f;                     // too slow to fly: sinking
+            if (Blocked(p, v * dt, onGround))
             {
-                // the plane stays where it stopped, level, for anyone to take again
-                flown.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-                if (propeller != null) propeller.localRotation = Quaternion.identity;
-                parked.Add(flown);
+                if (p.speed > 8f) { Last = "plane " + p.k + " struck something at " + F(p.speed, "0") + " m/s"; Diag.Event("planes: " + Last); }
+                p.speed = 0f;
+                v = onGround ? Vector3.zero : Vector3.down * (Stall * 0.8f);
             }
-            if (flownFrom != null && flownFrom != flown) { /* the stand's own model stays hidden on this PC: its plane is the one just left */ }
-            flown = null; flownFrom = null; propeller = null;
-            Speed = 0f;
-            leftAt = Time.unscaledTime;
-            awayFirst = true;      // not boarded again until the player has walked away from it once
-            Driven.Give("plane");
-            // out beside the cockpit, on the left
-            Vector3 side = Quaternion.Euler(0f, yaw, 0f) * Vector3.left;
-            Diag.Touched("plane");
-            player.position = player.position + side * 2.2f;
-            State = "climbed out (" + why + ")";
-            Plugin.L.LogInfo("Winter Walk: left a biplane: " + why);
+            p.pos += v * dt;
+            p.onGround = onGround;
+            Float(p, dt);
+            Speed = p.speed;
+            State = "flying plane " + p.k + ": " + (onGround ? "on the ground" : F(gap, "0") + " m up") + " at " + F(p.speed, "0") + " m/s, heading " + F(Mathf.Repeat(p.yaw, 360f), "0");
         }
 
-        void FixedUpdate()
+        // the sea: a plane that comes down in it floats where it is, slowing to a stop (riders jump out and swim)
+        static void Float(Plane p, float dt)
+        {
+            if (p.pos.y >= 0.15f) return;
+            p.pos.y = 0.15f;
+            p.speed = Mathf.Max(0f, p.speed - 12f * dt);
+            p.pitch = Mathf.MoveTowards(p.pitch, 0f, 40f * dt);
+            p.onGround = true;
+        }
+
+        // ---- the host: a plane nobody here flies ----
+        void HostPlane(Plane p, float dt, float now, List<Vector3> players)
+        {
+            bool reported = now - p.reportedAt < 1.0f;
+            if (reported) { Follow(p, dt, now); p.restSince = -1f; p.atHome = false; return; }
+            bool seated = Occupied(p.front) || Occupied(p.back);
+            if (Occupied(p.front)) { p.restSince = -1f; return; }      // a pilot whose PC has not been heard from yet: hold
+            if (p.atHome) return;
+            // nobody flies it: bring it down, slowing, and let it stand
+            if (!p.onGround || p.speed > 0.05f)
+            {
+                float gap = Gap(p.pos, p.model);
+                p.onGround = gap < 0.35f;
+                if (p.onGround) { p.speed = Mathf.MoveTowards(p.speed, 0f, Brake * dt); p.pitch = Mathf.MoveTowards(p.pitch, 0f, 30f * dt); p.bank = Mathf.MoveTowards(p.bank, 0f, 30f * dt); }
+                else { p.speed = Mathf.MoveTowards(p.speed, SlowFlight, Brake * dt); p.pitch = Mathf.MoveTowards(p.pitch, -8f, 15f * dt); p.bank = Mathf.MoveTowards(p.bank, 0f, 20f * dt); }
+                Vector3 v = Quaternion.Euler(0f, p.yaw, 0f) * Vector3.forward * p.speed;
+                v.y = p.onGround ? Mathf.Clamp(-gap * 6f, -3f, 3f) : -5f;
+                if (Blocked(p, v * dt, p.onGround)) { p.speed = 0f; v.x = v.z = 0f; }
+                p.pos += v * dt;
+                Float(p, dt);
+                p.restSince = -1f;
+                return;
+            }
+            // standing away from its stand: back to it once nobody has been near for a while
+            float nearest = float.MaxValue;
+            foreach (Vector3 q in players) nearest = Mathf.Min(nearest, (q - p.pos).magnitude);
+            if (seated || nearest < NobodyWithin) { p.restSince = -1f; return; }
+            if (p.restSince < 0f) p.restSince = now;
+            if (now - p.restSince < RestSeconds) return;
+            p.pos = p.home; p.yaw = p.homeYaw; p.pitch = p.bank = p.speed = 0f; p.atHome = true; p.onGround = true; p.restSince = -1f;
+            Last = "plane " + p.k + " back on its stand (it stood " + F(RestSeconds, "0") + " s with nobody near)";
+            Diag.Event("planes: " + Last);
+        }
+
+        // ---- every other PC: towards the pose last heard, carried on at its speed meanwhile ----
+        static void Follow(Plane p, float dt, float now)
+        {
+            if (p.tAt < 0f) return;
+            float ahead = Mathf.Min(now - p.tAt, 0.4f);
+            Vector3 target = p.tPos + Quaternion.Euler(-p.tPitch, p.tYaw, 0f) * Vector3.forward * (p.tSpeed * ahead);
+            if ((target - p.pos).sqrMagnitude > 30f * 30f) { p.pos = target; p.yaw = p.tYaw; p.pitch = p.tPitch; p.bank = p.tBank; }
+            // (plain arithmetic: engine methods the game never calls may be stripped from it)
+            float k = 1f - (float)Math.Exp(-12.0 * dt);
+            p.pos = p.pos + (target - p.pos) * k;
+            p.yaw += Mathf.DeltaAngle(p.yaw, p.tYaw) * k;
+            p.pitch += Mathf.DeltaAngle(p.pitch, p.tPitch) * k;
+            p.bank += Mathf.DeltaAngle(p.bank, p.tBank) * k;
+            p.speed = p.tSpeed;
+            p.atHome = (p.pos - p.home).sqrMagnitude < 0.05f && p.speed < 0.05f;
+        }
+
+        static void Apply(Plane p, float dt)
+        {
+            p.model.position = p.pos;
+            p.model.rotation = Quaternion.Euler(-p.pitch, p.yaw, p.bank);
+            float turning = p.speed > 0.5f || p.tSpeed > 0.5f ? 300f + p.speed * 40f : 0f;
+            p.spin = (p.spin + turning * dt) % 360f;
+            if (p.prop != null) p.prop.localRotation = Quaternion.Euler(0f, 0f, p.spin);
+            // solid only while it stands still (a collider moved every frame shoves whoever stands near it)
+            bool still = p.speed < 0.3f && Mathf.Abs(p.pitch) < 1f;
+            if (p.col != null && p.col.enabled != still) p.col.enabled = still;
+        }
+
+        // sits this PC's player in a free seat of the nearest plane, by the game's own command (what a click sends)
+        void TestSit(PlayerCharacter pc, bool front)
+        {
+            Plane best = null; float bestD = 60f;
+            foreach (Plane p in planes) { float d = (p.pos - pc.transform.position).magnitude; if (d < bestD) { bestD = d; best = p; } }
+            if (best == null) { Last = "test: no plane within 60 m"; return; }
+            Seats(best);
+            PlayerPose pose = front ? best.front : best.back;
+            if (pose == null || Occupied(pose)) { Last = "test: that seat is not free"; return; }
+            PlayerNetworking net = pc.playerNetworking;
+            if (net == null) return;
+            if (enterPose == null)
+                foreach (MethodInfo m in typeof(PlayerNetworking).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+                    if (m.Name == "CmdEnterPose" && m.GetParameters().Length == 2) { enterPose = m; break; }
+            if (enterPose == null) { Last = "test: the game has no CmdEnterPose"; return; }
+            int action = 1;
+            try { action = net.poseReference.actionNumber + 1; } catch (Exception) { }
+            enterPose.Invoke(net, new object[] { pose.shellReference, action });
+            Last = "test: sat in plane " + best.k + "'s " + (front ? "front" : "back") + " seat";
+        }
+
+        // ---- the test copy ----
+        void DropGhost() { if (ghost != null) { try { Destroy(ghost); } catch (Exception) { } } ghost = null; ghostProp = null; ghostOf = 0; }
+
+        void Ghost(float dt, float now)
+        {
+            if (TestGhost <= 0 || !IsHost) { if (ghost != null) DropGhost(); return; }
+            Plane src = ByNumber(TestGhost);
+            if (src == null) return;
+            if (ghost == null || ghostOf != TestGhost)
+            {
+                DropGhost();
+                ghost = new GameObject("Plane Ghost " + TestGhost);
+                ghost.AddComponent<MeshFilter>().sharedMesh = src.model.GetComponent<MeshFilter>().sharedMesh;
+                ghost.AddComponent<MeshRenderer>().sharedMaterial = src.model.GetComponent<MeshRenderer>().sharedMaterial;
+                if (src.prop != null)
+                {
+                    var gp = new GameObject("Propeller");
+                    gp.transform.SetParent(ghost.transform, false);
+                    gp.transform.localPosition = src.prop.localPosition;
+                    gp.AddComponent<MeshFilter>().sharedMesh = src.prop.GetComponent<MeshFilter>().sharedMesh;
+                    gp.AddComponent<MeshRenderer>().sharedMaterial = src.prop.GetComponent<MeshRenderer>().sharedMaterial;
+                    ghostProp = gp.transform;
+                }
+                ghostOf = TestGhost;
+                ghostState = new Plane { k = -1, model = ghost.transform, pos = src.pos, yaw = src.yaw };
+            }
+            // moved only from the published text, as another PC moves its copy
+            Follow(ghostState, dt, now);
+            Quaternion q = Quaternion.Euler(-ghostState.pitch, ghostState.yaw, ghostState.bank);
+            ghost.transform.position = ghostState.pos + Quaternion.Euler(0f, ghostState.yaw, 0f) * Vector3.right * 14f;
+            ghost.transform.rotation = q;
+            ghostState.spin = (ghostState.spin + (ghostState.speed > 0.5f ? 300f + ghostState.speed * 40f : 0f) * dt) % 360f;
+            if (ghostProp != null) ghostProp.localRotation = Quaternion.Euler(0f, 0f, ghostState.spin);
+        }
+        Plane ghostState;
+
+        void ReadTable(float now, Plane mine, bool host)
+        {
+            if (versionF == null || posesF == null) return;
+            int version = (int)versionF.GetValue(null);
+            if (version == seenVersion) return;
+            seenVersion = version;
+            string text = posesF.GetValue(null) as string;
+            if (string.IsNullOrEmpty(text)) return;
+            foreach (string entry in text.Split(';'))
+            {
+                if (!Parse(entry, out int k, out Vector3 pos, out float yaw, out float pitch, out float bank, out float speed)) continue;
+                if (ghostState != null && k == ghostOf) Hear(ghostState, pos, yaw, pitch, bank, speed, now);
+                if (host) continue;      // (the host's own table)
+                Plane p = ByNumber(k);
+                if (p == null || p == mine) continue;
+                Hear(p, pos, yaw, pitch, bank, speed, now);
+            }
+        }
+
+        void Update()
         {
             using var diag = Diag.Time("plane");
             try
             {
+                float now = Time.unscaledTime;
                 Mirror.NetworkIdentity me = Mirror.NetworkClient.localPlayer;
-                if (me == null) { State = "no player"; return; }
-                // the parked planes are the pack's: when they are gone (the packs were built again), look again
-                if (found && Time.unscaledTime >= nextAlive)
+                if (me == null) { State = "no player"; Flying = Piloting = false; return; }
+                if (found && now >= nextAlive)
                 {
-                    nextAlive = Time.unscaledTime + 1f;
-                    if (parked.Count == 0 || parked[0] == null) { found = false; Open = false; }
+                    nextAlive = now + 1f;
+                    if (planes.Count == 0 || planes[0].model == null) { found = false; Open = false; }
                 }
                 if (!found)
                 {
-                    if (Time.unscaledTime < nextLook || !Setup.Turn()) return;
-                    nextLook = Time.unscaledTime + 3f;
+                    Flying = Piloting = false;
+                    if (now < nextLook || !Setup.Turn()) return;
+                    nextLook = now + 3f;
                     Find();
                     if (!found) { State = "no planes in the loaded packs"; return; }
                 }
                 if (jumpAction == -2) FindActions();
-                Transform t = me.transform;
-                PlayerCharacter pc = me.GetComponent<PlayerCharacter>();
-                Rigidbody body = pc != null ? pc.rb : null;
-                if (body == null) { State = "no body"; return; }
-                bool jump = Jump();
-                bool jumpPressed = jump && !wasJump;
-                wasJump = jump;
                 Open = ForceOpen || AirportOpen();
-                if (ForceOpen) State = "open (forced open for testing)";
                 if (gates != null && gates.activeSelf == Open) gates.SetActive(!Open);
-
-                if (!Flying)
+                bool control = Control(), host = IsHost;
+                PlayerCharacter pc = me.GetComponent<PlayerCharacter>();
+                PlayerPose sitting = null;
+                try { sitting = pc != null && pc.poser != null ? pc.poser.currentPose : null; } catch (Exception) { }
+                Plane mine = null; bool pilot = false;
+                foreach (Plane p in planes)
                 {
-                    // (A plane anyone comes upon can be flown, whatever the towers hold: the gourds only open the hangar's
-                    // doors, which is what keeps the planes behind them out of reach. The user, 2026-11-24.)
-                    // board the plane whose cockpit the player walks up to (not straight after climbing out of it)
-                    // (Climbing out sets the player down 2.2 m from the cockpit, inside the reach: with only a wait of 4 s
-                    // a player who stood there was taken aboard again. Now they must walk away from every plane first.)
-                    Driven.Give("plane");
-                    GameObject nearest = null; float best = TestBoard ? 60f : BoardReach, any = float.MaxValue;
-                    foreach (GameObject plane in parked)
+                    Seats(p);
+                    if (sitting == null) continue;
+                    if (p.front != null && p.front.Pointer == sitting.Pointer) { mine = p; pilot = true; }
+                    else if (p.back != null && p.back.Pointer == sitting.Pointer) mine = p;
+                }
+                Flying = mine != null; Piloting = pilot;
+                if (pc != null && (TestBoard || TestBack)) { bool front = TestBoard; TestBoard = TestBack = false; TestSit(pc, front); }
+                if (control) ReadTable(now, pilot ? mine : null, host);
+                if (host && control && inboxF != null)
+                {
+                    var inbox = inboxF.GetValue(null) as List<string>;
+                    if (inbox != null && inbox.Count > 0)
                     {
-                        if (plane == null) continue;
-                        float d = (plane.transform.position + Vector3.up * 1.2f - t.position).magnitude;
-                        if (d < any) any = d;
-                        if (d < best) { best = d; nearest = plane; }
+                        foreach (string s in inbox)
+                            if (Parse(s, out int k, out Vector3 pos, out float yaw, out float pitch, out float bank, out float speed))
+                            {
+                                Plane p = ByNumber(k);
+                                if (p == null || p == mine) continue;
+                                Hear(p, pos, yaw, pitch, bank, speed, now);
+                                p.reportedAt = now;
+                            }
+                        inbox.Clear();
                     }
-                    if (awayFirst && any > BoardReach + 1.5f) awayFirst = false;
-                    if (nearest != null && (TestBoard || (!awayFirst && Time.unscaledTime - leftAt > 4f))) { TestBoard = false; Board(t, nearest); }
-                    else State = "open: " + parked.Count + " planes parked";
-                    return;
                 }
-                if (flown == null) { Flying = false; Driven.Give("plane"); return; }
-                // the pilot sits, and the game's mover is held off: it sets a standing player's speed itself every step,
-                // so a pilot on their feet stayed on the ground while the plane's speed rose, and was put out as having
-                // "struck something" the moment they left it (see Driven.cs). Every step: a press of jump stands a
-                // sitting player up again.
-                Driven.Take(pc, "plane", true);
-
-                float dt = Time.fixedDeltaTime;
-                float gap = Gap(t.position, t) - SeatHeight;      // the wheels' height above what is under them
-                bool onGround = gap < 0.35f;
-                // Into the sea: nothing is under the water out there, so a plane flown into it sank for ever with its
-                // pilot (the test flight of 2026-11-25 was 170 m under the sea and still "flying"). The pilot is left
-                // to swim and the plane is back on its stand. (Wheels under the water's level: near the island the sea has
-                // the swimmers' floor, on which a ditched plane rolled on at 34 m/s for as long as the throttle was held.)
-                if (t.position.y - SeatHeight < -0.3f) { body.linearVelocity = Vector3.zero; Leave(t, "came down in the sea", true); return; }
-                float throttle = Forward();
-                // steering: towards where the camera looks
-                Camera cam = Camera.main;
-                float wantYaw = yaw, wantPitch = 0f;
-                if (cam != null)
+                var players = new List<Vector3>();
+                if (host)
                 {
-                    Vector3 look = cam.transform.forward;
-                    wantYaw = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
-                    wantPitch = Mathf.Asin(Mathf.Clamp(look.y, -1f, 1f)) * Mathf.Rad2Deg * 1.3f + 6f;      // the camera looks a little down on the player
+                    var all = PlayerCharacter.allPlayerCharacters;
+                    if (all != null) for (int i = 0; i < all.Count; i++) { PlayerCharacter c = all[i]; if (c != null) players.Add(c.transform.position); }
                 }
-                if (!float.IsNaN(TestYaw)) wantYaw = TestYaw;
-                if (!float.IsNaN(TestPitch)) wantPitch = TestPitch;
-                wantPitch = Mathf.Clamp(wantPitch, -MaxPitch, MaxPitch);
-                // the throttle
-                float target = throttle > 0.3f ? TopSpeed : throttle < -0.3f ? (onGround ? 0f : SlowFlight) : (onGround ? 0f : Cruise);
-                Speed = Mathf.MoveTowards(Speed, target, (target > Speed ? Accel : Brake) * dt);
-                // turning: a ground turn is slow and only while rolling; in the air the plane banks into it
-                float turn = Mathf.DeltaAngle(yaw, wantYaw);
-                float rate = onGround ? TurnRate * 0.6f * Mathf.Clamp01(Speed / 6f) : TurnRate;
-                float step = Mathf.Clamp(turn, -rate * dt, rate * dt);
-                yaw += step;
-                bank = Mathf.Lerp(bank, onGround ? 0f : Mathf.Clamp(-turn * 0.9f, -40f, 40f), dt * 3f);
-                // pitch: level on the ground until fast enough to lift off and the camera looks up
-                if (onGround && (Speed < Takeoff || wantPitch < 4f)) wantPitch = Mathf.Max(0f, Mathf.Min(wantPitch, 0f));
-                pitch = Mathf.MoveTowards(pitch, wantPitch, PitchRate * dt);
-                Quaternion heading = Quaternion.Euler(-pitch, yaw, 0f);
-                Vector3 v = heading * Vector3.forward * Speed;
-                if (onGround && pitch <= 0.5f)
-                    v.y = Mathf.Clamp((0f - gap) * 6f, -3f, 3f);      // roll along on the wheels
-                else if (Speed < Stall)
-                    v.y -= (Stall - Speed) * 0.8f;                  // too slow to fly: sinking
-                // flown into something: when the body cannot go where it is sent, the flight ends there
-                if (!onGround && Speed > 10f && body.linearVelocity.magnitude < Speed * 0.35f) slowFor += dt; else slowFor = 0f;
-                if (slowFor > 0.4f) { body.linearVelocity = Vector3.zero; Leave(t, "struck something at speed"); return; }
-                Diag.Touched("plane");
-                body.linearVelocity = v;
-                // the plane round the player: its wheels SeatHeight below them, nose along the heading, banked
-                flown.transform.position = t.position - Vector3.up * SeatHeight;
-                flown.transform.rotation = Quaternion.Euler(-pitch, yaw, bank);
-                if (propeller != null) propeller.localRotation = Quaternion.Euler(0f, 0f, Time.time * (300f + Speed * 40f) % 360f);
-                State = (onGround ? "taxiing" : "flying") + " at " + Speed.ToString("0") + " m/s, " + (onGround ? "" : gap.ToString("0") + " m up, ") + "heading " + Mathf.Repeat(yaw, 360f).ToString("0");
-                // climbing out: stopped on the ground, jump
-                if ((jumpPressed || TestLeave) && onGround && Speed < 3f) { TestLeave = false; Leave(t, "landed"); }
+                float dt = Mathf.Min(Time.deltaTime, 0.05f);
+                foreach (Plane p in planes)
+                {
+                    if (p.model == null) continue;
+                    if (pilot && p == mine)
+                    {
+                        Fly(p, dt);
+                        p.atHome = false;
+                        if (control && now >= p.sentAt + 0.1f)
+                        {
+                            p.sentAt = now;
+                            reportM.Invoke(null, new object[] { Pose(p.k, p.pos, p.yaw, p.pitch, p.bank, p.speed) });
+                        }
+                    }
+                    else if (host) HostPlane(p, dt, now, players);
+                    else Follow(p, dt, now);
+                    Apply(p, dt);
+                }
+                if (host && control && now >= nextPublish)
+                {
+                    nextPublish = now + 0.1f;
+                    var parts = new List<string>();
+                    foreach (Plane p in planes)
+                    {
+                        bool heard = now - p.reportedAt < 1.0f;
+                        parts.Add(heard ? Pose(p.k, p.tPos, p.tYaw, p.tPitch, p.tBank, p.tSpeed) : Pose(p.k, p.pos, p.yaw, p.pitch, p.bank, p.speed));
+                    }
+                    publishM.Invoke(null, new object[] { string.Join(";", parts) });
+                }
+                Ghost(dt, now);
+                if (mine == null)
+                {
+                    Speed = 0f;
+                    int away = 0; foreach (Plane p in planes) if (!p.atHome) away++;
+                    State = (Open ? "hangar open" : "hangar shut") + (ForceOpen ? " (forced open for testing)" : "") + "; " + planes.Count + " planes, " + away + " away from their stands" + (control ? "" : "; no PlaneControl (poses not shared)");
+                }
+                else if (!pilot) { Speed = mine.speed; State = "riding in plane " + mine.k + "'s back seat at " + F(mine.speed, "0") + " m/s"; }
             }
             catch (Exception e)
             {
-                Driven.Give("plane");
                 if (State.StartsWith("stopped")) return;
                 State = "stopped: " + e.GetType().Name + ": " + e.Message;
-                Plugin.L.LogWarning("Winter Walk: planes stopped: " + e.GetType().Name + ": " + e.Message);
+                Plugin.L.LogWarning("Winter Walk: planes stopped: " + e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace);
             }
         }
     }
