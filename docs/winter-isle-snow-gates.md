@@ -1,8 +1,9 @@
 # Persistent snow: the release gates (stage 5)
 
 Where each of the plan's gates (`docs\winter-isle-snow-plan.md`, section 5) stands after stages 1 to 4 were built on
-2026-11-29. Everything below was tried on this PC alone, the host on the "BWM Test" save. **Not released:** the plan
-ships only after all four gates pass, and the multiplayer gate needs the user and friends.
+2026-11-29. Everything below was tried on this PC alone, the host on the "BWM Test" save. **Released as a playtest at
+the user's word before the multiplayer gate** (the plan would have shipped after all four): 2026.11.29-bda9b72, then the
+fix 2026.11.29-6737a66 (the ski spray), which is the one to play. The multiplayer gate below is the friends' walk on it.
 
 ## Persistence and recovery: passed alone
 

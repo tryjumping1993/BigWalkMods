@@ -914,8 +914,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   snow's look there and every surface follows. Fir and Snowy read the surface maps as globals (`_BwmWindNormal`,
   `_BwmWindHeight`, `_BwmGrainNormal`, `_BwmSnowMaps`) that Winter Walk sets from the island's materials, so snow
   on trees and props is smooth in the editor and on any pack loaded without the island.
-- **Persistent snow** (the plan: `docs\winter-isle-snow-plan.md`; stages 1 to 4 built 2026-11-29, NOT released: the
-  plan ships only after its gates, and the multiplayer gate is a walk with friends; where each gate stands, with the
+- **Persistent snow** (the plan: `docs\winter-isle-snow-plan.md`; stages 1 to 4 built 2026-11-29 and released at the user's word as a
+  playtest, 2026.11.29-bda9b72 then the fix 2026.11.29-6737a66, BEFORE the plan's multiplayer gate: that gate is the friends'
+  walk on 6737a66; the plan's own rule was to ship after all four gates. Where each gate stands, with the
   evidence and the friends' checklist: `docs\winter-isle-snow-gates.md`; measurements: `docs\winter-isle-snow-baseline.md`).
   Snow depth is visual only: walking, skiing, items and puzzles use the same colliders as before.
   - **The climate map** (island build, before `WinterIsleSeams`): `WinterIsle.snowclimate` beside the plugin, an 8 m grid
@@ -962,7 +963,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     always; the snow they keep is worked out per vertex: per pixel it cost 7 % of the 1% low by the plaza) and thins
     their snow until snowfall recharges it (2 min of full snow, 3 without), powder falls from the crown
     and puffs where it lands; spindrift streams low in a wind (a blizzard; always a little above 250 m); skis, and boots
-    in deep fresh snow, kick up powder. Nothing airborne where `MineDriver.Sheltered` (now also what the blizzard's
+    in deep fresh snow, kick up powder (the prototypes scale differently: "Shed Fall" by its shape only, so a big tree's
+    copy spreads wider without bigger flakes; "Snow Puff" whole, so a ski's spray is a small copy of a load's landing: in
+    bda9b72 the puff scaled by shape only and every ski puff was a cloud of metre-wide particles). Nothing airborne where `MineDriver.Sheltered` (now also what the blizzard's
     snowfall asks), and a teleport restarts the falling snow at the new place. Config `SnowEffectsQuality` 0..3.
     `TestRelease` n, `ForceGust`, `State`; `tools\snow\effectstest.py [shed] [drift] [cover] [reset]`.
   - The player's origin rides 0.75 m above the ground, the camera 0.6 m above that. Config `SnowTracks` turns the
