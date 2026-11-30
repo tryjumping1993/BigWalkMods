@@ -842,6 +842,20 @@ public sealed class WinterIslePuzzle : PuzzleDef
         }
         Clump("Snow Chunk", 7, new Color(0.96f, 0.97f, 1f, 1f), b.ShaderMaterial("BWM/Snowy", "Snow Lump", m => { m.SetFloat("_SnowLine", -2f); m.SetFloat("_SnowNoise", 0f); m.SetFloat("_Surface", 0f); m.enableInstancing = true; }), 411);
         Clump("Snow Drip", 1, new Color(0.72f, 0.8f, 0.9f, 1f), b.ShaderMaterial("BWM/Snowy", "Meltwater", m => { m.SetFloat("_SnowLine", 2f); m.SetColor("_ShadeColor", new Color(0.75f, 0.83f, 0.95f, 1f)); m.enableInstancing = true; }), 97);
+        // the quad Winter Walk draws every particle of thrown snow with (SnowSpray: instanced, BWM/SnowSpray)
+        {
+            var quad = new Mesh { name = "Snow Spray" };
+            quad.SetVertices(new List<Vector3> { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) });
+            quad.SetUVs(0, new List<Vector2> { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) });
+            quad.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
+            quad.RecalculateBounds();
+            Piece piece = b.Empty("Snow Spray", 0f, 0f, 0f, false);
+            piece.Transform.SetParent(holder.Transform, false);
+            piece.Go.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh("Snow Spray", quad);
+            var rend = piece.Go.AddComponent<MeshRenderer>();
+            rend.sharedMaterial = b.ShaderMaterial("BWM/SnowSpray", "Snow Spray", m => { m.enableInstancing = true; });
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
         ParticleSystem Make(string name)
         {
             Piece piece = b.Empty(name, 0f, 0f, 0f, false);

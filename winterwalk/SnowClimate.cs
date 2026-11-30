@@ -301,6 +301,13 @@ namespace WinterWalk
         // The cover at a point (millimetres of snow over the ground: 0 is bare)
         public static float CoverAt(float x, float z) { if (!Loaded) return 300f; return Mathf.Max(0f, Sample(x, z, Base) + Sample(x, z, Fresh)); }
         public static float FreshAt(float x, float z) => Sample(x, z, Fresh);
+        // How old the snow's surface is at a point, 0 fresh powder .. 1 old wet snow (BwmCover.hlsl's BwmSnowAge)
+        public static float AgeAt(float x, float z)
+        {
+            if (!Loaded) return 0f;
+            Crown(CrownBandAt(x, z), Time.time, out float amount, out _, out _, out _);
+            return Mathf.Clamp01((0.85f - amount) / 0.6f);
+        }
         public static float WetAt(float x, float z) => Loaded ? Mathf.Clamp01(Sample(x, z, wet)) : 0f;      // how wet the snow is there: melting now (0..1)
 
         static float Sample(float x, float z, float[] values)

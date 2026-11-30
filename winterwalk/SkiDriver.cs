@@ -25,6 +25,8 @@ namespace WinterWalk
         public static bool Straight;           // for testing without a hand on the camera: steer straight down the fall line
         public static float PoleSpeed = 4f, PoleAccel = 3f;     // pushing the stick forward poles along the way the player looks, up to this speed
         public static float TestPush;          // for testing: the stick (1 forward)
+        public static float TestWeave;         // for testing: carve turns, this many degrees either side of the fall line, one each way in TestWeavePeriod seconds
+        public static float TestWeavePeriod = 3.4f;
 
         const float BodyHeight = 0.75f;         // a standing player's origin above the ground
         GameObject modelSki, modelBoard, worn;
@@ -171,6 +173,7 @@ namespace WinterWalk
                 // steer: turn what speed there is towards where the player looks, along the slope
                 Camera cam = Camera.main;
                 Vector3 look = cam != null && !Straight ? Vector3.ProjectOnPlane(cam.transform.forward, normal) : fall;
+                if (TestWeave > 0f) look = Quaternion.AngleAxis((float)Math.Sin(Time.time * 6.2832f / TestWeavePeriod) * TestWeave, normal) * fall;
                 bool haveLook = look.sqrMagnitude > 1e-4f;
                 if (haveLook) look.Normalize();
                 // poling: with the mover off the stick walks nobody, so on the flat (a run's foot, a cat track) a skier

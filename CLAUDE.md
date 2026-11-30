@@ -1035,6 +1035,21 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
       a fir found with a clear view of the side walked into). Measured on 2026-11-30: the twelve review viewpoints 151.8
       and 151.4 fps (149 to 150 that morning), and inside two drift fields the same fps with the drifts switched off. A held `SnowClimate.ForceSun` is a clear sky: no light snow meanwhile
       (with it, shaded crowns gained more from the cloud's snow than the forced sun took).
+  - **Spray from skis, boards and boots** (`winterwalk\SnowSpray.cs`, `BWM/SnowSpray`; the user, 2026-11-30, of the pooled puff
+    played at a skier's feet every 0.14 s: "canned and repetitive. The snow should kick up realistically"). SnowTrails
+    tells it where every player on the isle is each frame (`Seen`); from their movement it works out speed, turn rate and
+    slowing, and throws particles it simulates itself (plain arrays, 4,000 at most): a low wake behind each ski going
+    straight, a sheet fanned off the outside edge in a turn (by the turn's sideways pull, speed x turn rate over 11 m/s2),
+    forwards when braking, a burst all round on landing from a jump, small kicks from boots in loose snow; how much and
+    how it hangs goes by the snow there (fresh powder most and a cloud behind, old wet snow heavy crumbs, a groomed run
+    less, bare ground none) and comes in pulses with the place. Crumbs fall under gravity and drag and die on the slope
+    they left; the cloud drifts, spreads and goes down a blizzard's wind. Drawn with `Graphics.DrawMeshInstanced` on the
+    pack's "Snow Spray" quad: the instance matrix is the particle (column 3 its place, column 1 its streak along its
+    flight, column 0's length its width, column 2's length its opacity). Sizes of 1 to 5 cm: bigger read as confetti,
+    finer vanished against the snow; lit by the warm sun alone they were cream, so the shader cools them. 117 fps
+    carving against 118 with it off. Tests: `SnowSpray.State`, `Amount`, `Off`; `SkiDriver.TestWeave` 30 (degrees either
+    side of the fall line, `TestWeavePeriod`) carves turns; `tools\record\rec.py ski`. Not seen: a landing, a snowboard,
+    another player's spray.
   - **Effects** (`winterwalk\SnowEffects.cs`, prototypes in the island pack's "Snow Effects"): spindrift streams low in a
     wind (a blizzard; always a little above 250 m); skis, and boots in deep fresh snow, kick up powder; TreeSnow's powder
     and puffs come from the same pools. The pooled copies have light probes off (probes of the base island lit some puffs

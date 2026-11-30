@@ -357,6 +357,7 @@ namespace WinterWalk
             walkers.TryGetValue(key, out Walker w);
             Vector3 p = pc.transform.position;
             bool onSnow = OnSnow(pc, p);
+            SnowSpray.Seen(key, p, onSnow);      // (the snow skis, boards and boots throw up)
             if (onSnow && w.onSnow)
             {
                 float moved = new Vector2(p.x - w.last.x, p.z - w.last.z).magnitude;

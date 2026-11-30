@@ -196,23 +196,7 @@ namespace WinterWalk
                 Puffs++; Wades++;
                 return;
             }
-            if (speed > 4.2f)
-            {
-                // skis and boards throw powder from the turn: more in loose snow, more the faster
-                float loose = fresh + (cover > 120f ? 15f : 0f);
-                if (loose < 8f || now - last < (Quality >= 3 ? 0.09f : 0.14f)) return;
-                me.lastKick[who] = now;
-                me.Play(me.puffs, ref me.nextPuff, feet, Math.Min(0.45f, 0.16f + speed / 60f));      // (the puff is made for a tree's load landing: at a skier's feet, scaled up with speed to 1.3, it was a cotton-wool cloud over a metre across)
-                Puffs++;
-            }
-            else if (Quality >= 2 && fresh > 40f && speed > 0.6f)
-            {
-                // boots in deep fresh powder
-                if (now - last < 0.5f) return;
-                me.lastKick[who] = now;
-                me.Play(me.puffs, ref me.nextPuff, feet, 0.2f);
-                Puffs++;
-            }
+            // (what skis, boards and boots throw up is SnowSpray's: thrown from how the player moves, particle by particle)
         }
 
         void LateUpdate()
@@ -228,6 +212,7 @@ namespace WinterWalk
                 if (walk && haveCamera && (c - lastCamera).sqrMagnitude > 25f * 25f) Teleported();
                 haveCamera = walk; lastCamera = c;
                 int q = Quality;
+                SnowSpray.Tick(cam, isle, q, MineDriver.Sheltered);
                 if (!isle || q == 0)
                 {
                     if (spinOn && spindrift != null) { spindrift.gameObject.SetActive(false); spinOn = false; }
@@ -246,7 +231,7 @@ namespace WinterWalk
                 Spindrift(c, gust, sheltered, q);
                 if (Time.unscaledTime >= nextState) nextState = Time.unscaledTime + 0.5f; else return;      // (a new string every frame is garbage)
                 State = (bound ? "" : "no effects in the island's pack; ") + (driftState == 2 ? dx0.Length + " drifts" : driftState == 3 ? "no drifts read" : "reading the drifts") + "; " + Powders + " powders, " + Puffs + " puffs (" + Wades + " wading); spindrift " + (spinOn ? "on" : "off")
-                    + "; gust " + gust.ToString("0.00") + (sheltered ? "; sheltered" : "") + "; quality " + q;
+                    + "; spray " + SnowSpray.State + "; gust " + gust.ToString("0.00") + (sheltered ? "; sheltered" : "") + "; quality " + q;
             }
             catch (Exception e)
             {

@@ -131,7 +131,7 @@ def ski():
     setv("WinterWalk.SkiDriver.Straight", "true")
     sc = Scene("ski", 20)
     setv("WinterWalk.SkiDriver.Gear", 1)          # (skis on: the test switch, as picking up a pair does)
-    d = (1.0, 0.03)
+    d = d0 = (1.0, 0.03)
     p, v = player()
     for i in range(8):                            # on the run, skis on
         sc.shot(chase(p, d, 4.2, 1.6, 1.2), [p[0], p[1] - 0.2, p[2]])
@@ -140,13 +140,17 @@ def ski():
     # slow part began; one push with the poles, then the glide)
     slow(0.15)
     g("press?action=moveY&value=1&ms=6000")
-    for i in range(330):
+    setv("WinterWalk.SkiDriver.TestWeavePeriod", 2.4)
+    for i in range(int(os.environ.get("SKI_FRAMES", "100"))):
         p, v = player(); d = heading(v, d)
-        sc.shot(chase(p, d, 5.0, 1.9, 0.8), [p[0] + d[0] * 2, p[1] - 0.3, p[2] + d[1] * 2])
-        if i == 150: setv("WinterWalk.SkiDriver.Straight", "false")
+        # (the camera keeps to the fall line, well above the steep slope behind: following the skier's own heading it
+        # swung with every turn)
+        sc.shot(chase(p, d0, 5.5, 3.6, 0.6), [p[0] + d0[0] * 1.5, p[1] - 0.4, p[2] + d0[1] * 1.5])
+        if i == 12: setv("WinterWalk.SkiDriver.TestWeave", 30)      # (carved turns either side of the fall line: the spray off the edges)
         if i % 60 == 0: print("  ski", i, getv("WinterWalk.SkiDriver.State"))
     slow(1)
-    setv("WinterWalk.SkiDriver.Gear", 0); setv("WinterWalk.SkiDriver.Straight", "false"); setv("WinterWalk.SkiDriver.OffPisteSeconds", 20)
+    setv("WinterWalk.SkiDriver.Gear", 0); setv("WinterWalk.SkiDriver.Straight", "false"); setv("WinterWalk.SkiDriver.TestWeave", 0); setv("WinterWalk.SkiDriver.OffPisteSeconds", 20)
+    print("  spray:", getv("WinterWalk.SnowSpray.State"))
     sc.encode()
 
 
