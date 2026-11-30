@@ -1046,9 +1046,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     they left; the cloud drifts, spreads and goes down a blizzard's wind. Drawn with `Graphics.DrawMeshInstanced` on the
     pack's "Snow Spray" quad: the instance matrix is the particle (column 3 its place, column 1 its streak along its
     flight, column 0's length its width, column 2's length its opacity). Sizes of 1 to 5 cm: bigger read as confetti,
-    finer vanished against the snow; lit by the warm sun alone they were cream, so the shader cools them. 117 fps
+    finer vanished against the snow. Its colour is the snow's cool white at the light's brightness, unclamped: held to 1 it was dimmer than the sunlit snow, and the game's tone mapping turned it cream and its cloud tan. 117 fps
     carving against 118 with it off. Tests: `SnowSpray.State`, `Amount`, `Off`; `SkiDriver.TestWeave` 30 (degrees either
-    side of the fall line, `TestWeavePeriod`) carves turns; `tools\record\rec.py ski`. Not seen: a landing, a snowboard,
+    side of the fall line, `TestWeavePeriod`) carves turns; `tools\record\rec.py ski`. `rec.py skipowder` films powder after a storm, a landing (`SkiDriver.TestHop` 6 throws the skier up; jump does nothing on skis) and braking (`TestWeave` 100). Not seen: a snowboard,
     another player's spray.
   - **Effects** (`winterwalk\SnowEffects.cs`, prototypes in the island pack's "Snow Effects"): spindrift streams low in a
     wind (a blizzard; always a little above 250 m); skis, and boots in deep fresh snow, kick up powder; TreeSnow's powder

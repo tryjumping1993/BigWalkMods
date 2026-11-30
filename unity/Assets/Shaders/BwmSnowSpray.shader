@@ -78,7 +78,7 @@ Shader "BWM/SnowSpray"
                 Light sun = BwmSun(centre);
                 float3 sky = max(SampleSH(float3(0, 1, 0)), 0.0);
                 float against = pow(saturate(dot(-toEye, sun.direction)), 3.0);      // looking towards the sun through it
-                o.light.rgb = sky * 0.95 + sun.color * (0.5 + 0.55 * against) * sun.shadowAttenuation;
+                o.light.rgb = sky * 1.0 + sun.color * (0.75 + 0.5 * against) * sun.shadowAttenuation;
                 o.light.a = opacity;
                 o.viewDepth = -TransformWorldToView(positionWS).z;
                 o.soft = saturate((width - 0.04) / 0.2);
@@ -91,12 +91,14 @@ Shader "BWM/SnowSpray"
                 // a crumb is nearly solid to its edge; a cloud fades all the way from its middle
                 float alpha = lerp(smoothstep(1.0, 0.55, r), pow(saturate(1.0 - r), 1.6), i.soft);
                 alpha *= saturate((i.viewDepth - 0.12) / _NearFade);
-                // (a cloud of fine snow is a little greyer and bluer than the sunlit snow behind it, or it cannot be seen against it)
-                // (and the crumbs take the snow's own cool white: lit by the warm sun alone they were cream against it)
-                float3 tint = lerp(float3(0.88, 0.93, 1.0), float3(0.8, 0.86, 0.97), i.soft);
-                float3 light = min(i.light.rgb, 1.05);
-                light = lerp(light, dot(light, float3(0.3, 0.5, 0.2)).xxx, 0.6);
-                return half4(_Color.rgb * tint * light, _Color.a * i.light.a * alpha);
+                // Its colour is the snow's own cool white at the light's brightness, never the light's hue: lit by the warm
+                // sun it was cream, and a cloud of it a tan haze, against the blue-white snow behind. A cloud is a little
+                // greyer than a crumb, or it cannot be seen against the snow.
+                // (As bright as the light makes it, unclamped, as the snow is: held to 1 it was dimmer than the sunlit snow,
+                // and the game's tone mapping turns what is dimmer than the snow warm.)
+                float bright = dot(i.light.rgb, float3(0.3, 0.5, 0.2));
+                float3 tint = lerp(float3(0.92, 0.96, 1.0), float3(0.82, 0.9, 1.0), i.soft);
+                return half4(_Color.rgb * tint * bright, _Color.a * i.light.a * alpha);
             }
             ENDHLSL
         }

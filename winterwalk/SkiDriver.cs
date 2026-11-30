@@ -27,6 +27,8 @@ namespace WinterWalk
         public static float TestPush;          // for testing: the stick (1 forward)
         public static float TestWeave;         // for testing: carve turns, this many degrees either side of the fall line, one each way in TestWeavePeriod seconds
         public static float TestWeavePeriod = 3.4f;
+        public static float TestHop;           // for testing landings: the skier is thrown up at this many m/s, once
+        float hopUntil;
 
         const float BodyHeight = 0.75f;         // a standing player's origin above the ground
         GameObject modelSki, modelBoard, worn;
@@ -129,8 +131,9 @@ namespace WinterWalk
                 if (on && gap > 2.7f && !wasOn && !airborne) on = false;      // (a sheet far below someone walking: not riding)
                 // In the air: off a kicker's lip (or a roller taken fast) the snow falls away below. Keep the speed, let
                 // gravity have it, until the snow comes back up to meet them (or four seconds pass)
+                if (TestHop > 0f && on && wasOn && !airborne) { velocity += Vector3.up * TestHop; TestHop = 0f; airborne = true; airSince = Time.unscaledTime; hopUntil = Time.time + 0.2f; }
                 PlayerCharacter flyer = (airborne || (wasOn && on && gap > 0.6f)) ? me.GetComponent<PlayerCharacter>() : null;
-                if (flyer != null && flyer.rb != null && (!on || gap > 0.25f) && (airborne ? Time.unscaledTime - airSince < 4f : true))
+                if (flyer != null && flyer.rb != null && (!on || gap > 0.25f || Time.time < hopUntil) && (airborne ? Time.unscaledTime - airSince < 4f : true))
                 {
                     if (!airborne) { airborne = true; airSince = Time.unscaledTime; }
                     Driven.Take(flyer, "ski", Driven.SkiSit);

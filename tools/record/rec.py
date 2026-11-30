@@ -154,6 +154,36 @@ def ski():
     sc.encode()
 
 
+def skipowder():
+    # the same run after a storm (deep fresh powder): carved turns, a hop and its landing (SkiDriver.TestHop), then
+    # hard turns across the hill that brake
+    C = "WinterWalk.SnowClimate."
+    setv("WinterWalk.SkiDriver.Gear", 0)
+    x, z = -1427.5, -1414.9
+    stand_at(x, ground_y(x, z, 300.0) + 1.5, z, 88)
+    setv(C + "TestReset", "true"); time.sleep(2)
+    setv(C + "ForceSun", 0); setv("WinterWalk.WeatherDriver.ForceBlizzard", 1); setv(C + "Rate", 40); time.sleep(12)
+    setv("WinterWalk.WeatherDriver.ForceBlizzard", 0); setv(C + "Rate", 1); time.sleep(6); g("time?hour=13")
+    print("  snow:", getv(C + "State")[:110])
+    setv("WinterWalk.SkiDriver.Straight", "true"); setv("WinterWalk.SkiDriver.TestWeavePeriod", 2.4)
+    sc = Scene("skipowder", 20)
+    setv("WinterWalk.SkiDriver.Gear", 1); setv("WinterWalk.SkiDriver.OffPisteSeconds", 600)
+    d0 = (1.0, 0.03)
+    slow(0.15)
+    g("press?action=moveY&value=1&ms=6000")
+    for i in range(int(os.environ.get("SKI_FRAMES", "110"))):
+        p, v = player()
+        sc.shot(chase(p, d0, 5.5, 3.6, 0.6), [p[0] + d0[0] * 1.5, p[1] - 0.4, p[2] + d0[1] * 1.5])
+        if i == 8: setv("WinterWalk.SkiDriver.TestWeave", 30)
+        if i == 45: setv("WinterWalk.SkiDriver.TestWeave", 0); setv("WinterWalk.SkiDriver.TestHop", 6)
+        if i == 78: setv("WinterWalk.SkiDriver.TestWeavePeriod", 5); setv("WinterWalk.SkiDriver.TestWeave", 100)      # (across and up the hill: braking)
+    slow(1)
+    print("  spray:", getv("WinterWalk.SnowSpray.State"))
+    setv("WinterWalk.SkiDriver.Gear", 0); setv("WinterWalk.SkiDriver.Straight", "false"); setv("WinterWalk.SkiDriver.TestWeave", 0); setv("WinterWalk.SkiDriver.OffPisteSeconds", 20)
+    setv(C + "TestReset", "true"); setv(C + "ForceSun", -1); setv("WinterWalk.WeatherDriver.ForceBlizzard", -1)
+    sc.encode()
+
+
 def plane():
     # the airfield by the bridge (2026-11-29): plane 4 on the apron, sat in by the test command, taxied to the strip,
     # off along it to the east-north-east, a turn, then the pilot jumps out in the air and the host brings it down
