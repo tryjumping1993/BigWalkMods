@@ -86,30 +86,37 @@ if "wade" in parts:
     print("wading:", getv("WinterWalk.SnowEffects.State")[:200])
 
 if "cut" in parts:
-    # one big drift nobody has walked through, crossed through its middle across the wind; shot from above at 45 degrees
-    # before and after
+    # one big round drift nobody has walked through, crossed through the middle of its body across the wind; shot from
+    # eye height along the way through it, and from above, before and after
     rows = [l.split("\t") for l in open(os.path.join(REPO, "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.drifts")) if not l.startswith("#")]
-    skip = [(-694.2, -1082.4)]
     best = None
-    for r in rows:
-        x, z, length, width, tall = (float(v) for v in r[:5])
-        if tall < 0.4 or length < 2.5 or abs(x - fx) > 30 or abs(z - fz) > 30: continue
-        if any(abs(x - a) < 6 and abs(z - b) < 6 for a, b in skip): continue
-        if best is None or tall > best[4]: best = (x, z, length, width, tall, float(r[6]), float(r[7]))
+    for r in sorted(rows, key=lambda r: math.hypot(float(r[0]) - fx, float(r[1]) - fz)):
+        x, z, length, width, tall, ridge = (float(v) for v in r[:6])
+        if ridge or tall < 0.5 or width < 1.2 or math.hypot(x - fx, z - fz) > 60: continue
+        setv("WinterWalk.SnowTrails.ProbeX", x); setv("WinterWalk.SnowTrails.ProbeZ", z)
+        if "no track" not in getv("WinterWalk.SnowTrails.ProbeHere"): continue
+        best = (x, z, length, width, tall, float(r[6]), float(r[7])); break
     x, z, length, width, tall, wx, wz = best
-    print("drift at %.1f, %.1f: %.1f m long, %.2f m tall" % (x, z, length, tall))
+    x, z = x + wx * length * 0.2, z + wz * length * 0.2      # (its body lies downwind of its listed middle, the blunt end's top)
+    print("drift by %.1f, %.1f: %.1f m long, %.1f m wide, %.2f m tall" % (x, z, length, width, tall))
     setv(C + "TestReset", "true"); time.sleep(4); g("time?hour=13")
-    ax, az = -wz, wx      # across the wind: through the drift's narrow middle
-    gy = ground(x, z)
-    cam = "cx=%.2f&cy=%.2f&cz=%.2f&tx=%.2f&ty=%.2f&tz=%.2f&fov=50" % (x + wx * 4.0, gy + 4.0, z + wz * 4.0, x, gy, z)
-    stand(x - 5 * ax, z - 5 * az, 0)
-    g("time?hour=13"); time.sleep(1); g("shot?file=alive-cut-0&" + cam)
-    g("walk?x=%.2f&z=%.2f&speed=1.4" % (x + 5 * ax, z + 5 * az), t=30)
-    time.sleep(1)
-    g("time?hour=13"); time.sleep(1); g("shot?file=alive-cut-1&" + cam)
-    setv("WinterWalk.SnowTrails.ProbeX", x); setv("WinterWalk.SnowTrails.ProbeZ", z)
-    print("track at its middle:", getv("WinterWalk.SnowTrails.ProbeHere")[:90])
-    print("wading:", getv("WinterWalk.SnowEffects.State")[:200])
+    ax, az = -wz, wx      # across the wind
+    g("teleport?x=%.2f&y=%.2f&z=%.2f&yaw=0" % (x - 5 * ax, ground(x - 5 * ax, z - 5 * az) + 1.6, z - 5 * az)); time.sleep(4)
+    def gy(px, pz):
+        m = re.search(r"ground: (-?\d+(?:\.\d+)?)", g("ground?x=%.2f&z=%.2f" % (px, pz))); return float(m.group(1))
+    base = gy(x, z)
+    views = {"along": "cx=%.2f&cy=%.2f&cz=%.2f&tx=%.2f&ty=%.2f&tz=%.2f&fov=50" % (x + ax * 3.6 + wx * 0.5, gy(x + ax * 3.6, z + az * 3.6) + 1.1, z + az * 3.6 + wz * 0.5, x, base + 0.15, z),
+             "above": "cx=%.2f&cy=%.2f&cz=%.2f&tx=%.2f&ty=%.2f&tz=%.2f&fov=50" % (x + wx * 3.0, base + 3.5, z + wz * 3.0, x, base, z)}
+    for _ in range(3):
+        g("press?action=jump&ms=200"); time.sleep(2)
+        if "isSittingLocal=True" not in g("player"): break
+    g("time?hour=13"); time.sleep(1)
+    for n, v in views.items(): g("shot?file=alive-cut-%s-0&%s" % (n, v))
+    g("walk?x=%.2f&z=%.2f&speed=1.4" % (x + 6 * ax, z + 6 * az), t=30)
+    g("teleport?x=%.2f&y=%.2f&z=%.2f&yaw=0" % (x + 9 * ax + wx * 4, gy(x + 9 * ax + wx * 4, z + 9 * az + wz * 4) + 1.6, z + 9 * az + wz * 4)); time.sleep(3)
+    g("time?hour=13"); time.sleep(1)
+    for n, v in views.items(): g("shot?file=alive-cut-%s-1&%s" % (n, v))
+
 
 def gnd(x, z):
     m = re.search(r"ground: (-?\d+(?:\.\d+)?)", g("ground?x=%.2f&z=%.2f" % (x, z))); return float(m.group(1)) if m else ground(x, z)

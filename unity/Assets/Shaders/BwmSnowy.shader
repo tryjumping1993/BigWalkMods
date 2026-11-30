@@ -102,8 +102,9 @@ Shader "BWM/Snowy"
                 float melted = 1.0 - min(left, 1.0);
                 // (it slumps as well as sinking: old snow lies flatter)
                 float up = lift * max(left, 1.0) * (1.0 - 0.45 * melted) - (tall + 0.05) * 0.6 * melted;
-                trodden = BwmTrodden(p.xz, 0.55);
-                if (up > -0.04) up = lerp(up, -0.04, trodden);
+                // (beside a track the drift slumps towards it: the trench's walls lean, they do not stand sheer)
+                trodden = BwmTrodden(p.xz, 0.9);
+                if (up > 0.0) up *= 1.0 - 0.55 * trodden;
                 p.y = ground + up;
                 state = float4(trodden, up, 0.03 + 0.26 * melted + 0.08 * trodden, melted);
             }
@@ -127,6 +128,13 @@ Shader "BWM/Snowy"
             // (at the scales of the ground's own bare patches: BWM/Snow's 'patchy')
             float n = Noise3(positionWS * 0.9 + 5.0) * 0.4 + Noise3(positionWS * 2.9 + 3.7) * 0.35 + Noise3(positionWS * 11.0) * 0.25;
             clip(state.y - state.z * n);
+            // Where anyone has walked or skied through it the drift is cut away, pixel by pixel, to the track's own
+            // width and a little more with a ragged edge: a trench through the drift with walls of snow (the drift is
+            // drawn two-sided), the ground's track on its floor. (Until 2026-11-30 only the mesh's points that the
+            // track touched were pushed down: a notch a hand wide that nobody could see; the user: "walking through the
+            // mounds of snow still doesn't disrupt them".)
+            float cut = BwmTrodden(positionWS.xz, 0.5);
+            clip(0.42 + (n - 0.5) * 0.25 - cut);
         }
         ENDHLSL
 
@@ -224,7 +232,12 @@ Shader "BWM/Snowy"
                 float3 snowLit = BwmSnowOn(_SnowColor.rgb, _SnowShade.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0) * (1.0 - 0.06 * wetSnow) * lerp(1.0, 0.92, aged)
                     + BwmWetGlint(n, v, sun.direction, sun.color, sun.shadowAttenuation, wetSnow);
                 color = lerp(color, snowLit, snow);
-                color *= 1.0 - 0.14 * i.weather.w * _Drift;      // a drift's walls where walkers cut through it are in their own shade
+                if (_Drift > 0.5)
+                {
+                    // the trench's walls: the drift's inside (seen from behind) and its edge by the cut, broken and in shade
+                    float byCut = smoothstep(0.05, 0.42, BwmTrodden(positionWS.xz, 0.5));
+                    color *= (frontFace ? 1.0 : 0.8) * (1.0 - 0.22 * byCut * (0.6 + 0.8 * Noise3(positionWS * 9.0)));
+                }
                 if (_Drift > 0.5)
                 {
                     // a melting drift is old snow: greyer, with grit and needles in it

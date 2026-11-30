@@ -1004,7 +1004,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
       (1 as built, 0 melted, up to 1.5 after storms: `DriftMelt` 1500 s of full sun at the coast, `DriftFill` 360 s of
       storm times the band's deposit, lee slopes most; saved and sent after the crowns, "DRFT"). A melting drift slumps
       and sinks into the ground, its edge breaks up raggedly at the ground's own patch sizes (`BwmDriftClip`, in every
-      pass) and its snow turns old (greyer, fine grit). Where walkers' tracks run (the track window, `BwmTrodden` in
+      pass) and its snow turns old (greyer, fine grit). **Where a track runs the drift is cut away per pixel** (`BwmDriftClip`: `BwmTrodden` over 0.42, ragged; the drift is drawn two-sided so the trench has walls, shaded by the cut), since 2026-11-30 afternoon: pushing down only the mesh's points the track touched left a notch nobody could see (the user: "walking through the mounds of snow still doesn't disrupt them"), and my shots had never shown a cut through a drift's body; `alivetest.py cut` now walks through the body (0.2 of its length downwind of its listed middle) and shoots along the track and from above. Beside a track the points slump (the track window, `BwmTrodden` in
       `BwmTrail.hlsl`: nine taps, so the trench slopes) its points are pressed under the ground, so the ground's track
       shows through the drift. Drifts are finer since then (rings 7 or 9, 22 round: the pack grew from 140 to 158 MB).
       The build writes them to `WinterIsle.drifts`, and SnowEffects throws snow up where a player wades through one.

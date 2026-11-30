@@ -3262,7 +3262,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 }
             // lumps are all snow: the same shader as roofs and boughs lights them like the ground they lie on
             // (drifts sink, grow and part with the weather and walkers; scatter is buried and trodden flat: BWM/Snowy)
-            Material lumpMaterial = b.ShaderMaterial("BWM/Snowy", "Drift", m => { m.SetFloat("_SnowLine", -0.5f); m.SetColor("_Tint", new Color(0.94f, 0.96f, 1f)); m.SetFloat("_Drift", 1f); m.SetFloat("_Surface", 0f); });
+            Material lumpMaterial = b.ShaderMaterial("BWM/Snowy", "Drift", m => { m.SetFloat("_SnowLine", -0.5f); m.SetColor("_Tint", new Color(0.94f, 0.96f, 1f)); m.SetFloat("_Drift", 1f); m.SetFloat("_Surface", 0f); m.SetFloat("_Cull", 0f); });      // (two-sided: a trench cut through a drift shows its far wall)
             Material litterMaterial = b.ShaderMaterial("BWM/Snowy", "Litter", m => { m.SetFloat("_SnowLine", 0.7f); m.SetFloat("_SnowEdge", 0.1f); m.SetFloat("_Bury", 1f); });
             Material grassMaterial = b.ShaderMaterial("BWM/Snowy", "Dry Grass", m => { m.SetFloat("_SnowLine", 1.5f); m.SetFloat("_Through", 1f); m.SetFloat("_Cull", 0f); m.SetFloat("_Bury", 1f); });
             foreach (var kv in lumpVerts)
