@@ -840,7 +840,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             rend.sharedMaterial = material;
             rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        Clump("Snow Chunk", 7, new Color(0.96f, 0.97f, 1f, 1f), b.ShaderMaterial("BWM/Snowy", "Snow Lump", m => { m.SetFloat("_SnowLine", -2f); m.SetFloat("_SnowNoise", 0f); m.enableInstancing = true; }), 411);
+        Clump("Snow Chunk", 7, new Color(0.96f, 0.97f, 1f, 1f), b.ShaderMaterial("BWM/Snowy", "Snow Lump", m => { m.SetFloat("_SnowLine", -2f); m.SetFloat("_SnowNoise", 0f); m.SetFloat("_Surface", 0f); m.enableInstancing = true; }), 411);
         Clump("Snow Drip", 1, new Color(0.72f, 0.8f, 0.9f, 1f), b.ShaderMaterial("BWM/Snowy", "Meltwater", m => { m.SetFloat("_SnowLine", 2f); m.SetColor("_ShadeColor", new Color(0.75f, 0.83f, 0.95f, 1f)); m.enableInstancing = true; }), 97);
         ParticleSystem Make(string name)
         {
@@ -3010,6 +3010,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
             var lumpVerts = new Dictionary<int, List<Vector3>>();
             var lumpTris = new Dictionary<int, List<int>>();
             var lumpRims = new Dictionary<int, List<int>>();      // each drift's outer ring: its normals are the ground's, so no seam shows
+            // each point's drift (BWM/Snowy's _Drift: uv1 = the drift's height, this point's height above the ground, the
+            // drift's middle's x and z), so Winter Walk's weather can sink it, raise it and part it under walkers
+            var lumpUvs = new Dictionary<int, List<Vector4>>();
+            var driftText = new System.Text.StringBuilder("# the island's drifts, written by WinterIslePuzzle's build: x, z of the middle, length, width, height, ridge (1), the wind's way x, z\n");
             // Tussocks, sticks and stones are not built into the pack one by one (that was 49 million vertices, kept
             // twice in memory: 4.7 GB, and half of it video memory). The pack carries a few models of each, and
             // WinterIsle.scatter beside the Winter Walk plugin lists where each stands; Winter Walk (Scatter.cs) draws the
@@ -3157,14 +3161,17 @@ public sealed class WinterIslePuzzle : PuzzleDef
                         bool ridge = random.Next(3) == 0;
                         float length = ridge ? Rs(2.5f, 7f) : Rs(1.2f, 4.6f), width = length * (ridge ? Rs(0.14f, 0.24f) : Rs(0.32f, 0.55f));
                         float tall = Mathf.Min(ridge ? 0.5f : 0.6f, width * (ridge ? Rs(0.4f, 0.6f) : Rs(0.26f, 0.42f)));
-                        if (!lumpVerts.TryGetValue(region, out List<Vector3> lv)) { lv = lumpVerts[region] = new List<Vector3>(); lumpTris[region] = new List<int>(); lumpRims[region] = new List<int>(); }
+                        if (!lumpVerts.TryGetValue(region, out List<Vector3> lv)) { lv = lumpVerts[region] = new List<Vector3>(); lumpTris[region] = new List<int>(); lumpRims[region] = new List<int>(); lumpUvs[region] = new List<Vector4>(); }
                         List<int> lt = lumpTris[region];
-                        int rings = length > 2.6f ? 6 : 5;
-                        const int segments = 18;      // (round: a ten-sided drift showed its straight edges at a walker's feet)
+                        List<Vector4> lu = lumpUvs[region];
+                        // (finer since 2026-11-30, when walkers began to cut through drifts: a trench is about as wide as
+                        // the points are apart)
+                        int rings = length > 2.6f ? 9 : 7;
+                        const int segments = 22;      // (round: a ten-sided drift showed its straight edges at a walker's feet)
                         // (not over the mine's cuts: the ground is left out there, and a drift would hang in the bore)
                         int first = lv.Count, firstRim = lumpRims[region].Count;
                         bool overCut = WinterIsleMine.InCut(p);
-                        lv.Add(On(p, tall));
+                        lv.Add(On(p, tall)); lu.Add(new Vector4(tall, tall, p.x, p.y));
                         for (int r = 1; r <= rings; r++)
                             for (int sg = 0; sg < segments; sg++)
                             {
@@ -3176,10 +3183,16 @@ public sealed class WinterIslePuzzle : PuzzleDef
                                 float c = Mathf.Max(0f, Mathf.Cos(t * Mathf.PI * 0.5f));      // (never below 0: its square root is taken for a ridge)
                                 float soft = (1f - t * t) * (1f - t * t);      // a heap runs out flat into the ground, with no lip
                                 if (r == rings) lumpRims[region].Add(lv.Count);
-                                lv.Add(On(q, tall * (ridge ? c * Mathf.Sqrt(c) : soft) - (r == rings ? 0.07f : 0f)));
+                                float lift = tall * (ridge ? c * Mathf.Sqrt(c) : soft) - (r == rings ? 0.07f : 0f);
+                                lv.Add(On(q, lift)); lu.Add(new Vector4(tall, lift, p.x, p.y));
                             }
-                        if (overCut) { lv.RemoveRange(first, lv.Count - first); lumpRims[region].RemoveRange(firstRim, lumpRims[region].Count - firstRim); }
-                        else for (int sg = 0; sg < segments; sg++) { lt.Add(first); lt.Add(first + 1 + (sg + 1) % segments); lt.Add(first + 1 + sg); }
+                        if (overCut) { lv.RemoveRange(first, lv.Count - first); lu.RemoveRange(first, lu.Count - first); lumpRims[region].RemoveRange(firstRim, lumpRims[region].Count - firstRim); }
+                        else
+                        {
+                            for (int sg = 0; sg < segments; sg++) { lt.Add(first); lt.Add(first + 1 + (sg + 1) % segments); lt.Add(first + 1 + sg); }
+                            driftText.Append(Sdk.F(p.x)).Append('\t').Append(Sdk.F(p.y)).Append('\t').Append(Sdk.F(length)).Append('\t').Append(Sdk.F(width)).Append('\t').Append(Sdk.F(tall))
+                                .Append('\t').Append(ridge ? 1 : 0).Append('\t').Append(Sdk.F(wind.x)).Append('\t').Append(Sdk.F(wind.y)).Append('\n');
+                        }
                         for (int r = 1; r < rings && !overCut; r++)
                             for (int sg = 0; sg < segments; sg++)
                             {
@@ -3234,13 +3247,15 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     }
                 }
             // lumps are all snow: the same shader as roofs and boughs lights them like the ground they lie on
-            Material lumpMaterial = b.ShaderMaterial("BWM/Snowy", "Drift", m => { m.SetFloat("_SnowLine", -0.5f); m.SetColor("_Tint", new Color(0.94f, 0.96f, 1f)); });
-            Material litterMaterial = b.ShaderMaterial("BWM/Snowy", "Litter", m => { m.SetFloat("_SnowLine", 0.7f); m.SetFloat("_SnowEdge", 0.1f); });
-            Material grassMaterial = b.ShaderMaterial("BWM/Snowy", "Dry Grass", m => { m.SetFloat("_SnowLine", 1.5f); m.SetFloat("_Through", 1f); m.SetFloat("_Cull", 0f); });
+            // (drifts sink, grow and part with the weather and walkers; scatter is buried and trodden flat: BWM/Snowy)
+            Material lumpMaterial = b.ShaderMaterial("BWM/Snowy", "Drift", m => { m.SetFloat("_SnowLine", -0.5f); m.SetColor("_Tint", new Color(0.94f, 0.96f, 1f)); m.SetFloat("_Drift", 1f); m.SetFloat("_Surface", 0f); });
+            Material litterMaterial = b.ShaderMaterial("BWM/Snowy", "Litter", m => { m.SetFloat("_SnowLine", 0.7f); m.SetFloat("_SnowEdge", 0.1f); m.SetFloat("_Bury", 1f); });
+            Material grassMaterial = b.ShaderMaterial("BWM/Snowy", "Dry Grass", m => { m.SetFloat("_SnowLine", 1.5f); m.SetFloat("_Through", 1f); m.SetFloat("_Cull", 0f); m.SetFloat("_Bury", 1f); });
             foreach (var kv in lumpVerts)
             {
                 var lumpMesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 lumpMesh.SetVertices(kv.Value);
+                lumpMesh.SetUVs(1, lumpUvs[kv.Key]);
                 lumpMesh.SetTriangles(lumpTris[kv.Key], 0);
                 lumpMesh.RecalculateNormals();
                 // a drift's edge takes the normal of the ground it runs out into
@@ -3305,6 +3320,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     w.Write(place.scale);
                 }
             }
+            System.IO.File.WriteAllText(System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "..", "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.drifts")), driftText.ToString());
             Debug.Log("[BWM] Winter Isle scatter: " + lumps + " drifts, " + tufts + " tussocks, " + sticks + " sticks, " + stones + " stones and pebbles; " + scatterModels.Count + " models and " + scatterPlaces.Count + " places written to " + scatterFile + "; drifts in " + lumpVerts.Count + " districts");
         }
 

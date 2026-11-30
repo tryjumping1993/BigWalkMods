@@ -16,6 +16,9 @@
 // The firs' crowns hold snow of their own (the canopy: BwmCanopy.hlsl draws it, TreeSnow.cs drops it): by height band
 // and sunny or shaded ground, a load (0..1) that snowfall and frost fill and the sun empties within a few minutes,
 // whatever lies on the ground, and a turnover clock that runs while snow falls or blows (clumps slide off by turns).
+// The same load is the snow on roofs, posts, rocks and bushes (drawn from the second cover texture).
+// Drifts have a state of their own by band (1 as built, 0 melted away, up to 1.5 after storms): they go slower than the
+// crowns in the sun and are built up by storms, most on lee slopes.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -67,6 +70,11 @@ namespace WinterWalk
         static readonly double[] turn = new double[Canopies], turnWas = new double[Canopies];
         static float crownAt, crownFor = 1f;            // the last change, and over how long it is shown
         public static int CrownJumps;                   // counts the changes that are not weather (a load, a reset): nothing drops for those
+        public static float CrownGainPerSecond;         // what snowfall and rime load a crown with now, a second of real time
+        public static float DriftMelt = 1500f;          // seconds of full sun that melt a drift away on open ground at the coast
+        public static float DriftFill = 360f;           // seconds of full storm that build a drift half up again on open ground
+        static readonly float[] drift = new float[Bands];
+        public static float DriftAt(float x, float z) => Loaded ? Sample(x, z, drift) : 1f;      // a drift's state at a point (0..1.5)
 
         // The crowns' load and turnover clock as shown now (smoothed between the weather's steps), and their rates a
         // second. By the game's time (Time.time), so a slowed recording shows the boughs swing as they do.
@@ -93,14 +101,27 @@ namespace WinterWalk
         static void CrownReset()
         {
             for (int c = 0; c < Canopies; c++) { load[c] = loadWas[c] = CrownAuthored; turn[c] = turnWas[c] = 0.0; }
+            for (int b = 0; b < Bands; b++) drift[b] = 1f;
             crownFor = 1f; CrownJumps++;
         }
         // The crowns, for the save and the other players (after the snowpack; a reader that does not know of them stops before)
         const int CrownMark = 0x4F4E4143;               // "CANO"
+        const int DriftMark = 0x54465244;               // "DRFT", after the crowns
         public static void WriteCrowns(System.IO.BinaryWriter w)
         {
             w.Write(CrownMark); w.Write(Canopies);
             for (int c = 0; c < Canopies; c++) { w.Write(load[c]); w.Write(turn[c]); }
+            w.Write(DriftMark); w.Write(Bands);
+            for (int b = 0; b < Bands; b++) w.Write(drift[b]);
+        }
+        // The drifts' states after the crowns (a save or a host from before them has none: they stay as they are)
+        static bool ReadDrifts(System.IO.BinaryReader r)
+        {
+            if (r.BaseStream.Length - r.BaseStream.Position < 8 + Bands * 4) return false;
+            long at = r.BaseStream.Position;
+            if (r.ReadInt32() != DriftMark || r.ReadInt32() != Bands) { r.BaseStream.Position = at; return false; }
+            for (int b = 0; b < Bands; b++) drift[b] = Mathf.Clamp(r.ReadSingle(), 0f, 1.5f);
+            return true;
         }
         public static bool ReadCrowns(System.IO.BinaryReader r)
         {
@@ -122,6 +143,7 @@ namespace WinterWalk
                 turnWas[c] += turned; turn[c] += turned;
             }
             if (jump) CrownJumps++;
+            ReadDrifts(r);
             return true;
         }
         // The canopy band of a point: its nearest climate point's height band and side to the sun (as the shader reads it)
@@ -310,13 +332,14 @@ namespace WinterWalk
             dt = Mathf.Min(dt, 10f) * Rate;
             Seconds += dt;
             float storm = WeatherDriver.Blizzard;
-            Snowing = Mathf.Clamp01(storm + WeatherDriver.Cloud * (LightMmPerMin / StormMmPerMin));
+            float clouded = WeatherDriver.Cloud * (ForceSun >= 0f ? 1f - Mathf.Clamp01(ForceSun) : 1f);      // (a sun held for a test is a clear sky: no light snow meanwhile)
+            Snowing = Mathf.Clamp01(storm + clouded * (LightMmPerMin / StormMmPerMin));
             float hour = 12f;
             try { Enviro.EnviroManager env = Enviro.EnviroManager.instance; if (env != null && env.Time != null) hour = env.Time.Settings.timeOfDay; } catch (Exception) { }
             float daylight = Mathf.Clamp01(Mathf.Sin((hour - 6f) / 12f * Mathf.PI));      // 0 at 6 h and 18 h, 1 at noon
             Sun = ForceSun >= 0f ? Mathf.Clamp01(ForceSun) : daylight * (1f - Mathf.Clamp01(WeatherDriver.Cloud * 0.8f + storm)) ;
             float minutes = dt / 60f;
-            float fall = (storm * StormMmPerMin + WeatherDriver.Cloud * LightMmPerMin * (1f - storm)) * minutes;
+            float fall = (storm * StormMmPerMin + clouded * LightMmPerMin * (1f - storm)) * minutes;
             float thaw = Sun * MeltMmPerMin * minutes;
             for (int b = 0; b < Bands; b++)
             {
@@ -337,8 +360,9 @@ namespace WinterWalk
             // the firs' crowns: filled by snowfall and rime out of the sun, emptied by it (the less the higher they stand,
             // and on ground turned from it)
             CrownHold(Time.time, Math.Max(0.05f, real * Time.timeScale));
-            float cloudSnow = Mathf.Clamp01(WeatherDriver.Cloud) * (1f - storm);
+            float cloudSnow = Mathf.Clamp01(clouded) * (1f - storm);
             float gain = (storm / CrownFillStorm + cloudSnow / CrownFillCloud + (1f - Sun) / CrownFillFrost) * dt;
+            CrownGainPerSecond = gain / Math.Max(0.001f, real);
             for (int c = 0; c < Canopies; c++)
             {
                 int h = c / Suns;
@@ -347,7 +371,14 @@ namespace WinterWalk
                 load[c] = Mathf.Clamp01(load[c] + gain - Sun * lapse * side * dt / CrownMelt);
                 turn[c] += (storm / TurnStorm + cloudSnow / TurnCloud) * dt;
             }
-            State = "weather " + (Seconds / 60.0).ToString("0.0") + " min: snowing " + Snowing.ToString("0.00") + ", sun " + Sun.ToString("0.00") + "; fresh on open lowland " + Fresh[(0 * Lies + 2) * Suns].ToString("0") + " mm, on high pistes " + Fresh[((Heights - 1) * Lies + 2) * Suns].ToString("0") + " mm; base at the shore " + Base[(0 * Lies + 2) * Suns + 1].ToString("0") + " mm; firs hold " + load[1].ToString("0.00") + " on the low sunny ground, " + load[Canopies - 2].ToString("0.00") + " high up";
+            // the drifts: melted down by the sun (slower than the crowns, and as the snowpack is by height, the way the
+            // ground faces and the crowns' shade), built up by storms where the wind lays snow down
+            for (int b = 0; b < Bands; b++)
+            {
+                float build = (storm + cloudSnow * 0.08f) * DepositFactor(b) * 0.5f / DriftFill;
+                drift[b] = Mathf.Clamp(drift[b] + build * dt - Sun * MeltFactor(b) * dt / DriftMelt, 0f, 1.5f);
+            }
+            State = "weather " + (Seconds / 60.0).ToString("0.0") + " min: snowing " + Snowing.ToString("0.00") + ", sun " + Sun.ToString("0.00") + "; fresh on open lowland " + Fresh[(0 * Lies + 2) * Suns].ToString("0") + " mm, on high pistes " + Fresh[((Heights - 1) * Lies + 2) * Suns].ToString("0") + " mm; base at the shore " + Base[(0 * Lies + 2) * Suns + 1].ToString("0") + " mm; firs hold " + load[1].ToString("0.00") + " on the low sunny ground, " + load[Canopies - 2].ToString("0.00") + " high up; drifts " + drift[(0 * Lies + 2) * Suns + 1].ToString("0.00") + " at the shore";
         }
 
         // ---- the cover, as the shaders see it (BwmCover.hlsl) ----
@@ -357,12 +388,13 @@ namespace WinterWalk
         public static bool CoverOff;                    // for tests: the shaders draw the authored winter
         public static bool CoverDrawn => coverOn;       // the cover texture is with the shaders
         static Texture2D coverTex; static byte[] coverBytes; static GCHandle coverPin; static int coverUpload;
+        static Texture2D cover2Tex; static byte[] cover2Bytes; static GCHandle cover2Pin;
         static float nextCover; static bool coverOn;
         public static void CoverSoon() { nextCover = 0f; }
         public static void DrawCover(bool walk)
         {
             bool want = walk && Loaded && !CoverOff;
-            if (!want) { if (coverOn) { Shader.SetGlobalFloat("_BwmCover", 0f); coverOn = false; } return; }
+            if (!want) { if (coverOn) { Shader.SetGlobalFloat("_BwmCover", 0f); Shader.SetGlobalFloat("_BwmCover2", 0f); coverOn = false; } return; }
             float now = Time.unscaledTime;
             if (coverOn && now < nextCover) return;
             nextCover = now + CoverEvery;
@@ -374,6 +406,12 @@ namespace WinterWalk
                 coverTex.filterMode = FilterMode.Bilinear;
                 coverTex.hideFlags = HideFlags.HideAndDontSave;
                 coverBytes = new byte[cw * cd * 4];
+                cover2Tex = new Texture2D(cw, cd, TextureFormat.RGBA32, false, true);
+                cover2Tex.name = "Winter Walk snow on things";
+                cover2Tex.wrapMode = TextureWrapMode.Clamp;
+                cover2Tex.filterMode = FilterMode.Bilinear;
+                cover2Tex.hideFlags = HideFlags.HideAndDontSave;
+                cover2Bytes = new byte[cw * cd * 4];
             }
             // each band's three values, then every point takes its band's
             var r = new byte[Bands]; var g = new byte[Bands]; var bl = new byte[Bands];
@@ -387,23 +425,39 @@ namespace WinterWalk
                 bl[b] = (byte)(Math.Max(0f, Math.Min(1f, wet[b] * thin)) * 255f + 0.5f);
             }
             int shore = (0 * Lies + 2) * Suns + 1;
+            // the snow on things (BwmCover.hlsl): r the crowns' load of each canopy band (the surface snow), g the drifts'
+            // state / 1.5, b how wet the snow is (melting now, at any depth)
+            var crownByte = new byte[Canopies];
+            float shown = Time.time;
+            for (int c = 0; c < Canopies; c++) { Crown(c, shown, out float amount, out _, out _, out _); crownByte[c] = (byte)(Mathf.Clamp01(amount) * 255f + 0.5f); }
+            var dr = new byte[Bands]; var wt = new byte[Bands];
+            for (int b = 0; b < Bands; b++) { dr[b] = (byte)(Mathf.Clamp(drift[b], 0f, 1.5f) / 1.5f * 255f + 0.5f); wt[b] = (byte)(Mathf.Clamp01(wet[b]) * 255f + 0.5f); }
             for (int c = 0, k = 0; c < band.Length; c++, k += 4)
             {
                 int b = (flags[c] & 1) != 0 ? band[c] : shore;
-                coverBytes[k] = r[b]; coverBytes[k + 1] = g[b]; coverBytes[k + 2] = bl[b]; coverBytes[k + 3] = (byte)CrownBandOfCell(c);
+                int canopy = CrownBandOfCell(c);
+                coverBytes[k] = r[b]; coverBytes[k + 1] = g[b]; coverBytes[k + 2] = bl[b]; coverBytes[k + 3] = (byte)canopy;
+                cover2Bytes[k] = crownByte[canopy]; cover2Bytes[k + 1] = dr[b]; cover2Bytes[k + 2] = wt[b]; cover2Bytes[k + 3] = 255;
             }
             if (coverUpload <= 1)
             {
                 try
                 {
                     if (!coverPin.IsAllocated) coverPin = GCHandle.Alloc(coverBytes, GCHandleType.Pinned);
+                    if (!cover2Pin.IsAllocated) cover2Pin = GCHandle.Alloc(cover2Bytes, GCHandleType.Pinned);
                     coverTex.LoadRawTextureData(coverPin.AddrOfPinnedObject(), coverBytes.Length);
+                    cover2Tex.LoadRawTextureData(cover2Pin.AddrOfPinnedObject(), cover2Bytes.Length);
                     coverUpload = 1;
                 }
                 catch (Exception) { coverUpload = 2; }
             }
-            if (coverUpload == 2) coverTex.LoadRawTextureData(new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>(coverBytes));
+            if (coverUpload == 2)
+            {
+                coverTex.LoadRawTextureData(new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>(coverBytes));
+                cover2Tex.LoadRawTextureData(new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>(cover2Bytes));
+            }
             coverTex.Apply(false, false);
+            cover2Tex.Apply(false, false);
             if (!coverOn)
             {
                 float su = 1f / (cell * cw), sv = 1f / (cell * cd);
@@ -411,6 +465,8 @@ namespace WinterWalk
                 Shader.SetGlobalVector("_BwmCoverParams", new Vector4(su, 0.5f / cw - x0 * su, sv, 0.5f / cd - z0 * sv));
                 Shader.SetGlobalVector("_BwmCoverSize", new Vector4(cw, cd, 0f, 0f));
                 Shader.SetGlobalFloat("_BwmCover", 1f);
+                Shader.SetGlobalTexture("_BwmCover2Tex", cover2Tex);
+                Shader.SetGlobalFloat("_BwmCover2", 1f);
                 coverOn = true;
             }
         }
@@ -423,7 +479,7 @@ namespace WinterWalk
             if (c < 0) return "off the map";
             int b = band[c];
             Crown(CrownBandOfCell(c), Time.time, out float crown, out float crownChange, out double crownClock, out _);
-            return "crown band " + CrownBandOfCell(c) + ": load " + crown.ToString("0.000") + " (" + (crownChange * 1000f).ToString("0.00") + "/1000 s), clock " + crownClock.ToString("0.000") + "; band " + b + " (height " + HeightOfBand(b) + ", lie " + LieOfBand(b) + ", sun " + SunOfBand(b) + "): cover " + CoverAt(x, z).ToString("0") + " mm (base " + Base[b].ToString("0") + ", fresh " + Fresh[b].ToString("0") + "), net " + Net[b].ToString("0") + " mm; flags " + flags[c] + ", canopy " + canopy[c] + ", exposure " + exposure[c] + ", lee " + lee[c];
+            return "drift " + drift[b].ToString("0.00") + "; crown band " + CrownBandOfCell(c) + ": load " + crown.ToString("0.000") + " (" + (crownChange * 1000f).ToString("0.00") + "/1000 s), clock " + crownClock.ToString("0.000") + "; band " + b + " (height " + HeightOfBand(b) + ", lie " + LieOfBand(b) + ", sun " + SunOfBand(b) + "): cover " + CoverAt(x, z).ToString("0") + " mm (base " + Base[b].ToString("0") + ", fresh " + Fresh[b].ToString("0") + "), net " + Net[b].ToString("0") + " mm; flags " + flags[c] + ", canopy " + canopy[c] + ", exposure " + exposure[c] + ", lee " + lee[c];
         }
         public static float ProbeX, ProbeZ;
         public static string ProbeHere => Probe(ProbeX, ProbeZ);

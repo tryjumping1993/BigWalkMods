@@ -46,8 +46,12 @@ def parse(d):
     if d[o:o + 4] == b"CANO":
         n, = struct.unpack_from("<i", d, o + 4); o += 8
         crowns = [struct.unpack_from("<f", d, o + 12 * c)[0] for c in range(n)]; o += 12 * n
+    drifts = []                                  # the drifts' states by band, after the crowns (saves since 2026-11-30, later)
+    if d[o:o + 4] == b"DRFT":
+        n, = struct.unpack_from("<i", d, o + 4); o += 8
+        drifts = list(struct.unpack_from("<%df" % n, d, o)); o += 4 * n
     assert o == len(d), "read %d of %d bytes" % (o, len(d))
-    return dict(version=version, uid=uid, uid_at=uid_at, clock=clock, layout=layout, seconds=seconds, bands=bands, blocks=blocks, crowns=crowns)
+    return dict(version=version, uid=uid, uid_at=uid_at, clock=clock, layout=layout, seconds=seconds, bands=bands, blocks=blocks, crowns=crowns, drifts=drifts)
 
 
 cmd = sys.argv[1] if len(sys.argv) > 1 else "show"
@@ -61,6 +65,7 @@ s = parse(d)
 print("%s: version %d, save %s, weather clock %.0f, %.1f min of weather, layout %d, %d bands, %d blocks, %d bytes"
       % (os.path.basename(path), s["version"], s["uid"], s["clock"], s["seconds"] / 60, s["layout"], s["bands"], len(s["blocks"]), len(d)))
 print("firs' crowns:", " ".join("%.2f" % c for c in s["crowns"]) if s["crowns"] else "none (a save from before them)")
+print("drifts:", ("%d bands, %.2f to %.2f" % (len(s["drifts"]), min(s["drifts"]), max(s["drifts"]))) if s["drifts"] else "none (a save from before them)")
 if cmd == "show": sys.exit()
 if not os.path.exists(orig): shutil.copyfile(path, orig)
 b = bytearray(d)

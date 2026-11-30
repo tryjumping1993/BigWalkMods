@@ -2,6 +2,10 @@
 // The mesh's vertex colour is the surface colour. Snow settles on whatever faces up: the more a surface faces
 // the sky, the whiter it is, with a ragged edge so the snow line is not a ruler line. Shadows go blue, as on
 // the snow ground, so the whole island shares one light. Lit by the sun (with shadows) and by lamps; casts shadows.
+// The snow on it comes and goes with the weather (since 2026-11-30): it thins in patches and goes in a thaw as the firs'
+// does, and new snow lies on steeper faces too (BwmCover.hlsl); not on things made of snow (a snow line below 0) or with
+// _Surface 0. Drifts (_Drift) sink as they melt, stand taller after storms and part where walkers go through them;
+// scatter (_Bury) is buried by new snow and flattened in tracks.
 Shader "BWM/Snowy"
 {
     Properties
@@ -19,6 +23,9 @@ Shader "BWM/Snowy"
         _StoneScale ("Stone texture's size in metres", Float) = 4
         _StoneShade ("Shade on stone (the snow's blue reads lilac on grey stone)", Color) = (0.62, 0.66, 0.78, 1)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (2 back for solids, 0 off for blades)", Float) = 2
+        _Surface ("Its snow comes and goes with the weather (0: painted on)", Range(0, 1)) = 1
+        _Drift ("A drift: sinks as it melts, grows in storms, parts under walkers (uv1: height, height here, middle x, z)", Range(0, 1)) = 0
+        _Bury ("Buried by new snow and flattened in tracks (drawn instanced: its origin is its root)", Range(0, 1)) = 0
     }
 
     SubShader
@@ -40,6 +47,9 @@ Shader "BWM/Snowy"
             float _StoneAmount;
             float _StoneScale;
             half4 _StoneShade;
+            float _Surface;
+            float _Drift;
+            float _Bury;
         CBUFFER_END
         TEXTURE2D(_StoneTex); SAMPLER(sampler_StoneTex);
 
@@ -70,6 +80,54 @@ Shader "BWM/Snowy"
                 lerp(lerp(Hash31(i + float3(0, 0, 1)), Hash31(i + float3(1, 0, 1)), f.x), lerp(Hash31(i + float3(0, 1, 1)), Hash31(i + float3(1, 1, 1)), f.x), f.y),
                 f.z);
         }
+
+        #include "BwmCover.hlsl"
+        #include "BwmTrail.hlsl"
+        float _BwmSnowDebug;      // for tests (Winter Walk's TreeSnow.Debug): a drift drawn as red = trodden, green = melted, blue = its height
+        // Where a point of it stands now (every pass, so its shadow and depth move too). 'state': how far walkers have
+        // pressed it down (0..1), its height above the ground (m), how far into the ground a melting drift's edge is broken
+        // up (m), and how far melted it is (0..1)
+        float3 BwmSnowyPlace(float3 positionOS, float4 uv1, out float4 state)
+        {
+            float3 p = TransformObjectToWorld(positionOS);
+            float trodden = 0.0;
+            state = float4(0.0, 1.0, 0.0, 0.0);
+            if (_Drift > 0.5)
+            {
+                // a drift sinks whole into the ground as it melts (so it is lower and smaller round), stands taller after
+                // storms, and where walkers went through it is pressed down under the ground's tracks
+                float tall = uv1.x, lift = uv1.y;
+                float left = BwmCover2At(float3(uv1.z, 0.0, uv1.w)).y;
+                float ground = p.y - lift;
+                float melted = 1.0 - min(left, 1.0);
+                // (it slumps as well as sinking: old snow lies flatter)
+                float up = lift * max(left, 1.0) * (1.0 - 0.45 * melted) - (tall + 0.05) * 0.6 * melted;
+                trodden = BwmTrodden(p.xz, 0.55);
+                if (up > -0.04) up = lerp(up, -0.04, trodden);
+                p.y = ground + up;
+                state = float4(trodden, up, 0.03 + 0.26 * melted + 0.08 * trodden, melted);
+            }
+            else if (_Bury > 0.5)
+            {
+                // scatter: sunk into new snow (its root is its origin), and flattened where it was walked on
+                float4x4 m = GetObjectToWorldMatrix();
+                float3 origin = float3(m._m03, m._m13, m._m23);
+                float fresh = BwmCoverAt(origin).y * 0.001;
+                trodden = BwmTroddenPoint(origin.xz);
+                p.y = origin.y + (p.y - origin.y) * (1.0 - 0.7 * trodden) - fresh * 0.9 - 0.03 * trodden;
+                state.x = trodden;
+            }
+            return p;
+        }
+        // A drift thins out raggedly where it meets the ground, the more the further it has melted: the snow round it
+        // shows in patches as the ground's thin snow does (a smooth white edge read as a plastic slab on the heath)
+        void BwmDriftClip(float3 positionWS, float4 state)
+        {
+            if (_Drift < 0.5) return;
+            // (at the scales of the ground's own bare patches: BWM/Snow's 'patchy')
+            float n = Noise3(positionWS * 0.9 + 5.0) * 0.4 + Noise3(positionWS * 2.9 + 3.7) * 0.35 + Noise3(positionWS * 11.0) * 0.25;
+            clip(state.y - state.z * n);
+        }
         ENDHLSL
 
         Pass
@@ -97,6 +155,7 @@ Shader "BWM/Snowy"
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 half4 color : COLOR;
+                float4 uv1 : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -106,6 +165,8 @@ Shader "BWM/Snowy"
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 float fogFactor : TEXCOORD2;
+                float4 weather : TEXCOORD3;      // the surface snow there (0..1), new snow (m), how wet the snow is, how trodden
+                float4 drift : TEXCOORD4;        // BwmSnowyPlace's state
                 half4 color : COLOR;
             };
 
@@ -113,11 +174,15 @@ Shader "BWM/Snowy"
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(v);
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
-                o.positionCS = p.positionCS;
-                o.positionWS = p.positionWS;
+                float4 state;
+                float3 positionWS = BwmSnowyPlace(v.positionOS.xyz, v.uv1, state);
+                o.positionCS = TransformWorldToHClip(positionWS);
+                o.positionWS = positionWS;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                o.fogFactor = ComputeFogFactor(p.positionCS.z);
+                o.fogFactor = ComputeFogFactor(o.positionCS.z);
+                float3 c2 = BwmCover2At(positionWS);
+                o.weather = float4(c2.x, BwmCoverAt(positionWS).y * 0.001, c2.z, state.x);
+                o.drift = state;
                 o.color = v.color;
                 return o;
             }
@@ -125,6 +190,8 @@ Shader "BWM/Snowy"
             half4 Frag(Varyings i, bool frontFace : SV_IsFrontFace) : SV_Target
             {
                 float3 positionWS = i.positionWS;
+                BwmDriftClip(positionWS, i.drift);
+                if (_BwmSnowDebug > 0.5 && _Drift > 0.5) return half4(i.drift.x, i.drift.w, saturate(i.drift.y * 2.0), 1);
                 float3 n = normalize(i.normalWS) * (frontFace ? 1.0 : -1.0);
 
                 // Snow on what faces up, with a ragged edge that follows the snow's own relief (the same maps as the
@@ -136,7 +203,12 @@ Shader "BWM/Snowy"
                 float ragged = (Noise3(positionWS * 3.1) - 0.5) * _SnowNoise + (detail.cavity - 0.5) * 0.2 * _SnowNoise;
                 // (a vertex colour with no alpha is a face under cover, which takes no snow: a coach's floor and benches
                 // under its roof, a cabin's. Kit.Dry makes one. Snow lay on them as on any face that looks up.)
-                float snow = smoothstep(_SnowLine - _SnowEdge, _SnowLine + _SnowEdge, n.y + ragged) * step(0.02, i.color.a);
+                // new snow lies on steeper faces too (not where no snow ever lies: a snow line of 1.5 or more is paint)
+                float snowLine = _SnowLine - 0.3 * smoothstep(0.0, 0.06, i.weather.y) * step(_SnowLine, 1.49);
+                float snow = smoothstep(snowLine - _SnowEdge, snowLine + _SnowEdge, n.y + ragged) * step(0.02, i.color.a);
+                // the snow on it as the weather leaves it (BwmCover.hlsl): it goes in patches in a thaw, as the firs' does,
+                // and comes back under snowfall; not on what is made of snow (a snow line below 0) or painted (_Surface 0)
+                if (_Surface > 0.5 && _SnowLine >= 0.0) snow *= BwmSnowBreakup(positionWS, viewDistance, saturate(i.weather.x * 1.15));
                 float3 albedo = i.color.rgb * _Tint.rgb;
                 float3 shadeColor = _ShadeColor.rgb;
                 if (_StoneAmount > 0.001) { albedo *= StoneAt(positionWS, n); shadeColor = _StoneShade.rgb; }
@@ -149,7 +221,18 @@ Shader "BWM/Snowy"
                 float3 shade = albedo * shadeColor * BwmShadeLight(ambient, 0.16);
                 float3 color = shade + albedo * sun.color * lit;      // sunlight adds to the sky's light
                 // the snow itself, lit as all the island's snow is (BwmSnowCommon)
-                color = lerp(color, BwmSnowOn(_SnowColor.rgb, _SnowShade.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0), snow);
+                // (melting snow is a little greyer and glistens)
+                float3 snowLit = BwmSnowOn(_SnowColor.rgb, _SnowShade.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0) * (1.0 - 0.06 * i.weather.z)
+                    + BwmWetGlint(n, v, sun.direction, sun.color, sun.shadowAttenuation, i.weather.z);
+                color = lerp(color, snowLit, snow);
+                color *= 1.0 - 0.14 * i.weather.w * _Drift;      // a drift's walls where walkers cut through it are in their own shade
+                if (_Drift > 0.5)
+                {
+                    // a melting drift is old snow: greyer, with grit and needles in it
+                    // (fine and sparse: at a few centimetres round spots read as a leopard's coat)
+                    float grit = smoothstep(0.78, 0.9, Noise3(positionWS * 61.0)) * 0.45 + smoothstep(0.8, 0.92, Noise3(positionWS * 137.0 + 4.0)) * 0.35;
+                    color *= lerp(1.0, 0.88, i.drift.w) * (1.0 - grit * saturate(i.drift.w * 1.6) * saturate(1.0 - viewDistance / 25.0));
+                }
                 albedo = lerp(albedo, _SnowColor.rgb, snow);      // for the lamps
 
                 #if defined(_ADDITIONAL_LIGHTS)
@@ -194,12 +277,13 @@ Shader "BWM/Snowy"
             float3 _LightDirection;
             float3 _LightPosition;
 
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
 
             float4 Vert(Attributes v) : SV_POSITION
             {
                 UNITY_SETUP_INSTANCE_ID(v);
-                float3 positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                float4 state;
+                float3 positionWS = BwmSnowyPlace(v.positionOS.xyz, v.uv1, state);
                 float3 normalWS = TransformObjectToWorldNormal(v.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                     float3 lightDirection = normalize(_LightPosition - positionWS);
@@ -233,9 +317,19 @@ Shader "BWM/Snowy"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
-                        #include "BwmGBuffer.hlsl"
-            BwmGBufferVaryings Vert(BwmGBufferAttributes v) { return BwmGBufferVert(v); }
-            BwmGBufferOut Frag(BwmGBufferVaryings i, bool front : SV_IsFrontFace) { return BwmGBuffer(i.normalWS, front); }
+            #include "BwmGBuffer.hlsl"
+            struct GAttributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct GVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD7; float3 positionWS : TEXCOORD0; float4 drift : TEXCOORD1; };
+            GVaryings Vert(GAttributes v)
+            {
+                GVaryings o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                o.positionWS = BwmSnowyPlace(v.positionOS.xyz, v.uv1, o.drift);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
+                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                return o;
+            }
+            BwmGBufferOut Frag(GVaryings i, bool front : SV_IsFrontFace) { BwmDriftClip(i.positionWS, i.drift); return BwmGBuffer(i.normalWS, front); }
             ENDHLSL
         }
 
@@ -251,9 +345,10 @@ Shader "BWM/Snowy"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
-            struct Attributes { float4 positionOS : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            float4 Vert(Attributes v) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(v); return TransformObjectToHClip(v.positionOS.xyz); }
-            half4 Frag(float4 positionCS : SV_POSITION) : SV_Target { return positionCS.z; }
+            struct Attributes { float4 positionOS : POSITION; float4 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float4 drift : TEXCOORD1; };
+            Varyings Vert(Attributes v) { Varyings o; UNITY_SETUP_INSTANCE_ID(v); o.positionWS = BwmSnowyPlace(v.positionOS.xyz, v.uv1, o.drift); o.positionCS = TransformWorldToHClip(o.positionWS); return o; }
+            half4 Frag(Varyings i) : SV_Target { BwmDriftClip(i.positionWS, i.drift); return i.positionCS.z; }
             ENDHLSL
         }
 
@@ -268,19 +363,20 @@ Shader "BWM/Snowy"
             #pragma fragment Frag
             #pragma multi_compile_instancing
 
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float3 positionWS : TEXCOORD1; float4 drift : TEXCOORD2; };
 
             Varyings Vert(Attributes v)
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(v);
-                o.positionCS = TransformObjectToHClip(v.positionOS.xyz);
+                o.positionWS = BwmSnowyPlace(v.positionOS.xyz, v.uv1, o.drift);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 return o;
             }
 
-            half4 Frag(Varyings i) : SV_Target { return half4(normalize(i.normalWS), 0); }
+            half4 Frag(Varyings i) : SV_Target { BwmDriftClip(i.positionWS, i.drift); return half4(normalize(i.normalWS), 0); }
             ENDHLSL
         }
     }

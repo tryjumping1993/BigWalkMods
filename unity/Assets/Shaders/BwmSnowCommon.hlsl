@@ -123,6 +123,15 @@ float BwmSnowGlints(float3 positionWS, float3 n, float3 v, float3 sunDirection, 
 // Lit snow lying on something (not the ground, which mixes in paths, rock and earth as it goes): colour from
 // the surface's own normal n, with the maps' detail added by how much it faces up. occlusion darkens the
 // shade where the snow is tucked inside something (a fir's crown).
+// Melting snow glistens: a sharp highlight towards the sun, on top of its colour (wet snow is also a little greyer:
+// times (1 - 0.06 wet))
+float3 BwmWetGlint(float3 n, float3 v, float3 sunDirection, float3 sunColor, float sunShadow, float wet)
+{
+    if (wet <= 0.001) return float3(0, 0, 0);
+    float spec = pow(saturate(dot(reflect(-sunDirection, n), v)), 90.0);
+    return sunColor * (spec * 0.55 + 0.025) * wet * sunShadow;
+}
+
 float3 BwmSnowOn(float3 snowColor, float3 shadeColor, float3 positionWS, float3 n, float3 v, float viewDistance,
     BwmSnowDetail detail, float3 sunDirection, float3 sunColor, float sunShadow, float occlusion)
 {

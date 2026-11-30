@@ -9,6 +9,8 @@
 //     a fraction of a second apart. Until then its snow thins and breaks into patches.
 //   - Under falling snow, and in a blizzard's wind, clumps also slide off by turns (the turnover clock), and fill again.
 //   - A loaded bough hangs low; freed, it springs up and swings to rest.
+//   - A player brushing through a fir's low boughs knocks their snow off (TreeSnow: _BwmBrushA/B, the nearest trees
+//     brushed lately): those clumps hold none until snowfall loads them again, and swing as they are freed.
 // TreeSnow.cs works out the same numbers for the trees near the camera, to drop the snow from the bough as it goes:
 // a change here must be made there too.
 // Without Winter Walk (the editor, a pack loaded without the island) _BwmCanopyOn is 0: the authored winter.
@@ -17,6 +19,10 @@
 float _BwmCanopyOn;
 float4 _BwmCanopyA[16];      // by band: the load (0..1), its change a second, the turnover clock's fraction, its rate a second
 float4 _BwmCoverSize;        // the cover texture's width and height in points; its alpha is each point's canopy band
+float4 _BwmBrushA[16];       // firs brushed by players: the trunk's x and z, which clumps (bits of sector + 5 x tier: 0-14, 15-29)
+float4 _BwmBrushB[16];       // seconds since, the share of their snow back (0..1)
+float _BwmBrushCount;
+float _BwmSnowDebug;         // for tests (TreeSnow.Debug): firs drawn red where a bough holds no snow, drifts by their state
 
 uint BwmMix(uint x)
 {
@@ -69,6 +75,19 @@ void BwmFirPlace(float3 positionOS, float code, out float3 positionWS, out float
     float since = 99.0;
     if (over <= 0.0 && change < -0.00001) since = over / change;
     if (band.w > 0.000001 && over > 0.0) since = min(since, turn / band.w);
+    // knocked off by a player brushing past: none on it until it is loaded again
+    int brushed = (int)_BwmBrushCount;
+    [loop] for (int e = 0; e < brushed; e++)
+    {
+        float4 a = _BwmBrushA[e];
+        if (abs(a.x - origin.x) + abs(a.y - origin.z) > 0.02) continue;
+        uint bits = clump < 15u ? (uint)a.z : (uint)a.w;
+        if (((bits >> (clump % 15u)) & 1u) == 0u) continue;
+        float4 b = _BwmBrushB[e];
+        held = min(held, b.y);
+        holds = min(holds, max(b.y, 0.18 * saturate(load * 3.0)));
+        since = min(since, b.x);
+    }
     float2 fromTrunk = positionWS.xz - origin.xz;
     float reach = length(fromTrunk);
     float hang = (0.5 - held) * 0.13;

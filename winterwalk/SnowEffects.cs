@@ -3,7 +3,9 @@
 //   - Spindrift: in a wind (a blizzard, or always a little up high) snow streams low over the ground round the camera,
 //     down the prevailing wind, less among the trees.
 //   - Powder from boots in deep fresh snow and from skis and boards, where a player moves over the island's snow
-//     (SnowTrails tells this driver of every movement it presses into the snow).
+//     (SnowTrails tells this driver of every movement it presses into the snow), and snow thrown up where a player
+//     wades through a drift that is still standing (WinterIsle.drifts, written by the island's build; the drift itself
+//     parts in its shader, BWM/Snowy).
 //   - The powder and puffs of the snow that falls from the firs (TreeSnow asks for them: Powder and Puff).
 // The particles are copies of switched-off prototypes the island's pack carries ("Snow Effects": Shed Fall, Snow Puff,
 // Spindrift), in small pools; none of it is sent to anyone. Nothing airborne shows where no snow falls
@@ -13,6 +15,9 @@
 // Tests (the companion): get?path=WinterWalk.SnowEffects.State ; set ...ForceGust=1 (a gale's spindrift; -1 lets go).
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Threading;
 using UnityEngine;
 
 namespace WinterWalk
@@ -23,8 +28,69 @@ namespace WinterWalk
 
         public static float ForceGust = -1f;
         public static string State = "not started";
-        public static int Puffs, Powders;
+        public static int Puffs, Powders, Wades;
         static SnowEffects live;
+
+        // ---- the drifts (WinterIsle.drifts: x, z of the middle, length, width, height, ridge, the wind's way) ----
+        static float[] dx0, dz0, dLen, dWid, dTall, dWx, dWz;
+        static Dictionary<long, List<int>> driftGrid;
+        static volatile int driftState;      // 0 not asked, 1 reading, 2 read, 3 failed
+        static void LoadDrifts(string file)
+        {
+            try
+            {
+                var inv = CultureInfo.InvariantCulture;
+                var rows = new List<float[]>();
+                foreach (string line in File.ReadLines(file))
+                {
+                    if (line.Length == 0 || line[0] == '#') continue;
+                    string[] f = line.Split('\t');
+                    if (f.Length < 8) continue;
+                    var v = new float[8];
+                    for (int i = 0; i < 8; i++) v[i] = float.Parse(f[i], NumberStyles.Float, inv);
+                    rows.Add(v);
+                }
+                int n = rows.Count;
+                dx0 = new float[n]; dz0 = new float[n]; dLen = new float[n]; dWid = new float[n]; dTall = new float[n]; dWx = new float[n]; dWz = new float[n];
+                var g = new Dictionary<long, List<int>>();
+                for (int i = 0; i < n; i++)
+                {
+                    float[] v = rows[i];
+                    dx0[i] = v[0]; dz0[i] = v[1]; dLen[i] = v[2]; dWid[i] = v[3]; dTall[i] = v[4]; dWx[i] = v[6]; dWz[i] = v[7];
+                    long key = ((long)(int)Math.Floor(v[0] / 8f) << 32) ^ (uint)(int)Math.Floor(v[1] / 8f);
+                    if (!g.TryGetValue(key, out List<int> list)) g[key] = list = new List<int>();
+                    list.Add(i);
+                }
+                driftGrid = g; driftState = 2;
+            }
+            catch (Exception) { driftState = 3; }
+        }
+        // How deep a standing drift is at a point (m), as the weather has left it (the drift's shape as the build made it:
+        // a teardrop, blunt end to the wind, its tail downwind; sunk as it melts, taller after storms)
+        public static float DriftDepth(float x, float z)
+        {
+            if (driftState != 2) return 0f;
+            int ci = (int)Math.Floor(x / 8f), cj = (int)Math.Floor(z / 8f);
+            float best = 0f;
+            for (int j = cj - 1; j <= cj + 1; j++)
+                for (int i = ci - 1; i <= ci + 1; i++)
+                {
+                    if (!driftGrid.TryGetValue(((long)i << 32) ^ (uint)j, out List<int> list)) continue;
+                    foreach (int k in list)
+                    {
+                        float ox = x - dx0[k], oz = z - dz0[k];
+                        float along = ox * dWx[k] + oz * dWz[k], across = -ox * dWz[k] + oz * dWx[k];
+                        float half = dLen[k] * 0.5f * (along > 0f ? 1.45f : 0.6f), side = dWid[k] * 0.5f;
+                        float t2 = along * along / (half * half) + across * across / (side * side);
+                        if (t2 >= 1f) continue;
+                        float soft = (1f - t2) * (1f - t2);
+                        float state = SnowClimate.DriftAt(dx0[k], dz0[k]);
+                        float h = dTall[k] * soft * Math.Max(state, 1f) - (dTall[k] + 0.05f) * (1f - Math.Min(state, 1f));
+                        if (h > best) best = h;
+                    }
+                }
+            return best;
+        }
 
         // ---- the particles ----
         Transform protos, holder;
@@ -120,6 +186,16 @@ namespace WinterWalk
             me.lastKick.TryGetValue(who, out float last);
             float fresh = SnowClimate.FreshAt(p.x, p.z), cover = SnowClimate.CoverAt(p.x, p.z);
             Vector3 feet = new Vector3(p.x, p.y - 0.7f, p.z);
+            // wading through a drift that still stands: snow thrown up at every step or so
+            float drift = speed > 0.4f ? DriftDepth(p.x, p.z) : 0f;
+            if (drift > 0.1f)
+            {
+                if (now - last < (speed > 4.2f ? 0.1f : 0.35f)) return;
+                me.lastKick[who] = now;
+                me.Play(me.puffs, ref me.nextPuff, new Vector3(p.x, p.y - 0.75f + drift * 0.6f, p.z), Math.Min(0.55f, 0.16f + drift * 0.5f + speed / 80f));
+                Puffs++; Wades++;
+                return;
+            }
             if (speed > 4.2f)
             {
                 // skis and boards throw powder from the turn: more in loose snow, more the faster
@@ -158,12 +234,18 @@ namespace WinterWalk
                     State = !walk ? "no walk" : q == 0 ? "off (SnowEffectsQuality 0)" : "off the island";
                     return;
                 }
+                if (driftState == 0)
+                {
+                    driftState = 1;
+                    string file = Path.Combine(Path.GetDirectoryName(typeof(SnowEffects).Assembly.Location) ?? "", "WinterIsle.drifts");
+                    ThreadPool.QueueUserWorkItem(_ => LoadDrifts(file));
+                }
                 bool bound = Bind();
                 bool sheltered = MineDriver.Sheltered;
                 float gust = ForceGust >= 0f ? ForceGust : WeatherDriver.Blizzard;
                 Spindrift(c, gust, sheltered, q);
                 if (Time.unscaledTime >= nextState) nextState = Time.unscaledTime + 0.5f; else return;      // (a new string every frame is garbage)
-                State = (bound ? "" : "no effects in the island's pack; ") + Powders + " powders, " + Puffs + " puffs; spindrift " + (spinOn ? "on" : "off")
+                State = (bound ? "" : "no effects in the island's pack; ") + (driftState == 2 ? dx0.Length + " drifts" : driftState == 3 ? "no drifts read" : "reading the drifts") + "; " + Powders + " powders, " + Puffs + " puffs (" + Wades + " wading); spindrift " + (spinOn ? "on" : "off")
                     + "; gust " + gust.ToString("0.00") + (sheltered ? "; sheltered" : "") + "; quality " + q;
             }
             catch (Exception e)

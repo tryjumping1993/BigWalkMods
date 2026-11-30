@@ -166,6 +166,7 @@ Shader "BWM/Fir"
                 }
                 half4 mask = spray ? SAMPLE_TEXTURE2D(_FrondMask, sampler_FrondMask, i.uv) : half4(0, 1, 1, 0);
 
+                if (_BwmSnowDebug > 0.5 && spray) return half4(1.0 - i.canopy.x, i.canopy.x, 0, 1);      // (tests: red where a bough holds no snow)
                 float wet = i.canopy.y;
                 float3 needles = tex.rgb * i.color.rgb * lerp(0.55, 1.0, mask.g) * (1.0 - 0.12 * wet);      // (wet needles are darker)
                 float3 albedo = needles * lerp(0.5, 1.0, depth);
@@ -195,7 +196,10 @@ Shader "BWM/Fir"
                     float breakup = Noise3(positionWS * 4.0) * 0.3 + lerp(0.5, Noise3(positionWS * 13.0), grain) * 0.4 + lerp(0.5, Noise3(positionWS * 31.0), grain) * 0.3;
                     breakup = saturate((breakup - 0.5) * 2.1 + 0.5);
                     float edge = lerp(0.22, 0.05, grain);
-                    snow *= smoothstep(-edge, edge, breakup - (1.0 - i.canopy.x) * (1.0 + 2.0 * edge) + edge);
+                    // (what is left stays longest in the crown, near the trunk, on the boughs' bases: patches anywhere in
+                    // the crown read as blobs)
+                    float inner = (1.0 - depth) * 0.45;
+                    snow *= smoothstep(-edge, edge, breakup + inner - (1.0 - i.canopy.x) * (1.0 + 2.0 * edge + 0.45) + edge);
                 }
 
                 Light sun = BwmSun(positionWS);

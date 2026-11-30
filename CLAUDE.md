@@ -964,11 +964,16 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   - **Friends** (same file): a joiner whose host's lobby says `bcwsnow` 1 (JoinVersion) says hello on message 0xB5A1
     (never before: the game drops a player sent a message it has no handler for); the host sends the snowpack every
     5 s and every block nearest that friend first (`ChunkBytes` 4096, `CatchUpBytesPerSecond` 32768, held while
-    JoinFlood resends puzzles), then a checksum. A friend replaces its block with the host's and presses again what it
+    JoinFlood resends puzzles), then a checksum. After that a changed block goes to friends once nobody has changed it
+    for `SettleSeconds` 3 (or `MostHold` 20 s after its first change); until 2026-11-30 every change was sent at once,
+    and a friend in the walk of 2026-11-29 received 104,818 blocks for 3,459 (`tools\snow\synctest.py`: a test copy
+    that stays, `TestPeerStay`, and a walk: 44 sends a changed block before, 1.0 after, the copy's checksum the host's). A friend replaces its block with the host's and presses again what it
     pressed itself in the 2 s before. `TestPeer` streams the host's blocks to itself through Mirror's local connection
     into a copy and compares (`RoundTrip`); `SyncState`, `SaveState`, `TestCheckpoint`.
   - **The cover drawn** (`unity\Assets\Shaders\BwmCover.hlsl`): SnowClimate draws its bands into a 238 x 195 texture every
-    2 s (r cover, g fresh, 4 mm a step; b wetness; a the point's canopy band). The ground lets heath through where the
+    2 s (r cover, g fresh, 4 mm a step; b wetness; a the point's canopy band), and a second (`_BwmCover2Tex`, "the snow
+    on things": r the surface snow, the crowns' load of the point's canopy band; g the drifts' state / 1.5; b how wet the
+    snow is, melting now at any depth). The ground lets heath through where the
     pack is under 50 mm, buries it again under fresh snow and darkens thawing ground; rock caps (`BWM/SnowOverlay`) melt
     back below 30 mm. At the authored winter's depths nothing differs from before.
   - **Snow in the firs' crowns** (2026-11-30; the user: the old random shedding "reads as superficial - snow should melt
@@ -992,6 +997,36 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     (`video` films the thaw at a quarter speed; the boughs and lumps follow `Time.timeScale`, the weather does not, so
     set `Rate` to match). Packs other than the island's keep their own copy of the shader until rebuilt (The Tree and
     Hold the Star keep their snow).
+  - **Everything else follows the snow too** (2026-11-30; the user, of the thaw film: "mounds of snow that stick out and do
+    not change much with the melting cycle, or seem like the player interacts with it at all"):
+    - **Drifts** (the scatter's 11,374 teardrops and ridges, merged meshes by district, `BWM/Snowy` with `_Drift`; uv1 =
+      the drift's height, this point's height above the ground, the drift's middle) have a state by band in SnowClimate
+      (1 as built, 0 melted, up to 1.5 after storms: `DriftMelt` 1500 s of full sun at the coast, `DriftFill` 360 s of
+      storm times the band's deposit, lee slopes most; saved and sent after the crowns, "DRFT"). A melting drift slumps
+      and sinks into the ground, its edge breaks up raggedly at the ground's own patch sizes (`BwmDriftClip`, in every
+      pass) and its snow turns old (greyer, fine grit). Where walkers' tracks run (the track window, `BwmTrodden` in
+      `BwmTrail.hlsl`: nine taps, so the trench slopes) its points are pressed under the ground, so the ground's track
+      shows through the drift. Drifts are finer since then (rings 7 or 9, 22 round: the pack grew from 140 to 158 MB).
+      The build writes them to `WinterIsle.drifts`, and SnowEffects throws snow up where a player wades through one.
+      `TreeSnow.Debug` draws drifts red where trodden, green as melted, blue by height.
+    - **Grass, sticks and stones** (`_Bury`, instanced scatter): sunk into new snow by its depth, and flattened in tracks.
+    - **Roofs, posts, props** (`BWM/Snowy`, every pack) and **rocks' caps and the game's bushes** (`BWM/SnowOverlay`):
+      their snow follows the surface snow (the crowns' load) in patches as the firs' does (`BwmSnowBreakup`; rocks hold
+      it to a lower load), and new snow lies on steeper faces too. Not on what is made of snow (a snow line below 0) or
+      `_Surface` 0 (the falling lumps). Melting snow everywhere is a little greyer and glistens (`BwmWetGlint`).
+    - **Brushing past a fir** (TreeSnow): any player this PC sees within `BrushReach` 0.62 of a fir's crown radius of
+      its trunk knocks the snow off the boughs they push through, the lowest tier on their side (their sector and both
+      beside it) and the tier above in their own sector: it falls round them, with powder at their head, and those
+      clumps hold none until snowfall loads them again (the shader's `_BwmBrushA/B`: the 16 brushed firs nearest the
+      camera). Clumps are chosen by clump whatever ranks they have (`clumpsOf`): picked by their top rank's sprays, the
+      lowest tier, which seldom has a spray in the top quarter of its height, was left out and the tier above went bare.
+      Each PC works this out from the players it sees, so it is close, not exact, between PCs. Tests: `TestBrush` 1,
+      `TestBrushMask` (an int of clump bits), `LastBrush`; `TreeSnow.Debug` draws fir sprays red where they hold no snow.
+    - Tests: `tools\snow\alivetest.py [cycle] [cut] [roofs] [brush] [film]` (a drift field by -700, -1058, the hamlet;
+      `film` records `videos\snow_alive.mp4`: the field by -740, -1215 from the east, a chase camera through a drift,
+      a fir found with a clear view of the side walked into). Measured on 2026-11-30: the twelve review viewpoints 151.8
+      and 151.4 fps (149 to 150 that morning), and inside two drift fields the same fps with the drifts switched off. A held `SnowClimate.ForceSun` is a clear sky: no light snow meanwhile
+      (with it, shaded crowns gained more from the cloud's snow than the forced sun took).
   - **Effects** (`winterwalk\SnowEffects.cs`, prototypes in the island pack's "Snow Effects"): spindrift streams low in a
     wind (a blizzard; always a little above 250 m); skis, and boots in deep fresh snow, kick up powder; TreeSnow's powder
     and puffs come from the same pools. The pooled copies have light probes off (probes of the base island lit some puffs

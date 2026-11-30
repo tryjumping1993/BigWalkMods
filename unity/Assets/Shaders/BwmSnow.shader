@@ -105,15 +105,9 @@ Shader "BWM/Snow"
         // far as Winter Walk says it is night (_BwmNight, 0 by day)
         TEXTURE2D(_GlowMap); SAMPLER(sampler_GlowMap);
         float _BwmNight;
-        // Tracks pressed into the snow by players: Winter Walk keeps the snow's height round the camera in this
-        // texture (steps of 2 mm, 128 = untouched) and sets these globals; without it _BwmTrail is 0
-        TEXTURE2D(_BwmTrailTex); SAMPLER(sampler_BwmTrailTex);
-        float4 _BwmTrailParams;      // x: texture coordinates per metre; y, z: full strength within y metres of the eye, none beyond z; w: metres per texel
-        float _BwmTrail;
-        float TrailHeight(float2 xz)      // metres: below 0 pressed down, above 0 heaped up
-        {
-            return (SAMPLE_TEXTURE2D_LOD(_BwmTrailTex, sampler_BwmTrailTex, xz * _BwmTrailParams.x, 0).r * 255.0 - 128.0) * 0.002;      // (2 mm a step since the snow plan's stage 2: a track cut through fresh powder goes to 250 mm)
-        }
+        // Tracks pressed into the snow by players (BwmTrail.hlsl)
+        #include "BwmTrail.hlsl"
+        float TrailHeight(float2 xz) { return BwmTrailHeight(xz); }
         // An edge between two surfaces that stays about a pixel wide however near or far it is seen (a fixed-width
         // blend is a crisp line far away and a blurred band up close). 'fine' is added detail that shapes the edge
         // without widening it.
@@ -489,6 +483,9 @@ Shader "BWM/Snow"
                 color *= lerp(float3(1, 1, 1), float3(0.80, 0.86, 0.97), path * (1.0 - path) * 4.0 * 0.7 * (1.0 - rock) * (1.0 - earthy));
                 float hollow = saturate((0.5 - i.form) * 2.0), crest = saturate((i.form - 0.5) * 2.0);
                 color *= lerp(float3(1, 1, 1), float3(0.80, 0.87, 0.98), hollow * (1.0 - rock)) * (1.0 + crest * 0.07);
+                // snow that is melting glistens and greys a little, however deep it lies (BwmCover.hlsl: the snow's wetness)
+                float wetSnow = BwmCover2At(positionWS).z * (1.0 - rock) * (1.0 - earthy) * (1.0 - path * 0.5);
+                color = color * (1.0 - 0.06 * wetSnow) + BwmWetGlint(n, v, sun.direction, sun.color, sun.shadowAttenuation, wetSnow);
 
                 // Lamps
                 #if defined(_ADDITIONAL_LIGHTS)

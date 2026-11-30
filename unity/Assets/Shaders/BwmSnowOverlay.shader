@@ -143,13 +143,17 @@ Shader "BWM/SnowOverlay"
                 // a crisp edge: snow lies or it does not (a soft one reads as a white haze over the rock); the edge
                 // follows the snow's own relief, so it is scalloped, not a smooth curve
                 cover *= BwmCoverSnow(positionWS);      // the snowpack as it is now (BwmCover.hlsl): the cap melts back with the ground's snow
+                // ...and with the surface snow (the firs' crowns' load where it lies): a rock's cap goes in patches in a thaw,
+                // later than a bush's, and comes back under snowfall
+                float3 weather = BwmCover2At(positionWS);
+                cover *= BwmSnowBreakup(positionWS, viewDistance, saturate(weather.x * (_Cutoff > 0 ? 1.15 : 1.7)));
                 cover = smoothstep(0.38, 0.62, cover + (Noise3(positionWS * 14.0) - 0.5) * 0.2 + (detail.cavity - 0.5) * 0.3 + grainN.x * 0.15);
                 if (cover < 0.01) discard;
 
                 Light sun = BwmSun(positionWS);
                 // lit as all the island's snow is (BwmSnowCommon); the cap is thinner, so a little darker, at its edge
                 float3 color = BwmSnowOn(_SnowColor.rgb, _ShadeColor.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0)
-                    * lerp(0.86, 1.0, cover);
+                    * lerp(0.86, 1.0, cover) * (1.0 - 0.06 * weather.z) + BwmWetGlint(n, v, sun.direction, sun.color, sun.shadowAttenuation, weather.z);      // (melting: greyer, glistening)
                 #if defined(_ADDITIONAL_LIGHTS)
                 {
                     InputData inputData = (InputData)0;
