@@ -930,7 +930,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   on trees and props is smooth in the editor and on any pack loaded without the island.
 - **Persistent snow** (the plan: `docs\winter-isle-snow-plan.md`; stages 1 to 4 built 2026-11-29 and released at the user's word as a
   playtest, 2026.11.29-bda9b72 then the fix 2026.11.29-6737a66, BEFORE the plan's multiplayer gate: that gate is the friends'
-  walk on 6737a66; the plan's own rule was to ship after all four gates. Where each gate stands, with the
+  walk on 6737a66 or later (b64f188 changed only the jetpacks); the plan's own rule was to ship after all four gates. Where each gate stands, with the
   evidence and the friends' checklist: `docs\winter-isle-snow-gates.md`; measurements: `docs\winter-isle-snow-baseline.md`).
   Snow depth is visual only: walking, skiing, items and puzzles use the same colliders as before.
   - **The climate map** (island build, before `WinterIsleSeams`): `WinterIsle.snowclimate` beside the plugin, an 8 m grid
@@ -1235,7 +1235,7 @@ the user and friends, who must all have the same packs and SDK version.
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
   Winter Walk also patches `GameRefs.Light.ExactPath` (`SdkSpeedups.cs`, Circle lamps' place) with Harmony.
 - **Game folder:** `Z:\SteamLibrary\steamapps\common\Big Walk` (moved from G:'s Steam library on 2026-11-23: G: is a
-  USB hard disk and a cold start waited a minute on it). A players' install (2026.11.29-6737a66, updated in place by each release's own Install.cmd) is in it, so a plain
+  USB hard disk and a cold start waited a minute on it). A players' install (2026.11.29-b64f188, updated in place by each release's own Install.cmd) is in it, so a plain
   Steam start runs that; `play`/`launch` still load the dev profile. Tools find the folder through Steam's library list
   (`Find-Game` in `tools\install\Install-Common.ps1`); `World.GameData` (the Unity side) names it.
 - **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
