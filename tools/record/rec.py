@@ -3,7 +3,7 @@ The PC may be locked (a screen recorder would see the lock screen), so every fra
 Fast things (skis, planes, sitting down) are shot in slow motion (Time.timeScale) so the frames come out smooth;
 rides that run on the network clock (trains, mantrips, lifts) are shot in real time and played back faster.
 
-  python rec.py <scene> [<scene> ...]        scenes: ski plane sit trainseat train mantrip lift
+  python rec.py <scene> [<scene> ...]        scenes: ski plane sit trainseat train mantrip lift snow shed
 """
 import glob, math, os, re, subprocess, sys, time, urllib.parse, urllib.request
 
@@ -84,7 +84,9 @@ class Scene:
 
 def stand_at(x, y, z, yaw):
     g("teleport?x=%.2f&y=%.2f&z=%.2f&yaw=%d" % (x, y, z, yaw)); time.sleep(3.5)
-    g("press?action=jump&ms=200"); time.sleep(2.2)
+    for _ in range(4):      # (a teleported player is seated until a jump stands them up; the first does not always take)
+        g("press?action=jump&ms=200"); time.sleep(2.2)
+        if "isSittingLocal=True" not in g("player"): break
     g("render?awake=1")
 
 
@@ -123,20 +125,20 @@ def heading(v, last):
 
 def ski():
     setv("WinterWalk.SkiDriver.Gear", 0)
-    stand_at(-1775.8, 320.5, -1772.9, 0)          # the rack by Downhill's start: gear goes on here
+    x, z = -1427.5, -1414.9                       # on the middle run's centre line, 380 m down the face from the summit (release S)
+    stand_at(x, ground_y(x, z, 300.0) + 1.5, z, 88)      # (facing down its fall line; from the lift's top stand a skier ran off the piste)
     setv("WinterWalk.SkiDriver.Straight", "true")
     sc = Scene("ski", 20)
-    d = (0.0, 1.0)
+    setv("WinterWalk.SkiDriver.Gear", 1)          # (skis on: the test switch, as picking up a pair does)
+    d = (1.0, 0.03)
     p, v = player()
-    for i in range(8):                            # at the rack, skis on
+    for i in range(8):                            # on the run, skis on
         sc.shot(chase(p, d, 4.2, 1.6, 1.2), [p[0], p[1] - 0.2, p[2]])
     setv("WinterWalk.SkiDriver.OffPisteSeconds", 600)
-    g("press?action=moveY&value=1&ms=9000")       # walk onto the piste (real time)
-    for i in range(40):
-        p, v = player(); sc.shot(chase(p, d, 4.2, 1.6, 1.2), [p[0], p[1] - 0.2, p[2]])
-        if "skiing" in getv("WinterWalk.SkiDriver.State"): break
-    print("  ski after the walk:", getv("WinterWalk.SkiDriver.State"), p)
+    # (starting on the run: no walk onto it first, which carried the skier off the side of the curving run before the
+    # slow part began; one push with the poles, then the glide)
     slow(0.15)
+    g("press?action=moveY&value=1&ms=6000")
     for i in range(330):
         p, v = player(); d = heading(v, d)
         sc.shot(chase(p, d, 5.0, 1.9, 0.8), [p[0] + d[0] * 2, p[1] - 0.3, p[2] + d[1] * 2])
@@ -172,7 +174,7 @@ def plane():
         if i == 30: setv(P + "TestYaw", 70)        # onto the strip and along it
         if i == 60: setv(P + "TestThrottle", 1)    # full power
         if i == 100: setv(P + "TestPitch", 14)     # lift off
-        if i == 240: setv(P + "TestYaw", 160); setv(P + "TestPitch", 4)      # a banked turn
+        if i == 200: setv(P + "TestYaw", 250); setv(P + "TestPitch", 6)      # a banked turn back west, over the plaza and the island
         if i % 60 == 0: print("  plane", i, getv(P + "State"))
     slow(1)
     setv(P + "TestThrottle", 0); setv(P + "TestYaw", "NaN"); setv(P + "TestPitch", "NaN")
@@ -276,6 +278,64 @@ def lift():
             g("shot?file=v_lift_%04d&cx=%.2f&ch=7&cz=%.2f&tx=%.2f&ty=%.2f&tz=%.2f&fov=50" % (sc.n, cx, cz, p[0], p[1] - 0.5, p[2]))
         if i % 50 == 0: print("   lift", i, "at %.0f, %.0f, %.0f" % tuple(p))
     g("sit?stand"); g("press?action=jump&ms=200")
+    sc.encode()
+
+
+def ground_y(x, z, fallback=10.0):
+    m = re.search(r"ground: (-?\d+(?:\.\d+)?)", g("ground?x=%.2f&z=%.2f" % (x, z)))
+    return float(m.group(1)) if m else fallback
+
+
+def stand_up():
+    for _ in range(4):      # (a teleported player is seated until a jump stands them up; the first does not always take)
+        g("press?action=jump&ms=200"); time.sleep(2.2)
+        if "isSittingLocal=True" not in g("player"): break
+    g("render?awake=1")
+
+
+def snow():
+    # the persistent snow (2026-11-29): a walk across the open flat by the plaza, a storm at twenty times the weather's
+    # pace filling the track, then sun at sixty times bringing it back and baring the ground; one camera throughout
+    C = "WinterWalk.SnowClimate."
+    setv("WinterWalk.WeatherDriver.ForceBlizzard", 0); setv(C + "ForceSun", 0); setv(C + "TestReset", "true"); time.sleep(2)
+    x, z = -746.0, -894.0
+    y = ground_y(x, z)
+    g("teleport?x=%.2f&y=%.2f&z=%.2f&yaw=0" % (x, y + 1.5, z)); time.sleep(3.5); stand_up()
+    cam, tgt = [x - 3.6, y + 1.7, z + 1.0], [x + 0.2, y - 0.2, z + 6.0]
+    sc = Scene("snow", 12)
+    for i in range(10): sc.shot(cam, tgt, 58)
+    g("press?action=moveY&value=1&ms=5000")
+    for i in range(36): sc.shot(cam, tgt, 58)
+    g("teleport?x=%.2f&y=%.2f&z=%.2f&yaw=180" % (x - 6, y + 1.5, z - 4)); time.sleep(2)      # (out of the picture, near enough that the tracks are drawn)
+    for i in range(10): sc.shot(cam, tgt, 58)
+    setv(C + "Rate", 20); setv("WinterWalk.WeatherDriver.ForceBlizzard", 1)
+    for i in range(70): sc.shot(cam, tgt, 58); time.sleep(0.15)
+    setv("WinterWalk.WeatherDriver.ForceBlizzard", 0); setv(C + "Rate", 60); setv(C + "ForceSun", 1)
+    for i in range(80): sc.shot(cam, tgt, 58); time.sleep(0.1)
+    setv(C + "ForceSun", 0); setv(C + "Rate", 1); setv(C + "TestReset", "true")
+    for i in range(12): sc.shot(cam, tgt, 58)
+    setv("WinterWalk.WeatherDriver.ForceBlizzard", -1); setv(C + "ForceSun", -1)
+    sc.encode()
+
+
+def shed():
+    # a fir in the grove south of the lake shedding its snow, in slow motion (Time.timeScale 0.1): released first, then
+    # framed from where SnowEffects.Last says it stands
+    E = "WinterWalk.SnowEffects."
+    setv("WinterWalk.SnowClimate.ForceSun", 0); setv(E + "ForceGust", 0)
+    y = ground_y(-900, -1560, 35.0)
+    g("teleport?x=-900&y=%.2f&z=-1560&yaw=0" % (y + 1.5)); time.sleep(3.5); stand_up()
+    sc = Scene("shed", 24)
+    slow(0.1)
+    setv(E + "TestRelease", 1); time.sleep(0.3)
+    last = getv(E + "Last")
+    fx, fy, fz, fh = [float(v) for v in re.findall(r"-?\d+\.\d+", last)[:4]]
+    print("  shed:", last)
+    cam, tgt = [fx + 7.0, fy + fh * 0.45, fz - 6.0], [fx, fy + fh * 0.5, fz]
+    for i in range(60): sc.shot(cam, tgt, 55)
+    slow(1)
+    for i in range(10): sc.shot(cam, tgt, 55); time.sleep(0.3)
+    setv(E + "ForceGust", -1); setv("WinterWalk.SnowClimate.ForceSun", -1)
     sc.encode()
 
 

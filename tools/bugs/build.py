@@ -81,7 +81,14 @@ def main():
 <style>%s</style>
 <main><header><h1>Winter Isle visual bugs</h1>
 <p class="lede">Every F8 mark from the walks, as the player saw it, reshot by day, and again after its fix. The cause names the
-code that made the edge; each category has a check in the island's build so it cannot come back unseen.</p></header>
+code that made the edge; each category has a check in the island's build so it cannot come back unseen.</p>
+<p class="lede"><b>Since then the island has been rebuilt</b> at half its area (release 2026.11.29-921a405) and its summit moved
+inland (2026.11.29-a17a92d): the mine was re-routed to eight stops and the railway to one line, so most of these places no
+longer stand as they were marked, and the same cameras now look at other ground. The fixes went into the generators, so
+the rebuilt island has them, and the build's checks ran on it: on release 2026.11.29-bda9b72, L1 102 uncovered cut edges
+(of 280) in 21 places, L2 68 ground cells meeting a structure's top, L3 no gaps between segment boxes, L4 38 steep facets
+and 33 spikes on cuts, L6 ground in 1 of 14 tunnel openings (the Northwest station's mouth, -1455, -840). They are for the
+next round of looking; no player has marked anything on the rebuilt island yet.</p></header>
 <div class="tally">%s</div>
 %s</main>""" % (CSS, "".join("<span>%d %s</span>" % (n, html.escape(s)) for s, n in sorted(tally.items(), key=lambda kv: ORDER.get(kv[0], 9))), "\n".join(cards))
     with open(os.path.join(SITE, "index.html"), "w", encoding="utf-8") as f:

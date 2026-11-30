@@ -26,7 +26,7 @@ OUT = r"Z:\Temp\claude\BigWalkMods\trailer"
 FPS = 30
 BLOCK = 90                                   # frames between teleports
 MIN_CLEAR = 15.0                             # metres above the terrain, everywhere
-SUMMIT = np.array([-2250.0, -1900.0])
+SUMMIT = np.array([-1800.0, -1490.0])        # (release S and the summit plateau, 2026-11-29: was -2250, -1900)
 SUMMIT_TOP = 601.0
 SUMMIT_ZONE = 200.0                          # within this of the summit (horizontally)...
 SUMMIT_MIN_Y = SUMMIT_TOP + 25.0             # ...the camera stays this high
@@ -139,11 +139,14 @@ class Ground:
 
 def run_centre(along):
     """Ski run 1 (the middle one) at a distance from the peak (WinterIslePuzzle.RunCentre / RunSwing / RunOffset)."""
-    SKI_BEARING, SKI_RADIUS = 0.32, 1450.0
-    swing = 0.05 * math.sin(along / 115.0 + 2.1) * float(smooth((along - 300.0) / 200.0))
-    main = swing * (1.0 - float(smooth((along - (SKI_RADIUS - 230.0)) / 130.0)))
+    k = SKI_RADIUS / 1450.0
+    swing = 0.05 * math.sin(along / (115.0 * k) + 2.1) * float(smooth((along - 300.0 * k) / (200.0 * k)))
+    main = swing * (1.0 - float(smooth((along - (SKI_RADIUS - 230.0 * k)) / (130.0 * k))))
     ang = SKI_BEARING - main
     return SUMMIT + np.array([math.cos(ang), math.sin(ang)]) * along
+
+
+SKI_BEARING, SKI_RADIUS = 0.2323, 975.4      # (WinterIslePuzzle: the face turned and shortened with the summit plateau)
 
 
 def read_rail():
@@ -230,7 +233,7 @@ class Structures:
         finish = run_centre(1340.0)
         down = unit(run_centre(1346.0) - finish)
         lift_bottom = finish + np.array([down[1], -down[0]]) * 44.0 - down * 30.0
-        lift_top = np.array([-1775.0, -1844.0])
+        lift_top = np.array([-1474.0, -1438.0])      # (the stand at the lift's top)
         n = 14
         lift = [np.array([p[0], at(*p) + 14.0, p[1]]) for p in (lift_bottom + (lift_top - lift_bottom) * k / n for k in range(n + 1))]
         for i in range(n):
@@ -249,15 +252,15 @@ class Structures:
         for r in np.arange(34.0, 169.0, 8.0):
             p = SUMMIT + bearing_dir(308) * r
             cyl.append((p[0], p[1], 11.0, 606.0, "airstrip deck"))
-        for lx, lz in ((-1400, -980), (-1250, -2000), (-2244.5, -1915), (-2750, -2120)):
+        for lx, lz in ((-1010, -1280),):      # (the Lookouts' hut; its far posts are kilometres off the flight)
             cyl.append((lx, lz, 8.0, at(lx, lz) + 22.0, "lookout"))
         mine_file = os.path.join(REPO, "unity", "Land", "WinterIsle.mine")
         if os.path.exists(mine_file):
             mx, mz = [float(v) for v in open(mine_file).read().split()[:2]]
             cyl.append((mx, mz, 14.0, at(mx, mz) + 40.0, "mine tower"))
-        cyl.append((-974.0, -1554.0, 26.0, at(-974, -1554) + 16.0, "lodge"))
-        cyl.append((-805.0, -1850.0, 40.0, 21.0 + 22.0, "hangar"))
-        cyl.append((-822.0, -1913.0, 8.0, 21.0 + 32.0, "control tower"))
+        cyl.append((-915.0, -1328.0, 26.0, at(-915, -1328) + 16.0, "lodge"))
+        cyl.append((-530.0, -930.0, 40.0, at(-530, -930) + 22.0, "hangar"))      # (the airfield by the bridge, 2026-11-29)
+        cyl.append((-474.0, -905.0, 8.0, at(-474, -905) + 26.0, "airport tower"))
         self.sites = read_sites()
         for name, (sx, sz) in self.sites.items():
             cyl.append((sx, sz, 18.0, at(sx, sz) + 14.0, "puzzle " + name))
@@ -308,7 +311,10 @@ def keyframes(gr, st):
     key((-330, 85, -800), (-560, 20, -770), 64, 56)
     key((-385, 62, -705), (-480, 6, -740), 58, 56)
     key((-440, 46, -695), (-462, 3, -748), 50, 56, "causeway")
-    key((-492, 40, -742), (-640, 22, -790), 48, 56, "gate")
+    key((-492, 40, -742), (-560, 8, -880), 48, 56, "gate")
+    # 1b. Over the airfield beside the landing (2026-11-29): along its strip, the hangar and its planes to the south
+    key((-488, 52, -830), (-560, 8, -930), 46, 56, "airfield")
+    key((-560, 58, -842), (-660, 18, -800), 46, 56)
     # 2. Round The Tree on its north side, looking at it
     ring = lambda b, r: (PLAZA[0] + r * math.sin(math.radians(b)), PLAZA[1] + r * math.cos(math.radians(b)))
     for b, r, y in ((62, 105, 50), (25, 88, 52), (345, 85, 54), (305, 92, 58)):
@@ -345,50 +351,44 @@ def keyframes(gr, st):
             (272, 195, 674, (*(SUMMIT + bearing_dir(290) * 35),), 78),
             (240, 150, 666, (*(SUMMIT + bearing_dir(235) * 26),), 70),
             (208, 150, 664, (*(SUMMIT + bearing_dir(235) * 18),), 72),
-            (170, 165, 664, summit_t, 82),
-            (132, 185, 660, summit_t, 95)):
+            (170, 165, 668, summit_t, 82),
+            (132, 185, 676, summit_t, 95)):
         x, z = SUMMIT + bearing_dir(b) * r
         if len(tgt) == 2:
             tgt = (tgt[0], 603.0, tgt[1])
         key((x, y, z), tgt, v, 56, {306: "airstrip", 240: "pizzeria"}.get(b, "summit" if b == 2 else ""))
     # 5. Down the ski runs (beside the middle run, on its right), looking down the run ahead
-    for along, agl, v in ((420, 110, 100), (600, 105, 120), (800, 100, 132), (1000, 92, 132), (1180, 85, 122)):
+    k = SKI_RADIUS / 1450.0      # (the face is two thirds of its old length)
+    for along, agl, v in ((330, 110, 95), (450, 100, 110), (570, 95, 120), (690, 90, 120), (820, 85, 110)):
         p = run_centre(along)
         side = unit(run_centre(along + 5) - p)
         p = p + np.array([side[1], -side[0]]) * 35.0
-        q = run_centre(min(along + 300.0, 1380.0))
-        key((p[0], hi(p[0], p[1], 45) + agl, p[1]), (q[0], g(*q) + 4.0, q[1]), v, 58, "ski runs" if along == 600 else "")
-    # 6. Past the lodge and down the runway (north to south), the hangar on the left
-    key((-955, 92, -1585), (-880, 22, -1760), 105, 58, "lodge")
-    key((-878, 82, -1700), (-865, 21, -1905), 95, 58, "airport")
-    key((-882, 80, -1880), (-900, 21, -2060), 95, 58)
-    # 7. West over the south shelf and along the viaduct on its seaward side, looking across it at the mountain
+        q = run_centre(min(along + 300.0 * k, SKI_RADIUS - 70.0))
+        key((p[0], hi(p[0], p[1], 45) + agl, p[1]), (q[0], g(*q) + 4.0, q[1]), v, 58, "ski runs" if along == 450 else "")
+    # 6. Past the lodge at the runs' foot, then north over the mine's tower and on to the frozen lake
+    key((-930, 82, -1395), (-900, 25, -1290), 100, 58, "lodge")
+    key((-850, 78, -1300), (-860, 30, -1150), 95, 58, "mine tower")
+    key((-800, 70, -1120), (-830, 4, -1000), 90, 58, "lake")
+    # 7. West along the railway on its seaward (north) side, looking along it towards the north-west
     rail = st.rail
-    via = rail[rail[:, 3] == 2] if len(rail) else np.zeros((0, 4))
-    via = via[(via[:, 0] < -1400) & (via[:, 0] > -2030) & (via[:, 2] < -2340)]
-    if len(via) > 10:
-        vs = np.concatenate([[0], np.cumsum(np.hypot(np.diff(via[:, 0]), np.diff(via[:, 2])))])
-        vat = lambda s: np.array([np.interp(s, vs, via[:, k]) for k in range(3)])
-        vlen = float(vs[-1])
-    else:
-        a, b = np.array([-1417.0, 37.0, -2354.0]), np.array([-2017.0, 57.0, -2586.0])
-        vlen = float(np.linalg.norm((b - a)[[0, 2]]))
-        vat = lambda s: a + (b - a) * float(np.clip(s / vlen, 0, 1))
-    vdir = unit((vat(vlen) - vat(0))[[0, 2]])
-    sea_side = np.array([-vdir[1], vdir[0]])         # left of the way west: south, the sea
-    for x, z, tgt in ((-905, -2300, (-1560.0, 90.0, -2440.0)), (-1150, -2470, (-1560.0, 60.0, -2430.0))):
-        # on south off the runway's end to the coast, then west over the bay, the viaduct ahead
-        key((x, max(95.0, hi(x, z, 50) + 60.0), z), tgt, 115, 58)
-    for j, s in enumerate((0.0, 0.33 * vlen, 0.66 * vlen, vlen)):
-        p = vat(s)
-        c = p[[0, 2]] + sea_side * 115.0 - vdir * 40.0
-        q = vat(s + 100.0) if s + 100.0 <= vlen else np.array([-2110.0, 110.0, -2470.0])
-        key((c[0], max(p[1] + 62.0, hi(c[0], c[1], 40) + 45.0), c[1]), (q[0], q[1] - 4.0, q[2]), 95, 58, "viaduct" if j == 0 else "")
-    # 8. Up and back to the south over the sea, looking up at the summit over the mountain's south face, then through
-    #    the fog veil to the whole island in its ring of fog
-    key((-1990, 270, -2760), (SUMMIT[0], 612.0, SUMMIT[1]), 75, 58, "pull-back")
-    key((-1870, 620, -3120), (-1950, 470, -1800), 115, 56)
-    key((-1760, 1010, -3360), (-1660, 360, -1560), 95, 55, "whole island")
+    if len(rail) > 20:
+        rs = np.concatenate([[0], np.cumsum(np.hypot(np.diff(rail[:, 0]), np.diff(rail[:, 2])))])
+        rat = lambda s: np.array([np.interp(s, rs, rail[:, j]) for j in range(3)])
+        rlen = float(rs[-1])
+        for j, f in enumerate((0.12, 0.4, 0.68, 0.92)):
+            s = f * rlen
+            a, b = rat(s), rat(min(s + 6.0, rlen))
+            dirn = unit((b - a)[[0, 2]])
+            north = np.array([-dirn[1], dirn[0]]) if -dirn[1] * 0 + dirn[0] > 0 else np.array([dirn[1], -dirn[0]])
+            if north[1] < 0: north = -north      # (the seaward side is the north: +z)
+            c = a[[0, 2]] + north * 70.0 - dirn * 30.0
+            q = rat(min(s + 160.0, rlen))
+            key((c[0], max(a[1] + 60.0, hi(c[0], c[1], 40) + 45.0), c[1]), (q[0], q[1] + 12.0, q[2]), 100, 58, "railway" if j == 0 else "")
+    # 8. Up and back over the north-west coast, looking up at the summit across the lowland, then high over the sea to
+    #    the whole island
+    key((-1900, 260, -560), (SUMMIT[0], 612.0, SUMMIT[1]), 85, 58, "pull-back")
+    key((-2120, 600, -300), (-1650, 420, -1250), 115, 56)
+    key((-2330, 1000, -60), (-1350, 300, -1280), 95, 55, "whole island")
     return K
 
 
@@ -644,16 +644,15 @@ def colour_ramp(t):
 
 
 SIGHTS = {
-    "causeway": (-463.0, -723.0), "gate": (-459.6, -744.0), "The Tree": (-705.0, -795.0), "lake": (-822.0, -1012.0),
-    "gondola foot": (-750.0, -827.0), "summit": (-2250.0, -1900.0), "pizzeria": tuple(SUMMIT + bearing_dir(235) * 27),
-    "airstrip": tuple(SUMMIT + bearing_dir(308) * 100), "ski runs": tuple(run_centre(800)), "lodge": (-974.0, -1554.0),
-    "chairlift top": (-1775.0, -1844.0), "viaduct": (-1717.0, -2470.0), "Plaza Halt": (-1045.0, -1064.0),
-    "airport": (-870.0, -1855.0), "mine": (-1088.0, -1242.0),
+    "causeway": (-463.0, -723.0), "gate": (-459.6, -744.0), "airfield": (-530.0, -870.0), "The Tree": (-705.0, -795.0),
+    "lake": (-822.0, -1012.0), "summit": tuple(SUMMIT), "pizzeria": tuple(SUMMIT + bearing_dir(235) * 27),
+    "airstrip": tuple(SUMMIT + bearing_dir(308) * 100), "ski runs": tuple(run_centre(560)), "lodge": (-915.0, -1328.0),
+    "chairlift top": (-1474.0, -1438.0), "Plaza station": (-856.0, -865.0), "mine tower": (-877.5, -1386.6),
 }
 
 
 def draw_map(gr, st, F, teleports, path_png):
-    X0, X1, Z0, Z1, mpp = -3300.0, 250.0, -3700.0, 50.0, 3.0
+    X0, X1, Z0, Z1, mpp = -2700.0, 150.0, -2400.0, 250.0, 3.0      # (the half-size island)
     W, H = int((X1 - X0) / mpp), int((Z1 - Z0) / mpp)
     xs = X0 + (np.arange(W) + 0.5) * mpp
     zs = Z1 - (np.arange(H) + 0.5) * mpp

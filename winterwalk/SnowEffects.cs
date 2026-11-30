@@ -183,7 +183,7 @@ namespace WinterWalk
                 float loose = fresh + (cover > 120f ? 15f : 0f);
                 if (loose < 8f || now - last < (Quality >= 3 ? 0.09f : 0.14f)) return;
                 me.lastKick[who] = now;
-                me.Play(me.puffs, ref me.nextPuff, feet, Math.Min(1.3f, 0.35f + speed / 25f));
+                me.Play(me.puffs, ref me.nextPuff, feet, Math.Min(0.45f, 0.16f + speed / 60f));      // (the puff is made for a tree's load landing: at a skier's feet, scaled up with speed to 1.3, it was a cotton-wool cloud over a metre across)
                 Puffs++;
             }
             else if (Quality >= 2 && fresh > 40f && speed > 0.6f)
@@ -191,7 +191,7 @@ namespace WinterWalk
                 // boots in deep fresh powder
                 if (now - last < 0.5f) return;
                 me.lastKick[who] = now;
-                me.Play(me.puffs, ref me.nextPuff, feet, 0.3f);
+                me.Play(me.puffs, ref me.nextPuff, feet, 0.2f);
                 Puffs++;
             }
         }

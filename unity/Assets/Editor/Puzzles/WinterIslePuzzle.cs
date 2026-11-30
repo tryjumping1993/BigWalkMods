@@ -823,6 +823,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         {
             ParticleSystem ps = Make("Snow Puff");
             ParticleSystem.MainModule m = ps.main;
+            m.scalingMode = ParticleSystemScalingMode.Hierarchy;      // (scaled whole: a ski's spray is a small copy, a tree's load landing a big one)
             m.loop = false; m.duration = 0.5f; m.maxParticles = 80;
             m.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.6f);
             m.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 2.2f);
