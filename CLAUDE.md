@@ -479,9 +479,10 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   at the tree line) is a second `GondolaDriver`, set up by `ConfigureLift`, and opens with the gondola; its state is
   `GondolaDriver.LiftState`.
 - **Other players' gear** (`winterwalk\OtherGear.cs`): every PC looks at every `PlayerCharacter`'s hand
-  (`hands.heldProp`) four times a second, and for a jetpack also its pockets (`prop.currentHome.parentCharacter`: a
-  belt or backpack holding one counts as wearing it). A held "Skis n", "Snowboard n" or "Jetpack n" is hidden and the
-  gear model drawn on that player instead (skis under the feet turned the way they move, a jetpack on the back, flames
+  (`hands.heldProp`) four times a second, and for a jetpack also its pockets (`prop.currentHome.parentCharacter`: the
+  back pocket JetpackDriver puts it in, or a belt or backpack). A held "Skis n" or "Snowboard n" and a worn "Jetpack n"
+  are hidden and the gear models drawn on that player instead, both at once if need be (`GearItems.OnFeet`,
+  `GearItems.JetpackOf`; skis under the feet turned the way they move, a jetpack on the back, flames
   while they rise faster than `FlameRise` 5.5 m/s or speed up upwards by over `FlameAccel` 3 m/s squared: nothing new is
   sent). `GearItems` (same file) is the list of gear items SkiDriver, JetpackDriver and OtherGear share. **An item's
   model is under its prop's "Kernal"** (`VanillaItem/Kernal/cowbell/cowbell_large_bell`), which the game moves into the
@@ -582,9 +583,22 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
 - **Getting unstuck** (`winterwalk\Unstuck.cs`): a player pushing to move or jump for 3 s without moving, on ground
   too steep to use or held up off it, is set down on the game's last safe position or the nearest open spot.
 - **Jetpacks** (`winterwalk\JetpackDriver.cs`): six items "Jetpack 1".."6" lie in three opened presents under The
-  Tree; picking one up straps it on (worn while held or in a belt or backpack, drawn on the back, the item itself
-  hidden; it never runs out of fuel). Walking up to a present strapped one on until 2026-11-29. Jump, let go, press jump again in the air and it fires
-  while held. Jump is read from Rewired (the game's input) by the action named with "jump", else the space bar.
+  Tree; picking one up straps it on: it goes straight from the hand into the player's **back pocket**
+  (`PlayerRegistry.backpackPocket`, the game's slot for a backpack, through the game's own `PlayerActions.ActionPlaceInHome`;
+  every PC adds `PropGroup.Backpack` to the jetpacks' `propGroups`, `GearItems.LetOnBack`, since that pocket takes only
+  that group), so the hands stay free; **drop with empty hands** takes it off (`PlayerMisc.EmptyPocket`; the game's own
+  drop is on the drop button's release, `PlayerDecisions.willDropOnNextUp`, so the companion's `press?action=drop`
+  cannot drop a held thing, but it does reach our take-off). One in the hand (the back taken by a backpack, or a second
+  jetpack), a belt or a backpack counts as worn too; drawn on the back, the item itself hidden; it never runs out of fuel.
+  **No fall daze while one is worn** (2026-11-30; the user: jetpacks "shouldn't need to recharge"): the game sits a
+  player down for `PlayerFaller.sitPauseDuration` 2.75 s after landing more than `fallDistance` 4 m below where they last
+  stood, and they drop what they hold; in the walk of 2026-11-29 every such landing threw the jetpack out of the
+  flier's hands. JetpackDriver sets `faller.ignoreFalling` while worn and gives it back after. The back pocket is an
+  inventory home (`isInventory`), but a jetpack on the back is not carried into the save: quitting with one on and
+  hosting again left the pocket empty and the item count unchanged (two "Cannot set the parent ... while it is being
+  destroyed" lines at the quit). Tests: `TestPockets` (logs the three pockets and what each says of a jetpack),
+  `TestTakeOff`, `OnBack`, `BackState`. Walking up to a present strapped one on until 2026-11-29. Jump, let go, press
+  jump again in the air and it fires while held. Jump is read from Rewired (the game's input) by the action named with "jump", else the space bar.
   Firing climbs at up to 8 m/s and pushes the way the camera looks at `Push` 16 m/s squared up to `MaxAcross` 24 m/s
   (seven times a sprint; the user, 2026-11-24: "move the player faster in general (i.e., in the forward direction)");
   with the stick pulled back (or S) it brakes instead (`Brake`), to a hover. **The speed over the ground has to be

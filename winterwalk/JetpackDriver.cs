@@ -1,13 +1,15 @@
 // Winter Walk: jetpacks.
 //
 // Six jetpacks lie in three opened presents under The Tree, and more at the gear stations: items named "Jetpack n".
-// Picking one up straps it on this PC's player for as long as they hold it, or keep it in a belt or backpack: the model
-// from The Tree's pack ("Jetpack Model") is hung on their back and the item itself is not drawn. Put down, it is off.
-// (Walking up to a present strapped one on until 2026-11-29; the user: "walk-up pickup should also be removed for skis
-// and jetpacks".) Other players see it on the wearer's back through OtherGear. To fly: jump, let go of jump, and press it again in the air; while it is held the
-// jetpack fires (flames under its nozzles), pushing up hard and forward the way the camera looks, up to 24 m/s (seven
-// times a sprint). Pulling the stick back (or S) turns the push against the flight instead, to stop over a spot.
-// It never runs out of fuel.
+// Picking one up straps it on this PC's player: it goes straight from the hand into their back pocket (the game's slot
+// for a backpack; see "On the back" below), so the hands stay free, and it stays on until they press drop with empty
+// hands. One in a belt, a backpack or the hand counts as worn too. The model from The Tree's pack ("Jetpack Model") is
+// hung on their back and the item itself is not drawn. (Walking up to a present strapped one on until 2026-11-29; the
+// user: "walk-up pickup should also be removed for skis and jetpacks".) Other players see it on the wearer's back
+// through OtherGear. To fly: jump, let go of jump, and press it again in the air; while it is held the jetpack fires
+// (flames under its nozzles), pushing up hard and forward the way the camera looks, up to 24 m/s (seven times a
+// sprint). Pulling the stick back (or S) turns the push against the flight instead, to stop over a spot.
+// It never runs out of fuel, and a wearer is never dazed by a fall (see "No daze" below).
 //
 // Only this player is driven; the game's networking shows the flight to the others. The climb goes through the
 // player's Rigidbody, as the skiing does. The speed over the ground cannot: in the air the game's own mover
@@ -71,7 +73,27 @@ namespace WinterWalk
         Prop hidden;                            // that item, not drawn while it is on the back
         int jumpAction = -2;                    // Rewired action id; -1 when none was found (space bar instead)
         int forwardAction = -2;                 // ... and the stick's forward and back (W and S instead)
+        int dropAction = -2;                    // ... and drop (none: no taking off but by the tests)
         bool wasHeld, armed, firing;
+
+        // On the back (2026-11-30; the user: jetpacks "shouldn't prevent the player from picking up other items"): a
+        // jetpack picked up is put in the player's back pocket, the game's slot for a backpack, through the game's own
+        // action for putting a held prop in a home (PlayerActions.ActionPlaceInHome, which the host checks and every PC
+        // is told of), so the hands are free and it comes off as a backpack would. Drop with empty hands takes it off
+        // (PlayerMisc.EmptyPocket: it falls behind the player). With a backpack already on the back it stays in the hand.
+        public static bool OnBack;              // this player's jetpack is in a pocket, not the hand (for tests)
+        public static bool TestPockets;         // log this player's pockets and what the game says of a jetpack in each
+        public static bool TestTakeOff;         // as if drop were pressed with empty hands
+        public static string BackState = "";
+        float lastHandFull = -9f, nextBackTry, missingSince = -1f;
+        int backTries;
+        bool wasDrop;
+        // No daze: the game sits a player down for 2.75 s after a fall of more than 4 m below where they last stood
+        // (PlayerFaller: fallDistance 4, sitPauseDuration 2.75), and they drop what they hold. Nearly every landing
+        // from a flight is such a fall: in the walk of 2026-11-29 each one sat the flier down and threw the jetpack out
+        // of their hands, which had to be picked up again (the user: they "shouldn't need to recharge"). While a
+        // jetpack is worn, falls are ignored (PlayerFaller.ignoreFalling), and given back as they were when it is off.
+        bool fallOff, savedIgnoreFalling;
 
         // Calm Air boxes: per box its centre and three half-axis vectors (rotation times half the scale), as floats
         readonly System.Collections.Generic.List<Transform> calm = new System.Collections.Generic.List<Transform>();
@@ -200,6 +222,120 @@ namespace WinterWalk
             try { return Input.GetKey(KeyCode.Space); } catch (Exception) { return false; }
         }
 
+        bool DropHeld()
+        {
+            if (TestTakeOff) { TestTakeOff = false; return true; }
+            try
+            {
+                if (dropAction == -2)
+                {
+                    dropAction = -1;
+                    for (int id = 0; id < 256 && dropAction < 0; id++)
+                    {
+                        Rewired.InputAction a = Rewired.ReInput.mapping.GetAction(id);
+                        if (a != null && a.name != null && a.name.ToLowerInvariant() == "drop") dropAction = a.id;
+                    }
+                    Plugin.L.LogInfo("Winter Walk: jetpack reads drop from " + (dropAction >= 0 ? "Rewired action " + dropAction : "nothing (no action named drop)"));
+                }
+                if (dropAction >= 0)
+                {
+                    Rewired.Player player = Rewired.ReInput.players.GetPlayer(0);
+                    if (player != null) return player.GetButton(dropAction);
+                }
+            }
+            catch (Exception) { dropAction = -1; }
+            return false;
+        }
+
+        // The jetpack from the hand into the back pocket (a few tries: the host may say no, or a pose lock the pockets)
+        void OntoBack(PlayerCharacter pc, Prop jetpack, float now)
+        {
+            OnBack = false;
+            if (now < nextBackTry || backTries >= 3) return;
+            nextBackTry = now + 1f;
+            backTries++;
+            try
+            {
+                PropHome back = pc.registry != null ? pc.registry.backpackPocket : null;
+                if (back == null) { BackState = "no back pocket"; return; }
+                Prop there = back.pinnedProp;
+                if (there != null) { BackState = "the back is taken (" + there.gameObject.name + "): the jetpack stays in the hand"; if (backTries == 1) Diag.Event("jetpack: " + BackState); backTries = 3; return; }
+                GearItems.LetOnBack(jetpack);
+                if (!back.IsSafeToPlace(jetpack)) { BackState = "the back pocket will not take it"; Diag.Event("jetpack: " + BackState + " (try " + backTries + ")"); return; }
+                pc.actions.ActionPlaceInHome(jetpack, back);
+                BackState = "put on the back";
+                Diag.Event("jetpack: onto the back (try " + backTries + ")");
+            }
+            catch (Exception e) { BackState = "onto the back failed: " + e.GetType().Name + ": " + e.Message; Plugin.L.LogWarning("Winter Walk: jetpack: " + BackState); }
+        }
+
+        // Drop pressed with empty hands (and none in them for the last 0.3 s, so the press that drops a held thing does
+        // not take the jetpack off as well): the back pocket is emptied
+        void TakeOff(PlayerCharacter pc, bool handFull, float now)
+        {
+            bool drop = DropHeld();
+            bool pressed = drop && !wasDrop;
+            wasDrop = drop;
+            if (!pressed || pc == null || handFull || now - lastHandFull < 0.3f || !OnBack || hidden == null) return;
+            try
+            {
+                PropHome home = hidden.currentHome;
+                if (home == null || home.parentCharacter == null || home.parentCharacter.Pointer != pc.Pointer) return;
+                pc.misc.EmptyPocket(home);
+                BackState = "taken off";
+                Diag.Event("jetpack: taken off");
+            }
+            catch (Exception e) { BackState = "taking off failed: " + e.GetType().Name + ": " + e.Message; Plugin.L.LogWarning("Winter Walk: jetpack: " + BackState); }
+        }
+
+        void NoDaze(PlayerCharacter pc)
+        {
+            PlayerFaller faller = pc != null ? pc.faller : null;
+            if (faller == null) return;
+            try
+            {
+                if (Worn)
+                {
+                    if (!fallOff) { savedIgnoreFalling = faller.ignoreFalling; fallOff = true; }
+                    if (!faller.ignoreFalling) faller.ignoreFalling = true;
+                }
+                else if (fallOff) { faller.ignoreFalling = savedIgnoreFalling; fallOff = false; }
+            }
+            catch (Exception) { }
+        }
+
+        // For tests: this player's three pockets and what each says of a jetpack
+        void LogPockets(PlayerCharacter pc)
+        {
+            try
+            {
+                Prop jet = hidden;
+                if (jet == null) for (int i = 0; i < GearItems.Props.Count && jet == null; i++) if (GearItems.Kinds[i] == 3) jet = GearItems.Props[i];
+                var sb = new System.Text.StringBuilder("Winter Walk: jetpack pockets:");
+                if (jet != null)
+                {
+                    sb.Append(" jetpack ").Append(jet.gameObject.name).Append(" groups");
+                    var g = jet.propGroups;
+                    if (g != null) for (int i = 0; i < g.Count; i++) sb.Append(' ').Append(g[i].ToString());
+                    PropHome h = jet.currentHome;
+                    sb.Append("; in ").Append(h != null ? h.gameObject.name + " of " + (h.parentCharacter != null ? "a player" : "nobody") : "no home");
+                }
+                PlayerRegistry r = pc.registry;
+                foreach (var (name, home) in new[] { ("back", r.backpackPocket), ("holster", r.holsterPocket), ("blindfold", r.blindfoldPocket) })
+                {
+                    sb.Append(" | ").Append(name).Append(": ");
+                    if (home == null) { sb.Append("none"); continue; }
+                    sb.Append(home.gameObject.name).Append(" pin ").Append(home.pinGroup.ToString())
+                      .Append(", holds ").Append(home.pinnedProp != null ? home.pinnedProp.gameObject.name : "nothing")
+                      .Append(", inventory ").Append(home.isInventory).Append(", blockPlacing ").Append(home.blockPlacing)
+                      .Append(", parent ").Append(home.parentCharacter != null ? "a player" : "none");
+                    if (jet != null) sb.Append(", takes the jetpack ").Append(home.IsSafeToPlace(jet));
+                }
+                Plugin.L.LogInfo(sb.ToString());
+            }
+            catch (Exception e) { Plugin.L.LogWarning("Winter Walk: jetpack pockets: " + e.GetType().Name + ": " + e.Message); }
+        }
+
         // The stick's forward (1) and back (-1), as the planes read their throttle
         float Stick()
         {
@@ -295,22 +431,39 @@ namespace WinterWalk
                 }
                 Transform t = me.transform;
                 Vector3 p = t.position;
-                // a jetpack item in the hand or a pocket: it is on (and not drawn where it is: it is on the back)
+                // a jetpack item on the back, in a pocket or in the hand: it is on (and not drawn where it is: our model
+                // is on the back). One in the hand goes onto the back at once, so the hands stay free.
                 GearItems.Keep(now);
+                PlayerCharacter me_pc = me.GetComponent<PlayerCharacter>();
+                bool handFull = me_pc != null && me_pc.hands != null && me_pc.hands.heldProp != null;
+                if (handFull) lastHandFull = now;
                 if (now >= nextCarryCheck)
                 {
                     nextCarryCheck = now + 0.1f;
-                    Prop item = GearItems.Worn(me.GetComponent<PlayerCharacter>(), out int kind);
-                    Prop want = kind == 3 ? item : null;
+                    Prop want = GearItems.JetpackOf(me_pc, out bool inHand);
+                    // (between the hand and the back pocket it may be in neither for a moment, until the host answers:
+                    // it is not put down unless it stays gone)
+                    if (want == null && hidden != null && fromItem)
+                    {
+                        if (missingSince < 0f) missingSince = now;
+                        if (now - missingSince < 0.6f) { want = hidden; inHand = false; }
+                    }
+                    else missingSince = -1f;
                     if ((want != null ? want.Pointer : IntPtr.Zero) != (hidden != null ? hidden.Pointer : IntPtr.Zero))
                     {
                         try { GearItems.Show(hidden, true); } catch (Exception) { }
                         hidden = want;
                         GearItems.Show(hidden, false);
+                        backTries = 0;
                     }
                     if (want != null) { if (!fromItem) Diag.Event("jetpack: picked up"); Worn = true; Fuel = Tank; fromItem = true; }
                     else if (fromItem) { fromItem = false; Worn = false; Diag.Event("jetpack: put down"); }
+                    if (want != null && inHand) OntoBack(me_pc, want, now);
+                    else OnBack = want != null;
                 }
+                TakeOff(me_pc, handFull, now);
+                NoDaze(me_pc);
+                if (TestPockets) { TestPockets = false; LogPockets(me_pc); }
                 Wear(t);
                 if (!Worn) { State = "no jetpack"; InCalmAir = false; return; }
 

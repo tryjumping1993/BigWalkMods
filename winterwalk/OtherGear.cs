@@ -2,11 +2,12 @@
 //
 // Since 2026-11-29 gear is a thing players carry (the user: "walk-up pickup should also be removed for skis and
 // jetpacks", "skis and jetpacks worn by other players should be drawn"): items named "Skis n", "Snowboard n" and
-// "Jetpack n". The game already tells every PC what each player holds, so nothing new is sent: this looks at every
-// PlayerCharacter's hands (and, for a jetpack, the pockets: a belt or backpack holding one counts as wearing it), hides
-// the held prop and draws the gear on that player instead: skis or a board under the feet, turned the way they move,
-// a jetpack on the back, with flames while that player climbs as only a firing jetpack climbs (from their motion:
-// rising faster than a jump can, or speeding up upwards).
+// "Jetpack n". The game already tells every PC what each player holds and what is in their pockets, so nothing new is
+// sent: this looks at every PlayerCharacter's hands (skis, a board) and pockets (a jetpack: JetpackDriver puts one in
+// the back pocket, the game's slot for a backpack; one in the hand, a belt or a backpack counts too), hides the prop and
+// draws the gear on that player instead: skis or a board under the feet, turned the way they move, a jetpack on the
+// back, with flames while that player climbs as only a firing jetpack climbs (from their motion: rising faster than a
+// jump can, or speeding up upwards). A player can wear both.
 //
 // This PC's own player is drawn by SkiDriver and JetpackDriver as before; GearItems is the list of gear items all three
 // share. For tests: TestSelf draws this PC's player through the others' path (the drivers' own models are switched off
@@ -50,8 +51,24 @@ namespace WinterWalk
                 Prop prop = DiscGolf.PropOf(item);
                 if (prop == null) continue;
                 Props.Add(prop); Kinds.Add(kind); Names.Add(n);
+                if (kind == 3) LetOnBack(prop);
             }
             if (Props.Count > 0) Plugin.L.LogInfo("Winter Walk: gear items: " + Props.Count);
+        }
+
+        // A jetpack is worn in the player's back pocket, the game's own slot for a backpack (PlayerRegistry.backpackPocket,
+        // which takes props of the group Backpack): so every PC lets jetpacks into that group, the host included, which
+        // checks the place it is asked to put one
+        internal static bool LetOnBack(Prop prop)
+        {
+            try
+            {
+                var groups = prop.propGroups;
+                if (groups == null) return false;
+                if (!groups.Contains(PropGroup.Backpack)) groups.Add(PropGroup.Backpack);
+                return true;
+            }
+            catch (Exception e) { Plugin.L.LogWarning("Winter Walk: gear: could not let a jetpack onto backs: " + e.GetType().Name + ": " + e.Message); return false; }
         }
 
         // The kind of gear this prop is (0 none)
@@ -74,21 +91,32 @@ namespace WinterWalk
             catch (Exception) { return null; }
         }
 
-        // What a player wears: the gear in their hand, else a jetpack in a pocket. kind 0: nothing
-        internal static Prop Worn(PlayerCharacter pc, out int kind)
+        // Skis or a board in a player's hand (kind 1 or 2), or null
+        internal static Prop OnFeet(PlayerCharacter pc, out int kind)
         {
             kind = 0;
-            if (pc == null) return null;
-            Prop held = pc.hands != null ? pc.hands.heldProp : null;
+            Prop held = pc != null && pc.hands != null ? pc.hands.heldProp : null;
             int k = Kind(held);
-            if (k != 0) { kind = k; return held; }
+            if (k != 1 && k != 2) return null;
+            kind = k;
+            return held;
+        }
+
+        // The jetpack a player wears: on their back (or in a belt or backpack), else in their hand; null if none.
+        // A pocket comes first: with a jetpack on the back a player may well carry a second one.
+        internal static Prop JetpackOf(PlayerCharacter pc, out bool inHand)
+        {
+            inHand = false;
+            if (pc == null) return null;
             IntPtr me = pc.Pointer;
             for (int i = 0; i < Props.Count; i++)
             {
                 if (Kinds[i] != 3 || Props[i] == null) continue;
                 PlayerCharacter owner = Pocket(Props[i]);
-                if (owner != null && owner.Pointer == me) { kind = 3; return Props[i]; }
+                if (owner != null && owner.Pointer == me) return Props[i];
             }
+            Prop held = pc.hands != null ? pc.hands.heldProp : null;
+            if (Kind(held) == 3) { inHand = true; return held; }
             return null;
         }
 
@@ -162,9 +190,10 @@ namespace WinterWalk
 
         const float BodyHeight = 0.75f;
 
+        // one per player and place: under the feet (skis, a board) and on the back (a jetpack), both at once if need be
         sealed class Wearer
         {
-            public PlayerCharacter pc; public IntPtr id;
+            public PlayerCharacter pc; public IntPtr id; public bool back;
             public int kind; public Prop prop; public GameObject model, flame;
             public Transform anchor;
             public Vector3 last, vel; public float lastT = -1f, accelSince = -1f; public bool burning, self;
@@ -209,6 +238,32 @@ namespace WinterWalk
             w.prop = null; w.kind = 0;
         }
 
+        // One place on one player: draws the gear the prop is, or nothing when prop is null. True when drawn.
+        bool Sync(PlayerCharacter pc, bool self, bool back, Prop prop, int kind)
+        {
+            Wearer w = wearers.Find(x => x.id == pc.Pointer && x.back == back);
+            if (prop == null) { if (w != null) Drop(w); return false; }
+            if (w == null) { w = new Wearer { pc = pc, id = pc.Pointer, back = back }; wearers.Add(w); }
+            w.seen = true; w.self = self;
+            if (w.kind != kind || w.prop == null || w.prop.Pointer != prop.Pointer || w.model == null)
+            {
+                Drop(w);
+                GameObject model = kind == 1 ? ski : kind == 2 ? board : jet;
+                if (model == null) return false;
+                w.kind = kind; w.prop = prop;
+                w.model = Instantiate((UnityEngine.Object)model).Cast<GameObject>();
+                w.model.name = "Other Gear " + kind;
+                w.model.SetActive(true);
+                Transform f = kind == 3 ? w.model.transform.Find("Flame") : null;
+                w.flame = f != null ? f.gameObject : null;
+                if (w.flame != null) w.flame.SetActive(false);
+                w.burning = false;
+                if (!self) GearItems.Show(prop, false);
+                Diag.Event("other gear: a player " + (self ? "(this PC's, for a test) " : "") + "wears " + (kind == 1 ? "skis" : kind == 2 ? "a snowboard" : "a jetpack"));
+            }
+            return true;
+        }
+
         // Who wears what (four times a second)
         void Check(float now)
         {
@@ -225,28 +280,10 @@ namespace WinterWalk
                     if (pc == null) continue;
                     bool self = pc.Pointer == mine;
                     if (self && !TestSelf) continue;
-                    Prop prop = GearItems.Worn(pc, out int kind);
-                    Wearer w = wearers.Find(x => x.id == pc.Pointer);
-                    if (kind == 0) { if (w != null) Drop(w); continue; }
-                    if (w == null) { w = new Wearer { pc = pc, id = pc.Pointer }; wearers.Add(w); }
-                    w.seen = true; w.self = self;
-                    if (w.kind != kind || w.prop == null || w.prop.Pointer != prop.Pointer || w.model == null)
-                    {
-                        Drop(w);
-                        GameObject model = kind == 1 ? ski : kind == 2 ? board : jet;
-                        if (model == null) continue;
-                        w.kind = kind; w.prop = prop;
-                        w.model = Instantiate((UnityEngine.Object)model).Cast<GameObject>();
-                        w.model.name = "Other Gear " + kind;
-                        w.model.SetActive(true);
-                        Transform f = kind == 3 ? w.model.transform.Find("Flame") : null;
-                        w.flame = f != null ? f.gameObject : null;
-                        if (w.flame != null) w.flame.SetActive(false);
-                        w.burning = false;
-                        if (!self) GearItems.Show(prop, false);
-                        Diag.Event("other gear: a player " + (self ? "(this PC's, for a test) " : "") + "wears " + (kind == 1 ? "skis" : kind == 2 ? "a snowboard" : "a jetpack"));
-                    }
-                    drawn++;
+                    Prop feet = GearItems.OnFeet(pc, out int kind);
+                    Prop jetpack = GearItems.JetpackOf(pc, out _);
+                    if (Sync(pc, self, false, feet, kind)) drawn++;
+                    if (Sync(pc, self, true, jetpack, 3)) drawn++;
                 }
             for (int i = wearers.Count - 1; i >= 0; i--)
                 if (!wearers[i].seen || wearers[i].pc == null) { Drop(wearers[i]); wearers.RemoveAt(i); }
