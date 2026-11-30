@@ -28,6 +28,19 @@ float BwmTrodden(float2 xz, float radius)
     float further = max(max(BwmPressed(xz + float2(radius, 0)), BwmPressed(xz - float2(radius, 0))), max(BwmPressed(xz + float2(0, radius)), BwmPressed(xz - float2(0, radius))));
     return max(t, max(nearer * 0.8, further * 0.45)) * fade;
 }
+// How trodden, as a smooth slope across a track's edge (a blur of nine taps out to 'radius'): what is cut away along a
+// track is cut along this, so its edge wanders instead of following the texels in steps
+float BwmTrodSoft(float2 xz, float radius)
+{
+    if (_BwmTrail < 0.5) return 0.0;
+    float fade = 1.0 - smoothstep(_BwmTrailParams.y, _BwmTrailParams.z, length(xz - _WorldSpaceCameraPos.xz));
+    if (fade <= 0.0) return 0.0;
+    float h = radius * 0.5, d = radius * 0.7071;
+    float sum = BwmPressed(xz) * 0.24
+        + (BwmPressed(xz + float2(h, 0)) + BwmPressed(xz - float2(h, 0)) + BwmPressed(xz + float2(0, h)) + BwmPressed(xz - float2(0, h))) * 0.11
+        + (BwmPressed(xz + float2(d, d)) + BwmPressed(xz - float2(d, d)) + BwmPressed(xz + float2(d, -d)) + BwmPressed(xz - float2(d, -d))) * 0.08;
+    return sum * fade;
+}
 // The same at one point only (what stands on one root: a tussock, a stick)
 float BwmTroddenPoint(float2 xz)
 {

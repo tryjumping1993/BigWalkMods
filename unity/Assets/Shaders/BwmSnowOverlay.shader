@@ -147,7 +147,7 @@ Shader "BWM/SnowOverlay"
                 // later than a bush's, and comes back under snowfall
                 float3 weather = BwmCover2At(positionWS);
                 cover *= BwmSnowBreakup(positionWS, viewDistance, saturate(weather.x * (_Cutoff > 0 ? 1.15 : 1.7)));
-                cover = smoothstep(0.38, 0.62, cover + (Noise3(positionWS * 14.0) - 0.5) * 0.2 + (detail.cavity - 0.5) * 0.3 + grainN.x * 0.15);
+                cover = smoothstep(0.28, 0.72, cover + (Noise3(positionWS * 14.0) - 0.5) * 0.2 + (detail.cavity - 0.5) * 0.3 + grainN.x * 0.15);
                 if (cover < 0.01) discard;
 
                 Light sun = BwmSun(positionWS);

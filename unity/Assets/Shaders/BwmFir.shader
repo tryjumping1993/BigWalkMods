@@ -195,7 +195,7 @@ Shader "BWM/Fir"
                     float grain = saturate(1.6 - viewDistance / 45.0);
                     float breakup = Noise3(positionWS * 4.0) * 0.3 + lerp(0.5, Noise3(positionWS * 13.0), grain) * 0.4 + lerp(0.5, Noise3(positionWS * 31.0), grain) * 0.3;
                     breakup = saturate((breakup - 0.5) * 2.1 + 0.5);
-                    float edge = lerp(0.22, 0.05, grain);
+                    float edge = lerp(0.22, 0.12, grain);
                     // (what is left stays longest in the crown, near the trunk, on the boughs' bases: patches anywhere in
                     // the crown read as blobs)
                     float inner = (1.0 - depth) * 0.45;

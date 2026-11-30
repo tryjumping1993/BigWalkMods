@@ -63,7 +63,7 @@ float BwmSnowBreakup(float3 positionWS, float viewDistance, float keep)
     float3 p = positionWS;
     float breakup = BwmCoverNoise(p * 4.0) * 0.3 + lerp(0.5, BwmCoverNoise(p * 13.0), grain) * 0.4 + lerp(0.5, BwmCoverNoise(p * 31.0), grain) * 0.3;
     breakup = saturate((breakup - 0.5) * 2.1 + 0.5);
-    float edge = lerp(0.22, 0.05, grain);
+    float edge = lerp(0.22, 0.12, grain);      // (0.05 until 2026-11-30: near, every patch had a cut-out edge)
     return smoothstep(-edge, edge, breakup - (1.0 - keep) * (1.0 + 2.0 * edge) + edge);
 }
 

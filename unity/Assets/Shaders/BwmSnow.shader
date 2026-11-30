@@ -115,6 +115,14 @@ Shader "BWM/Snow"
         {
             return saturate((value + fine - edge) / max(fwidth(value) * 2.4, 0.035) + 0.5);
         }
+        // The same where snow thins out over what it lies on (bare ground, rock, sand): never narrower than 'width', and
+        // eased at both ends, so the snow goes thin before it stops; 'fine' still breaks the band up into grains. (Every
+        // such edge was a pixel wide until 2026-11-30: the user asked for softer transitions between snow and no snow.)
+        float Feather(float value, float fine, float edge, float width)
+        {
+            float t = saturate((value + fine - edge) / max(fwidth(value) * 2.4, width) + 0.5);
+            return t * t * (3.0 - 2.0 * t);
+        }
         TEXTURE2D(_TrackNormal); SAMPLER(sampler_TrackNormal);
         TEXTURE2D(_TrackHeight); SAMPLER(sampler_TrackHeight);
         TEXTURE2D(_WindNormal); SAMPLER(sampler_WindNormal);
@@ -275,7 +283,9 @@ Shader "BWM/Snow"
                     float texel = _BwmTrailParams.w;
                     float h = TrailHeight(seen);
                     trail = h * trailFade;
-                    trailSlope = float2(h - TrailHeight(seen + float2(texel, 0)), h - TrailHeight(seen + float2(0, texel))) / texel * trailFade;
+                    // (its lean taken across three texels, 19 cm: taken across one, every track's wall was a hard dark line)
+                    float reach = texel * 1.5;
+                    trailSlope = float2(TrailHeight(seen - float2(reach, 0)) - TrailHeight(seen + float2(reach, 0)), TrailHeight(seen - float2(0, reach)) - TrailHeight(seen + float2(0, reach))) / (2.0 * reach) * trailFade;
                 }
                 float walked = smoothstep(0.052, 0.066, -trail);      // a walked trench is deeper than a slid groove
 
@@ -315,7 +325,7 @@ Shader "BWM/Snow"
                 windN.xy *= twS.y; farN.xy *= twS.y; grainN.xy *= saturate(twS.y * 1.5);
                 float ragged = (Noise3(positionWS * 0.13 + 2.0) - 0.5) * 0.26 + (Noise3(positionWS * 0.45) - 0.5) * 0.16 + (Noise3(positionWS * 1.9) - 0.5) * 0.07;
                 // (the snow's own relief and the crust map's grain shape the edge up close)
-                float rock = 1.0 - Crisp(ground.y + ragged, (windH.g - 0.5) * 0.1 + grainN.y * 0.06, _RockLine);
+                float rock = 1.0 - Feather(ground.y + ragged, (windH.g - 0.5) * 0.1 + grainN.y * 0.06, _RockLine, 0.075);
                 float strata = Noise3(positionWS * float3(0.11, 0.3, 0.11)) * 0.7 + Noise3(positionWS * 0.5 + 7.0) * 0.3;      // beds lying flat, as rock does
                 // granite: the texture projected from all three sides, blended by how much the face looks each way
                 // (one projection stretches on faces between them)
@@ -348,14 +358,14 @@ Shader "BWM/Snow"
                 float thin = 1.0 - smoothstep(4.0, 50.0, cov.x), buried = smoothstep(8.0, 60.0, cov.y), holds = smoothstep(5.0, 40.0, cov.x);
                 float groundIn = max(i.ground.x * (1.0 - buried), thin);
                 // snow caught on the rock's flatter parts, in patches with an edge (a soft dusting reads as a smear)
-                float caught = Crisp(strata * 0.6 + Noise3(positionWS * 1.3 + 3.0) * 0.25 + Noise3(positionWS * 4.1) * 0.15, grainN.x * 0.08, 0.54);
+                float caught = Feather(strata * 0.6 + Noise3(positionWS * 1.3 + 3.0) * 0.25 + Noise3(positionWS * 4.1) * 0.15, grainN.x * 0.08, 0.54, 0.09);
                 // ...and lying whole on whatever is not steep: snow under about 40 degrees, bare rock over about 52, a broken
                 // edge between (an even speckle over every face read as noise, not as snow on a mountain)
                 // (a crisp, ragged edge: a soft blend from 40 to 52 degrees read as blurred patches)
-                float lying = Crisp(ground.y + (Noise3(positionWS * 0.45 + 9.0) - 0.5) * 0.16 + (Noise3(positionWS * 2.3) - 0.5) * 0.07, (Noise3(positionWS * 6.0) - 0.5) * 0.03, 0.685);
+                float lying = Feather(ground.y + (Noise3(positionWS * 0.45 + 9.0) - 0.5) * 0.16 + (Noise3(positionWS * 2.3) - 0.5) * 0.07, (Noise3(positionWS * 6.0) - 0.5) * 0.05 + grainN.x * 0.03, 0.685, 0.07);
                 // ...and in the gullies and couloirs, where it slides and collects: long tongues of snow down the rock
                 // with ragged edges (the mesh's vertex alpha is low in a hollow, at a larger scale on steep ground)
-                float gully = Crisp(saturate((0.47 - i.form) * 5.0) + (Noise3(positionWS * 0.35 + 5.0) - 0.5) * 0.35 + (Noise3(positionWS * 1.7) - 0.5) * 0.12, grainN.x * 0.05, 0.5);
+                float gully = Feather(saturate((0.47 - i.form) * 5.0) + (Noise3(positionWS * 0.35 + 5.0) - 0.5) * 0.35 + (Noise3(positionWS * 1.7) - 0.5) * 0.12, grainN.x * 0.05, 0.5, 0.11);
                 // (no drawn ledge streaks: they read as paths painted across the rock; the ledges are the cliff bands' own)
                 rockColor = lerp(rockColor, _Color.rgb * 0.92, max(max(lying * 0.95, gully * 0.92), saturate((ground.y - 0.45) * 2.5) * caught * 0.1) * holds);
 
@@ -367,7 +377,7 @@ Shader "BWM/Snow"
                 // (in a thaw the snow under the firs goes first: their litter shows through round the trunks, tree wells that
                 // fill again in the next snowfall)
                 groundIn = max(groundIn, smoothstep(0.25, 0.7, i.under.x + (patchy - 0.5) * 0.4) * agedRaw * 0.95 * (1.0 - buried));
-                float bare = Crisp(groundIn * 0.85 + (patchy - 0.5) * 0.5, (0.5 - windH.g) * 0.35 + grainN.x * 0.2, 0.65) * (1.0 - path * 0.45);
+                float bare = Feather(groundIn * 0.85 + (patchy - 0.5) * 0.5, (0.5 - windH.g) * 0.35 + grainN.x * 0.2, 0.65, 0.15) * (1.0 - path * 0.45);
                 float sand = smoothstep(0.3, 0.6, i.ground.y + (patchy - 0.5) * 0.25) * (1.0 - buried * 0.85);
                 // No snow at the waterline or under it: the sea keeps a ragged band of rock wet and bare (sand, in the
                 // bays), and the seabed below is rock, darker the deeper it lies
@@ -410,12 +420,12 @@ Shader "BWM/Snow"
                 // its height, read from its brightness: snow lies in the low parts first and the high parts show through
                 float groundHeight = dot(lerp(lerp(heathTex, gravelTex, scoured), litterTex, underTrees), float3(0.33, 0.34, 0.33)) * 2.2 - 0.5;
                 // the edge of thin snow follows that ground: tussock tops and stones come through first
-                if (_GameGround > 0.5) bare = Crisp(groundIn * 0.85 + (patchy - 0.5) * 0.4 + (groundHeight - 0.45) * 0.3, (0.5 - windH.g) * 0.25 + grainN.x * 0.12, 0.65) * (1.0 - path * 0.45);
+                if (_GameGround > 0.5) bare = Feather(groundIn * 0.85 + (patchy - 0.5) * 0.4 + (groundHeight - 0.45) * 0.3, (0.5 - windH.g) * 0.25 + grainN.x * 0.12, 0.65, 0.15) * (1.0 - path * 0.45);
                 float3 scree = bareRock * (0.7 + 0.55 * step(0.5, ValueNoise(positionWS.xz * 7.0 + 2.0))) * (0.85 + 0.3 * ValueNoise(positionWS.xz * 23.0));
                 heath = lerp(lerp(heath, scree, Crisp(i.under.y, (patchy - 0.5) * 0.5, 0.5)), litter, underTrees);
                 float3 bareColor = lerp(heath, bareRock, max(smoothstep(0.93, 0.8, ground.y), smoothstep(30.0, 46.0, positionWS.y)) * (1.0 - smoothstep(0.3, 0.6, i.under.x)));
                 // snow left in the low parts of the ground (between tussocks, in the hollows of the litter), with an edge
-                float pockets = Crisp(0.62 - groundHeight * 0.55 + (patchy - 0.5) * 0.35, windH.g * 0.2, 0.55) * (_GameGround > 0.5 ? 1.0 : 0.0);
+                float pockets = Feather(0.62 - groundHeight * 0.55 + (patchy - 0.5) * 0.35, windH.g * 0.2, 0.55, 0.12) * (_GameGround > 0.5 ? 1.0 : 0.0);
                 bareColor = lerp(bareColor, _Color.rgb * 0.92, max(pockets * 0.9, (_GameGround > 0.5 ? 0.04 : 0.12) + (_GameGround > 0.5 ? 0.06 : 0.22) * Noise3(positionWS * 5.0)) * lerp(0.2, 1.0, holds));      // and a thin frost over all of it (gone with the snow)
                 bareColor *= lerp(1.0, 0.62, cov.z);      // thawing ground is wet and dark
                 float wet = 1.0 - smoothstep(0.15, 0.9, positionWS.y);
@@ -425,7 +435,7 @@ Shader "BWM/Snow"
                 float3 sandColor = _SandColor.rgb * sandTex * 1.5 * lerp(1.0, 0.62, wet) * lerp(0.92, 1.06, windH.g);
                 if (_GameGround > 0.5)      // the game's own beach sand, at its size, wetter and darker towards the water
                     sandColor = SAMPLE_TEXTURE2D(_SandTex, sampler_SandTex, positionWS.xz * _SandTiling).rgb * lerp(1.0, 0.6, wet) * lerp(0.95, 1.03, windH.g);
-                sandColor = lerp(sandColor, _Color.rgb * 0.95, Crisp(patchy + (positionWS.y - 1.2) * 0.25, windH.g * 0.3 + grainN.x * 0.1, 0.72) * (1.0 - wet) * 0.9);
+                sandColor = lerp(sandColor, _Color.rgb * 0.95, Feather(patchy + (positionWS.y - 1.2) * 0.25, windH.g * 0.3 + grainN.x * 0.1, 0.72, 0.12) * (1.0 - wet) * 0.9);
                 sandColor = lerp(sandColor, float3(0.84, 0.93, 0.98), iceRim * 0.9);
                 float3 earth = lerp(bareColor, sandColor, sand);
                 float earthy = saturate(max(bare, sand));
