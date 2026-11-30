@@ -20,7 +20,8 @@
 //
 // Tests (the companion): get?path=WinterWalk.SnowTrails.SyncState ; set ...TestCheckpoint=true (write now) ;
 // set ...TestPeer=true (the host streams to itself through Mirror's local connection, into a copy, and compares the copy
-// with its own blocks when caught up: get ...RoundTrip).
+// with its own blocks when caught up: get ...RoundTrip) ; set ...TestPeerStay=true first and the copy stays, gets each
+// block a walk changes once it settles (SettleSeconds, MostHold) and is compared again after: tools/snow/synctest.py.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -46,6 +47,15 @@ namespace WinterWalk
         public static float ClimateEvery = 5f;
         public static float HoldAfterHello = 3f;
         public static float ReplayOverlap = 2f;
+        // A block that changes goes to friends once nobody has changed it for SettleSeconds, or MostHold after its first
+        // change if it keeps changing (0: at once, as until 2026-11-30, when a walked block was sent again on every
+        // step: a friend received 104,818 blocks for 3,459 in a 55 minute walk). Joiners still get every block at once.
+        public static float SettleSeconds = 3f;
+        public static float MostHold = 20f;
+        public static bool TestPeerStay;                  // for tests: the host's test copy stays after catching up, so a walk's sending can be counted
+        public static int ChangedCalls, Settled;
+        public static int ChangedDistinct => changedSince.Count;
+        static readonly HashSet<long> changedSince = new HashSet<long>();
         public static string SyncState = "no walk";
         public static string SaveState = "nothing saved";
         public static string RoundTrip = "";
@@ -59,6 +69,10 @@ namespace WinterWalk
         static volatile bool gameSaved;                   // the game saved (its own hook): checkpoint on the next frame
         static string deletedUid;                         // the game deleted this save
         readonly HashSet<long> saveDirty = new HashSet<long>();
+        readonly Dictionary<long, float> lastChange = new Dictionary<long, float>(), firstChange = new Dictionary<long, float>();
+        readonly List<long> settledKeys = new List<long>();
+        float nextSettle;
+        bool sumDue;
         SaveFile saveFile;                                // the current save's blocks as written (owned by the worker once made)
 
         // ---- the walk ----
@@ -101,7 +115,7 @@ namespace WinterWalk
                 SnowClimate.Reset();
                 session = now; uid = u; sessionStart = Time.unscaledTime;
                 SnowClimate.Paused = session == null;
-                peers.Clear(); Peers = 0; helloSent = false; helloTries = 0; gotClimate = false; replayLog.Clear(); ghost.Clear();
+                peers.Clear(); Peers = 0; lastChange.Clear(); firstChange.Clear(); helloSent = false; helloTries = 0; gotClimate = false; replayLog.Clear(); ghost.Clear();
                 BytesSent = BytesReceived = 0; BlocksSent = BlocksReceived = 0;
                 nextHandlers = 0f; nextCheckpoint = Time.unscaledTime + CheckpointEvery;
                 Plugin.L.LogInfo("Winter Walk: snow tracks for " + (session == null ? "no walk" : Hosting ? "this host's save " + uid : "a friend's walk"));
@@ -136,13 +150,34 @@ namespace WinterWalk
             snowCollider.Clear();
         }
 
-        // A block changed here (the host's record: to be saved, and sent to every friend)
+        // A block changed here (the host's record: to be saved, and sent to every friend once it has settled)
         void Changed(int bx, int bz)
         {
             if (!Hosting) return;
             long key = Key(bx, bz);
             saveDirty.Add(key);
-            foreach (Peer peer in peers.Values) peer.pending.Add(key);
+            ChangedCalls++; changedSince.Add(key);
+            if (peers.Count == 0) return;
+            if (SettleSeconds <= 0f) { foreach (Peer peer in peers.Values) peer.pending.Add(key); return; }
+            float now = Time.unscaledTime;
+            lastChange[key] = now;
+            if (!firstChange.ContainsKey(key)) firstChange[key] = now;
+        }
+
+        // The changed blocks nobody has touched for a while (or that have kept changing too long) go to every friend
+        void Settle(float now)
+        {
+            if (lastChange.Count == 0 || now < nextSettle) return;
+            nextSettle = now + 0.25f;
+            settledKeys.Clear();
+            foreach (var kv in lastChange)
+                if (now - kv.Value >= SettleSeconds || now - firstChange[kv.Key] >= MostHold) settledKeys.Add(kv.Key);
+            foreach (long key in settledKeys)
+            {
+                lastChange.Remove(key); firstChange.Remove(key);
+                foreach (Peer peer in peers.Values) { peer.pending.Add(key); if (peer.self) sumDue = true; }
+                Settled++;
+            }
         }
 
         // ---- a block as bytes: its relief rows, then its net0 rows (pass ids are this PC's own: not kept) ----
@@ -487,7 +522,7 @@ namespace WinterWalk
             var peer = new Peer { conn = conn, id = conn.connectionId, self = self, hello = Time.unscaledTime, name = self ? "this PC (test)" : NameOf(conn) };
             foreach (var kv in AllBlocks()) peer.pending.Add(kv.Key);
             peers[peer.id] = peer; Peers = peers.Count;
-            if (self) ghost.Clear();
+            if (self) { ghost.Clear(); changedSince.Clear(); ChangedCalls = 0; Settled = 0; BlocksSent = 0; }
             SendClimate(peer);
             Plugin.L.LogInfo("Winter Walk: " + peer.name + " has the snow's protocol: sending them the snowpack and " + peer.pending.Count + " blocks of tracks");
         }
@@ -552,6 +587,7 @@ namespace WinterWalk
                 if (local != null) AddPeer(local, true); else RoundTrip = "no local connection to test with";
             }
 
+            Settle(now);
             List<int> gone = null;
             foreach (Peer peer in peers.Values)
             {
@@ -562,6 +598,7 @@ namespace WinterWalk
                 if (peer.pending.Count == 0)
                 {
                     if (!peer.caughtUp) { peer.caughtUp = true; SendSum(peer); }
+                    else if (peer.self && sumDue && lastChange.Count == 0) { sumDue = false; SendSum(peer); }      // (the test copy compared again after a walk)
                     continue;
                 }
                 if (peer.credit < ChunkBytes) continue;
@@ -570,10 +607,11 @@ namespace WinterWalk
             }
             if (gone != null) foreach (int id in gone) { Plugin.L.LogInfo("Winter Walk: " + peers[id].name + " left (" + (peers[id].bytes / 1024) + " KB of snow sent)"); peers.Remove(id); }
             Peers = peers.Count;
+            if (Peers == 0 && lastChange.Count > 0) { lastChange.Clear(); firstChange.Clear(); }
 
             if (!tell) return;
-            string ps = "";
-            foreach (Peer peer in peers.Values) ps += "; " + peer.name + (peer.caughtUp ? " caught up" : " " + peer.pending.Count + " blocks to go") + " (" + (peer.bytes / 1024) + " KB)";
+            string ps = lastChange.Count > 0 ? "; " + lastChange.Count + " settling" : "";
+            foreach (Peer peer in peers.Values) ps += "; " + peer.name + (peer.caughtUp ? " caught up" : " " + peer.pending.Count + " blocks to go") + " (" + (peer.bytes / 1024) + " KB, " + peer.blocks + " blocks)";
             SyncState = "host of " + uid + ": " + Blocks + " blocks (" + (Blocks * 4.2f / 1024f).ToString("0.0") + " MB), " + saveDirty.Count + " unsaved; " + SaveState + ps;
         }
 
@@ -744,7 +782,7 @@ namespace WinterWalk
                     if (test)
                     {
                         RoundTrip = "the test copy is " + said + "; " + BlocksReceived + " blocks received, " + (BytesReceived / 1024) + " KB";
-                        peers.Remove(NetworkServer.localConnection != null ? NetworkServer.localConnection.connectionId : -1); Peers = peers.Count;
+                        if (!TestPeerStay) { peers.Remove(NetworkServer.localConnection != null ? NetworkServer.localConnection.connectionId : -1); Peers = peers.Count; }
                         Plugin.L.LogInfo("Winter Walk: " + RoundTrip);
                     }
                     else Plugin.L.LogInfo("Winter Walk: every block of the host's snow has arrived; this PC's is " + said + " (they differ a little where this PC saw a walker differently)");
