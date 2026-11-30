@@ -49,6 +49,11 @@ float3 BwmCover2At(float3 positionWS)
     return float3(c.r, c.g * 1.5, c.b);
 }
 
+// How old the snow's surface is, 0..1, from the surface snow (BwmCover2At(...).x): fresh at the authored winter (0.92)
+// and after any snowfall, old within minutes of sunshine, as the firs unload. The pack under it takes hours to go; its
+// surface goes from wind-carved powder to wet, cupped, greyer corn snow in that time (BWM/Snow, BWM/Snowy).
+float BwmSnowAge(float surface) { return saturate((0.85 - surface) / 0.6); }
+
 // A surface's snow broken up as it goes: 'keep' 1 all of it, 0 none, between in small ragged patches (fine and
 // hard-edged near, where the grain is over a pixel; just thinner far off). The same rule as the firs' (BWM/Fir).
 float BwmSnowBreakup(float3 positionWS, float viewDistance, float keep)

@@ -8,7 +8,10 @@
 // works the same rule out for the firs near the camera, and where a bough lets go drops its snow from there: lumps that
 // fall, burst where they land and lie a while, with powder off the bough; and in a thaw, drops of meltwater.
 // A player who brushes through a fir's low boughs (any player this PC sees) knocks their snow off: it falls round them,
-// and those boughs hold none (the shader is told: _BwmBrushA/B) until snowfall loads them again.
+// and those boughs hold none (the shader is told: _BwmBrushA/B) until snowfall loads them again. Fallen lumps melt away
+// within seconds in a thaw (a while in cold air), sink under new snow, and burst when anyone steps on them. Every lump
+// and every drop leaves its pit in the snow where it lands (SnowTrails.Pit): kept, weathered and shared as tracks are, so
+// the snow under a fir that unloads is pocked, and the next snowfall smooths it again.
 // The firs come from the island's dressing list and their sprays from WinterIsle.boughs (both written by the island's
 // build); the lumps' meshes are in the island's pack ("Snow Effects"). Config SnowEffectsQuality 0 draws the crowns'
 // snow but drops nothing.
@@ -50,7 +53,7 @@ namespace WinterWalk
         public static string State = "not started";
         public static string Last = "";             // the last drop (tests)
         public static string LastLanded = "";       // where the last lump landed (tests)
-        public static int Drops, Landed, Drips;
+        public static int Drops, Landed, Drips, Trodden;
 
         // ---- the firs and their sprays ----
         struct Fir
@@ -194,6 +197,16 @@ namespace WinterWalk
                 if (pc == null) continue;
                 Vector3 p = pc.transform.position;
                 float feet = p.y - 0.75f;
+                // a lump stepped on bursts
+                for (int k = lying.Count - 1; k >= 0; k--)
+                {
+                    Lump l = lying[k];
+                    float lx = l.x - p.x, lz = l.z - p.z, reachFeet = 0.35f + l.size * 0.5f;
+                    if (lx * lx + lz * lz > reachFeet * reachFeet || Math.Abs(l.y - feet) > 0.8f) continue;
+                    SnowEffects.Puff(new Vector3(l.x, l.y, l.z), 0.12f + 0.4f * l.size);
+                    lying.RemoveAt(k);
+                    Trodden++;
+                }
                 int i0 = (int)Math.Floor((p.x - 6f) / Square), i1 = (int)Math.Floor((p.x + 6f) / Square);
                 int j0 = (int)Math.Floor((p.z - 6f) / Square), j1 = (int)Math.Floor((p.z + 6f) / Square);
                 for (int j = j0; j <= j1; j++)
@@ -298,6 +311,8 @@ namespace WinterWalk
         {
             public float x, y, z, vx, vy, vz, size, ground, spin, turn, tip, until;
             public bool powder;
+            public float lie;                  // how long it lies, once landed (s)
+            public Collider landed;            // what it falls on (a lump of snow or a drop on the island's snow leaves a pit: SnowTrails.Pit)
             public float breakAt;              // the height it breaks in two at (0: it holds together)
         }
         readonly List<Lump> falling = new List<Lump>(), lying = new List<Lump>(), drips = new List<Lump>(), waiting = new List<Lump>();
@@ -417,7 +432,7 @@ namespace WinterWalk
                 State = (loadState == 2 ? firs.Length + " firs" : loadState == 3 ? "the firs would not read: " + loadError : "reading the firs") + (bound || !isle ? "" : ", no lumps in the island's pack")
                     + "; crowns " + nowLoad[1].ToString("0.00") + " low and sunny (" + (change[1] * 60f).ToString("+0.00;-0.00;0") + " a minute), " + nowLoad[SnowClimate.Canopies - 2].ToString("0.00") + " high up"
                     + "; " + Brushes + " brushed (" + brushes.Count + " loading again)"
-                    + "; " + Drops + " drops, " + falling.Count + " falling, " + lying.Count + " lying, " + Landed + " landed; " + Drips + " drips (" + drips.Count + " now); " + near.Count + " firs near; quality " + q;
+                    + "; " + Drops + " drops, " + falling.Count + " falling, " + lying.Count + " lying, " + Landed + " landed, " + Trodden + " trodden, " + SnowTrails.Pits + " pits in the snow; " + Drips + " drips (" + drips.Count + " now); " + near.Count + " firs near; quality " + q;
             }
             catch (Exception e)
             {
@@ -575,7 +590,17 @@ namespace WinterWalk
                 float x = t.x + t.scale * (t.xx * s.x * reach + t.xy * s.y + t.xz * s.z * reach);
                 float y = t.y + t.scale * (t.yx * s.x * reach + t.yy * s.y + t.yz * s.z * reach) - 0.12f * s.length * t.scale;
                 float z = t.z + t.scale * (t.zx * s.x * reach + t.zy * s.y + t.zz * s.z * reach);
-                drips.Add(new Lump { x = x, y = y, z = z, size = Rand(0.7f, 1.2f), ground = t.y - 0.4f });
+                var drop = new Lump { x = x, y = y, z = z, size = Rand(0.7f, 1.2f), ground = t.y - 0.4f };
+                try
+                {
+                    if (Physics.Raycast(new Vector3(x, y - 0.2f, z), Vector3.down, out RaycastHit hit, 20f, ~((1 << 11) | (1 << 15)), QueryTriggerInteraction.Ignore) && hit.collider != null)
+                    {
+                        drop.ground = hit.point.y;
+                        drop.landed = hit.collider;
+                    }
+                }
+                catch (Exception) { }
+                drips.Add(drop);
                 Drips++;
                 dripDue -= 1f;
             }
@@ -591,7 +616,10 @@ namespace WinterWalk
                 try
                 {
                     if (Physics.Raycast(new Vector3(l.x, l.y - 0.4f, l.z), Vector3.down, out RaycastHit hit, 40f, ~((1 << 11) | (1 << 15)), QueryTriggerInteraction.Ignore) && hit.collider != null)
+                    {
                         l.ground = hit.point.y;
+                        l.landed = hit.collider;
+                    }
                 }
                 catch (Exception) { }
                 falling.Add(l);
@@ -623,19 +651,33 @@ namespace WinterWalk
                 Landed++;
                 LastLanded = l.x.ToString("0.00") + ", " + l.ground.ToString("0.00") + ", " + l.z.ToString("0.00") + ", " + l.size.ToString("0.00") + " m across";
                 SnowEffects.Puff(new Vector3(l.x, l.ground + 0.08f, l.z), 0.14f + 0.55f * l.size);
+                // the pit it makes in the snow, with a little rim, the bigger the deeper
+                SnowTrails.Pit(l.x, l.z, 0.3f * l.size, 0.55f * l.size + 0.05f, 20f + 70f * l.size, 8f + 25f * l.size, l.landed);
                 l.y = l.ground + l.size * 0.08f;
-                l.until = now + LieSeconds * Rand(0.7f, 1.3f);
+                // (in a thaw a lump of snow on the ground is gone in seconds: it melts into the old snow round it)
+                float thaw = Math.Max(SnowClimate.WetAt(l.x, l.z), Math.Max(0f, Math.Min(1f, -change[SnowClimate.CrownBandAt(l.x, l.z)] * 350f)));
+                l.lie = LieSeconds * Rand(0.7f, 1.3f) * (1f - 0.75f * thaw);
+                l.until = now + l.lie;
                 l.tip = 0f;
                 if (lying.Count >= MostLying) lying.RemoveAt(0);
                 lying.Add(l);
             }
             for (int i = lying.Count - 1; i >= 0; i--) if (now >= lying[i].until) lying.RemoveAt(i);
+            // new snow buries what lies on the snow
+            float burying = SnowClimate.Snowing * dt * 0.02f;
+            if (burying > 0f) for (int i = 0; i < lying.Count; i++) { Lump l = lying[i]; l.y -= burying; lying[i] = l; }
             for (int i = drips.Count - 1; i >= 0; i--)
             {
                 Lump l = drips[i];
                 l.vy = Math.Max(-7f, l.vy - 9.81f * dt);
                 l.y += l.vy * dt;
-                if (l.y < l.ground) { drips.RemoveAt(i); continue; }
+                if (l.y < l.ground)
+                {
+                    // a drop pocks the snow along the drip line (most of the snow under a fir in a thaw is pocked so)
+                    SnowTrails.Pit(l.x, l.z, 0.025f, 0.06f, 12f, 3f, l.landed);
+                    drips.RemoveAt(i);
+                    continue;
+                }
                 drips[i] = l;
             }
         }
@@ -663,7 +705,7 @@ namespace WinterWalk
             foreach (Lump l in lying)
             {
                 if (n >= 512) break;
-                float left = Math.Min(1f, (l.until - now) / 7f);      // (the last seconds: it sinks into the snow)
+                float left = Math.Min(1f, (l.until - now) / Math.Max(1f, Math.Min(7f, l.lie * 0.6f)));      // (it sinks into the snow as it goes: over its last seven seconds, or most of a thaw's short lie)
                 float s = l.size * (0.45f + 0.55f * left);
                 lumpMatrices[n++] = Placed(l.x, l.y - (1f - left) * l.size * 0.2f, l.z, l.turn, 0f, s * 1.15f, s * 0.42f * left + 0.01f, s);
             }

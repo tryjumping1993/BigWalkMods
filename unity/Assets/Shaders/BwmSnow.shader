@@ -342,6 +342,9 @@ Shader "BWM/Snow"
                 // The snowpack as it is now (BwmCover.hlsl): thinner than the authored winter's least (about 60 mm, at the
                 // shore) the ground shows through, fresh snow buries the heath again, and bare ground is wet while it thaws
                 float3 cov = BwmCoverAt(positionWS);
+                // ...and the age of its surface (BwmCover.hlsl: old within minutes of sunshine, fresh after any snowfall)
+                float3 onThings = BwmCover2At(positionWS);
+                float agedRaw = BwmSnowAge(onThings.x);
                 float thin = 1.0 - smoothstep(4.0, 50.0, cov.x), buried = smoothstep(8.0, 60.0, cov.y), holds = smoothstep(5.0, 40.0, cov.x);
                 float groundIn = max(i.ground.x * (1.0 - buried), thin);
                 // snow caught on the rock's flatter parts, in patches with an edge (a soft dusting reads as a smear)
@@ -361,6 +364,9 @@ Shader "BWM/Snow"
                 // (three sizes of patch, so a bare place is a scatter of small ones with a ragged edge, not one blob)
                 float patchy = Noise3(positionWS * 0.21) * 0.42 + Noise3(positionWS * 0.9 + 5.0) * 0.33 + Noise3(positionWS * 2.9 + 3.7) * 0.25;
                 // where the snow is thin the ground shows first in the troughs between the wind's ridges
+                // (in a thaw the snow under the firs goes first: their litter shows through round the trunks, tree wells that
+                // fill again in the next snowfall)
+                groundIn = max(groundIn, smoothstep(0.25, 0.7, i.under.x + (patchy - 0.5) * 0.4) * agedRaw * 0.95 * (1.0 - buried));
                 float bare = Crisp(groundIn * 0.85 + (patchy - 0.5) * 0.5, (0.5 - windH.g) * 0.35 + grainN.x * 0.2, 0.65) * (1.0 - path * 0.45);
                 float sand = smoothstep(0.3, 0.6, i.ground.y + (patchy - 0.5) * 0.25) * (1.0 - buried * 0.85);
                 // No snow at the waterline or under it: the sea keeps a ragged band of rock wet and bare (sand, in the
@@ -431,6 +437,13 @@ Shader "BWM/Snow"
                 float calm = lerp(0.55, 1.15, ValueNoise(positionWS.xz * 0.021 + 13.0));
                 float pressed = smoothstep(0.008, 0.03, -trail), bank = smoothstep(0.004, 0.02, trail) * snowy;
                 float relief = (1.0 - path * 0.85) * (1.0 - pressed * 0.8) * (1.0 - icy * 0.92) * snowy;
+                // The snow's surface as the weather leaves it (BwmCover.hlsl): in sunshine fresh, wind-carved powder turns to
+                // old, wet corn snow within minutes, as the firs unload, though the pack under it takes hours to go: the
+                // wind's ripples melt down, sun cups open in it, it greys and gathers grit, and glistens; new snow puts the
+                // powder back. (The user, of a thaw, 2026-11-30: the ground's "mounds of snow ... do not change much with
+                // the melting cycle".)
+                float aged = agedRaw * snowy * (1.0 - icy);
+                relief *= 1.0 - 0.55 * aged;
                 // groomed piste (a negative 'under.x'): the wind's relief rolled flat, and corduroy running down the fall line
                 float groomed = saturate(-i.under.x) * snowy;
                 relief *= 1.0 - groomed * 0.92;      // (rolled smooth: wind ripples inside the poles contradicted the grooming)
@@ -444,8 +457,21 @@ Shader "BWM/Snow"
                     + _WindStrength * calm * (windN.xy + farN.xy * 0.5)
                     + _GrainStrength * grainN.xy * grainFade;
                 tilt += grainN.xy * bank * 1.5;      // the heaped banks are loose and lumpy
+                float2 cupTilt = 0.0;
+                float cupHollow = 0.0;
+                if (aged > 0.01 && viewDistance < 90.0)
+                {
+                    // sun cups: shallow hollows a third of a metre across with sharp rims between, worn into old snow
+                    float2 q = positionWS.xz * 2.7;
+                    float c0 = ValueNoise(q) * 0.65 + ValueNoise(q * 2.3 + 17.0) * 0.35;
+                    float cx = ValueNoise(q + float2(0.08, 0)) * 0.65 + ValueNoise((q + float2(0.08, 0)) * 2.3 + 17.0) * 0.35;
+                    float cz = ValueNoise(q + float2(0, 0.08)) * 0.65 + ValueNoise((q + float2(0, 0.08)) * 2.3 + 17.0) * 0.35;
+                    float2 cup = float2(abs(cx - 0.5) - abs(c0 - 0.5), abs(cz - 0.5) - abs(c0 - 0.5)) / 0.08;
+                    cupTilt = cup * 0.3 * aged * (1.0 - path) * (1.0 - pressed) * saturate(1.0 - viewDistance / 90.0);      // (the height is -|c - 0.5|: smooth hollows, sharp rims)
+                    cupHollow = saturate(abs(c0 - 0.5) / 0.28) * aged * (1.0 - path) * saturate(1.0 - viewDistance / 90.0);
+                }
                 float3 n = normalize(ground + float3(tilt.x, 0, tilt.y) * relief + sideTilt * (_WindStrength * calm * relief) + float3(windN.x + grainN.x * grainFade, 0, windN.y + grainN.y * grainFade) * (sand * 0.45)
-                    + float3(trackN.x, 0, trackN.y) * (path * snowy) + float3(trailSlope.x, 0, trailSlope.y) * snowy + acrossFall * (cord * 0.4));
+                    + float3(trackN.x, 0, trackN.y) * (path * snowy) + float3(trailSlope.x, 0, trailSlope.y) * snowy + acrossFall * (cord * 0.4) + float3(cupTilt.x, 0, cupTilt.y));
                 // the bare ground's own relief (the game's normal maps, laid from above: x along the world's x, y along z)
                 if (_GameGround > 0.5 && earthy > 0.01)
                 {
@@ -464,6 +490,9 @@ Shader "BWM/Snow"
                 float3 shade = BwmSnowShade(_ShadeColor.rgb, ambient);
                 float3 snowAlbedo = BwmSnowAlbedo(_Color.rgb, positionWS, windH.g, windH.b);
                 snowAlbedo = lerp(snowAlbedo, float3(0.56, 0.73, 0.87) * (0.9 + 0.1 * ValueNoise(positionWS.xz * 1.7)), icy * 0.85);
+                // old snow: a little greyer and warmer, with grit and needles in it (more under the trees)
+                float grit = smoothstep(0.8, 0.93, ValueNoise(positionWS.xz * 23.0)) * 0.5 + smoothstep(0.84, 0.96, ValueNoise(positionWS.xz * 61.0 + 9.0)) * 0.5;
+                snowAlbedo *= lerp(float3(1, 1, 1), float3(0.88, 0.875, 0.86) * (1.0 - grit * (0.22 + 0.4 * underTrees) * saturate(1.0 - viewDistance / 40.0)) * (1.0 - 0.1 * cupHollow), aged);
                 // trodden snow: packed and a little greyer, each print bluer and darker than the snow round it
                 float3 pathAlbedo = _PathColor.rgb * (0.94 + 0.06 * ValueNoise(positionWS.xz * 1.3)) * lerp(float3(0.82, 0.87, 0.97), float3(1.0, 1.0, 1.0), smoothstep(0.15, 0.5, trackCavity));
                 float3 snowColor = lerp(lerp(lerp(snowAlbedo, pathAlbedo, path), earth, earthy), rockColor, rock);
@@ -484,7 +513,7 @@ Shader "BWM/Snow"
                 float hollow = saturate((0.5 - i.form) * 2.0), crest = saturate((i.form - 0.5) * 2.0);
                 color *= lerp(float3(1, 1, 1), float3(0.80, 0.87, 0.98), hollow * (1.0 - rock)) * (1.0 + crest * 0.07);
                 // snow that is melting glistens and greys a little, however deep it lies (BwmCover.hlsl: the snow's wetness)
-                float wetSnow = BwmCover2At(positionWS).z * (1.0 - rock) * (1.0 - earthy) * (1.0 - path * 0.5);
+                float wetSnow = max(onThings.z, aged * 0.6) * (1.0 - rock) * (1.0 - earthy) * (1.0 - path * 0.5);
                 color = color * (1.0 - 0.06 * wetSnow) + BwmWetGlint(n, v, sun.direction, sun.color, sun.shadowAttenuation, wetSnow);
 
                 // Lamps
@@ -508,7 +537,7 @@ Shader "BWM/Snow"
                 float snowOnly = (1.0 - path * 0.5) * (1.0 - rock) * (1.0 - earthy);
                 color += BwmSnowSheen(n, v, sun.direction, saturate(windH.b + icy * 3.0)) * snowOnly * sun.color * sun.shadowAttenuation;
                 color += BwmSnowGlints(positionWS, n, v, sun.direction, viewDistance, _SparkleScale, _SparkleAmount, _SparkleDistance)
-                    * (1.0 - path) * (1.0 - rock) * (1.0 - earthy) * (1.0 - icy) * sun.color * sun.shadowAttenuation;
+                    * (1.0 - path) * (1.0 - rock) * (1.0 - earthy) * (1.0 - icy) * (1.0 - 0.6 * aged) * sun.color * sun.shadowAttenuation;      // (fresh powder sparkles; old snow glistens instead)
 
                 color += pow(1.0 - saturate(dot(n, v)), 4.0) * _Rim * (ambient + 0.1 * BwmDaylight()) * (1.0 - earthy);
                 if (_BwmNight > 0.001 && _GlowBox.z > 0.0)

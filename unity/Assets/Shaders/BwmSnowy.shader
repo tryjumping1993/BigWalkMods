@@ -3,8 +3,8 @@
 // the sky, the whiter it is, with a ragged edge so the snow line is not a ruler line. Shadows go blue, as on
 // the snow ground, so the whole island shares one light. Lit by the sun (with shadows) and by lamps; casts shadows.
 // The snow on it comes and goes with the weather (since 2026-11-30): it thins in patches and goes in a thaw as the firs'
-// does, and new snow lies on steeper faces too (BwmCover.hlsl); not on things made of snow (a snow line below 0) or with
-// _Surface 0. Drifts (_Drift) sink as they melt, stand taller after storms and part where walkers go through them;
+// does, and turns old (greyer, wet) as the ground's does (BwmCover.hlsl); it thins on neither things made of snow (a snow
+// line below 0) nor _Surface 0. Drifts (_Drift) sink as they melt, stand taller after storms and part where walkers go through them;
 // scatter (_Bury) is buried by new snow and flattened in tracks.
 Shader "BWM/Snowy"
 {
@@ -203,9 +203,7 @@ Shader "BWM/Snowy"
                 float ragged = (Noise3(positionWS * 3.1) - 0.5) * _SnowNoise + (detail.cavity - 0.5) * 0.2 * _SnowNoise;
                 // (a vertex colour with no alpha is a face under cover, which takes no snow: a coach's floor and benches
                 // under its roof, a cabin's. Kit.Dry makes one. Snow lay on them as on any face that looks up.)
-                // new snow lies on steeper faces too (not where no snow ever lies: a snow line of 1.5 or more is paint)
-                float snowLine = _SnowLine - 0.3 * smoothstep(0.0, 0.06, i.weather.y) * step(_SnowLine, 1.49);
-                float snow = smoothstep(snowLine - _SnowEdge, snowLine + _SnowEdge, n.y + ragged) * step(0.02, i.color.a);
+                float snow = smoothstep(_SnowLine - _SnowEdge, _SnowLine + _SnowEdge, n.y + ragged) * step(0.02, i.color.a);
                 // the snow on it as the weather leaves it (BwmCover.hlsl): it goes in patches in a thaw, as the firs' does,
                 // and comes back under snowfall; not on what is made of snow (a snow line below 0) or painted (_Surface 0)
                 if (_Surface > 0.5 && _SnowLine >= 0.0) snow *= BwmSnowBreakup(positionWS, viewDistance, saturate(i.weather.x * 1.15));
@@ -221,9 +219,10 @@ Shader "BWM/Snowy"
                 float3 shade = albedo * shadeColor * BwmShadeLight(ambient, 0.16);
                 float3 color = shade + albedo * sun.color * lit;      // sunlight adds to the sky's light
                 // the snow itself, lit as all the island's snow is (BwmSnowCommon)
-                // (melting snow is a little greyer and glistens)
-                float3 snowLit = BwmSnowOn(_SnowColor.rgb, _SnowShade.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0) * (1.0 - 0.06 * i.weather.z)
-                    + BwmWetGlint(n, v, sun.direction, sun.color, sun.shadowAttenuation, i.weather.z);
+                // (old snow is a little greyer, melting snow glistens)
+                float aged = BwmSnowAge(i.weather.x), wetSnow = max(i.weather.z, aged * 0.6);
+                float3 snowLit = BwmSnowOn(_SnowColor.rgb, _SnowShade.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0) * (1.0 - 0.06 * wetSnow) * lerp(1.0, 0.92, aged)
+                    + BwmWetGlint(n, v, sun.direction, sun.color, sun.shadowAttenuation, wetSnow);
                 color = lerp(color, snowLit, snow);
                 color *= 1.0 - 0.14 * i.weather.w * _Drift;      // a drift's walls where walkers cut through it are in their own shade
                 if (_Drift > 0.5)

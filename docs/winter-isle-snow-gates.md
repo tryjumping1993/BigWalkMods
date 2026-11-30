@@ -55,7 +55,8 @@ client's log only (the host's lines are on the friend's PC):
   the join was not in a storm; no reconnect and no re-hosting; the host's side of the log;
 - **found:** the client received 104,818 block messages (38.9 MB, about 12 KB/s) for 3,459 blocks: a block near a
   walker is sent again on every change, so the 32 KiB/s catch-up budget is also the running rate, per friend on the
-  host's upload. Not changed yet (send a block only after it has been quiet a moment). The late voice packets in that
+  host's upload. Fixed on 30 November (bd045f6): a changed block goes once it has settled for 3 s; with a test copy
+  and a walk, 44 sends a changed block before, 1.0 after, the copy's checksum the host's (`tools/snow/synctest.py`). The late voice packets in that
   log all came at the join, so nothing shows it hurt the voice chat.
 
 Tried alone: the host streaming every block to itself through Mirror's local connection into a copy, with the budget

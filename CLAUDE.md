@@ -1012,8 +1012,16 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     - **Grass, sticks and stones** (`_Bury`, instanced scatter): sunk into new snow by its depth, and flattened in tracks.
     - **Roofs, posts, props** (`BWM/Snowy`, every pack) and **rocks' caps and the game's bushes** (`BWM/SnowOverlay`):
       their snow follows the surface snow (the crowns' load) in patches as the firs' does (`BwmSnowBreakup`; rocks hold
-      it to a lower load), and new snow lies on steeper faces too. Not on what is made of snow (a snow line below 0) or
-      `_Surface` 0 (the falling lumps). Melting snow everywhere is a little greyer and glistens (`BwmWetGlint`).
+      it to a lower load). Not on what is made of snow (a snow line below 0) or `_Surface` 0 (the falling lumps). (A lower
+      snow line under fresh snow was tried and taken out: it put snow on faces under cover.)
+    - **The snow's surface ages** (`BwmSnowAge`, from the surface snow: old within minutes of sunshine, fresh after any
+      snowfall): on the ground the wind's ripples melt down, sun cups open (smooth hollows, sharp rims), it greys and
+      gathers grit, glistens instead of sparkling, and under the firs (the build's needle litter) tree wells melt out
+      first; props, caps and drifts grey a little too. In the user's thaw film the ground had not changed at all: the
+      pack itself takes hours to go, so only its surface can show a thaw of minutes.
+    - **Fallen lumps** lie 24 s in cold air, a quarter of that in a thaw, sink under new snow, burst when anyone steps on
+      them, and every lump and meltwater drop leaves a pit in the snow where it lands (`SnowTrails.Pit`: kept, weathered
+      and shared as tracks are), so the snow under an unloading fir is pocked until the next snowfall smooths it.
     - **Brushing past a fir** (TreeSnow): any player this PC sees within `BrushReach` 0.62 of a fir's crown radius of
       its trunk knocks the snow off the boughs they push through, the lowest tier on their side (their sector and both
       beside it) and the tier above in their own sector: it falls round them, with powder at their head, and those

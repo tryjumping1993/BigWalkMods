@@ -301,6 +301,7 @@ namespace WinterWalk
         // The cover at a point (millimetres of snow over the ground: 0 is bare)
         public static float CoverAt(float x, float z) { if (!Loaded) return 300f; return Mathf.Max(0f, Sample(x, z, Base) + Sample(x, z, Fresh)); }
         public static float FreshAt(float x, float z) => Sample(x, z, Fresh);
+        public static float WetAt(float x, float z) => Loaded ? Mathf.Clamp01(Sample(x, z, wet)) : 0f;      // how wet the snow is there: melting now (0..1)
 
         static float Sample(float x, float z, float[] values)
         {

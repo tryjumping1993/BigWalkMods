@@ -307,6 +307,30 @@ namespace WinterWalk
             }
         }
 
+        // Something that fell on the island's snow leaves its mark (TreeSnow: a lump of snow off a bough, a drop of meltwater):
+        // a pit with a little rim, kept, weathered and shared as the players' tracks are. 'landed' is the collider it fell
+        // on; only the island's ground and the pistes' sheets take marks.
+        public static int Pits;
+        internal static void Pit(float x, float z, float inner, float outer, float depth, float bank, Collider landed)
+        {
+            SnowTrails me = live;
+            if (me == null || me.session == null || landed == null || !me.IsSnow(landed)) return;
+            me.Stamp(x, z, inner, outer, depth, bank);
+            Pits++;
+        }
+        internal static bool IsSnowCollider(Collider c) { SnowTrails me = live; return me != null && c != null && me.IsSnow(c); }
+        bool IsSnow(Collider first)
+        {
+            if (!snowCollider.TryGetValue(first.Pointer, out bool snow))
+            {
+                string n = first.name;
+                snow = n.StartsWith("Island ", StringComparison.Ordinal) || n.StartsWith("Piste Sheet", StringComparison.Ordinal);
+                if (snowCollider.Count > 4096) snowCollider.Clear();
+                snowCollider[first.Pointer] = snow;
+            }
+            return snow;
+        }
+
         // Is this character on the island's snow? The first solid thing under the feet (not a player's own body, layers 11 and 15)
         // must be the island's ground ("Island ...") or a piste's sheet, within reach: a chair, a coach, a half-pipe's floor,
         // a cabin's or a tunnel's floor hides the snow. Seated players (their body moved into a seat's pose) leave none.
@@ -318,14 +342,7 @@ namespace WinterWalk
             if (!Physics.Raycast(p + Vector3.up * 0.6f, Vector3.down, out RaycastHit hit, 2.2f, ~((1 << 11) | (1 << 15)), QueryTriggerInteraction.Ignore)) return false;
             Collider first = hit.collider; float best = hit.distance;
             if (first == null) return false;
-            // (whether a collider is snow, remembered: its name is a new string every time it is asked)
-            if (!snowCollider.TryGetValue(first.Pointer, out bool snow))
-            {
-                string n = first.name;
-                snow = n.StartsWith("Island ", StringComparison.Ordinal) || n.StartsWith("Piste Sheet", StringComparison.Ordinal);
-                if (snowCollider.Count > 4096) snowCollider.Clear();
-                snowCollider[first.Pointer] = snow;
-            }
+            bool snow = IsSnow(first);      // (whether a collider is snow, remembered: its name is a new string every time it is asked)
             if (snow && !toldGround)
             {
                 toldGround = true;

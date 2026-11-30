@@ -153,7 +153,8 @@ Shader "BWM/SnowOverlay"
                 Light sun = BwmSun(positionWS);
                 // lit as all the island's snow is (BwmSnowCommon); the cap is thinner, so a little darker, at its edge
                 float3 color = BwmSnowOn(_SnowColor.rgb, _ShadeColor.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0)
-                    * lerp(0.86, 1.0, cover) * (1.0 - 0.06 * weather.z) + BwmWetGlint(n, v, sun.direction, sun.color, sun.shadowAttenuation, weather.z);      // (melting: greyer, glistening)
+                    * lerp(0.86, 1.0, cover) * (1.0 - 0.06 * max(weather.z, BwmSnowAge(weather.x) * 0.6)) * lerp(1.0, 0.92, BwmSnowAge(weather.x))
+                    + BwmWetGlint(n, v, sun.direction, sun.color, sun.shadowAttenuation, max(weather.z, BwmSnowAge(weather.x) * 0.6));      // (old snow: greyer, glistening)
                 #if defined(_ADDITIONAL_LIGHTS)
                 {
                     InputData inputData = (InputData)0;
