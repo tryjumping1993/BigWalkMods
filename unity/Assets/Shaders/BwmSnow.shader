@@ -287,7 +287,9 @@ Shader "BWM/Snow"
                     float reach = texel * 1.5;
                     trailSlope = float2(TrailHeight(seen - float2(reach, 0)) - TrailHeight(seen + float2(reach, 0)), TrailHeight(seen - float2(0, reach)) - TrailHeight(seen + float2(0, reach))) / (2.0 * reach) * trailFade;
                 }
-                float walked = smoothstep(0.052, 0.066, -trail);      // a walked trench is deeper than a slid groove
+                // (a walked trench is deeper than a slid groove; the trodden colour creeps raggedly up its wall: over 14 mm of depth
+                // it switched at one height, a hard line along every track until 2026-11-30)
+                float walked = smoothstep(0.025, 0.09, -trail + (ValueNoise(positionWS.xz * 7.0) - 0.5) * 0.024);
 
                 // Paths: trodden snow, packed and covered in boot prints, without glints. The edge is ragged and
                 // follows the prints themselves, so stray ones wander off it
@@ -295,6 +297,7 @@ Shader "BWM/Snow"
                 float3 trackN = UnpackNormal(SAMPLE_TEXTURE2D(_TrackNormal, sampler_TrackNormal, trackUV));
                 float trackCavity = SAMPLE_TEXTURE2D(_TrackHeight, sampler_TrackHeight, trackUV).g;      // 0 in a print
                 float path = smoothstep(0.42, 0.58, i.path + (ValueNoise(positionWS.xz * 0.9) - 0.5) * 0.35 + (0.5 - trackCavity) * 0.25);
+                float authoredPath = path;      // (the edge terms below are for the authored paths' wide edges: on a track's 2 cm wall they drew a dark line)
                 path = max(path, walked);      // the floor of a walked trench is trodden snow too
 
                 // The snow's surface, from the generated maps (tools/snowtex.py), laid over the ground from above:
@@ -405,7 +408,7 @@ Shader "BWM/Snow"
                 float3 litterTex = SAMPLE_TEXTURE2D(_LitterTex, sampler_BareTex, positionWS.xz * _LitterTiling).rgb;
                 float3 gravelTex = SAMPLE_TEXTURE2D(_GravelTex, sampler_BareTex, positionWS.xz * _GravelTiling).rgb;
                 float underTrees = smoothstep(0.25, 0.7, i.under.x + (patchy - 0.5) * 0.4);
-                float scoured = saturate(path * (1.0 - path) * 4.0 + (patchy - 0.5) * 0.3) * (1.0 - underTrees);      // (along path edges only: on every crest it left grey patches)
+                float scoured = saturate(authoredPath * (1.0 - authoredPath) * 4.0 + (patchy - 0.5) * 0.3) * (1.0 - underTrees);      // (along path edges only: on every crest it left grey patches)
                 float3 heath, litter;
                 if (_GameGround > 0.5)
                 {
@@ -445,7 +448,7 @@ Shader "BWM/Snow"
                     * snowy * (1.0 - path) * smoothstep(0.965, 0.99, ground.y) * (1.0 - smoothstep(50.0, 90.0, positionWS.y));      // (none up the mountain: on the pistes it read as stains)
                 // calmer and rougher stretches, so no two places look the same; packed paths are nearly flat
                 float calm = lerp(0.55, 1.15, ValueNoise(positionWS.xz * 0.021 + 13.0));
-                float pressed = smoothstep(0.008, 0.03, -trail), bank = smoothstep(0.004, 0.02, trail) * snowy;
+                float pressed = smoothstep(0.004, 0.045, -trail), bank = smoothstep(0.004, 0.035, trail) * snowy;
                 float relief = (1.0 - path * 0.85) * (1.0 - pressed * 0.8) * (1.0 - icy * 0.92) * snowy;
                 // The snow's surface as the weather leaves it (BwmCover.hlsl): in sunshine fresh, wind-carved powder turns to
                 // old, wet corn snow within minutes, as the firs unload, though the pack under it takes hours to go: the
@@ -517,9 +520,9 @@ Shader "BWM/Snow"
                 float groove = pressed * (1.0 - walked) * snowy;
                 color *= lerp(float3(1, 1, 1), float3(0.84, 0.89, 0.97), groove)
                     * lerp(float3(1, 1, 1), float3(0.74, 0.81, 0.95), smoothstep(0.0, 0.09, -trail) * 0.75 * snowy)
-                    * (1.0 + 0.07 * bank);
+                    * (1.0 + 0.04 * bank);
                 // a trail is trodden down into the snow: the low wall along each side of it is in shade
-                color *= lerp(float3(1, 1, 1), float3(0.80, 0.86, 0.97), path * (1.0 - path) * 4.0 * 0.7 * (1.0 - rock) * (1.0 - earthy));
+                color *= lerp(float3(1, 1, 1), float3(0.80, 0.86, 0.97), authoredPath * (1.0 - authoredPath) * 4.0 * 0.7 * (1.0 - rock) * (1.0 - earthy));
                 float hollow = saturate((0.5 - i.form) * 2.0), crest = saturate((i.form - 0.5) * 2.0);
                 color *= lerp(float3(1, 1, 1), float3(0.80, 0.87, 0.98), hollow * (1.0 - rock)) * (1.0 + crest * 0.07);
                 // snow that is melting glistens and greys a little, however deep it lies (BwmCover.hlsl: the snow's wetness)
