@@ -42,8 +42,12 @@ def parse(d):
     for _ in range(count):
         bx, bz, pr, ln = struct.unpack_from("<iiIi", d, o)
         blocks.append((bx, bz, pr, ln, o)); o += 16 + ln
+    crowns = []                                  # the firs' crowns' loads, after the blocks (saves since 2026-11-30)
+    if d[o:o + 4] == b"CANO":
+        n, = struct.unpack_from("<i", d, o + 4); o += 8
+        crowns = [struct.unpack_from("<f", d, o + 12 * c)[0] for c in range(n)]; o += 12 * n
     assert o == len(d), "read %d of %d bytes" % (o, len(d))
-    return dict(version=version, uid=uid, uid_at=uid_at, clock=clock, layout=layout, seconds=seconds, bands=bands, blocks=blocks)
+    return dict(version=version, uid=uid, uid_at=uid_at, clock=clock, layout=layout, seconds=seconds, bands=bands, blocks=blocks, crowns=crowns)
 
 
 cmd = sys.argv[1] if len(sys.argv) > 1 else "show"
@@ -56,6 +60,7 @@ d = open(path, "rb").read()
 s = parse(d)
 print("%s: version %d, save %s, weather clock %.0f, %.1f min of weather, layout %d, %d bands, %d blocks, %d bytes"
       % (os.path.basename(path), s["version"], s["uid"], s["clock"], s["seconds"] / 60, s["layout"], s["bands"], len(s["blocks"]), len(d)))
+print("firs' crowns:", " ".join("%.2f" % c for c in s["crowns"]) if s["crowns"] else "none (a save from before them)")
 if cmd == "show": sys.exit()
 if not os.path.exists(orig): shutil.copyfile(path, orig)
 b = bytearray(d)
