@@ -1,0 +1,317 @@
+// Winter Walk: the snow that skis, boards and boots throw up (2026-11-30; the user, of the puffs in the skiing film:
+// "more canned and repetitive. The snow should kick up realistically as the player skis"). Until then a pooled burst was
+// played at a skier's feet every 0.14 s, the same whatever they did.
+//
+// Now every particle is thrown from what the player does, for every player this PC sees on the island's snow
+// (SnowTrails.Follow tells this of each, every frame):
+//   - the speed and the turning are worked out from the player's own movement; a turn's sideways pull (speed x turn rate)
+//     is how hard the edges cut;
+//   - gliding straight, a low wake trails behind each ski; in a turn a sheet of snow fans off the outside edge, thrown
+//     outwards and up, the harder the turn the further; braking (losing speed fast) throws it forwards; landing from a
+//     jump bursts it all round; boots kick a little up in fresh snow;
+//   - how much and how it flies goes by the snow there (SnowClimate): deep fresh powder throws most and hangs as a cloud
+//     behind; old, wet snow throws heavy crumbs that drop at once and hardly any cloud; a groomed piste throws less than
+//     open powder; bare ground none. The surface's own unevenness makes it come in pulses, never evenly.
+//   - crumbs fly as things thrown do (gravity, the air's drag, slower for the fine ones) and die on the slope they were
+//     thrown from; the fine cloud drifts, spreads and thins, and goes down the wind in a blizzard.
+// All of it is this PC's own picture (nothing is sent). Drawn instanced with the island pack's "Snow Spray" quad
+// (BWM/SnowSpray: the matrix is the particle). Config SnowEffectsQuality scales it; 0 is none.
+//
+// Tests (the companion): get?path=WinterWalk.SnowSpray.State ; set ...Amount=2 (twice as much) ; set ...Off=true ;
+// SkiDriver.TestWeave=35 makes the test skier carve turns.
+using System;
+using System.Collections.Generic;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace WinterWalk
+{
+    public static class SnowSpray
+    {
+        public static float Amount = 1f;
+        public static bool Off;
+        public static string State = "not started";
+        public static int Thrown, Landings;
+
+        const int Max = 4000, Batch = 1023;
+        const float SlideSpeed = 4.2f;      // (SnowTrails': faster than this is a slide, not a walk)
+        // the particles (plain numbers: every method of a game type is a call into the game)
+        static readonly float[] px = new float[Max], py = new float[Max], pz = new float[Max], vx = new float[Max], vy = new float[Max], vz = new float[Max];
+        static readonly float[] age = new float[Max], life = new float[Max], size = new float[Max], alpha = new float[Max];
+        static readonly float[] ga = new float[Max], gb = new float[Max], gc = new float[Max];      // the slope it was thrown from: y = ga x + gb z + gc
+        static readonly bool[] cloud = new bool[Max];
+        static int count;
+
+        struct Mover
+        {
+            public float x, y, z, vx, vy, vz, t, turn, speedWas, slowing, air, fallSpeed, crumbs, clouds;
+            public bool seen, onSnow;
+        }
+        static readonly Dictionary<IntPtr, Mover> movers = new Dictionary<IntPtr, Mover>();
+        static readonly System.Random random = new System.Random();
+        static float R() => (float)random.NextDouble();
+        static float R(float a, float b) => a + (b - a) * (float)random.NextDouble();
+
+        static Vector3 camera; static bool haveCamera, sheltered; static int quality = 2;
+        static Mesh mesh; static Material material; static float nextBind, nextState;
+        static Il2CppStructArray<Matrix4x4>[] batches;
+
+        // a value that wanders smoothly with place (the snow's unevenness): 0..1
+        static float Hash(int i, int j) { unchecked { uint n = (uint)(i * 73856093) ^ (uint)(j * 19349663); n ^= n >> 13; n *= 0x5bd1e995u; n ^= n >> 15; return (n & 0xFFFF) / 65535f; } }
+        static float Wander(float x, float z)
+        {
+            int i = (int)Math.Floor(x), j = (int)Math.Floor(z);
+            float fx = x - i, fz = z - j; fx = fx * fx * (3f - 2f * fx); fz = fz * fz * (3f - 2f * fz);
+            return (Hash(i, j) * (1f - fx) + Hash(i + 1, j) * fx) * (1f - fz) + (Hash(i, j + 1) * (1f - fx) + Hash(i + 1, j + 1) * fx) * fz;
+        }
+
+        static void Add(bool isCloud, float x, float y, float z, float ux, float uy, float uz, float lifetime, float s, float a, float planeA, float planeB, float planeC)
+        {
+            if (count >= Max) return;
+            int k = count++;
+            px[k] = x; py[k] = y; pz[k] = z; vx[k] = ux; vy[k] = uy; vz[k] = uz;
+            age[k] = 0f; life[k] = lifetime; size[k] = s; alpha[k] = a; cloud[k] = isCloud;
+            ga[k] = planeA; gb[k] = planeB; gc[k] = planeC;
+            Thrown++;
+        }
+
+        // SnowTrails, every frame for every player on the island: where they are and whether on its snow
+        internal static void Seen(IntPtr who, Vector3 p, bool onSnow)
+        {
+            float now = Time.time;
+            movers.TryGetValue(who, out Mover m);
+            float dt = now - m.t;
+            if (!m.seen || dt > 0.5f || dt <= 0f)
+            {
+                if (dt <= 0f && m.seen) return;
+                m = new Mover { x = p.x, y = p.y, z = p.z, t = now, seen = true, onSnow = onSnow };
+                movers[who] = m;
+                return;
+            }
+            float rx = (p.x - m.x) / dt, ry = (p.y - m.y) / dt, rz = (p.z - m.z) / dt;
+            if (rx * rx + rz * rz > 45f * 45f) { m = new Mover { x = p.x, y = p.y, z = p.z, t = now, seen = true, onSnow = onSnow }; movers[who] = m; return; }      // (put somewhere else)
+            // the movement smoothed over a tenth of a second, and from its change of heading the turning
+            float k = 1f - (float)Math.Exp(-dt / 0.09f);
+            float oldVx = m.vx, oldVz = m.vz;
+            m.vx += (rx - m.vx) * k; m.vy += (ry - m.vy) * k; m.vz += (rz - m.vz) * k;
+            float speed = (float)Math.Sqrt(m.vx * m.vx + m.vz * m.vz), oldSpeed = (float)Math.Sqrt(oldVx * oldVx + oldVz * oldVz);
+            float turnNow = 0f;
+            if (speed > 1.5f && oldSpeed > 1.5f)
+            {
+                float cross = oldVx * m.vz - oldVz * m.vx, dot = oldVx * m.vx + oldVz * m.vz;
+                turnNow = (float)Math.Atan2(cross, dot) / dt;      // radians a second; positive turns from +x towards +z
+            }
+            float kt = 1f - (float)Math.Exp(-dt / 0.15f);
+            m.turn += (turnNow - m.turn) * kt;
+            m.slowing += ((m.speedWas - speed) / dt - m.slowing) * kt;
+            m.speedWas = speed;
+            bool landed = onSnow && !m.onSnow && m.air > 0.25f;
+            if (!onSnow) { m.air += dt; m.fallSpeed = Math.Max(0f, -ry); } else if (!landed) m.air = 0f;
+            m.x = p.x; m.y = p.y; m.z = p.z; m.t = now; m.onSnow = onSnow;
+
+            float cdx = p.x - camera.x, cdz = p.z - camera.z;
+            bool near = haveCamera && cdx * cdx + cdz * cdz < 70f * 70f;
+            if (onSnow && near && !Off && quality > 0 && !sheltered && speed > 0.5f)
+            {
+                try { Throw(ref m, p, speed, dt, landed); }
+                catch (Exception) { }
+            }
+            if (landed) m.air = 0f;
+            movers[who] = m;
+        }
+
+        static void Throw(ref Mover m, Vector3 p, float speed, float dt, bool landed)
+        {
+            // the snow here: how loose (fresh powder most, old wet snow least, a groomed run less than open snow), none on bare ground
+            float cover = SnowClimate.CoverAt(p.x, p.z);
+            if (cover < 8f) return;
+            float fresh = SnowClimate.FreshAt(p.x, p.z), old = SnowClimate.AgeAt(p.x, p.z);
+            bool piste = (SnowClimate.FlagsAt(p.x, p.z) & 16) != 0;
+            float powder = Math.Min(1f, fresh / 60f) * (1f - 0.6f * old);                       // 0 none .. 1 deep and dry
+            float loose = Math.Min(1.5f, 0.8f + 0.7f * powder) * (1f - 0.4f * old) * (piste ? 0.8f : 1f) * Math.Min(1f, cover / 40f);
+            float much = loose * Amount * (quality == 1 ? 0.5f : quality == 3 ? 1.5f : 1f);
+            // its unevenness: it comes in pulses as the skis meet ripples and soft pockets
+            float pulse = 0.35f + 1.3f * Wander(p.x * 0.8f, p.z * 0.8f) * Wander(p.x * 2.7f + 31f, p.z * 2.7f + 7f) * 2f;
+
+            float hx = m.vx / speed, hz = m.vz / speed;          // the way they go
+            float sx = -hz, sz = hx;                             // to their side (+: the way a positive turn turns to)
+            float feet = p.y - 0.75f;
+            float slope = Math.Max(-1.2f, Math.Min(1.2f, m.vy / Math.Max(speed, 1f)));      // the ground along their way
+            float planeA = slope * hx, planeB = slope * hz, planeC = feet - planeA * p.x - planeB * p.z;
+            float storm = WeatherDriver.Blizzard;
+
+            if (landed)
+            {
+                // down from a jump: snow bursts out all round, the more the harder they came down
+                float hit = Math.Min(1f, m.fallSpeed / 9f);
+                int n = (int)((40f + 160f * hit) * much);
+                for (int i = 0; i < n; i++)
+                {
+                    float a = R(0f, 6.2832f), out_ = R(1.5f, 5f) * (0.5f + hit), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a);
+                    Add(false, p.x + cs * 0.3f, feet + 0.05f, p.z + sn * 0.3f, m.vx * 0.5f + cs * out_, R(1f, 4.5f) * (0.5f + hit), m.vz * 0.5f + sn * out_,
+                        R(0.5f, 1.1f), 0.015f + 0.06f * R() * R() * R(), 0.9f, planeA, planeB, planeC);
+                }
+                int c = (int)((6f + 22f * hit) * much * (0.3f + powder));
+                for (int i = 0; i < c; i++)
+                {
+                    float a = R(0f, 6.2832f);
+                    Add(true, p.x + (float)Math.Cos(a) * 0.5f, feet + 0.25f, p.z + (float)Math.Sin(a) * 0.5f, m.vx * 0.3f + (float)Math.Cos(a) * R(0.5f, 2.5f), R(0.3f, 1.6f), m.vz * 0.3f + (float)Math.Sin(a) * R(0.5f, 2.5f),
+                        R(1.2f, 2.6f), R(0.35f, 0.7f), (0.1f + 0.14f * powder) * R(0.6f, 1f), planeA, planeB, planeC);
+                }
+                Landings++;
+            }
+
+            if (speed <= SlideSpeed)
+            {
+                // boots: a little kicked forward and up from each step in loose snow
+                if (powder < 0.12f && !(cover > 100f && old < 0.4f)) return;
+                m.crumbs += dt * speed * 9f * much * pulse;
+                while (m.crumbs >= 1f)
+                {
+                    m.crumbs -= 1f;
+                    float side = R(-0.2f, 0.2f);
+                    Add(false, p.x + sx * side + hx * 0.15f, feet + 0.04f, p.z + sz * side + hz * 0.15f, m.vx * 0.9f + hx * R(0f, 0.9f) + sx * R(-0.5f, 0.5f), R(0.4f, 1.5f), m.vz * 0.9f + hz * R(0f, 0.9f) + sz * R(-0.5f, 0.5f),
+                        R(0.3f, 0.6f), 0.012f + 0.035f * R() * R(), 0.85f, planeA, planeB, planeC);
+                }
+                return;
+            }
+
+            // skis and boards. How hard the edges cut: the turn's sideways pull (9.8 is the skier's own weight), and braking
+            float pull = Math.Abs(m.turn) * speed;
+            float carve = Math.Min(1f, pull / 11f), brake = Math.Min(1f, Math.Max(0f, m.slowing) / 6f);
+            float outside = m.turn > 0f ? -1f : 1f;      // the snow goes to the outside of the turn
+            float crumbRate = speed * (14f + 180f * carve * carve + 50f * carve + 110f * brake) * much * pulse;
+            float cloudRate = speed * (1.5f + 16f * carve + 12f * brake) * much * pulse * (0.45f + powder) * (1f - 0.7f * old);
+            m.crumbs += Math.Min(2400f, crumbRate) * dt;
+            m.clouds += Math.Min(220f, cloudRate) * dt;
+            int crumbs = (int)m.crumbs; m.crumbs -= crumbs;
+            for (int i = 0; i < crumbs; i++)
+            {
+                bool edge = R() < carve * 0.85f + brake * 0.5f;      // off the cutting edge, or the wake behind a ski
+                float back = R(), when = R() * dt;                   // where along the ski, and when within this frame
+                float side = edge ? outside * R(0.12f, 0.38f) : (R() < 0.5f ? -1f : 1f) * R(0.1f, 0.3f);
+                float x = p.x - m.vx * when - hx * back * 1.1f + sx * side, z = p.z - m.vz * when - hz * back * 1.1f + sz * side;
+                float y = feet + 0.03f - m.vy * when + slope * (-back * 1.1f);
+                float ux, uy, uz;
+                if (edge)
+                {
+                    // a sheet off the edge: outwards and up, fanned; the harder the cut the faster. Braking throws it ahead too
+                    float fling = (1.5f + 6.5f * carve) * (0.35f + 0.65f * R()), lift = (0.8f + 3.6f * carve + 2f * brake) * (0.25f + 0.75f * R());
+                    float carry = 0.3f + 0.3f * R() + 0.25f * brake;
+                    ux = m.vx * carry + sx * outside * fling; uz = m.vz * carry + sz * outside * fling; uy = lift + Math.Max(0f, m.vy) * 0.4f;
+                }
+                else
+                {
+                    // the wake: dragged along a little, lifted a little, to either side
+                    float carry = 0.25f + 0.35f * R();
+                    float spread = R(-0.9f, 0.9f);
+                    ux = m.vx * carry + sx * spread; uz = m.vz * carry + sz * spread; uy = R(0.3f, 1.4f) * (0.6f + 0.6f * powder);
+                }
+                float fine = R() * R();      // (most are fine; a few clods)
+                float s = old > 0.5f ? 0.014f + 0.05f * fine : 0.012f + 0.04f * fine;      // (one to five centimetres: bigger read as confetti, finer vanished against the snow)
+                Add(false, x, y, z, ux + R(-0.4f, 0.4f), uy, uz + R(-0.4f, 0.4f), R(0.45f, 1.05f), s, 0.92f, planeA, planeB, planeC);
+            }
+            int clouds = (int)m.clouds; m.clouds -= clouds;
+            for (int i = 0; i < clouds; i++)
+            {
+                float back = R() * 1.2f, side = (carve > 0.15f ? outside * R(0.1f, 0.6f) : R(-0.35f, 0.35f));
+                float fling = (0.4f + 2.6f * carve) * R(0.3f, 1f);
+                Add(true, p.x - hx * back + sx * side, feet + R(0.1f, 0.35f), p.z - hz * back + sz * side,
+                    m.vx * R(0.25f, 0.45f) + sx * outside * fling * (carve > 0.15f ? 1f : 0f) + storm * 2f, R(0.3f, 1.2f + 1.5f * carve), m.vz * R(0.25f, 0.45f) + sz * outside * fling * (carve > 0.15f ? 1f : 0f) - storm * 2f,
+                    R(1.1f, 2.4f) * (0.6f + 0.6f * powder), R(0.22f, 0.45f), (0.22f + 0.2f * powder) * R(0.6f, 1f), planeA, planeB, planeC);
+            }
+        }
+
+        static bool Bind()
+        {
+            if (mesh != null && material != null) return true;
+            if (Time.unscaledTime < nextBind) return false;
+            nextBind = Time.unscaledTime + 3f;
+            GameObject snowfall = GameObject.Find("Snowfall");
+            Transform pack = snowfall != null ? snowfall.transform.parent : null;
+            Transform found = pack != null ? pack.Find("Snow Effects") : null;
+            Transform quad = found != null ? found.Find("Snow Spray") : null;
+            if (quad == null) return false;
+            mesh = quad.GetComponent<MeshFilter>().sharedMesh; material = quad.GetComponent<MeshRenderer>().sharedMaterial;
+            return mesh != null && material != null;
+        }
+
+        // SnowEffects, once a frame: the particles fly, and are drawn
+        internal static void Tick(Camera cam, bool isle, int q, bool underRoof)
+        {
+            haveCamera = cam != null && isle; sheltered = underRoof; quality = q;
+            if (cam != null) camera = cam.transform.position;
+            float dt = Math.Min(Time.deltaTime, 0.1f);
+            if (!isle || q == 0 || Off) { count = 0; State = Off ? "off" : q == 0 ? "off (SnowEffectsQuality 0)" : "off the island"; return; }
+            float wind = WeatherDriver.Blizzard * 5f;
+            for (int k = count - 1; k >= 0; k--)
+            {
+                age[k] += dt;
+                bool dead = age[k] >= life[k];
+                if (!dead)
+                {
+                    if (cloud[k])
+                    {
+                        // fine snow in the air: stopped by it within a second, sinking slowly, spreading, carried by the wind
+                        float keep = (float)Math.Exp(-2.4f * dt);
+                        vx[k] = (vx[k] - wind) * keep + wind; vz[k] = (vz[k] + wind) * keep - wind; vy[k] = vy[k] * keep - 0.5f * dt;
+                        size[k] += dt * (0.25f + 0.5f * size[k]);
+                    }
+                    else
+                    {
+                        float drag = (float)Math.Exp(-(0.6f + 0.035f / size[k]) * dt);      // (the finer the sooner the air stops it)
+                        vx[k] *= drag; vz[k] *= drag; vy[k] = vy[k] * drag - 9.81f * dt;
+                    }
+                    px[k] += vx[k] * dt; py[k] += vy[k] * dt; pz[k] += vz[k] * dt;
+                    float ground = ga[k] * px[k] + gb[k] * pz[k] + gc[k];
+                    if (cloud[k]) { if (py[k] < ground + size[k] * 0.3f) { py[k] = ground + size[k] * 0.3f; if (vy[k] < 0f) vy[k] = 0f; } }
+                    else if (py[k] < ground && age[k] > 0.05f) dead = true;      // back in the snow it came from
+                }
+                if (dead)
+                {
+                    int last = --count;
+                    px[k] = px[last]; py[k] = py[last]; pz[k] = pz[last]; vx[k] = vx[last]; vy[k] = vy[last]; vz[k] = vz[last];
+                    age[k] = age[last]; life[k] = life[last]; size[k] = size[last]; alpha[k] = alpha[last]; cloud[k] = cloud[last];
+                    ga[k] = ga[last]; gb[k] = gb[last]; gc[k] = gc[last];
+                }
+            }
+            if (count > 0 && Bind())
+            {
+                if (batches == null) { batches = new Il2CppStructArray<Matrix4x4>[(Max + Batch - 1) / Batch]; for (int b = 0; b < batches.Length; b++) batches[b] = new Il2CppStructArray<Matrix4x4>(Batch); }
+                for (int b = 0, k = 0; k < count; b++)
+                {
+                    int n = 0;
+                    Il2CppStructArray<Matrix4x4> array = batches[b];
+                    for (; k < count && n < Batch; k++, n++)
+                    {
+                        float t = age[k] / life[k], a, width = size[k], ax, ay, az;
+                        if (cloud[k])
+                        {
+                            a = alpha[k] * Math.Min(1f, age[k] / 0.12f) * (1f - t) * (float)Math.Sqrt(1f - t);
+                            ax = 0f; ay = width; az = 0f;
+                        }
+                        else
+                        {
+                            a = alpha[k] * (1f - t * t * t);
+                            // drawn along its flight, as long as it goes in a fortieth of a second (never shorter than it is wide)
+                            ax = vx[k] * 0.025f; ay = vy[k] * 0.025f; az = vz[k] * 0.025f;
+                            float len = (float)Math.Sqrt(ax * ax + ay * ay + az * az);
+                            if (len < width) { float up = width / Math.Max(len, 1e-4f); if (len < 1e-4f) { ax = 0f; ay = width; az = 0f; } else { ax *= up; ay *= up; az *= up; } }
+                            else if (len > 0.3f) { float down = 0.3f / len; ax *= down; ay *= down; az *= down; }
+                        }
+                        var mtx = new Matrix4x4();
+                        mtx.m00 = width; mtx.m01 = ax; mtx.m11 = ay; mtx.m21 = az; mtx.m22 = Math.Max(a, 0.0001f);
+                        mtx.m03 = px[k]; mtx.m13 = py[k]; mtx.m23 = pz[k]; mtx.m33 = 1f;
+                        array[n] = mtx;
+                    }
+                    Graphics.DrawMeshInstanced(mesh, 0, material, array, n, null, ShadowCastingMode.Off, false, 0, null, LightProbeUsage.Off, null);
+                }
+            }
+            if (Time.unscaledTime < nextState) return;
+            nextState = Time.unscaledTime + 0.5f;
+            if (movers.Count > 64) movers.Clear();      // (players who left)
+            State = count + " in the air (" + Thrown + " thrown, " + Landings + " landings)" + (mesh == null ? "; no Snow Spray in the island's pack" : "") + "; amount " + Amount.ToString("0.0") + ", quality " + q;
+        }
+    }
+}

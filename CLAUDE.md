@@ -15,12 +15,22 @@ All through `tools\bwm.ps1` (Windows PowerShell):
 | `build <Puzzle>` | Builds one puzzle, renders previews, runs the SDK's checks, exports the pack. About 25 s. |
 | `build <Puzzle> -Resite` | Same, but searches for a new site instead of reusing the remembered one. |
 | `build-all` / `list` | All puzzle definitions. |
-| `play` | Starts the game with mods if needed and hosts a solo walk on the "BWM Test" save. Unattended, about 80 s. |
-| `game <command>` | Asks the running game's companion: `status`, `reload`, `'teleport?puzzle=X'`, `'shot?file=x&cx=..&cy=..&cz=..&tx=..&ty=..&tz=..'`, `'puzzle?name=X&do=start'` (or `stop`, `win`), `'time?hour=12'`, `quit`; `game help` lists all. |
-| `companion` | Rebuilds the companion plugin (the game must be closed). |
-| `launch` | Starts the game with mods without hosting. A normal Steam launch stays vanilla. |
+| `play` | Starts the game with mods if needed and hosts a solo walk on the "BWM Test" save, capped at 30 fps (`BWM_FPS` overrides, 0 = no cap). Unattended, about 80 s. |
+| `game <command>` | Asks the running game's companion: `status`, `reload`, `'teleport?puzzle=X'`, `'shot?file=x&cx=..&cy=..&cz=..&tx=..&ty=..&tz=..'`, `'puzzle?name=X&do=start'` (or `stop`, `win`), `'time?hour=12'`, `'look?x=..&y=..&z=..'` (how far the level view is open in 12 directions), `'walk?x=..&z=..&speed=1.5'` (moves the player over the ground in a line), `'get?path=Type.member.member'` / `'set?path=...&value=v'` (read or change any game object's fields live), `'press?action=jump'` / `'press?action=crouch,moveY&ms=1500'` (pretends the game's input, Rewired, has those actions held: the test player jumps, crouches and walks as a player would), `player` (the local player's ground, grip, pose, jump and crouch state, and its colliders' boxes about its origin: standing, the body's capsule is 1.5 m tall, -0.75 to +0.75; crouched 1.15), `render` (quality levels and renderer features; `'render?quality=2'` switches level, `'render?feature=HBAO&on=0'` one feature, `'render?awake=1'` keeps the player from falling asleep so the view holds still), `'use?name=Plaza Fireworks Button'` (clicks that object as the game does, `PlayerDecisions.UseCastableTarget`, whatever the distance; with no name, says what the player's reach sees under the crosshair), `'flare?name=Plaza Fireworks Launcher'` (an SDK firework launcher's states, flare and timer; `&fire=1` fires it), `quit`; `game help` lists all. |
+| `companion` | Rebuilds the companion and Winter Walk plugins (the game must be closed). |
+| `launch` | Starts the game with mods without hosting. A normal Steam launch stays vanilla. `play` and `launch` tell Doorstop on the command line to load the dev profile, so they work even while a players' install sits in the game folder (a plain Steam start then runs the install). |
 | `log` | The puzzle-related lines of the last game run. |
+| `logs [n] [-Full]` | Winter Walk's debug log of the latest session (n = 2 the one before): the header, what became of the session before, warnings, snapshots, marks, slow frames, the last heartbeat. |
+| `release [<version>] [-Notes <file>]` | That zip (default the newest) as a release on the GitHub repo, tagged `v<version>` at its commit: the user's own versioning. They copy it to Google Drive themselves. |
+| `package [<version>]` | The players' download: `Z:\Temp\claude\BigWalkMods\dist\BigChristmasWalk-<date>-<commit>.zip` (about 340 MB since the scatter left the island's pack) with `Install.cmd` / `Uninstall.cmd` and the players' `README.txt` (sources in `tools\install\`). Build the packs and plugins first. |
+| `survey` | Renders `world\heightmap.png` (whole island) and `world\heightmap-zoom.png` (the coast by the opening area). Both include the Winter Isle. |
+| (trailer) | `tools\trailer\plan.py` plans a fly-over (`frames.csv`), `capture.py --hide GameOverlay` shoots it from the running game into `shots\trailer\` (resumable), `encode.ps1` makes the MP4s in `Z:\Temp\claude\BigWalkMods\trailer\` (`-Music <wav> -MusicStart 2.4` lays the game's menu theme under it; `menu_theme.py` extracts that from the game). `GameOverlay` is the HUD (the arms reticle) and the sleep fade. |
 | `dump-world` / `part-metrics` | Rewrite `world\world-index.tsv` (every world object) / `world\part-metrics.tsv` (each SDK part's size about its pivot). |
+
+**Build lanes:** several Unity editors can build at once from full copies of the checkout (robocopy the repo, keeping
+`unity\Library`, to `Z:\Temp\claude\BigWalkMods\lanes\laneN`), each run with `$env:BWM_LANE = 'N'` (bwm.ps1 then
+allows other editors, and gives each lane its own Unity temp folder on Z:); copy each built puzzle's folder, code,
+previews and pack back. Unity batch builds mostly use one core, so three lanes barely load this PC.
 
 Build output is only the framework's `[BWM]` lines; the full Unity log is `logs\unity-<command>.log`. Exit
 code 0 and a final `[BWM] OK` mean success. Other build flags: `-NoPreview`, `-NoExport`, `-AllowIssues`.
@@ -32,19 +42,138 @@ code 0 and a final `[BWM] OK` mean success. Other build flags: `-NoPreview`, `-N
   `site.json`, materials), `Assets\BigPuzzleSDK\` is the imported SDK (do not edit).
 - `companion\` — the test companion, a BepInEx plugin serving http://127.0.0.1:17361 inside the game.
   Dev profile only; it must never ship with a puzzle.
+- `winterwalk\` — Winter Walk, the edition's own BepInEx plugin, which every player needs. It gives the island
+  its sky and light: near the island's box (kept in step with `WinterIslePuzzle.cs` by hand) it blends the
+  game's sky system (Enviro) towards winter for that player, and back on the mainland. It also dresses the island
+  with the game's rocks and plants (`Dresser.cs`) and keeps the tracks players leave in the snow (`SnowTrails.cs`).
+  The dressing (84,500 copies since the lowland's trees were thinned on 2026-11-24: 35,000 of our trees, 23,600 game
+  rocks, 25,900 game plants and logs; it was 91,000 with 40,900 trees) is drawn by
+  distance: 64 m cells in three tiers, tier 0 within `NearFar` 600 m (big rocks, one tree in ten), tier 1 within
+  `NearMid` 500 m, tier 2 within `NearAll` 200 m (live statics on `Dresser`). With all of it on, the island ran
+  about 20 % slower than the base game, and our firs' near meshes were most of that. Each kind (per snow line) is
+  made once as a cleaned prototype under the holder's switched-off "Prototypes" and every place is a plain copy of
+  it; the cell groups are made switched off and switched on in steps of `WakeMs` (60 ms) once all are made. The
+  drivers' first look for their puzzle goes through `Setup.Turn()` (Plugin.cs): one driver's set-up a frame.
 - `profile\` — the mod profile: BepInEx 6.0.788 (IL2CPP), the SDK mod, the companion and dev helpers
   (UnityExplorer hidden at startup, NoClip, SkipIntro). Builds export to `profile\BepInEx\plugins\BigPuzzleSDK\`.
 - `previews\<Name>-*.png` — editor renders of the last build. `shots\*.png` — screenshots from the real game.
 - `world\` — the world index and part metrics.
 - `vendor\` — the SDK's `.unitypackage`, and `BigPuzzleSDK-src\` (its source: `Mod\` is the in-game code,
   `Unity\BigPuzzleSDK\Internal\` the editor stubs and checks, `docs\components.txt` the component reference).
-- `docs\` — plans.
+- `docs\` — plans. `docs\puzzle-variety\` is the review of all the puzzles and the plan for reworking them (see
+  "What kind of puzzle" below).
 
 ## Writing a puzzle
 
 Add a class in `unity\Assets\Editor\Puzzles\`. `GlassBoothPuzzle.cs` is the model for a real puzzle (pad,
 walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the minimal smoke test.
 
+- **What kind of puzzle (the user, 2026-11-24):** "there aren't enough puzzles that don't rely on timers or
+  isolation. Isolation should be seldom; the majority of the puzzles should be completable by 3-4 players and shouldn't
+  always isolate them and include some puzzles that 1 or 2 players could complete (like the basketball puzzle in the
+  base game)". The redesign of 2026-11-22 had made all 29 the same thing: a player shut in a hut with the answer,
+  one-way voice to the others, a clock or a streak that resets (24 hid the cue in a hut, 26 had a timer, every one
+  needed three players with fixed jobs). So by default players work together in the open, in sight and earshot of each
+  other, with no clock and little to lose on a miss; sealed rooms, one-way lines and timers are the exception. Five
+  relays stay as they were (Glass Booth, Radio Silence, Snow Globe, Lookouts, Midnight Finale), about ten puzzles are
+  for one or two players (skill, counting, logic), the rest are for three or four together. All 24 others were
+  reworked on 2026-11-24 (which five stay, and each design, are Claude's choices for the user to review). The plan for
+  each puzzle, and what it is now (`now`), is in `docs\puzzle-variety\puzzles.json`; `python docs\puzzle-variety\build.py`
+  writes the review page (`shots\puzzle-variety\puzzle-variety.html`), which is published as the artifact "Winter Isle
+  Puzzle Variety". The base game's own puzzles for any number of players are the model: `LandmarksPlayerCountAny` in
+  `world\world-index.tsv` (BasketballChallenge, EggHunt, PerspectiveCounting, MemoryBombs, CannonBallCarry, Fielding,
+  KickUpPits and more).
+- **Scripts for puzzles with no clock** (`unity\Assets\PuzzleScripts\`; each finds its parts by name under the
+  puzzle's root, and only the host decides):
+  - **`Tally`**: targets that each count once, in any order (a basket hit, a window flown through). Wire each target's
+    event to `Hit(k)` (k from 1, as the event's int argument) and the root's `onPuzzleStop` to `Clear()`; the lamp named
+    `<lampPrefix>k` lights, every bar named `<barPrefix>...` goes up, all marked wins. `SnowballRangePuzzle.cs`,
+    `BigAirPuzzle.cs`, `SummitShotPuzzle.cs`. For things that lie in a place (Snowman's balls in a plot's bowl) wire
+    the sensor's `onReleased` to `Unhit(k)` too, and `onPuzzleStart` to `Begin()`, so what already lies there when
+    the puzzle starts counts (a sensor does not fire again for a thing that never left). Never `Begin()` where
+    targets only have `Hit`.
+  - **`Seek`**: one spot of a set is lit; stand on it for `dwell` seconds and it counts and another lights; `rounds`
+    found win. Spots are the Presence Sensors named `<sensorPrefix><tag>`, each with the lamp `<lampPrefix><tag>`. Wire
+    `onPuzzleStart` to `Begin()` and `onPuzzleStop` to `End()`. It exists because the SDK's Press In Order cannot do
+    this: untimed, it fails on the first other sensor a walker crosses; timed, it needs a phase clock.
+    `ThinIcePuzzle.cs`, `FootprintsPuzzle.cs`.
+  - **`ItemReturn`**: lays an item that has come to rest in a catching box back at a home spot (Snowball Range's
+    baskets). **The game pins a prop that stops moving**, so no sloped floor empties a basket: on 15 and on 48 degrees
+    the snowballs stayed where they landed. It reads the item's place and moves it through the SDK mod's own
+    `PuzzleItem` (`prop`, `SendTo`) by reflection; an SDK update can rename them, and the log then says so. Also
+    what brings back a thing thrown where nobody can fetch it: Summit Shot's gallery, the top of Snowman's wall,
+    Sleigh Run's roofs, Snow Bridge's far bank.
+  - **`LightsOut`**: a ring of lamps `<lampPrefix>k`; a button's `onPressed` to `Press(k)` flips lamp k and both its
+    neighbours; all lit wins. `count` must not be a multiple of 3 (then some deals cannot be solved). `Begin()` on
+    start deals, `End()` on stop. `FairyLightsPuzzle.cs`.
+  - **`Echo`**: a memory game. The lamps `<lampPrefix>k` play a sequence, the players step on the sensors
+    `<sensorPrefix>k` in the same order; a round done adds one (`first` to `last`), a wrong step plays the round
+    again. `pairSpot` is a spot that needs `pairNeed` players at once. `BellRingersPuzzle.cs`.
+  - **`Guess`**: a deduction on a Peg Board. The script holds a hidden answer (one picture a slot); when every slot
+    holds a tile, the first n lamps `<lampPrefix>k` show how many are right, never which; all right wins. The SDK's
+    checks fail a Peg Board with no Answer From, so the board has one-flap Displays buried under the pad as its
+    answers, which the script ignores. `StockingSortPuzzle.cs`.
+  - **`Differ`**: two Displays (`listA`, `listB`) are dealt the same pictures but for `differ` places; a button a
+    place (`Press(k)`) marks it (lamp `<markPrefix>k`), and the named Validator is right when the marks are the
+    places that differ. No Peg Tiles: the SDK's log then warns "0 tile(s) for 10 display flap(s)", which is expected.
+    `SantasListPuzzle.cs`.
+  - **`CountDeal`**: lights `least` to `most` of the lamps whose names start with `lampPrefix` and sets that number
+    on a Count Validator. Its `onIncorrect` goes to `Redeal()`, which deals again 3 s later: the Count Validator
+    counts up to the right number as it checks, and a new answer blanks its screen at once, so a deal in the same
+    frame hid the cross. `ReindeerCountPuzzle.cs`.
+  - **`HeldOpen`**: a Door (mode Control With Functions Only) that stands open while a player is on any of its
+    plates (`plates`: sensor names separated by `;`). The SDK's events cannot do "this plate or that".
+    `WhiteoutMazePuzzle.cs`.
+- **Reworking a puzzle with a helper:** a sub-agent edits a copy in `Z:\Temp\claude\BigWalkMods\rework\` (its rules:
+  `README.md` there), never the repo, and compiles it alone with csc; Claude copies it in, builds and tests. Read its
+  header before trusting the design: Bell Ringers came back as two rooms with a wall between (the wall came out),
+  Sleigh Run with plain doorways a present could be walked out of (turnstiles went in).
+- **What the SDK's parts turned out to be** (found in the game, 2026-11-24):
+  - **Lamps:** a pendant (Light 2) shows only its shade from across a site, lit or not: for a lamp whose state must
+    be read, use the disc (Light 6) on a dark board, facing the players. The small round Light 8 reads only from a
+    few metres (a lit one has a white ring).
+  - **A five-flap Display's pivot is its flap 1**, a reader's far left; the frame runs 1.4 m to the reader's right
+    (0.35 m a flap). A one-flap frame is 0.42 m wide.
+  - **A Sign's text does not show in the game** (its TextMeshPro has no material there): paint pips, arrows and
+    pictures into a mesh instead (Advent Trail's fingerpost, Santa's List's die-pip plaques).
+  - **A Peg Tile's picture is drawn in grey**, our own sheets too: tell tiles apart by shape, pattern and light or
+    dark, never by hue (Stocking Sort's red and green papers look the same).
+  - **A Validator thinks for 5 s** before its tick or cross; its `TurnOn()` cancels a check that is running.
+  - **Presence Sensors fire whether the puzzle is running or not, and `PuzzleSDK.Win()` does not ask.** Snow Bridge,
+    Sleigh Run and Whiteout Maze are won by what the players do, switch or no switch; their Start Switch only
+    lights lamps.
+  - **Gate No items** (the turnstile: players pass, things do not) is 2.12 m wide, 2.3 m high and 1.41 m deep, its
+    pivot 5 cm off its middle: a doorway for it is 2.16 x 2.32 m. A player who enters it drops what they hold where
+    they stood (tried at Sleigh Run: a present picked up with `press?action=use`, then `use?name=Workshop Gate`).
+  - **Snow things players carry** (snowballs, snow blocks) are drawn by the ground's own shader, `BWM/Snow`, which
+    reads a vertex's colour as the state of the ground: a mesh with no colours is white, which it takes for bare,
+    sandy ground with rock on every steep face (the snowballs were dark boulders with white caps). Wrap the mesh in
+    `Kit.AsLooseSnow(...)`, or build it in `Kit.LooseSnow`, the colour of fresh snow lying in a hollow.
+- **Downhill counts skiers in pairs** (`Pack` and `CatchPack` in `DownhillPuzzle.cs`), so the one test player lights
+  nothing: build it once with both at 1 to go down the course by teleport (`find?name=Lane 3 ` lists a row's lanes; a
+  screenshot from 40 m up the run shows which gate's lamp is lit), then set both back to 2 and build again. Its start
+  pad is 17 m off run 1's edge, and gear comes off 6 s after its wearer leaves a piste (`SkiDriver`), so the island
+  stands a pair of racks on the run's edge by the pad (rack 6); the lift-top pair is 67 m away.
+- **The companion's `use?name=` takes the first object of that name in the whole world**, and several puzzles have a
+  "Check Button": stand in front of the one meant (`teleport?...&yaw=`, `press?action=stickLookY&value=1&ms=400` to
+  look up), ask `use` what the reach sees, then `press?action=use`.
+- **Advent Trail's post boxes look for free ground** (the landing, every station of the railway's first line up to four,
+  and the lodge for the fifth since release S's line has three) on the stations' flats from `WinterIsle.dressing`, as Island
+  Gear's firework posts do: build `WinterIsle` first, then `IslandGear` and `AdventTrail`.
+- **A lamp's `color` tints its lens whether it is lit or not.** Slalom's gate lamps in a strong green looked the same
+  on and off in daylight (only the glow on the snow told them apart). Keep a lamp whose state must be read near white
+  (1, 0.92, 0.75): off it is a dull olive disc, lit a bright white one, readable at 50 m by day. Say whose lamp it is
+  with a painted board or banner beside it.
+- **The gourd's corner stands on the puzzle's own site** (the level, cleared ground where the island's path arrives),
+  not beside a ski run: the island plants a wall of firs along every run's edge, and Big Air's vice at its gantry's
+  foot stood inside it.
+- **How far players throw is not measured.** The companion's `press` picks an item up (`use`, looking at it within
+  2 m: `stickLookY` -1 for a second looks 40 degrees down) but nothing it presses lets go of it again (`drop`, a held
+  `use`, the wave buttons), so no test throw has been made. Known: the hand holds an item 1.24 m up, a jump lifts
+  1.03 m (`jumpForce` 4.5), a throw winds up for at most a second (`PlayerTunings.maxWindUpDuration`), and the base
+  game's own basketball hoop (`BasketballChallenge`) has its ring 3.1 m up and its funnel's mouth about 4.6 m.
+  Snowball Range's baskets (rims 3.0 to 3.6 m, players standing where they like) are set from that. Ask the user how a
+  throwing puzzle plays before building another on it.
 - Coordinates are local metres from the puzzle's centre, `+z` forward. `height` is measured from the terrain
   under that point; pass `onGround: false` to measure from the root's level instead. For anything with walls,
   build one level pad (`b.Box`, sunk about 1.5 m) and place everything `onGround: false` on it.
@@ -56,49 +185,1326 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
 - `Part(name, ...)` takes an SDK prefab's file name. `Set` / `Add` / `On` take the SDK component's type name
   and its serialized field name; enums are set by index. Field names and enum orders are in
   `vendor\BigPuzzleSDK-src\Unity\BigPuzzleSDK\Internal\Puzzle*.cs`.
+- `b.MeshPiece(name, mesh, colour)` adds geometry built in code (land, ramps), with a collider. Override
+  `PuzzleType => 2` for packs that are scenery or land, not a puzzle. Sea level is height 0; with `FixedSite`
+  offshore the root sits on the sea floor, so subtract the root's position from world coordinates.
+- **The Winter Isle** (`WinterIslePuzzle.cs`) is the island the winter edition is built on. Its build writes
+  `unity\Land\WinterIsle.land`, a height grid the framework reads as ground, so puzzles can be sited on it and
+  snap to it. Rebuild every island puzzle after changing the island's shape. To put a puzzle on the island,
+  give it a `FixedSite` on the lowland, 70 m or more from the others (the island now marks its woods, rocks and
+  paths as taken, so the site search finds nothing there, or a spot on the sea floor); the island's build levels
+  and clears it, so build the puzzle, then `WinterIsle`, then the puzzle again. The editor previews do not show
+  the island (puzzles there look as if they float over the sea); use game screenshots.
+- **Island puzzles share `IsleKit.cs`:** the colours, `StartCorner` (start switch, live lamp, gourd vice, pillow,
+  confetti), `BoardOnPosts`, `Lobby` (a Hider group), `Sensor` (a sized presence sensor), `BlindfoldHook` and
+  `BlindGate`. `Sdk.SetFlags` sets a flags enum (a hook's `acceptedVanilla`), `Sdk.AddInts` an int list (a peg
+  board's `answerFromFlap`, needed when its answers are Sound Peg Answers). Part sizes that caught me out: a Peg
+  Board's pivot is at one end (it runs 2 m to its left), the Door is 1.24 m wide, a turnstile 2.12 m.
+- The island's terrain is low shelves in the east and middle, a mountain of 580 m in the south-west with two lower
+  peaks, a ravine and a frozen lake (`Peaks`, `Lake` and the ravine constants in `WinterIslePuzzle.cs`). Its
+  build levels every island puzzle's site, so a puzzle can be sited on a slope, and prints how much level
+  ground is left. **Since release S (2026-11-29) it is half its old size:** 1.78 km2 above the sea (it was 3.54; the
+  base game's island is 1.67), the box -2250..-360 by -2052..-501, the peak at -1800, -1490 (`Peak`; -1800, -1580 in
+  release S itself, see "The summit" below), `SteepRadius` 460, `SkiRadius` 975.4 at `SkiBearing` 0.2323 (1000 at 0.32
+  in release S). The lowland is a crescent round the mountain's north and east, which carries nearly every puzzle;
+  the plaza, the lake and the creek from the lake to the south sea lie under 2.6 m, so the east lowland (plaza,
+  airfield, landing) joins the rest only by the neck between the lake and the north shore (the mine cannot pass under
+  them: see the mine).
+- **The coast is closed** (island steps 3d and again after the mine's snow banks, `CloseCoast`): beyond the submerged
+  rim there is no ground at all, so wherever levelling, benching or heaping leaves the ground's edge standing above
+  -6.5 m, more ground is grown out from it, each ring 58 degrees lower, down to -14 m. Before 2026-11-24 the mine's
+  snow banks at two cliff-top stations hung over the sea as rows of sheer strips with the water showing between
+  (players: "some map edges look unfinished").
+- **The island's ground** is a 3 m height grid (`height[]`, which paths, sites and the dressing work on) drawn as a
+  mesh twice as fine: `HeightAt` is a smooth curve through the grid with crags on steep ground, and the mesh and
+  its collider follow it exactly. Use `HeightAt` for anything placed on the ground. On top of it the build lays
+  drifts as merged meshes by district, the scatter (tussocks, sticks, stones: section 7b), ice floes in the bays, and
+  the dressing's game rocks and plants. The scatter is 23 small models in the pack ("Scatter Models", switched off)
+  and 385,000 places in `WinterIsle.scatter` beside the Winter Walk plugin; `winterwalk\Scatter.cs` draws the ones
+  near the camera instanced (`Graphics.DrawMeshInstanced`; grass within `Scatter.GrassNear` 70 m, sticks and stones
+  within `LitterNear` 50 m, shrinking away over the last 14 m; `Scatter.Off` for tests). A material drawn that way
+  needs `enableInstancing` set in the build, or the shader's instanced variants are left out of the pack. As merged
+  meshes the scatter was 49 million vertices: 4.4 GB of the game's memory and 2 GB of video memory.
+- **Meshes that are only drawn are not readable:** the island's build ends by clearing "readable" on every mesh of
+  its own that no collider or particle system uses, so the game keeps them on the graphics card alone (a readable
+  mesh is also kept in main memory). Other packs' meshes are left readable. Players' eyes are only 60 cm above the ground, so what lies on the snow
+  matters more than the view from above suggests. The coast's line is `CoastFull` (points and inlets), sand lies
+  only in bays, and dense woods are planted across the trails (`Land.Woods`).
+- **How good is it?** `tools\review\README.md`: matched screenshots of both islands judged by a fresh agent. The
+  user's goal is every one of its six scores "adequately close" to the base island's.
+- **Sky:** the game copies some sky settings from its quality levels every frame (the flat cloud switch is
+  one), so a value that will not stay set has to be changed in `Quality.Settings` instead. A screenshot's
+  temporary camera does not move the sky: Winter Walk goes by the player's own camera, so `teleport` first.
+- The island grows pine groves and boulders and treads paths from the causeway to the plaza and from the
+  plaza to every puzzle on it, all clear of the puzzle sites, and marks that ground as taken so the site
+  search keeps new puzzles off it. So after adding or moving a puzzle, rebuild `WinterIsle` too: that is what
+  clears its trees and lays its path. `TheTreePuzzle.cs` is the gourd tower in the plaza
+  (`WinterIslePuzzle.Plaza`), one plinth per puzzle.
+- **The lowlands' trees are thinner by two thirds** (the user, 2026-11-24: "decrease the overall tree density in the
+  lowlands by 33% to accommodate walking around"; 2026-11-28: "lowering the tree density further in the lowland", half
+  of what was left): `WinterIsleDressing.Thinned` (`Thinning` 2/3) leaves out two trees in three on ground below 45 m
+  (fading out by 65 m, where the trees have a gap of their own below the mountain's forest): our firs, spruces, pines and
+  birches, the saplings under them, the stands across the trails, the game's dead trees, and since 2026-11-29 its fallen
+  logs and stumps (with the trees gone they were what fenced a walker in); not bushes or rocks, and not the wall of firs
+  right along a ski run. Which go is decided by each place's own number (the test is monotone: whatever went at a third
+  is still gone), and the build's run of random numbers goes on as if the tree stood, so nothing else on the island
+  moved. **The "ski forest" is most of the lowland's woods:** `Land.Forest` (`SkiForest`) has no outer edge, so east of
+  the mountain it plants everything above 16 m, twice over. The same 100 m straight through the wood at -900, -1512 to
+  -1612 (`tools\perf\walk.ps1`, walking): 116 s and stuck five times with every tree, 91 s and three at a third (2026-11-24),
+  82 s and twice on 2026-11-29 before the second thinning, then 114 s and seven times with two thirds gone but the logs
+  left: stuck at the same seven logs on two walks. Rebuild Island Gear and Advent Trail after the island (they read the
+  dressing).
+- **The mine** (`WinterIsleMine.cs`, built by the island's pack): one single-track loop (2.9 m wide, 2.95 m to the
+  crown: room for a rider standing on a mantrip's deck) that surfaces at six stations, plus one big hall under the lower
+  ski face (`Hub` -1200, -1310) and a halt where the Crystal Cavern's way down meets it. **No ride from one stop to the
+  next takes over 30 s** (the user, 2026-11-28): `LegTimes` works out each leg as MineDriver runs it (20 m/s, easing to
+  1.4 m/s over the last and first 34 m: 416 m of track at most) and fails the build otherwise, prints every leg, and
+  sets `Trips` to run about 45 s apart (`TripGap`). On 2026-11-29: 8 stops, 2,370 m, a round of 264 s with the waits
+  (7 s at stations, 15 at the hall and the cavern's halt), legs 18.6 to 28.5 s, 6 mantrips (the old island's: 15 stops,
+  10,982 m, 792 s, legs up to 77 s, 12 mantrips).
+  The stations are the island's wishes (`wanted` in step 3; `PlaceStations` takes each to the nearest good ground within
+  60 m, at least `Apart` 120 m from the others, and adds none of its own: given a count it filled a dropped one with a
+  station on the far west coast); the line runs through each from the station before to the one after, unless the
+  island gives it a facing (`StationFacing`: the plaza's faces south, or its leg out ran into the lake and round 1 km of
+  the island). `FindRoute`'s `via` is a place the line must pass along a given way, straight for 30 m each side (the
+  cavern's: `MineTarget`, square to the way from the chamber), and is not a station. The mine cannot pass under ground
+  below 2.6 m, nor under the creek where its bed is under 18 m (`MineShut`: at first it crossed the creek's valley in a
+  shed on a 13 m bank, then, allowed from 12 m, 13 m under a 13 m bed with the creek's ice in its bore, held up by the grade
+  from the plaza's high station), nor under the cavern's corkscrew; it may pass under the chamber (35 m and more below its floor).
+  `tools\mine\legplot.py` draws the line as the last build routed it (`logs\mine-route.txt`, written even when the leg
+  rule fails the build) with its stops. Until release S the tunnels were 1.75 m high (seated riders only; Riders sat
+  anyone standing in a mantrip as it set off, and the timber caps were 1.37 m over the floor), `Cover` was 3.4 (now 4.6:
+  the same rock over the crown) and the seats 0.12 m up (now `Kit.SeatUp`). The stations are placed and the line routed by the
+  build (`PlaceStations`, `FindRoute`); where the ground is too thin the tunnel runs in a stone shed and the
+  island's ground is heaped over its roof (`ShedRoofs`; never into a station's open track: until 2026-11-24 the banks
+  met over every station and buried it 2 m deep). Stations go only where their level ground lasts (`StationAllowed`:
+  the sea further off than the flat plus a 58 degree fall from its level, no mountainside), since two used to stand on
+  the brink of 50 m sea cliffs with the track diving 16 m. A leg of the line leaves its station straight on and may not
+  come within 28 m of any other station, nor turn back within 34 m of its own (`FindRoute`'s `Leg`: at the station
+  by the bridge the line used to reverse in 4 m and the returning tunnel's shed stood on the station's track), and
+  always passes under the railway where it crosses it (`MineCeiling`: within 8 m of the rails its floor is held
+  Crown + 2.2 m below them; at -699, -977 it used to run through the railway's tunnel 4 m above the rails and its unseen walls
+  knocked standing passengers out of the coaches). `tools\mine\minecheck.py` checks a built
+  line: each station's open track, the line near its own stations, every crossing of the railway. The build writes the line and the lamps' places beside the
+  Winter Walk plugin as `WinterIsle.mineline`, and the mine tower's place to `unity/Land/WinterIsle.mine`, which
+  The Tree reads, so build WinterIsle before TheTree. In the game `winterwalk/MineDriver.cs` runs the
+  mantrips from the network clock, opens the gates, stops the snowfall underground, and gives the mine the game's
+  own tunnel material (`Concrete_Mottle_Vertex`, tinted by our vertex colours) and prop material, with a small
+  pool of real lights that follows the camera from lamp to lamp. So the mine's faces must wind the right way
+  (`Q` takes the point a face is seen from) and carry texture coordinates in metres; `BWM/Mine` is only the
+  fallback. `game 'set?path=WinterWalk.MineDriver.ForceOpen&value=true'` opens it for testing, as
+  `GondolaDriver.ForceOpen` does the gondola; `game 'mat?x&y&z&r&name=Text'` lists what the game draws near a
+  point (materials, textures, lights), which is how the game's tunnels were matched.
+- **The cavern's halt and the stop button** (release S; the user, 2026-11-29: "the part of the mine around the cavern
+  entrance should be much larger, and players should be able to get out ... allow players to stop the mantrip so that
+  they can get out of it"). At the junction the tunnel opens into a chamber 28 m along the line (`HaltRings` 7 points
+  each way), 13 m across (`HaltSide` 6.5) and 5.2 m high (`HaltHigh`), floor either side of the track, benches, crates,
+  lamps; the main tube is left out there (`Open` returns true for every panel and the floor, panel -1, in that stretch)
+  and the room is a `Tube` of its own rectangular profile with a wall at each end round the bore. The adit (now 3.2 m wide
+  and 2.9 m high: walked upright) leaves the chamber's wall, so the plate is `JunctionReach` (10.45 m) from the line's
+  middle and the cavern's corkscrew `ScrewFromLine` 36 m (31 before). Mantrips wait `DwellLong` 15 s at the hall and the
+  halt, 7 s at stations (MineDriver and `LegTimes`). **Every mantrip has a stop button** ("Mine Stop k", the game's push
+  button on a red post at the front of the well, facing the seats), wired to the island pack's `MineControl.Stop`
+  (`unity\Assets\PuzzleScripts\MineControl.cs`, a `SyncedString` as the trains' RailControl): the host holds every
+  mantrip at once for `MineDriver.HoldSeconds` 20 s (one alone would be run into by the next), or lets them go if they
+  are held, and publishes "offset pausedSince"; every PC runs the mantrips by the network clock less the offset.
+  `MineDriver.TestStop` k presses it from the host, `HoldState` says what it is doing; the debug log's states line shows
+  "held". MineDriver counts the chamber as underground (within 7 m of its middle stretch). **The hall's dome is solid**
+  (all its bands have colliders; until release S only the lowest 4.4 m, and Winter Walk's Unstuck, finding no roof of ours
+  overhead, lifted anyone standing in the hall onto the ski face 117 m above), and its wall's lowest two bands are left
+  out where a tunnel comes in (the second, 2.2 to 4.4 m, stood in a standing rider's face; the bulkhead round the tunnel
+  there now reaches 4.6 m). Tested alone on 2026-11-29: the stop button with the game's own click (`use?name=Mine Stop 1`:
+  every mantrip still for 20 s, off again on a second press), a rider standing on the front deck through a whole leg at
+  20 m/s and free to walk at the stop (`tools\record\ridestand.py`), the halt chamber's floor and a walk from it through
+  the adit into the cave (`tools\record\minestop.py`).
+- **Nothing stands in the mine's bore** (the user, 2026-11-28: "another instance of the mine being blocked by geometry.
+  Clear out all instances of this"). **The check is `MineDriver.TestAudit`**, not a look at a video: with every
+  dressing cell switched on (`Dresser.NearAll`, `NearMid`, `NearFar` = 99999; wait 40 s), `set?path=WinterWalk.MineDriver.TestAudit&value=true`
+  casts rays through the room a mantrip and its riders need, the whole round (`SweepBore`: point to point at five
+  heights up to 2.15 m over the rails, a standing rider's head, in the middle and 0.9 m either side, and across the bore
+  at three; until release S three heights to 1.3 m, a seated rider's), and `get?path=WinterWalk.MineDriver.Audit`
+  must say "nothing solid stands in the bore". Three recorded laps were looked over at every tenth or fifteenth frame
+  and a timber post standing in the bore was in all three, in three frames of 2,900. What has no collider (grass, a
+  light's stake) the build leaves out by rule, and a lap is the check for it: `tools\record\ride_full.py <name> [seconds]`
+  (770 s; 10 parts in `Z:\Temp\claude\BigWalkMods\videos\` and a csv of frame, time and place), then
+  `tools\record\lap_sheets.py <name>` (every 15th frame of the lap, and every second frame round each change between
+  daylight and tunnel, which is where things from the surface get in). What had stood in it, each fixed at its source:
+  1. **The island's ground in a shed or a tunnel's mouth** (the ground is heaped over a shed's roof, but not near a
+     station, and a heap's sides slope): `WinterIsleMine.MarkCuts`, called once the ground is final, leaves the ground's
+     cells out wherever it stands within a shed's height across the bore, or is above it at one sample and below it at
+     the next (`InCut`, which the ground's mesh, the scatter, the drifts and the lights' stakes ask; 266 rows, 545 cells).
+  2. **A pit beside a shed, its side standing in the bore** (-2857, -2339). The drifts against big rocks (`Bank`, called
+     by the dressing) wrote `preDrift[k] + bump`: each cell near a big rock went back to its height from before the
+     houses' ground was settled and the sheds heaped over. Beside a shed on its bank that dug a hole down to the old
+     ground, 22 m deep. It now adds the drift to the ground as it is. (The same bug cut notches in the west cliff's top
+     in every earlier build.) **Any step that runs after the heaps must change heights, never restore them.**
+  3. **The gates**, shut while the mine is closed, in a running mantrip's face: `MineDriver.GatesForTrips` holds each
+     open while a mantrip is within `GateReach` 16 m.
+  4. **The line crossing itself** (one tunnel's lining across another's bore at three places): `FindRoute` marks the cells
+     each leg has used and a later leg pays to come near them away from its own ends; the build prints "the line comes
+     within its own bore at N places" (`SelfCrossings`: 0).
+  5. **The posts of the mouths' timber frames.** A gate and its frame ("Mine Portals") stand 4 m inside each mouth and
+     were turned as the mouth is: on a curve a post came through the lining. They are now square to the tunnel where
+     they stand, the posts 0.4 m clear of the lining. (The frames, with their name boards and light strings, are inside
+     the rock where nobody sees them: they were meant for the mouths. Not put right.)
+  6. **The dressing.** The Dresser's check always runs: it switches off every rock whose box touches a tunnel's wall, every
+     copy inside the bore (`MineDriver.InBore`), and at the end, while every copy is still switched on, every copy the
+     bore's rays meet (125 in all; `Dresser.removed`, `KeepTunnelRocks`). The first renderer's box alone missed three.
+  7. **The scatter, the drifts and the lights' stakes**, laid on ground that is then cut away: none over a cut, none
+     within 2.2 m of the line's middle from 2 m under the track to its roof (`WinterIsleMine.InBore`; 127 scatter places).
+  Also: the wall round a mouth stands 4 cm inside the tube's end (3 cm before it, the slit between them was a white
+  hairline round every opening). **The route keeps to ground that covers it** (the user, 2026-11-28, of the west coast's shed on a 25 m bank: "rework
+  that"): `FindRoute`'s legs pay `BankCost` (5) a metre for each cell whose lowest ground (it and its eight neighbours,
+  the sea as 0) lies more than 1 m below the floor the grade holds the line at from either end (a station's floor, or
+  the hall's, less 0.14 a metre), so near a high station the line keeps to high ground; and the ground ahead of a
+  station (80 m out) belongs to the leg leaving it, behind it to the leg coming in (a leg swung round a station's front
+  and the next ran through it at the same level; a self-crossing now fails the build). The build lists every shed
+  standing on a bank over 4 m ("points of shed; N of them on a bank over 4 m"): on 2026-11-28 the worst was 7 m beside
+  the south-east coast's station (-976, -2247; the old line ran there too), three just over 4 m, and the west coast's
+  25 m bank is gone (its inlet is natural slope to the beach again). **Cross-cuts** go only to a side with ground at
+  least Crown + 4 m over their whole 12 m (one beside a cove came out of the cliff's face, and its inside showed on the
+  snow as a black arch). The line is 10,982 m (9,667 before) with 814 m of shed (1,130 before).
+- **Every house can be walked into** (the user, 2026-11-28: "all of the houses around the winter isle can be entered
+  and they feature cozy christmas decorations and a few pieces of furniture one might expect to find in a cabin").
+  `Kit.AddCabin` builds a hollow log cabin (walls 0.22 m, an open doorway with a ramp, a plank floor 0.3 m up, a
+  fireplace with stockings, a tree with presents, a bed, a table and stools, an armchair, a rug, a shelf, garlands,
+  coloured lights on the tie beams; in a big house a long table with benches) and returns a `CabinInside`;
+  `Kit.FitCabin` gives it box colliders ("Cabin <name> n"), PuzzleSeats and lamps for `RoomLights`
+  ("Room Light Cabin <name> ...": one, the hearth's, and two more in a big house). Thirteen houses: nine in the hamlet,
+  the lodge and its hut, the airport's terminal, the mine's lamp house. Each is its own mesh ("Cabin Hamlet n"...): a
+  mesh drawn forward takes four lights, and as one mesh the hamlet shared four. Inside, colours are `Kit.Dry` (no
+  snow). The island lowers the ground under each house to its lowest point (`Settle`: the snow stood above the floors),
+  keeps trees out of the lodge and its hut (structures), and moves any hamlet cabin that stands on the mine's line to
+  a place 22 m or more from it (3 of 9: "one of the mine entrances overlapping with a cabin"). Looked at inside and
+  out with `Z:\Temp\claude\BigWalkMods\videos\cabin_probe2.py`-style sheets (four sides and two views inside from the
+  lamp's place, which `find?name=Room Light Cabin` lists). Not tried: sitting on the cabins' seats with a real player.
+- **The Crystal Cavern** (`CrystalCavernPuzzle.cs`, `unity\Assets\PuzzleScripts\CrystalShots.cs`,
+  `winterwalk\CrystalDriver.cs`; the user, 2026-11-28: "a secret, beautiful crystal cavern that hollows out the backside
+  of the mountain and has a puzzle in the middle that involves players shooting out certain crystals in a certain
+  order"). A chamber 92 x 80 m and 38 m high inside the mountain's north-west foot (centre -1490, -1093, floor at 97 m,
+  about 17 m of rock over its roof), reached by a 57 m passage from a mouth behind a curtain of icicles at -1563, -1031
+  looking north-west over the lowland (no path or sign leads there, only a few pale shards in the snow below). **The
+  cavern is turned** (release S, 2026-11-29): its frame (mouth at -x, the mountain's heart at +x) is the root's yaw
+  `Turn` 40, and every place it gives the world goes through `Rot` / `ToWorld` (`MouthWorld`, `MouthInside`,
+  `MineTarget`, `MarkCuts`, the descent file) and back through `Unrot3` (the junction's plate, the line's points). Until
+  then it faced west on the old mountain's back (-2392, -2356, floor 116, 135 m of rock): on the half-size island every
+  west-facing place lay 700 m or more from where the mine can run with legs under 30 s. `tools\sites\cavernsite.py`
+  (`--land`, `--summit`, `--anywhere`, `--target x,z,r`) finds west-facing places only; the turned place came from a
+  search of any facing near the mine's legs (as cavernsite.py, with the mouth on any slope and the way down's target
+  within a leg's reach).
+  It is the only puzzle under the ground: `PuzzleDef.Underground` (other puzzles' site searches ignore it) and
+  `FixedHeight` (its root is not put on the ground). The rock is a field (negative in air: dome, grottos, four
+  pillars, the passage) made into a mesh by surface nets on a 1.5 m grid, every face wound towards the air, with the
+  light of some 125 crystals worked out at build time into the vertex colours and drawn by `BWM/Mine`; the crystals are
+  `BWM/Crystal` (they glow; they are not lights). So the cavern looks the same at any hour, and a great crystal that is
+  shot out goes dark while its glow stays on the rock. The island leaves its ground out in the mouth
+  (`CrystalCavernPuzzle.MarkCuts`, through `WinterIsleMine.InCut`) and plants nothing within 9 m of it; the hood of
+  rock over the mouth spreads 2.4 m wider at its feet than the cut, whose whole 1.5 m cells showed as a square hole
+  beside it. **The puzzle** (one or more players, no clock, nothing lost but the row): the altar on the mound shows
+  five of the seven great crystals' colours in a row, read from the mound with one to five pips before the sockets (a
+  back of rock stands on the passage's side: from there the row read backwards); a player takes a crystal lance from
+  the rack, aims and presses use. The right crystal goes dark, one already out does nothing, any other relights them
+  all. Each PC judges its own player's shot (`CrystalDriver`: a ray from the camera; a great crystal's collider is
+  "Crystal Target k") and hands it to `CrystalShots.Report`: the host judges at once, a client's goes to the host as
+  a `SyncedEvent`; the host publishes the state ("running|order|done|misses|won") and each beam as `SyncedString`s.
+  A won puzzle can be played again (the SDK's `Win()` does nothing the second time). **A held item stands upright a
+  third of a metre before its holder's eyes, its pivot half a metre below them:** the lance is 34 cm (the first, 82 cm,
+  stood across the middle of the view), and its beam is a cone from 1.2 cm to 7 cm so it looks an even line to its
+  shooter. Inside, `CrystalDriver.Cave` (0..1, from the "Indoors Crystal ..." boxes) takes the mist and four fifths of
+  the sky's light away, and the same boxes stop the snowfall (`MineDriver`). Tests: `CrystalDriver.TestShot` k (fires at
+  great crystal k from where the player is; -1 straight ahead), `BeamSeconds`, `State`, `Shots`;
+  `get?path=CrystalShots.State`; `tools\record\cavern.py [way] [hall] [puzzle]` records the way in, the chamber and
+  the puzzle. Tested with one player on 2026-11-28: a lance picked up and fired with the game's own input, the row
+  shot out in order to the win, a wrong crystal, one shot twice. Not tested: a second player (their shots reach the
+  host as an event; their beams). It is not on the puzzle variety page (that page is the review of the 29 reworked).
+- **The way down to the mine** (the user, 2026-11-28: "expand the caverns to link up with the mine at one point. Light
+  the path from the big cavern to the mine with crystals"): from the south-east grotto's east end, level, then a
+  straight ramp in that meets the corkscrew along it (where a line from the grotto touches its circle), down the corkscrew
+  on the line's far side (radius 19 m, as many turns as the drop needs at a ramp of 0.28 at most, its centre 31 m from the
+  line; the passage 3.4 m to either side), widened half way into a middle grotto, into a lower grotto beside the line,
+  and a neck to the plate at the end of a 4 m lined adit from the tunnel's wall. Since release S: 173 m in all, 0.78 of a
+  turn from -4 to -22.8 m about the cave's floor (it was 276 m and 1.8 turns), and the island's line is routed through
+  `MineTarget` (`FindRoute`'s via) rather than the junction being looked for on a line routed without it. The island's build picks the junction (`WinterIsleMine.ChooseJunction`: the straight tunnel nearest
+  `CrystalCavernPuzzle.MineTarget`, clear of stations, sheds and bends for 28 m each way, the adit on the side away from
+  the chamber; no cross-cut within 40 m) and writes it to `unity/Land/WinterIsle.mine` as a "J" line; the cavern's
+  build reads it (`LoadJunction`) and lays the way out (`DesignDescent`). **Build order: WinterIsle, then CrystalCavern
+  (and TheTree, IslandGear, AdventTrail); the cavern again whenever the line changes.** The cave's rock faces on the
+  mine's side of the plate are left out (`BehindPlate`), so none of its rock stands in the adit or the tunnel (the bore
+  audit counts the cavern's colliders too); the cavern's build fails where the way comes within 4 m of rock of the line
+  elsewhere or within 3.5 m of the cave's floor above it. The mantrips halt 15 s at the junction (7 s until release S) (stop 2 in
+  `WinterIsle.mineline`: MineDriver stops at any stop, the tools count only 1 as a station). Crystals every 6 m on
+  alternate walls (pale teal, every fourth in one of the great crystals' colours), more in the grottos, two flanking the
+  plate's opening (seen through the adit from a halted mantrip), a miners' lamp on the plate and one in the adit (mine
+  lamps: real lights from MineDriver), room lights along the way; the box "Indoors Crystal Descent" (in CrystalDriver's
+  and MineDriver's lists) takes the sky's light away. `tools\sites\descent.py` lays the same out from
+  the files (clearances, and the path's points for walking and recording; it is the old cave's, unturned, and not kept
+  up since release S); `tools\record\cavern.py down` records it (cavern.py turns its frame by `TURN`).
+  **Players walk on a hidden ramp** ("Cavern Walkway", collider only, renderer off, as the mine's "Mine Walls"): laid on the
+  designed floor 0.8 of the passage's width across, wherever the path is below -0.5 m; the rock's floor over it (every face
+  facing up, and every face below knee height within 0.74 of the width, alongside a segment that carries ramp or at a
+  bend between two) is drawn only ("Cavern Rock Floor"). On a 1.5 m grid the rock's own floor was lumpy where it turns up
+  into the walls, where the path runs across the grid's diagonal, and at the corkscrew's top, which the ramp in met in a
+  hairpin (100 degrees in 8 m) until it was made to meet the corkscrew along it: the test player, walking up with the
+  game's input, stalled 11 times at the same spots on every run. The floor is also one plane, the nearest segment's slope
+  carried past its ends (each segment's own floor, clamped at its ends and the lowest taken, made a staircase 0.4 m low).
+  **A rock face that loses its collider must have ramp under it:** the first version left a hole where the ramp began,
+  and a test player fell 58 m to the mine. Checks after any change to the way down: `tools\sites\droptest.py` (the
+  player set down 1 m over the floor every 3 m along it and out to 0.7 of the half-width each side, and in a fan round the
+  corkscrew's foot: none may fall, and `CrystalDriver.Cave` must read 1 everywhere, or the mist and the sky's light come
+  in), and `tools\perf\walk.ps1` up and down with routes every 8 m and every 2 m over the top. **A rock face loses its
+  collider only with all four corners over the walkway** (release S: a 1.5 m face at the walkway's upper end, its middle
+  over the ramp's last segment and its far half past the ramp's end, let a test player walking up fall through to the sea
+  floor; set-downs every 3 m missed it): `droptest.py --ends` sets the player down on a 0.5 m grid 4 m across round each
+  end of the walkway. On 2026-11-29: 231 set-downs, none fell; down 159 m in 102 s and up in 112 s, never stuck, and from
+  the halt chamber through the adit into the lower grotto. **Check a walk's heights** (`reached ... (at x, y, z)`): a
+  player who falls through walks on the sea's swim floor at y 0 under the island and reports no trouble at all. Both read the path as the
+  cavern's last build laid it, `unity/Land/CrystalCavern.descent` (x y z half-width a metre); `descent.py` is the prototype.
+  The box "Indoors Crystal Descent" runs from the plate (5.4 m from the line's middle) out past the middle grotto: centred
+  on the corkscrew, it left out the middle grotto's outer half and the last 1.6 m before the plate. On 2026-11-28, final: up 241 m in 188 s, down 238 m in 167 s, the top
+  densely, and from the mound to the way down, all with no stall; 279 set-downs to the band's edge, none fell. A walk test that reports
+  "stuck" at exactly the same coordinates on every run is geometry; check the player's ground (`player`: grip, collider)
+  and cast `look` rays at knee height before blaming the route. Every fourth marker crystal is in one of the great
+  crystals' colours: from inside the south-east grotto a red one shows in the way down's mouth (not from the mound).
+  **A test player teleported into the adit while a mantrip halted there was carried off by it** (until release S also
+  sat down in it, and `sit?stand` did nothing while it moved): park test players in the lower grotto. The real lights at the junction (room lights within 70 m, the mine's lamp pool) follow the player's own
+  camera, so stills taken there with the player elsewhere show the mine's surfaces black.
+- **Skiing** (`winterwalk\SkiDriver.cs`): picking up a pair of skis or a board (items "Skis n" / "Snowboard n", on
+  stands of a table and a few pairs where the racks were: the gondola's top, both ends of each lift, the lodge,
+  Downhill's pad; and at the summit) puts them on for as long as they are held; put down, they are off. Walking up to
+  a rack put gear on until 2026-11-29 (the user: "walk-up pickup should also be removed for skis and jetpacks"). On
+  anything whose collider is named "Piste Sheet" the player glides, steering by
+  where they look; past a kicker's lip they fly (gravity, until the sheet comes back up). The island's sheet, its
+  terrain park's kickers and Big Air's kicker all carry that name (give the mesh asset another name: `MeshPiece`
+  saves meshes by piece name, and a second "Piste Sheet" asset replaces the first). The ski lift (lodge to the bench
+  at the tree line) is a second `GondolaDriver`, set up by `ConfigureLift`, and opens with the gondola; its state is
+  `GondolaDriver.LiftState`.
+- **Other players' gear** (`winterwalk\OtherGear.cs`): every PC looks at every `PlayerCharacter`'s hand
+  (`hands.heldProp`) four times a second, and for a jetpack also its pockets (`prop.currentHome.parentCharacter`: the
+  back pocket JetpackDriver puts it in, or a belt or backpack). A held "Skis n" or "Snowboard n" and a worn "Jetpack n"
+  are hidden and the gear models drawn on that player instead, both at once if need be (`GearItems.OnFeet`,
+  `GearItems.JetpackOf`; skis under the feet turned the way they move, a jetpack on the back, flames
+  while they rise faster than `FlameRise` 5.5 m/s or speed up upwards by over `FlameAccel` 3 m/s squared: nothing new is
+  sent). `GearItems` (same file) is the list of gear items SkiDriver, JetpackDriver and OtherGear share. **An item's
+  model is under its prop's "Kernal"** (`VanillaItem/Kernal/cowbell/cowbell_large_bell`), which the game moves into the
+  holder's hand while it is held: hiding the prop's own children left a held jetpack in view, so `GearItems.Show` hides
+  the kernal's renderers too (and checks every frame that they stay off). For tests: `tools\record\seattest.py`-style
+  pick-ups (stand 1.1 m off, look 10 to 55 degrees down until the companion's `use` says "prop yes", press use); a full
+  hand picks up nothing, and a long teleport (hundreds of metres) drops what is held, a short one does not.
+  `OtherGear.TestSelf` draws this PC's own player through the others' path (the drivers' own models are switched off
+  meanwhile), `State` says who wears what.
+- **Scripts in PuzzleScripts run inside the game (IL2CPP):** engine methods the game never calls are stripped, so
+  `GetComponentsInChildren<T>(bool)` / `GetComponentInChildren<T>(bool)` throw MissingMethodException there
+  (GlassBoothTileReset failed every frame, ConsoleShuffle never dealt). Walk children with `BwmFind`
+  (`GetChild`, `GetComponent<T>`). Check each new script's log lines in the game (`puzzle-capture.ps1` collects them).
+- **Calm Air:** a jetpack does not fire inside an empty named "Calm Air ..." (an oriented box: position, rotation,
+  scale). Every walled puzzle puts one over its area (`IsleKit.CalmAir`), so nobody flies over walls or fences.
+  Thrust is cut, not momentum. `JetpackDriver.CalmBoxes` says how many are known.
+- **Night is the game's night** (players, 2026-11-24: the island's night was "way too bright"): the game's sky gives no
+  light at all from about 23 h to 1 h (`RenderSettings.ambientSkyColor` 0, sun 0) and little from 21 h to 4 h. Our
+  shaders used to add a constant to the sky's light (0.14 to 0.18, "shade is never black"), which at night was all the
+  light there was and made the snow glow mid-blue. Every such constant is now scaled by `BwmDaylight()`
+  (`BwmSnowCommon.hlsl`: the sky's light straight up over 0.3, clamped), so after dark only lamps light anything: the
+  garlands' pools, the island's lamps, room lights, torches (the ground, `BWM/Fir`, `BWM/Snowy`, `BWM/SnowOverlay` and
+  `BWM/Picture` take additional lights). A new lit shader of ours must do the same, and take the island's lamps from
+  `BwmLamps.hlsl` and the Christmas lights from `BwmGlow.hlsl` (both below). Compare with `shots\night-*.png`.
+- **Night vision** (`winterwalk\NightVision.cs`): the game's night-vision goggles are an unfinished item (kept switched
+  off in its "SecretZone"; `PostProcessingManager.SetNightVision` moves none of its volumes and changes no pixel, on
+  the mainland either), but the SDK hands them out and Island Gear has them. Winter Walk watches goggles whose
+  `PeckEffectTelescope.givesNightVision` is set, and while one is in use by this PC's player
+  (`isActiveForLocalPlayer`), shines a green directional light with no shadows the way they look, tilted 32 degrees
+  down so level ground takes it (`NightVision.Strength`, `Tilt`; `TestOn` for tests). Only the wearer's PC has the
+  light. Do not hook `SetNightVision` as the signal: the game throws it about 90 times a frame. It looks for the goggles
+  once a minute, in a walk only (`FindObjectsOfType` goes through every object in the world: about 30 ms; every 5 s,
+  as it was in the 2026-11-24 release, took the 1% low frame rate at the plaza from 110 fps to 81).
+- **Swimming** (`winterwalk\SwimDriver.cs`): the game's swimmers stand on `Ocean/FloatFloorCollider`, a box 2500 m
+  square about the world's middle; most of the island's sea lay outside it and players fell through the water for ever.
+  Winter Walk widens that box's collider to the island's box plus 400 m, switches the game's depth limit
+  (`PlayerGround.limitWaterMovement`, measured to the game's terrain, which is 13 m down or absent out here) off near
+  the island, and keeps swimmers within `SwimDriver.Reach` (60 m) of the island's land from `WinterIsle.coast` (the
+  island's build writes it: the sea's distance from land on a 6 m grid): beyond it a swimmer is moved back towards
+  land at `Pull` 3.2 m/s (the game's mover sets a swimmer's speed itself every step, so changing the rigidbody's
+  velocity does nothing). `SwimDriver.State`, `ShoreDistance`, `Off`.
+- **Winter Walk can only move a player the game is not moving** (`winterwalk\Driven.cs`, 2026-11-25): the game's `PlayerMover` sets a standing player's speed itself every physics step, so a speed written into the Rigidbody is gone a step later. Skiing and flying had only ever been tried with the teleported test player, whom the game takes for sitting (`isSittingLocal`) and leaves to the physics: for every real player the skis did nothing and a plane was left behind at once (the user: "skis and snowboards don't work at all", "players immediately fall out of planes"). A driver now calls `Driven.Take(pc, who, sit)` every step it drives (it sets `PlayerMover.bypassFixedUpdate`, and sits a pilot down) and `Driven.Give(who)` when it stops. **Test movement with a player on their feet:** after `teleport`, `press?action=jump&ms=200` stands them up (`player` shows `isSittingLocal=False`). Measured standing: with the mover running the skier's real speed was 0 while SkiDriver said 13 m/s; held off, 330 m down the Downhill run; a plane off the summit airstrip at 34 m/s, jump pressed in the air, still aboard. `Driven.NoBypass` is the old behaviour. With the mover off the stick walks nobody, so on a piste the stick pushed forward poles a skier along the way they look (`PoleSpeed` 4 m/s). A plane flown into the sea puts its pilot out to swim and is back on its stand (nothing is under the water out there: a test flight was 170 m down and still "flying"). The companion's `walk` never finishes for a player on skis and blocks the companion for minutes: take the gear off first.
+- **Looking at it from outside** (2026-11-28): `tools\record\rec.py <scene>...` records scenes (ski, plane, sit, trainseat, train, mantrip, lift, snow, shed; trainseat stood in the old summit spur's train and no longer works) as frames from the companion's `shot` with a camera that follows the player, and encodes MP4s into `Z:\Temp\claude\BigWalkMods\videos\`. Fast things are shot at `Time.timeScale` 0.15 to 0.25 (about 0.34 s a frame, so 20 to 24 fps of game time); rides run on the network clock and are shot in real time and played about three times faster. It works with the PC at its lock screen, where a screen recorder sees only the lock screen. Aim the view by reading `Camera.main.transform.eulerAngles` (`look_to`), never by timing the look stick: its up limit is not where it seems. `tools\gallery\capture.py` shoots every puzzle (above, four raised views, the start corner from both sides, running; `active?name=GameOverlay&on=0` hides the HUD) and `build_gallery.py` makes the page; both artifacts are published from `shots\gallery-site\` and `shots\videos-site\` (an artifact's files must be inside the repo; `shots\` is ignored). What the first recordings showed, all fixed that day:
+  - **A PuzzleSeat's sitting point is not the seat's top.** The game puts the middle of a seated player's round body about 0.2 m below the point, so with the point on the seat every seat of ours had the body inside it (coach benches, cabins, the pizzeria's chairs and stools: only the head and hands showed). `Kit.SeatUp` (0.45) is the `seatOffset` every seat now sets; tried live by moving a seat's `pose` with the companion's `move?name=pose`. The same with the chair pose (0) and the chairlift poses (12, 13). The game's train-seat poses (14 to 18) are not used.
+  - **A seated rider's eyes are about 0.4 m behind the sitting point** (the poses' camera offsets): a gondola cabin's bench stood against its back wall and the rider's eyes were inside the wall (a red screen). The bench now stands 0.3 m clear. Sitting turns the view to the seat's facing.
+  - **Faces under cover take no snow:** `BWM/Snowy` puts none where the vertex colour's alpha is 0; `Kit.Dry(colour)` makes such a colour (coach floors and benches, cabin floors and benches). The mantrips are painted white and already had `_SnowLine` 2: that is paint, not snow.
+  - **The pilot** (of the biplanes before 2026-11-29): a player sat down by `Driven` (the game's ground-sit) has the body about 0.5 m below their origin. The pushers seat their pilot in a PuzzleSeat instead.
+  - **Skis turn to the way they run** (`SkiDriver`: the worn model's rotation is the velocity's on the slope); they used to hang at the body's own facing.
+- **Riding on foot** (`winterwalk\Riders.cs`): our vehicles are set down at a new place every frame, with plain
+  colliders; a player standing in one was shoved, not carried, and ended wedged in a wall. Now this PC's player is moved
+  by whatever the vehicle under their feet moved (any object straight under "Mine Trips", "Trains", "Gondola Cabins",
+  "Ski Lift Chairs", "Summit Lift Chairs"), through jumps too (`Riders.Hold` 1.2 s). Nobody is sat down for them (release
+  S, 2026-11-29, the user: no automatic seating; until then anyone standing in a mantrip as it set off was sat in a free
+  seat, the tunnels being lower than a standing player: they now have room for one on a deck). Other players see a standing
+  rider a little behind the vehicle (ordinary position updates); seated ones are exact. The game's own train does
+  this with `PlatformingBody` + `StickyPlatform` + `TrainCar` (a proxy body), which we do not copy. **While the vehicle
+  moves, a standing rider is held** (`Riders.Carry` 3, release S): the game's mover is told to ignore the platform
+  (`PlayerMover.ignorePlatform`), held off (`Driven`), and the player's body made kinematic, so nothing but Riders places
+  them; at a stop all three are given back and they walk off. Riders lets go of a vehicle that moves further in one frame
+  than 32 m/s allows (it was a fixed 4 m: at 20 m/s one slow frame let go of every rider). With the mover only told to
+  ignore the platform, or only held off, a rider on a mantrip's deck lost it at about 5 m/s, pushed by the deck's collider
+  as it was set down each frame, and was run over (`Carry` 0, 1; 2 is the old way). Carry applies on mantrips only
+  (`Riders.held`); trains, gondola cabins and lift chairs carry a standing rider the old way, and `Release()` gives
+  everything back on any change of vehicle, a seat, leaving, or an error (`tools\record\trainride.py`: standing in a
+  coach for a whole run between two stations, at most 0.3 m from where they stood). The companion's `find` takes 0.1 to
+  0.3 s over half a million objects: polling it during a ride makes the slow frames.
+- **Teleporters** (`winterwalk\Teleporter.cs`, `IsleKit.TeleportBooth` / `TeleportArrival`): an empty named
+  "Teleport Pad <name> to <place>" is a pad, "Teleport Arrival <place>" where its travellers land. Standing on a pad
+  1.2 s moves this PC's own player. Pads beside the landing's and the plaza's gear stations (Island Gear) go to Cast
+  Iron Pizza's door; the one on its terrace (in the Summit Disc Golf pack) goes back to the plaza; one on the floor
+  of the spawn building's training hall (-229.5, 32.25, -516, in Island Gear) goes to the covered bridge's mainland
+  end. Test: `Teleporter.TestPad` 0..3 (the log lists them). A booth's words are a painted picture
+  (`IsleKit.PaintedWords`, `tools\sign_art.py` into `Assets\Textures\Signs\`, run by hand, committed): the SDK's Sign
+  shows no text in the game.
+- **The sea's sound** (`winterwalk\IsleSound.cs`): on the isle the surf is held to `ShoreLevel` 0.35 at the water's
+  edge and fades to nothing by `Inland` 11 m up; it starts only well inside the island's box (weight over 0.9). It
+  multiplies each beach source's own volume, read before first touching it, and leaves the shared ocean bus alone
+  (`UseBus`). The first version wrote 0..1 over the game's own mix and made every beach "EXTREMELY loud" (the user).
+  The level was set without hearing it.
+- **Midnight Finale's Firing Room** has no baffle wall inside its door (it left a 0.6 m passage players had to shuffle
+  through); the door, shut while the puzzle runs, hides the console.
+- **Disc golf and the summit's ski stand** (`winterwalk\DiscGolf.cs`, the Summit Disc Golf pack): baskets nobody holds
+  are stood upright and cannot tip; a "Frisbee nn" let go at 3 m/s or more is flown as a disc (lift, drag, and the roll
+  that makes a throw turn then fade; the game's throw speed times `Power` 1.5, the thrower's turning as they let go
+  tilts it) by whichever PC simulates its body, until it hits something; the host lays discs, "Skis n",
+  "Snowboard n", "Jetpack n" and Island Gear's tools (its Vanilla Items named "... Gear n" and "... Gear Post n", not
+  the backpacks and belts on hooks) back in their places after `RestSeconds` 30 lying with nobody within 30 m. Every
+  throw and landing is logged ("disc golf: ..."): the game's real throw speed is not yet known. Test (host):
+  `DiscGolf.TestThrow` m/s with `TestPitch`, `TestBank`, `TestYaw` (-90 throws off the terrace: 20 m/s flew 67 m).
+  The summit's crest stands about 4 m up through the terrace's head between the tee and the baskets (seen 2026-11-24).
+- **Under the island** (Unstuck): a player with the island's ground ("Island i-j") over their head and no roof of ours
+  between is set down on the snow above after `Unstuck.UnderSeconds` 1.5; the log says where they were last in the
+  open (a tester stood on the outside of the summit spur's tunnel, 32 m under the snow, after falling from the summit
+  airstrip's deck near -2286, -1877; the way in is not found).
+- **Planes and mantrips need no gourds** (the user, 2026-11-24): any plane can be boarded and the mantrips always run;
+  the towers only open the hangar's doors and the mine's gates. `winterwalk\TowerLog.cs` logs every gourd placed on
+  or taken from a plinth, each tower's count, and when the SDK's flag and the slot disagree.
+- **Getting unstuck** (`winterwalk\Unstuck.cs`): a player pushing to move or jump for 3 s without moving, on ground
+  too steep to use or held up off it, is set down on the game's last safe position or the nearest open spot.
+- **Jetpacks** (`winterwalk\JetpackDriver.cs`): six items "Jetpack 1".."6" lie in three opened presents under The
+  Tree; picking one up straps it on: it goes straight from the hand into the player's **back pocket**
+  (`PlayerRegistry.backpackPocket`, the game's slot for a backpack, through the game's own `PlayerActions.ActionPlaceInHome`;
+  every PC adds `PropGroup.Backpack` to the jetpacks' `propGroups`, `GearItems.LetOnBack`, since that pocket takes only
+  that group), so the hands stay free; **drop with empty hands** takes it off (`PlayerMisc.EmptyPocket`; the game's own
+  drop is on the drop button's release, `PlayerDecisions.willDropOnNextUp`, so the companion's `press?action=drop`
+  cannot drop a held thing, but it does reach our take-off). One in the hand (the back taken by a backpack, or a second
+  jetpack), a belt or a backpack counts as worn too; drawn on the back, the item itself hidden; it never runs out of fuel.
+  **No fall daze while one is worn** (2026-11-30; the user: jetpacks "shouldn't need to recharge"): the game sits a
+  player down for `PlayerFaller.sitPauseDuration` 2.75 s after landing more than `fallDistance` 4 m below where they last
+  stood, and they drop what they hold; in the walk of 2026-11-29 every such landing threw the jetpack out of the
+  flier's hands. JetpackDriver sets `faller.ignoreFalling` while worn and gives it back after. The back pocket is an
+  inventory home (`isInventory`), but a jetpack on the back is not carried into the save: quitting with one on and
+  hosting again left the pocket empty and the item count unchanged (two "Cannot set the parent ... while it is being
+  destroyed" lines at the quit). Tests: `TestPockets` (logs the three pockets and what each says of a jetpack),
+  `TestTakeOff`, `OnBack`, `BackState`. Walking up to a present strapped one on until 2026-11-29. Jump, let go, press
+  jump again in the air and it fires while held. Jump is read from Rewired (the game's input) by the action named with "jump", else the space bar.
+  Firing climbs at up to 8 m/s and pushes the way the camera looks at `Push` 16 m/s squared up to `MaxAcross` 24 m/s
+  (seven times a sprint; the user, 2026-11-24: "move the player faster in general (i.e., in the forward direction)");
+  with the stick pulled back (or S) it brakes instead (`Brake`), to a hover. **The speed over the ground has to be
+  written into the game's mover** (`PlayerCharacter.mover.airbourneVelocity`, world space): in the air the mover sets a
+  player's sideways speed every step to what they left the ground with, so until that day the push set on the
+  Rigidbody never moved anyone (a flier went up, and across only as fast as they had jumped). The mover keeps the
+  speed after the jetpack stops, down to the ground, where the driver clears it. A flier stopped by a wall or a trunk
+  keeps only the speed that is left, and inside Calm Air no more than a sprint's 3.5 m/s (`CalmDrift`), or coasting
+  in at 24 m/s would carry them over a puzzle's walls. `game 'set?path=WinterWalk.JetpackDriver.Worn&value=true'`
+  puts one on, `TestFire` fires it without a controller, `TestStick` (1 or -1) is the stick, `Speed` the flight's
+  speed; `Up`, `Back` and `Scale` move the worn model live (OtherGear uses the same three). Flown with these:
+  24 m/s in 2.2 s, a stop in 1.5 s with the stick back, 24 m/s kept through the fall, 3.5 m/s on entering the
+  Whiteout Maze's Calm Air, an ordinary jump afterwards with no speed left over.
+- **Island Gear** (`IslandGearPuzzle.cs`, a scenery pack): five stations of the game's own tools (binoculars,
+  walkie-talkies, megaphone, torches, GPS, map, compass, laser, night vision, a backpack and belt on hooks), at
+  the landing, the plaza, the summit, the lodge and the mining yard, each with a 7 m striped mast and banner. Items are
+  not saved: a reload resets them. **Gear posts** (the user, 2026-11-28: "make items more abundant across the island and
+  easier to find"): a crate of a torch, a walkie-talkie, binoculars and a map under a 9 m red and white mast with a green
+  banner and a lamp lit at night, by every railway and mine station and the lift's top (none within 60 m of other gear),
+  and along the trails wherever a lamp of the island's (`WinterIsle.lamps`: its lanterns stand along every path 38 to
+  120 m apart) is more than 150 m from gear (`Cover`): 39 posts on 2026-11-29, 9 lamps in 10 within 121 m of gear, the
+  furthest 210 m (three by the south Lookout have no clear ground for one). Posts keep off other puzzles' sites, and
+  every Island Gear spot keeps 9 m off the mine's line wherever it runs within 8 m of the surface (`ClearOfMine`: the
+  bore audit found release B's "Mine Station Gear Post 13" standing on the track in a station's mouth). The
+  build writes `unity\Land\GearStations.txt`, which `tools\islemap.py` draws on the game's map as orange crosses (so:
+  build IslandGear, run islemap.py, build IslandGear again). Lying tools come back to their crate after 30 s with nobody
+  near (DiscGolf). At the plaza, Very High, uncapped: 126.2 fps with every SDK item, 126.4 with all switched off.
+  **Firework posts** (the user, 2026-11-24: "fire-work stations similar to the base game", for a lost player to show the
+  others where they are): 13 of them, one beside each gear station and one on the flat of each of the railway's eight
+  stations out from the plaza (`FireworkPost`). Each is the SDK's Firework Launcher (the game's Flare Run launcher) on
+  a red and white post, with a Button Poke wired to its `Fire()`, a sign with a gold burst and a night lamp. The
+  launcher is tilted back 37 degrees so the flare goes straight up (as the game aims it, 53 degrees, the trail runs off
+  across the sky): a green column about 130 m tall that hangs for half a minute. The launcher cools down for 40 s and
+  ignores a press meanwhile, so the button comes back after 41 (`ButtonBack`). The island does not know where the
+  posts are, so they look for level ground clear of its dressing themselves (`PostSpot` reads `WinterIsle.dressing`:
+  build WinterIsle first). Pressed with the test player's own input at the plaza (reach 0.87 m), seen at midnight
+  from the frozen lake 245 m off: `shots\fire-7*.png`.
+- **The fog box** (`BWM/FogBox`, built in `Veil`): drawn on the outer faces of a box round the whole island (to 760 m)
+  while the camera is outside it (fading over the last 60 m). The eye's ray is stepped through a round field of fog
+  (dense to 150 m, thinning by e every `_Ceiling` 180 m above, fading over the outer half of an ellipse in the box) up
+  to the scene's depth, and the fog takes the colour of the sky near the horizon behind it: the game renders its sky
+  into a live cubemap (`SkyboxToCubemapCamera.Instance.cubemapTexture`), which Winter Walk hands to shaders as
+  `_BwmSkyCube` (`Plugin.SkyCube`). Fog of a fixed colour read as an object whatever its shape (a wall, a dome, a
+  paper cut-out; 2026-11-22); the night's auto-exposure turns even a faint tint into a slab, so `_Festive` is 0.003.
+  The near (east) coast stays visible from the mainland. Judge it from the player's camera (`shot?file=x`, no camera,
+  `render?awake=1`). The old veil ribbons are no longer built; the blooms are drawn before the fog box, only at night.
+- **The covered bridge** (island step 9): from the end of the training area's exit walkway (stairs down to the beach
+  at -378.4, 1.2, -724.8, after its drawbridge) across the shallows to the island's landing: red timber on stone
+  piers, a snowy roof, garlands, lights, wreaths and lanterns. `ShorePoint` still guards the coast and picks the
+  landing. The world index (`world\world-index.tsv`) lists the walkway's pieces (`Walkway-IntroExit`).
+- **Weather and the fog veil:** `winterwalk\WeatherDriver.cs` works out mist and cloud from the hour and blizzards
+  from the network clock (Poisson, mean `BlizzardMeanMinutes` of real play, default 90; a game day is only 15 real
+  minutes); `SkyDriver` blends them into the sky, and a blizzard switches on the pack's "Blizzard Snowfall".
+  `game 'set?path=WinterWalk.WeatherDriver.ForceBlizzard&value=1'` holds one (-1 lets go). The island's pack rings
+  itself with `BWM/Veil` ribbons (clear near the camera) and hangs `BWM/VeilGlow` blooms over its lit places. The
+  game's fog does not draw for a screenshot's own camera: use `shot?file=x` with no camera for the player's view,
+  and `walk` first, or the idle player is asleep and the view blurred.
+- **The island's lights at night** (the user's design, 2026-11-22): the mountain is strung like a Christmas tree. The
+  island's `Garlands` winds one string of bulbs down it from the summit in a spiral (a turn every 42 m of height, a
+  bulb every 6 m), except across the ski face, where bulbs line both edges of each of the three runs and the cat
+  track instead (the user: strings across the slope looked awkward), and puts bulbs both sides of the open railway, in runs of red, green, red, green,
+  gold. All are one mesh drawn by `BWM/TinyLight` (squares turned to the camera, never under a pixel or two, so
+  the strings show from across the island); the light they throw is the next point's. The fog veil carries long
+  stretches of red and green that swell and fade in turn (`BWM/Veil`: `_Festive`, `_FestiveBand`), and the blooms over
+  lit places are a third of their first size (`BloomSize` in `Veil`) and faint (`BWM/VeilGlow` `_Strength` 0.2; it was
+  0.55 until 2026-11-24, balls of red and green over the woods that no light of that size could make). All of it is lit by `_BwmNight`, which Winter Walk's `WeatherDriver` sets from the
+  hour (up from 17 to 19 h, down from 5.5 to 7.5 h, half in a blizzard); `WeatherDriver.ForceNight` 0..1 holds it for
+  tests. It is the same at every quality level (checked at Low and Very High).
+- **The light the Christmas lights throw** (the user, 2026-11-24: "a natural amount of illumination"): every bulb is a
+  small light with a real light's falloff. Before, each staked bulb's colour was baked onto the snow spread 4 m round
+  it at a third of full light (bands of red and green ten metres wide down the pistes and along the railway), and the
+  strings between posts at the puzzles (`Kit.LightString`, `BWM/FairyLight`) threw no light at all: black snow under a
+  ring of lights. Now `BwmGlow.hlsl` has one rule for both: a bulb is a point (power over distance squared: 0.8 m up
+  its stake it lights a pool of snow a metre or two across), a stretch of string a line (power over
+  d x sqrt(d x d + (length / 2) squared): an even band under it, a point's falloff from afar), each fading to nothing
+  at its range; no shadows. `winterwalk\IsleGlow.cs` hands the 24 nearest the camera (within `Reach` 48 m, or as far
+  as the 25th where they are dense: 20 m in the middle of a strung site) to our shaders as global arrays
+  (`_BwmGlowA/B/C`, `_BwmGlowCount`): the ground, Snowy, Fir, SnowOverlay and Picture (outdoors) light themselves from
+  them. On the nearest 8 stretches it also sets a real point light without shadows for the game's own surfaces
+  (players, puzzle parts), all of one odd range (`RealRange` 9.0731 m) by which our shaders know them and leave them
+  out (`BwmIsGlowLight`: same brightness with them on, off and unmasked). Beyond the nearest 24 the ground shows the
+  same light from the island's baked map (`LightPools.png` rgb: the light times `GlowMapScale` 2; `_BwmGlowReach` says
+  where one hands over to the other; with the globals off the ground is as bright from the map alone).
+  Where they come from: the staked bulbs from `WinterIsle.glow` beside the plugin (x y z r g b, the island's build
+  writes it); the strings from empty objects named `String Glow <hex colour> <bulbs> <length>` that `Kit.LightString`
+  leaves under each string at the middle of each stretch, turned along it (a stretch is 8 m at most; a ring under 2 m
+  across is one point), found pack by pack, one a frame. A string that is not shown (a lobby group for another number
+  of players) throws nothing. Each puzzle's build also lists its stretches in `unity\Land\Strings\<Name>.strings`,
+  which the island's build bakes (not those in a group): **after changing a puzzle's light strings, build WinterIsle
+  again.** The strengths are the same numbers in `WinterIslePuzzle.cs` (`GlowBulbPower` 0.16 to `GlowBulbRange` 3.6 m,
+  `GlowFairyPower` 0.05 a string bulb to `GlowStringRange` 9 m; a lantern is 1.6) and in `IsleGlow` (live:
+  `BulbPower`, `BulbRange`, `FairyPower`, `StringRange`, `Count`, `RealLights`, `RealScale`, `NoGlobals`, `Off`,
+  `State`). With a bulb counted to 5 m, three red bulbs in a row ran together into a red wash over the railway's bed.
+  The night's auto-exposure shows whatever light there is, so judge by what is lit and how far, not by how bright a
+  screenshot is. At the bell ringers' site (24 stretches lit), Very High, uncapped: 128 fps with and without.
+  `shots\xl-*.png` (a: before, b to e: after).
+- **The island's lamps** (the user, 2026-11-24: "some additional, sparse lighting throughout the island now that it is
+  sufficiently dark"): every lantern, porch lamp and station lamp throws light at night. The island's build gathers
+  them in `WinterIslePuzzle.Lamps` (`Lamp(world, power, seen)`; the mine, the railway and the airport add theirs): 115
+  lanterns (`LanternSpot` says where one may stand: along every path and trail 38 to 120 m apart, one where each
+  puzzle's path reaches its site, one by each mine station and lift station, six round the plaza), a porch lamp on each
+  cabin, the lodge, the terminal and the lamp house (`Kit.AddPorchLamp`), the rail stations' shelter lamps, and lamps
+  under the covered bridge's ridge: 161 in all. `Garlands` gives each a warm point in the tiny lights' mesh, bakes its
+  pool into the glow map's alpha (`LightPools.png`, 2048 px, RGBA: rgb the strings' pools, alpha the lamps', 2.2 m
+  wide) and writes `WinterIsle.lamps` (x y z power) beside the plugin. `winterwalk\IsleLamps.cs` lights the eight
+  nearest the camera (within `Reach` 60 m, fading in over `Fade` 14 m, as strong as `WeatherDriver.Night`) twice over:
+  a real point light on each (`Power` 1.6, `Range` 9 m, no shadows) for the game's own surfaces, and the same eight as
+  shader globals (`_BwmLampPos0..7`, `_BwmLampCol0..7`, `_BwmLampCount`, `_BwmLampReach`) that our own shaders light
+  themselves from (`BwmLamps.hlsl`, `BwmLampLight`: the ground, Snowy, Fir and SnowOverlay). **The game allows a
+  surface drawn forward four lights** (`maxAdditionalLightsCount` 4, chosen for the whole object), and the ground's
+  tiles and the meshes that span the island (cabins, lanterns, platforms) each took some four of the lamps near a
+  player: a cabin stood black beside its own porch lamp. The real lights' culling mask leaves out layer 10 (the SDK's
+  layer for every pack's objects), so they take none of our meshes' four places from a torch; the game's surfaces are
+  lit deferred, where the mask is not asked, and stay lit. The ground shows a lamp's baked pool only where the lamp is
+  too far off to be lit for real. Each pack carries its own copy of our shaders, so a pack must be rebuilt to take a
+  shader change (all were on 2026-11-24). Tests: `IsleLamps.Off`, `Count`, `Power`, `Range`, `Mask` (-1: every
+  layer), `NoGlobals`, `State`. At the plaza at midnight, Very High, uncapped: 157.7 fps with the lamps, 157.1
+  without. The gear stations' lamps are RoomLights markers with "Night" in the name (lit as far as it is night).
+  For night screenshots set `time?hour=0` right before each one (the clock moves an hour every 37 s: two minutes
+  after midnight is first light) and shoot from the player's own camera (the lamps go by `Camera.main`):
+  `shots\lamps2-*.png`.
+- **Towers:** the SDK supports one tower button list, and shows one plinth per puzzle loaded, first in the list
+  first. The Tree's list is the airfield tower's five (the hangar's planes; first since 2026-11-29, the user: "just
+  closer to the beginning of the mod"), then its own five plinths (the gondola), the mine tower's five (the mine), the
+  train tower's five (the railway), then the summit's twenty; every tower but the tree's has its own hold button wired
+  to `HoldToOpen`. So the hangar opens at five gourds, the gondola at ten, the mine at fifteen, the railway at twenty.
+  A save stores how many gourds, and fills the list from the first (a save made before the reorder with 5 to 9 gourds
+  had the gondola open; it now has the hangar open and the gondola shut until ten). The SDK's
+  plinths take only modded gourds, which is how "island gourds only" holds. An idle player falls asleep (red, then
+  dark screen): keep that in mind when a test sits still. **Since 2026-11-29 the towers are the base game's height**
+  (the user: "convert the towers to be the same size as the ones in the base game"; the lookouts, the base game's gourd
+  towers, stand 16.5 m to their roof and 15 m across): the airport, mine and train towers are grown whole to 16.5 m to
+  the top of their main body (`TheTreePuzzle.Grown`, about each one's foot: 1.27, 1.55, 1.23 times), their plinth arcs,
+  button posts and lights moved out by as much; being slender they are 7 to 10 m across. The summit's pavilion is
+  grown 1.25 times (its eave must keep inside 5.4 m of the gondola's top station). The tree is 19 m already.
+- **Radios** (`winterwalk\Radios.cs`, 2026-11-29; the user: "permanent radios to planes, mantrips, and [trains] so that
+  players can click them during travel and communicate with others ... and near the towers"; and "you don't need to use
+  the SDK for anything in particular. It shouldn't even be the first choice if there is a better implementation in the
+  original game or you can implement custom"). They are the game's own fixed radio, the set on every lookout's roof (a
+  speaker and a microphone on a stand with a 10 m antenna; hold its switch to talk), copied by Winter Walk. The packs
+  only mark the places with empty objects "Fixed Radio <where>" (not "Radio ...": Radio Silence has "Radio Hush" boxes): the front of each mantrip (opposite the stop button), a
+  cabinet at each coach's front, before each seat of each plane ("Radio Plane N Front", "... Back"), beside each tower's
+  button post ("Fixed Radio Tower <name>", whole, with its antenna). **A copy of a game object that talks over the network
+  needs network ids of its own** (the game's "tickets": `PeckSwitch` and `TrackedPeckState` are `LobbyNetworking.ITicketed`,
+  registered in `TicketOffice.tickets`; a copy carries its original's): before a copy wakes each gets a new one, from
+  60000 up in the order of the marks' paths, skipping every id the game's own objects use (the same world and packs on
+  every PC give the same ids; the SDK's copies take theirs from 1000 up), with `useTicket` and a `SeaShell.ShellReference`,
+  then the office's entries are put right (as the SDK's `PuzzleButton` does). Save and culling parts are taken out.
+  Ours are tuned to the walkie-talkies' channel (`RadioVoiceAssigner.roomName`); a vehicle's is trimmed (stand, antenna
+  and broadcast light off, the microphone's colliders off since a collider moved with a vehicle shoves riders, half
+  size, its speaker on the mark), all turned so the microphone faces the mark's +z. PlaneDriver holds the plane's course
+  while its pilot talks on the front radio (they steer by looking). **The SDK's own Intercom Mic copies the ring room's
+  radio, loaded only in a lobby of four:** in smaller walks every intercom of other puzzles was missing (Midnight
+  Finale's microphones: "isn't loaded in this lobby" in the log); `Radios.Apply` gives the SDK the lookouts' radios as
+  its first models. A vehicle's radio's click box is 2.5 times its trimmed switch (half size it was 12 cm: missed from a
+  seat). Tests: `Radios.State`, `Last`, `Channel`, `Trim`; `tools\record\radiotest.py` sits the test player in each
+  vehicle, aims at the radio, asks the reach, holds use; `towershots.py`. Tested alone on 2026-11-29: 25 radios (6
+  mantrips, 4 coaches, 10 plane seats, 5 towers) on the channel `RadioA` (the walkie-talkies'), no id taken by anything
+  else; from the front seat of a mantrip, the front row of a coach and both seats of a plane the reach finds the radio and
+  holding use sends ("talking") while the other 24 report "hearing"; standing, a tower's radio the same. Not tested: a
+  second player hearing it (the voice itself), a walkie-talkie hearing it, PlaneDriver holding course in flight.
+- **Seated players reach what is in front of them** (`winterwalk\SeatReach.cs`, 2026-11-29): a seated player's camera is
+  just behind their own seat's click box ("trigger", `Kit.SeatClick`) at its height, and the game's reach stopped at it
+  8 cm from the eye and found nothing (one's own seat is not a target): from any seat of ours nothing ahead could be
+  clicked, the mantrips' stop buttons and the coaches' throttles included (until then only pressed by the companion's
+  `use?name=`, which skips the reach). While this PC's player sits in a PuzzleSeat (the game moves the player's body,
+  `PlayerCharacter.kernal`, into the seat's "pose") that seat's box is switched off on this PC alone. Tested: from a
+  mantrip's front seat the reach found "Mine Stop 1" and a press let the held mantrips go.
+- **The railway** (`WinterIsleRail.cs`, built by the island's pack) is a network in `unity\Land\WinterIsle.railnet`
+  (`LINE name closed|open`, `P x y z` every 4 m in running order, `S index name`). **Since release S (2026-11-29)** it
+  is one double-track open line, "line", 948 m along the north lowland with three stations, Plaza (-856, -865, west of
+  the plaza), North Shore and Northwest, and no summit spur (so no summit lift: `WinterIsleRail.HasSummitLine`, a line
+  named "summit"; the gondola is the way up). A loop was planned, but the half-size island's lowland is a crescent
+  crowded with puzzles: no train climbs round the mountain's south at 5 %, and a loop inside the crescent ran back
+  through its own corridor. `tools\railnet\loop\route.py [land]` designs it from a height grid of the ground before
+  benching (the trial's `halfR4.land`): platforms placed on level ground near where they are wanted, legs by Dijkstra over
+  a 6 m grid, then the whole line faired (`fair`: L-BFGS on bending, even spacing, and penalties for the puzzles' sites
+  and deep water; the platforms held straight by a bending limit, not by snapping) to curves of 93 m at the least, grades
+  of 5 % at most; it writes the railnet and `Z:\Temp\claude\BigWalkMods\railnet\loop\plan.png`. Until then a
+  single-track loop of nine stations round the old island and a double-track summit spur (`tools\railnet\graph\route.py`,
+  `tools\railnet\spline\route.py`); without the network file the old single line (`unity\Land\WinterIsle.rail`, from
+  `tools\railroute.py`) is built. The build sorts each line into ground (benched: island step 3c), tunnel (stone portals with hoods over the
+  cut, `InCut`; wherever the ground over a tunnel is under 2 m above its roof across the whole bore, the ground is cut
+  away there too and the stretch roofed as a stone snow gallery, `RailLine.Thin`: 488 m of it, since before that the
+  mountain's ground stood in the bore and blocked trains) and trestle, lays the stations, about six trains on the loop and two on the spur (a locomotive and two
+  coaches with eight `PuzzleSeat`s each, a throttle lever in every car), and writes `WinterIsle.railline` beside the
+  Winter Walk plugin (`LINE`, `P`, `S`, `TRAIN`, `L` lamp lines). `winterwalk\TrainDriver.cs` runs them at 9 m/s (the
+  game's train runs at 3), five minutes at each station, once "Train Plinth 1".."5" hold gourds. **Only the host
+  decides:** it plans each train's moves (accelerate, run, brake to a stop) and publishes them through the pack's
+  `RailControl` script (`unity\Assets\PuzzleScripts\RailControl.cs`, an SDK `SyncedString`); every PC places the cars
+  from those plans and the network clock. A train never plans to stop closer than 70 m behind where the train ahead
+  will stop (moving block), creeps up when held, and sets off at once when a player pushes a throttle lever (a
+  `Button Sim` alone in its group, whose success calls `RailControl.Throttle`, which runs on the host). On the spur the
+  locomotive is always downhill. For tests: `TrainDriver.ForceOpen`, `TestThrottle` (a train's number: as if its lever
+  were pushed), `State`. The tower (a water tower) stands beside the Plaza station
+  (`WinterIsleRail.TowerSpot`). The summit lift (a second `Chairlift` in the island's step 11b, a third
+  `GondolaDriver` in Winter Walk) climbed from beyond the spur's buffers to the summit; it is built only with a
+  "summit" line.
+- **The airfield** (2026-11-29; the user: planes "near the bridge at an airstrip the players can unlock ... closer to
+  the beginning of the mod", "a plane with a back propeller ... a two-seat compartment design and it just flies", "you
+  can't currently see other players flying around"). `WinterIsleAirport.cs` (the island's pack) levels its ground: a
+  190 m strip at (-530, -870) heading 70 degrees, its apron and hangar on the side away from Midnight Finale (60 m
+  north), 120 m from the bridge's landing, found by a search of the height grid for little levelling near the
+  landing clear of puzzles, rail, mine and water. It also builds the summit's airstrip deck (a place to land; no planes
+  there now) and holds the plane's model (`AddPusher`: an open pod with two seats one behind the other, a low straight
+  wing, twin booms, a pusher propeller between them; 9.8 m long, 11 m across). The **Airfield** scenery pack
+  (`AirfieldPuzzle.cs`) builds the strip's marks and lights, a three-bay hangar whose doors ("Airport Gates") open at the
+  airport tower's five gourds (The Tree's tower at `TowerSpot`), a windsock, and five planes ("Planes/Plane Stand
+  N/Model" with "Propeller", "Seat Front", "Seat Back": the game's own PuzzleSeats): three in the hangar, two on the
+  apron from the start. Build order: WinterIsle, then Airfield and TheTree. `winterwalk\PlaneDriver.cs`: whoever sits
+  in the front seat flies it from their own PC (forward on the stick is the throttle; a look off the nose turns it that
+  way, since the seated view turns with the seat's yaw but not its pitch or roll, found by tilting a seat under a seated
+  test player; looking up climbs, and on the strip it lifts off at 17 m/s); the back seat rides; jump stands up (in the
+  air: falls). The plane is moved, not the players: the game carries everyone seated in it on every PC. The pilot's PC
+  reports the pose ten times a second through the pack's `PlaneControl` script (`unity\Assets\PuzzleScripts\`, a
+  `SyncedEvent` to the host, at most 30 a second a player); the host publishes every plane's pose as one `SyncedString`
+  and flies the planes nobody flies (one left in the air comes down; one away from its stand with nobody within 30 m
+  for 30 s goes back). Other PCs move their copy towards the last pose heard, carried on at its speed. A moving plane
+  has no collider (one moved every frame shoves players); rays from its nose and wingtips stop it on what it would
+  hit; a plane in the sea floats. Planes' seats are left out of the puzzle sleeper (it caches where each part was).
+  Tests: `PlaneDriver.ForceOpen`, `TestBoard` / `TestBack` (sit in the nearest plane), `TestThrottle`, `TestYaw` (a
+  heading), `TestPitch`, `TestGhost k` (the host draws plane k again 14 m to its right from the published poses alone,
+  as another PC would), `State`, `Last`; `get?path=PlaneControl.Poses`; `tools\record\rec.py plane`. Until 2026-11-29:
+  biplanes on the south-east shelf and the summit deck, boarded by walking up to the cockpit, flown by driving the
+  pilot's own body with a copy of the plane hung round them that only their PC drew. `game actions` lists the game's
+  input actions (Rewired) with their live values.
+- **Cast Iron Pizza** (`CastIronPizzaPuzzle.cs`, a scenery pack): the user's own restaurant, from their photos and
+  logo, on a terrace built out level from the summit over the south-west face (a stone bastion near the summit, a
+  braced trestle further out), at about the real shop's proportions (9 x 14 m, one door, two windows). Coordinates in
+  the code are the shop's own (x right looking out of the door, z out towards the summit). It is drawn in three room
+  zones (dining warm, kitchen and hall cool), each with its own `BWM/Picture` material and renderer, a low room light
+  and shading baked into vertex colours (`Occlusion`), plus real lamps: empty objects named
+  `Room Light <n> <hex colour> <range> <intensity>` that `winterwalk\RoomLights.cs` turns into point lights within
+  70 m of the camera. Pictures and surfaces (brick, oak, beadboard, steel, the signs, cats, chalkboards, ovens...) are
+  one 4096 atlas with a normal map and gloss in alpha, `tools\pizzeria_art.py` (layout and each surface's real repeat
+  size in `CastIronAtlas.json`); the user's logo (`tools\art\cast-iron-logo.png`) is also a decal centred on its
+  lettering, `tools\pizzeria_logo.py`. Those PNGs are not committed: `bwm.ps1 build` regenerates them when a script is
+  newer. Glass and the window's logo use `BWM/Picture` with `_AlphaMode` 1 (alpha is opacity, transparent queue).
+  The outer walls stop 2 cm short of the rooms' wall planes: coplanar faces z-fight in the game. Seats at the bar,
+  booths, tables and on the terrace; three skillet pizzas to carry. "Indoors Pizzeria" (an empty object sized to the
+  shop) stops the snowfall inside (MineDriver). Vertex colours are read as linear: for a colour to look as written,
+  use `new Color(...).linear` (the pizzeria's `B(r, g, b)` does). **Summit Disc Golf** (`SummitDiscGolfPuzzle.cs`)
+  puts two carryable baskets and six frisbees on its terrace.
+- **The island's knobs and a build of its ground alone** (release S, 2026-11-29: the user wants half the area). The
+  box, ovals, peak, its height, `SteepRadius`, `SkiRadius`, the face's bearing and half-width, and the coast's margin on
+  the box's west and south edges (`RimInset`, `RimWobble`, `RimFreq`) are static fields in `WinterIslePuzzle.cs`; the
+  mountain's distances scale with them (`SkiK` along the face, except its top 150 m: `FaceAt`; `SteepK` on the steep
+  sides; `HalfK` across the face). The knolls, coves and islets are drawn over the old box (`OldX0`..) and dropped
+  outside the new one. The fields' defaults are release S's half-size island (`halfR4.json`, approved by the user on
+  2026-11-29: "Go ahead :)"); at the old values the island built byte-identical to the old one. With `BWM_ISLE_KNOBS` naming a JSON `KnobFile`,
+  `bwm.ps1 build WinterIsle -NoExport -NoPreview` shapes and levels the ground only, writes its height grid to `landOut`
+  and stops (35 s). `tools\sites\shrinkplan.py <layout.json>` runs that and reports the area (what goes by region, used
+  or not), walking distances from the plaza over 27-degree steps (the summit too) and draws both islands;
+  `resite.py` finds sites for displaced puzzles; `shrinkdraw.py` draws the plan with the mine's legs and ride times.
+  Layouts live in `Z:\Temp\claude\BigWalkMods\trial\`. The one built is `halfR4.json` (1.80 km2 in the trial, 1.78 as
+  built; the artifact "Half-Size Winter Isle", from `shots\shrink-site\`). A smaller mountain loses its way up
+  easily: a steep radius under 460 m, a narrower face or a peak moved a little lost it in trials. Its mine sketch was
+  not buildable as drawn (the cavern's way down spans 77 m to `MineTarget`, not the 313 m it showed; the plaza's station
+  sat in the east lowland, which the mine cannot leave but by the neck), so the mine's stations were set again by hand.
+- **Where puzzles go:** `tools\sites\sitecheck.py` checks a layout (`{"sites": {"Name": [x, z]}}`) against
+  everything the island has (railway bench and track, pistes, airport, lifts, lake, plaza, coast, other sites 70 m apart,
+  how much levelling) with the island's geometry ported exactly (`islegeom.py`); `--current` checks today's sites,
+  `--map` draws where free ground is. **Both are the island before release S** (the old box, peak and radii, none of
+  the knobs' scaling): on the half-size island use the trial build (`shrinkplan.py`, `resite.py`) or the island's own
+  build and its `.land` instead. (`tools\trailer\plan.py`'s fly-over was moved to the new island on 2026-11-29, with its own constants.) A site on a slope is cut in as a terrace (the blend round its flat is
+  clamp(1.5 x drop, 10, 36) m; run the checker with `--set cut_fail=18 --set ring_fail=24` for terraces). The puzzles
+  were spread out from the plaza on 2026-11-21 (four stay there as the hub); `WinterIslePuzzle.FormerSites` keeps their
+  old places as coast guards, so the coast (and the railway beside it) did not move. Every island puzzle has a FixedSite.
+- **Dinosaurs** (`DinosaursPuzzle.cs`, a scenery pack; `winterwalk\DinoDriver.cs`; `unity\Assets\PuzzleScripts\DinoControl.cs`):
+  eight friendly dinosaurs (long-necks, plated, horned; Christmas hats and scarves) wander round homes (`Homes`) at every
+  hour (the user, 2026-11-29: "fix the dinosaurs and make them appear at all times of day"; players could not find
+  them: they came out only from 19 h to 6 h, on homes spread over the far shelves and woods). The homes are now on open
+  lowland within 900 m of the plaza (above the lake, south of the plaza, the hamlet's meadow, the lodge, the east
+  lowland's station), each 45 m or more from water and 70 m from the airfield; a waypoint counts only if the straight walk from it back home stays on land
+  (`LandTo`: the first homes stood on the lake's shore and the sea floor, and a long-neck walked 9 m under the sea). All
+  eight seen by day on 2026-11-29; at midnight the game's night shows nothing unlit, them included.
+  `NightFrom` 0 and `NightTo` 24 keep them out; a narrower window brings the old night-only behaviour back. Each PC
+  measures its own player's noise (voice loudness from the game's lips, x3 through a megaphone; sprinting, jumping,
+  waving, a cowbell) and reports it to the host through DinoControl; past `Threshold` of heard noise (fading to 40 m,
+  settling with time) a dinosaur chases the noisiest player at 95 % of the game's sprint speed (`tunings.forwardSprintSpeed`,
+  3.5 m/s). The caught player's own PC drops everything (hand and pockets) and wakes them at the last tower they came near
+  (The Tree's, the mine's, airport's, train's or summit's button post); flying, skiing fast, jetpacking or a ghost is out
+  of reach. Calm walks come from the network clock (nothing sent); chases are the host's orders. Tests: `DinoDriver.TestNoise`
+  (noise a second), `Peaceful`, `State`, `Last`, `LastReport`, `ChaseSpeed`. Sitting is not
+  counted as out of reach: the game reports a teleported test player as sitting.
+- **The Dino Fight Club** (release S; the user, 2026-11-29: "at the large area of the mine, add a 'dinosaur fight club'
+  where players can bet on which dinosaur will win in combat. If a player guesses correctly, they are rewarded with an
+  item. The fights happen every 60s regardless of player interaction"). Built by the Dinosaurs pack
+  (`DinosaursPuzzle.FightClub`) in the mine's hall, on the bearing from the hall's middle furthest from where the line
+  comes in (read from `WinterIsle.mineline`: **build WinterIsle before Dinosaurs**): a fenced ring of sand 5.5 m across
+  at 19.5 m from the middle, Red Horn (three-horned, red cloth and scarf) and Blue Plates (plated, blue) in their
+  corners, a red and a blue pad 28 degrees either side with painted boards (`tools\sign_art.py`: FightClub, BetRed,
+  BetBlue; `IsleKit.PaintedWords(..., indoor: true)`), lamps, and a cabinet of eight golden dinosaur trophies ("Fight
+  Trophy n", custom items). `winterwalk\FightClub.cs` runs every minute from the network clock, the same on every PC
+  with nothing sent: bets open 0-40 s (green lamps), three charges from 42 s, the loser knocked over at 50 s and up at 58,
+  the winner's lamp lit from 50 s; who wins is a hash of the minute's number (`FightClub.Winner`). The host counts who
+  stands on each pad (`PadReach` 2.3 m) as betting closes and at 52 s sends a trophy from the cabinet to the winner's pad
+  for each of them (`PuzzleItem.SendTo`); DiscGolf's rest-return takes trophies left lying back to the cabinet. Tests:
+  `FightClub.Shift` (seconds added to the clock), `State`, `Last`, `Trophies`; `tools\record\fightclub.py [lose]`
+  (stands the test player on the coming minute's winner's pad, or the loser's, moves the clock, shoots the fight into
+  `shots\fight-*.png`). Tested alone on 2026-11-29: a bet on the winner got a trophy on its pad, a bet on the loser
+  none; the charges, the knock-down and the lamps look right (`shots\fight-sheet.jpg`). Not tested: two players betting.
+- **Puzzles' far parts:** a `PuzzleDef` can list `ExtraSites` (world x, z, radius) that the island levels and keeps
+  clear like its site (`LookoutsPuzzle.cs`, whose four lookouts are kilometres apart). No paths are drawn to sites
+  west of x = -2300; the train, the mine and the planes reach them.
+- `Kit` (`Assets\Editor\Bwm\Kit.cs`) holds ready-made pieces: `Kit.LightString` / `Kit.LightRing` (Christmas
+  lights between posts; every winter site should have some; they throw light at night, see "The light the Christmas
+  lights throw"), `Kit.Ball` (snowballs), `Kit.Mound` (drifts), and
+  flat-shaded building into a `MeshBuilder`: `Kit.AddBox` (posts, walls, roofs, plinths), `Kit.AddDisc`,
+  `Kit.AddPine`, `Kit.AddRock`, `Kit.AddStar`. Build a puzzle's structures into one `MeshBuilder`, add it with
+  `b.MeshPiece(name, mb.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"))` and move it with
+  `piece.Transform.position = b.WorldPoint(x, z)`. The Snowy shader takes the mesh's vertex colours and puts
+  snow on whatever faces up; a material with `_SnowLine` 2 never takes snow. `LightTheTreePuzzle.cs` and
+  `BellRingersPuzzle.cs` are the models for a winter puzzle; prefer this to `b.Box`, which uses the stock
+  shader and takes no snow.
+- **Snow surface maps** are generated, not painted: `tools\snowtex.py` (Python with numpy, scipy and Pillow) writes
+  tileable height fields and the normal, cavity and mask maps made from them into `unity\Assets\Textures\Snow\`
+  (PNGs not committed; `bwm.ps1 build` regenerates them when the script is newer). `SnowWind` is the wind-carved
+  surface (2048 px over 12 m), `SnowGrain` the crust (2048 px over 3.2 m), `SnowTrack` trodden snow with boot
+  prints (2048 px over 6 m). Every texture of ours is 2048 or 4096 in game, as the base game's are (median 2048:
+  `game 'textures?filter=Snow,Fir,CastIron'` lists them beside the base game's spread). `Kit.SetSnowMaps(material)` gives them to a material; `BWM/Snow` (ground) and
+  `BWM/SnowOverlay` (caps on the game's rocks) use them. Run it with `--preview <dir>` for shaded renders of each
+  surface to look at before a build. Change the snow's look there, not with noise in the shader: shader value
+  noise gave the blur and the evenly spaced bands the reviews complained of.
+- **One snow everywhere:** `unity\Assets\Shaders\BwmSnowCommon.hlsl` holds the snow's shading (colour, blue shade,
+  wrapped light, sheen, glints). The ground, `BWM/SnowOverlay`, `BWM/Fir` and `BWM/Snowy` all call it, so change the
+  snow's look there and every surface follows. Fir and Snowy read the surface maps as globals (`_BwmWindNormal`,
+  `_BwmWindHeight`, `_BwmGrainNormal`, `_BwmSnowMaps`) that Winter Walk sets from the island's materials, so snow
+  on trees and props is smooth in the editor and on any pack loaded without the island.
+- **Persistent snow** (the plan: `docs\winter-isle-snow-plan.md`; stages 1 to 4 built 2026-11-29 and released at the user's word as a
+  playtest, 2026.11.29-bda9b72 then the fix 2026.11.29-6737a66, BEFORE the plan's multiplayer gate: that gate is the friends'
+  walk on 6737a66 or later (b64f188 changed only the jetpacks; 2026.11.30-23d2e84 gave the firs their own snow; 2026.11.30-5ae1148 the drifts, props and brushing, and the settled sending of tracks to friends); the plan's own rule was to ship after all four gates. Where each gate stands, with the
+  evidence and the friends' checklist: `docs\winter-isle-snow-gates.md`; measurements: `docs\winter-isle-snow-baseline.md`).
+  Snow depth is visual only: walking, skiing, items and puzzles use the same colliders as before.
+  - **The climate map** (island build, before `WinterIsleSeams`): `WinterIsle.snowclimate` beside the plugin, an 8 m grid
+    (238 x 195) of height, slope, aspect, the firs' shelter, exposure, lee/windward to the prevailing north-west wind
+    (1, -1), flags (land, waterline, built, cut, piste, path) and per 64 m block a fingerprint of the ground.
+    `tools\snow\climatemap.py` checks it and draws `shots\snow-climate.png`.
+  - **The snowpack** (`winterwalk\SnowClimate.cs`): 64 bands, 8 heights (`BandEdges` 0, 6, 15, 30, 60, 120, 240,
+    400 m: fine at the shore; part of the save's layout) x 4 lies (sheltered under firs, lee, open, windward) x 2 suns
+    (north faces over 10 degrees shaded, everything else sunny), each with Base (the authored winter: 60 mm at the
+    shore to 600 mm high up), Fresh and Net (fallen less melted since the walk began). Storms deposit `StormMmPerMin` 12
+    (x0.45 under firs, x1.4 on lee slopes), the sun melts `MeltMmPerMin` 8 at noon on open ground at the coast (lapse
+    to none at 320 m; shade x0.35): open shore bare in about 25 min of clear days, high pistes never. The weather pauses
+    between walks. Tests: `Rate` (pace), `ForceSun`, `TestReset`, `State`, `ProbeX/Z` + `ProbeHere`.
+  - **Tracks** (`winterwalk\SnowTrails.cs`): every PC records every player it sees on the island's snow, wherever its
+    camera is (the first solid thing under the feet, not layers 11 and 15, must be "Island ..." or "Piste Sheet";
+    seated players leave none). 2 m blocks in 16 m tiles, made only where pressed: per 6.25 cm texel the relief (2 mm
+    steps), the snowpack's Net at the pass and the stroke. What shows is weathered as drawn:
+    `relief x clamp01(1 - (Net - net0) / max(|relief|, 20))`, never deeper (or a bank taller) than the cover left, so
+    snowfall fills a track, a thaw brings it back, and a pass through fresh powder cuts `72-105 mm + 0.8 x fresh` deep (to
+    the cover; `Limit` 250). A 64 m window goes to the ground shader (`_BwmTrailTex`, R8, 128 untouched), sent at most
+    ten times a second. `tools\snow\snowtest.py [x z] [--rate 20]` walks, storms, thaws and walks again, probing the track;
+    the walk must be on open sunny ground to see the thaw (a north slope under firs barely melts, by design).
+  - **The host's save** (`winterwalk\SnowTrails.Sync.cs`): `user_data\WinterWalk\snow-<save uid>.bwsnow` (snowpack, the
+    weather's clock, deflated blocks with their ground's fingerprint), every 30 s, on the game's save (Harmony on
+    `SaveManager.WriteCurrentSaveData`) and when the walk ends, written on a worker and swapped in (`.prev` kept, read
+    when the newest will not). Deleting the game's save deletes it. A changed piece of ground drops only its blocks; a
+    file that names another save is refused. The weather's clock is the network clock plus `SnowClimate.WeatherOffset`,
+    so a storm resumes. `tools\snow\savefixture.py show|cut|moved|other|restore` makes the broken copies the recovery
+    tests need (game closed); `tools\snow\persisttest.py make|check <label>|away` notes points along a walk and a ski
+    line and compares them after leaving the island, a pack reload and a restart.
+  - **Friends** (same file): a joiner whose host's lobby says `bcwsnow` 1 (JoinVersion) says hello on message 0xB5A1
+    (never before: the game drops a player sent a message it has no handler for); the host sends the snowpack every
+    5 s and every block nearest that friend first (`ChunkBytes` 4096, `CatchUpBytesPerSecond` 32768, held while
+    JoinFlood resends puzzles), then a checksum. After that a changed block goes to friends once nobody has changed it
+    for `SettleSeconds` 3 (or `MostHold` 20 s after its first change); until 2026-11-30 every change was sent at once,
+    and a friend in the walk of 2026-11-29 received 104,818 blocks for 3,459 (`tools\snow\synctest.py`: a test copy
+    that stays, `TestPeerStay`, and a walk: 44 sends a changed block before, 1.0 after, the copy's checksum the host's). A friend replaces its block with the host's and presses again what it
+    pressed itself in the 2 s before. `TestPeer` streams the host's blocks to itself through Mirror's local connection
+    into a copy and compares (`RoundTrip`); `SyncState`, `SaveState`, `TestCheckpoint`.
+  - **The cover drawn** (`unity\Assets\Shaders\BwmCover.hlsl`): SnowClimate draws its bands into a 238 x 195 texture every
+    2 s (r cover, g fresh, 4 mm a step; b wetness; a the point's canopy band), and a second (`_BwmCover2Tex`, "the snow
+    on things": r the surface snow, the crowns' load of the point's canopy band; g the drifts' state / 1.5; b how wet the
+    snow is, melting now at any depth). The ground lets heath through where the
+    pack is under 50 mm, buries it again under fresh snow and darkens thawing ground; rock caps (`BWM/SnowOverlay`) melt
+    back below 30 mm. At the authored winter's depths nothing differs from before.
+  - **Snow in the firs' crowns** (2026-11-30; the user: the old random shedding "reads as superficial - snow should melt
+    and fall off trees dynamically"). SnowClimate keeps a **canopy** apart from the ground's pack: by height band (8) and
+    sunny or shaded ground (2) a load 0..1 (storms fill it in `CrownFillStorm` 150 s, the ordinary snowfall 540, frost
+    1500; full sun at the coast empties it in `CrownMelt` 360 s, nothing above 320 m) and a turnover clock that runs
+    while snow falls or blows. Saved after the snowpack's blocks and sent after the snowpack (older readers stop before
+    it); a host's small correction shifts the shown value and its target alike, so it does not re-time a swing.
+    `BwmCanopy.hlsl` (in all five passes of `BWM/Fir`): the island's fir meshes number every bough by a clump (second UV;
+    5 sectors x 6 tiers x 4 ranks, `Kit.AddFir` with a spray list), each clump has its own point from the tree's place
+    (a hash; the sunny side sooner); until the load falls past it the snow thins in ragged patches, then it lets go, its
+    four ranks one after another, the bough springs up and swings to rest (loaded boughs hang low); in a storm clumps
+    slide off by turns and fill again. Far trees do the same; birches, trunks and puzzle firs just follow the load.
+    Nothing is kept or sent per tree, so every PC sees the same boughs go. `winterwalk\TreeSnow.cs` runs the same rule
+    (**change the hash or the point in both places**) for firs within 40 m and drops the snow from the bough: soft crumbly
+    clumps (instanced; "Snow Chunk" in the island's "Snow Effects") that may break apart, land, burst and lie 24 s,
+    powder with them, and meltwater drips in a thaw. It reads `WinterIsle.boughs` (the sprays, written by the island's
+    build) and `WinterIsle.dressing`. About 110 fps in the grove as before (119 while thawing), under 0.1 ms of ours.
+    Tests: `TreeSnow.State`, `Last`, `TestDrop` n with `TestX`/`TestZ`, `Off` (the authored winter); weather by
+    `SnowClimate.ForceSun`, `Rate`, `ForceBlizzard`; `tools\snow\treesnowtest.py [thaw] [storm] [drop] [video]`
+    (`video` films the thaw at a quarter speed; the boughs and lumps follow `Time.timeScale`, the weather does not, so
+    set `Rate` to match). Packs other than the island's keep their own copy of the shader until rebuilt (The Tree and
+    Hold the Star keep their snow).
+  - **Everything else follows the snow too** (2026-11-30; the user, of the thaw film: "mounds of snow that stick out and do
+    not change much with the melting cycle, or seem like the player interacts with it at all"):
+    - **Drifts** (the scatter's 11,374 teardrops and ridges, merged meshes by district, `BWM/Snowy` with `_Drift`; uv1 =
+      the drift's height, this point's height above the ground, the drift's middle) have a state by band in SnowClimate
+      (1 as built, 0 melted, up to 1.5 after storms: `DriftMelt` 1500 s of full sun at the coast, `DriftFill` 360 s of
+      storm times the band's deposit, lee slopes most; saved and sent after the crowns, "DRFT"). A melting drift slumps
+      and sinks into the ground, its edge breaks up raggedly at the ground's own patch sizes (`BwmDriftClip`, in every
+      pass) and its snow turns old (greyer, fine grit). **Where a track runs the drift is cut away per pixel** (`BwmDriftClip`: `BwmTrodden` over 0.42, ragged; the drift is drawn two-sided so the trench has walls, shaded by the cut), since 2026-11-30 afternoon: pushing down only the mesh's points the track touched left a notch nobody could see (the user: "walking through the mounds of snow still doesn't disrupt them"), and my shots had never shown a cut through a drift's body; since 62db1a0 the drift also slumps nearly to the ground by a track (`up *= 1 - 0.93 smooth(trodden)`) and is cut along a blurred edge (`BwmTrodSoft`) with crumbling noise, so no wall stands; snow edges everywhere feather (`Feather` in the ground's shader, width 0.07 to 0.15; `BwmSnowBreakup`'s near edge 0.12; the user: "soften the trench walls and the transitions in general between snowy and non-snowy surfaces"); a track's own edge on the ground (ff4aafe): `walked` fades over 25 to 90 mm of depth with noise, and the authored paths' edge terms (`authoredPath`) no longer draw a dark contour on a track's wall; `alivetest.py cut` now walks through the body (0.2 of its length downwind of its listed middle) and shoots along the track and from above. Beside a track the points slump (the track window, `BwmTrodden` in
+      `BwmTrail.hlsl`: nine taps, so the trench slopes) its points are pressed under the ground, so the ground's track
+      shows through the drift. Drifts are finer since then (rings 7 or 9, 22 round: the pack grew from 140 to 158 MB).
+      The build writes them to `WinterIsle.drifts`, and SnowEffects throws snow up where a player wades through one.
+      `TreeSnow.Debug` draws drifts red where trodden, green as melted, blue by height.
+    - **Grass, sticks and stones** (`_Bury`, instanced scatter): sunk into new snow by its depth, and flattened in tracks.
+    - **Roofs, posts, props** (`BWM/Snowy`, every pack) and **rocks' caps and the game's bushes** (`BWM/SnowOverlay`):
+      their snow follows the surface snow (the crowns' load) in patches as the firs' does (`BwmSnowBreakup`; rocks hold
+      it to a lower load). Not on what is made of snow (a snow line below 0) or `_Surface` 0 (the falling lumps). (A lower
+      snow line under fresh snow was tried and taken out: it put snow on faces under cover.)
+    - **The snow's surface ages** (`BwmSnowAge`, from the surface snow: old within minutes of sunshine, fresh after any
+      snowfall): on the ground the wind's ripples melt down, sun cups open (smooth hollows, sharp rims), it greys and
+      gathers grit, glistens instead of sparkling, and under the firs (the build's needle litter) tree wells melt out
+      first; props, caps and drifts grey a little too. In the user's thaw film the ground had not changed at all: the
+      pack itself takes hours to go, so only its surface can show a thaw of minutes.
+    - **Fallen lumps** lie 24 s in cold air, a quarter of that in a thaw, sink under new snow, burst when anyone steps on
+      them, and every lump and meltwater drop leaves a pit in the snow where it lands (`SnowTrails.Pit`: kept, weathered
+      and shared as tracks are), so the snow under an unloading fir is pocked until the next snowfall smooths it.
+    - **Brushing past a fir** (TreeSnow): any player this PC sees within `BrushReach` 0.62 of a fir's crown radius of
+      its trunk knocks the snow off the boughs they push through, the lowest tier on their side (their sector and both
+      beside it) and the tier above in their own sector: it falls round them, with powder at their head, and those
+      clumps hold none until snowfall loads them again (the shader's `_BwmBrushA/B`: the 16 brushed firs nearest the
+      camera). Clumps are chosen by clump whatever ranks they have (`clumpsOf`): picked by their top rank's sprays, the
+      lowest tier, which seldom has a spray in the top quarter of its height, was left out and the tier above went bare.
+      Each PC works this out from the players it sees, so it is close, not exact, between PCs. Tests: `TestBrush` 1,
+      `TestBrushMask` (an int of clump bits), `LastBrush`; `TreeSnow.Debug` draws fir sprays red where they hold no snow.
+    - Tests: `tools\snow\alivetest.py [cycle] [cut] [roofs] [brush] [film]` (a drift field by -700, -1058, the hamlet;
+      `film` records `videos\snow_alive.mp4`: the field by -740, -1215 from the east, a chase camera through a drift,
+      a fir found with a clear view of the side walked into). Measured on 2026-11-30: the twelve review viewpoints 151.8
+      and 151.4 fps (149 to 150 that morning), and inside two drift fields the same fps with the drifts switched off. A held `SnowClimate.ForceSun` is a clear sky: no light snow meanwhile
+      (with it, shaded crowns gained more from the cloud's snow than the forced sun took).
+  - **Spray from skis, boards and boots** (`winterwalk\SnowSpray.cs`, `BWM/SnowSpray`; the user, 2026-11-30, of the pooled puff
+    played at a skier's feet every 0.14 s: "canned and repetitive. The snow should kick up realistically"). SnowTrails
+    tells it where every player on the isle is each frame (`Seen`); from their movement it works out speed, turn rate and
+    slowing, and throws particles it simulates itself (plain arrays, 4,000 at most): a low wake behind each ski going
+    straight, a sheet fanned off the outside edge in a turn (by the turn's sideways pull, speed x turn rate over 11 m/s2),
+    forwards when braking, a burst all round on landing from a jump, small kicks from boots in loose snow; how much and
+    how it hangs goes by the snow there (fresh powder most and a cloud behind, old wet snow heavy crumbs, a groomed run
+    less, bare ground none) and comes in pulses with the place. Crumbs fall under gravity and drag and die on the slope
+    they left; the cloud drifts, spreads and goes down a blizzard's wind. Drawn with `Graphics.DrawMeshInstanced` on the
+    pack's "Snow Spray" quad: the instance matrix is the particle (column 3 its place, column 1 its streak along its
+    flight, column 0's length its width, column 2's length its opacity). Sizes of 1 to 5 cm: bigger read as confetti,
+    finer vanished against the snow. Its colour is the snow's cool white at the light's brightness, unclamped: held to 1 it was dimmer than the sunlit snow, and the game's tone mapping turned it cream and its cloud tan. 117 fps
+    carving against 118 with it off. Tests: `SnowSpray.State`, `Amount`, `Off`; `SkiDriver.TestWeave` 30 (degrees either
+    side of the fall line, `TestWeavePeriod`) carves turns; `tools\record\rec.py ski`. `rec.py skipowder` films powder after a storm, a landing (`SkiDriver.TestHop` 6 throws the skier up; jump does nothing on skis) and braking (`TestWeave` 100). Not seen: a snowboard,
+    another player's spray.
+  - **Effects** (`winterwalk\SnowEffects.cs`, prototypes in the island pack's "Snow Effects"): spindrift streams low in a
+    wind (a blizzard; always a little above 250 m); skis, and boots in deep fresh snow, kick up powder; TreeSnow's powder
+    and puffs come from the same pools. The pooled copies have light probes off (probes of the base island lit some puffs
+    as dark smudges, others cream). The prototypes scale differently: "Shed Fall" by its shape only; "Snow Puff" whole,
+    so a ski's spray is a small copy of a load's landing (in bda9b72 the puff scaled by shape only and every ski puff was
+    a cloud of metre-wide particles). Nothing airborne where `MineDriver.Sheltered`, and a teleport restarts the falling
+    snow at the new place. Config `SnowEffectsQuality` 0..3 (0 draws the trees' snow but drops nothing). `ForceGust`,
+    `State`; `tools\snow\effectstest.py [drift] [cover] [reset]`.
+  - The player's origin rides 0.75 m above the ground, the camera 0.6 m above that. Config `SnowTracks` turns the
+    tracks' drawing off (they are still recorded).
+- **Loose snow** is items: `b.Item(name, mesh, material, x, z, height, mass)` makes something players can pick
+  up, carry and throw. A Presence Sensor with `type` 2 (Specific Item), the items in `acceptedCustom` and
+  `requiredPlayers` set to how many are needed counts the ones inside it; wire its `onPressed` to
+  `PuzzleSDK.Win` or to `GameObject.SetActive` (`piece.On(..., target.Go, "SetActive", true)`). `SnowmanPuzzle.cs`
+  is the example. In the game each item's real prop is a root object named `VanillaItem`; the object with the
+  item's own name is only a marker.
+- **Timer** is the game's countdown board: 3.92 x 1.57 m and 0.21 m deep at scale 1 (the SDK has no preview model, so
+  `part-metrics.tsv` has no size for it). `Part` scales it to `PuzzleBuilder.TimerScale` (0.28: 1.1 x 0.44 m); a
+  puzzle's own `Scaled(s)` on a timer must be `s * TimerScale`. Before 2026-11-22 they stood out through walls.
+- **Glass** is a 10 m plane stood upright by a 90 degree tilt on its prefab's root: `Part` keeps that tilt, and
+  `.Pane(width, height)` sizes a pane in metres (4 cm thick). Before 2026-11-22 `Part` kept only the yaw and every
+  window lay flat as a sheet across its room (the "thin dark grid lines" on the Glass Booth's pad were its wire).
 - Only Glass, Timer and Progress Bar can be scaled. Lamps start off. Ordinary walls do not block voices: put
   them under a parent with `PuzzleSoundProof`.
 - A `Puzzle`-type puzzle needs one Gourd Vice (or Box), one Pillow and a Start Switch. The SDK's checks run
   on every build and fail it; they also reject wiring where start and stop do the same thing to a part.
-- Custom runtime logic goes in `unity\Assets\PuzzleScripts\` (the SDK compiles that folder into a plugin DLL
-  beside the pack). Only the host changes state; use the SDK's `Synced*` variables. Not exercised yet.
+- Custom runtime code goes in `unity\Assets\PuzzleScripts\` (assembly `WinterWalkScripts`); add a class to a
+  piece with `b.AddCustomScript(piece, "ClassName")` and set its `[SerializeField]` fields with `Sdk.Set`. The
+  SDK exports the folder as `WinterWalkScripts.dll` beside the packs, and the game loads it as a plugin.
+  `SnowfallFollow.cs` is the working example. A changed script needs a game restart (`game quit`, then
+  `play`), not a reload. Only the host should change shared state (the SDK's `Synced*` variables). No enum-typed
+  `const` and no enum-typed default parameter in these scripts: the SDK's DLL writer cannot resolve the enum and
+  silently leaves `WinterWalkScripts.dll` out of the export ("Could not write WinterWalkScripts.dll" in the build
+  log), so every script is missing in the game. `BlindWatch.cs` keeps players without a blindfold out of a box
+  (BlindCarols, BlindSculptor).
+- Our own shaders live in `unity\Assets\Shaders\` and are used through `b.ShaderMaterial("BWM/Name", "File")`,
+  which resets the material to the shader's defaults on every build. `BwmSnow.shader` (ground) and
+  `BwmSnowflake.shader` (particles) are the examples. The lit pass must be tagged
+  `"LightMode" = "UniversalForwardOnly"`: the game renders deferred, and a pass tagged `UniversalForward`
+  draws nothing there. A build fails on shader compile errors.
+- **Our solid shaders also write depth in the GBuffer pass** (a `GBufferDepth` pass: `LightMode` UniversalGBuffer,
+  `UniversalMaterialType` Unlit, `ColorMask 0` on all four targets, the same vertex placement as the lit pass). The
+  game renders deferred and URP copies the depth buffer right after the GBuffer pass, before UniversalForwardOnly
+  passes draw, so without it every depth effect (the game's fog, ambient occlusion, our fog box) saw what lay behind
+  our surfaces: trees through cabin walls, a puzzle's inside through its walls, buried rocks through the snow (the
+  user's "glassy effect", 2026-11-22). Any new opaque shader of ours needs the same pass.
+- **Our objects are lit by the sky, not the game's light probes:** Winter Walk sets `lightProbeUsage` and
+  `reflectionProbeUsage` Off on every pack's renderers (`PuzzleSleep.SkyLit`) and on the dressing's copies. The
+  game's probes are baked over the base island; out here the nearest is often in shade, and gourds, vices and every
+  SDK part were dark under a bright sky. With probes off they take the sky's ambient light, which Enviro updates.
+- **Sun shadows in our shaders:** never URP's `_MAIN_LIGHT_SHADOWS*` / `_SHADOWS_SOFT*` multi_compiles. A pack only
+  carries the variants our pipeline asset keeps, the game's levels want others (no sun shadows on Very Low and Low,
+  soft Low on Medium, soft High on Very High; all Deferred+), and the nearest variant took everything outside the
+  shadow map as shade: the snow was blue except for a sunlit cream circle round the player above Low, which players
+  read as seeing through it. A lit pass includes `BwmSunShadowKeywords.hlsl` before Lighting.hlsl and
+  `BwmSunShadow.hlsl` after it, and takes the sun from `BwmSun(positionWS)`; Winter Walk sets `_BwmSunShadows` from
+  the quality level in use. (Unity includes a file once per pass, hence two files.) Sunlight adds to the sky's light
+  (`shade + albedo * sun.color * lit`), never replaces it: the user chose bright white snow in sun, blue in shade
+  (2026-11-22). Replacing made sunlit snow a dull sandy beige no brighter than shade.
 - The first build finds the nearest flat, clear ground to the spawn rooms that is not near another puzzle and
   remembers it in `Assets\Puzzles\<Name>\site.json`; edit that file, or override `FixedSite` / `Near` / `Yaw`.
 
+## The debug log (players' and ours)
+
+`winterwalk\Diag.cs` writes one file per game start to `LocalLow\House House\Big Walk\WinterWalk-logs\session-*.log`
+(12 kept), on every player's PC: all of BepInEx's log with times (written through at once; heartbeats and snapshots
+forced to disk for a PC that freezes), a header (PC, versions, every pack with a fingerprint to compare between
+friends), what became of the session before (closed normally or not, Windows' crash/hang records and CPU hardware
+errors in its time, a crash dump), a heartbeat every 10 s (fps, Winter Walk's own ms per frame by driver, memory, the
+player's state), walk events, "<driver> started/stopped moving the player" (drivers call `Diag.Touched` where they
+write the player's body; `using var diag = Diag.Time("name")` times a driver), snapshots when the player is off the
+ground but not falling for 2 s, or jump/crouch does nothing (the game's movement components, what is below), slow
+frames, a count of what is drawn by owner and distance when the fps stays low, memory past each 2 GB step (biggest
+textures and meshes), a shader check 25 s into a walk (for "see-through ground"), and the Dresser's check of its
+copies (floating, buried, over nothing), and a "start-up:" line when the game's menu comes (seconds since the process
+started, and how many GB the game had read by then and how fast: a few tens of MB/s is a hard disk Windows had not
+cached, see "Start-up" below). F8 (`MarkKey`) marks a moment with a screenshot and both counts;
+`game 'set?path=WinterWalk.DiagDriver.TestMark&value=true'` does it without a keyboard. Players send
+`Send-Logs.cmd` (in the zip) output: one zip on their Desktop. Config `[Debug]` in `bwm.winterwalk.cfg`.
+
+## Edges where the ground meets what is built (visual bugs)
+
+The players' F8 marks of 2026-11-28 were nearly all one kind of fault: the island's ground meeting something built
+into it. The system for them (2026-11-29):
+- **Each mark names what it shows:** `Diag.Crosshair` logs every collider on the ray from the screen's middle (any
+  layer, triggers too) with its renderer, mesh, material and shader, and every renderer whose box that ray enters within
+  60 m (meshes with no collider). `DiagDriver.TestMark` runs it without a keyboard.
+- **The ledger:** `tools\bugs\marks.py` collects marks from session logs (ours, or a player's unpacked Send-Logs) into
+  `docs\visual-bugs\ledger.json` (pose, hour, probe, screenshot copied small to `shots\bugs\`; category, cause, fix and
+  status written by hand). `reshoot.py [keys] --tag day|after [--probe]` shoots each mark again from its logged pose
+  (teleporting the player there first: the sky and lamps go by the player's camera); `sheet.py --tag after` lays them
+  out; `build.py` writes the page for the artifact "Winter Isle Visual Bugs" (`shots\bugs-site\`).
+- **The build's checks** (`WinterIsleSeams`, run at the end of the island's build; every find in `logs\seams.tsv`,
+  `tools\bugs\seams.py` matches them to the ledger's marks, `spots.py --check L1 --top 8` shoots the biggest clusters):
+  L1 a cut edge of the ground with nothing built beside it reaching its height; L2 ground within the band of a shed's,
+  platform's or hood's top (neither clearly over nor under); L3 wedges between boxes laid one per segment (generators
+  report through `BoxJoint`); L4 a steep facet of ground on a cut's edge with nothing beside it, a spike, a bad height;
+  L5 untextured upright faces by piece; L6 ground standing in a tunnel's opening (`Opening`, registered by each mouth).
+  Each was first run on the unfixed island and found its mark (2, 5, 7, 8, 9) before its counts were trusted.
+- **The seam sweep:** `tools\bugs\sweep.py [rail] [mine]` shoots every rail and mine mouth from two sides into contact
+  sheets (`shots\bugs\sweep-*.jpg`), the mouths read from the line files. Look at them after any change to cuts, portals
+  or sheds.
+- **The rules that came out of it:** a cut stops inside whatever covers it (a portal's cut by cell middles behind its
+  headwall's face, `PortalCut`; sheds swept one point past each end of their cut rows); a rail portal is one arched
+  plate (`ArchPlate`) with the lining starting inside it and a level apron at bench height up to and 2.5 m behind it;
+  hoods, galleries and sheds are swept in one piece (`Kit.SweepBox`, mitred, no wedges); ground over a shed is heaped up
+  to its mouth's wall, never left in the band of its roof (`WinterIsleMine.InFrontOfMouth`); thin rail tunnel whose bank
+  would be under 4 m is heaped over rather than galleried (4 of 16 on 2026-11-29); a station mouth's wall is plain dressed
+  stone, 4.4 m each side and 2.5 m under the floor; nothing of the dressing within 6 m of a cut (`cutNear`); built stone
+  takes `Kit.SetStone` (`small` for a puzzle's pack: 512 px; each pack carries its own copy of every texture, and at 2048 px the plinth added 3.4 MB to each of 28 packs) (BWM/Snowy's `_StoneTex`, `tools\stonetex.py`, triplanar in metres, a neutral shade colour
+  `_StoneShade` instead of the snow's lilac); inside a pad puzzle's flat the island draws its ground 4 cm under the pad's
+  top (each build writes `padTop` into its `site.json`; `PuzzleBuilder.PadTops`); a
+  wall round an opening stands 4 cm inside the tube's end, also from the room's side (the hall's and halt's end walls
+  have a 6 cm collar of the tunnel's tube through them; the adit's doorway plate is larger than the hole in the halt's
+  wall, with a skirt, since the hole follows the track's grade). Counts on 2026-11-29 after the fixes:
+  L3 0, L6 6 of 56; L1 about 560 and L2 about 700, nearly all where a rail tunnel opens onto a trestle over the western
+  cliffs (the headwall's skirt cannot reach ground that far down): left for the island's shrink, which rebuilds them.
+
+## Measuring performance
+
+`tools\perf\measure.ps1 [-Island orig|winter|both]` does the whole comparison from the running game: each review
+viewpoint in turn (hour set, uncapped, Very High), then the process's memory and video memory (Windows' "GPU Process
+Memory" counters); `tools\perf\walk.ps1 -Route "x,z;x,z" [-Sprint] [-Start "x,y,z"]` walks the test player there
+with the game's own input and reports distance, pace, frame times and where it got stuck. It teleports only at the
+start: a teleported player is seated (`isSittingLocal`) and forward input does nothing until a jump stands them up
+(`sit?stand` does not; the first jump does not always take: jump again while `player` says `isSittingLocal=True`). It turns with the look stick (`stickLookX`, about 40 degrees a second at full tilt). It walks
+straight at each point, so the dense woods stop it: give it routes over open ground or along paths. Measured
+2026-11-22: 1.8 m/s walking, 3.6 m/s sprinting on clear stretches (the game's 2 and 3.5). Both append to
+`logs\perf-measure.log`. For the base game alone, move the `.puzzlepack` files out of the profile for one run.
+On 2026-11-29 the half-size island (release S): 152.3 fps mean at the twelve viewpoints (1% low 99.3, lowest point w1 at
+118.3), 10.43 GB private, 4.22 GB in RAM, 6.07 GB video memory. On 2026-11-22: base game 9.4 GB private, 8.3 GB in RAM, 5.6 GB video memory, 153-158 fps; with the island before
+the scatter change 16.1 / 12.0 / 8.5 GB and 147 fps on the island; after it 11.7 / 9.7 / 6.4 GB and 148.5 fps (the
+island's pack 221 MB, from 856). The slowest viewpoint (w1, 109-117 fps) looks at the plaza: the dressing is 14 fps
+of it, the rest is the plaza's puzzles.
+
+**Start-up** (`tools\perf\startup.ps1 [-Mode vanilla|dev|install] [-Walk]`, 2026-11-23): starts the game from Steam
+(vanilla: Doorstop off on the command line; dev: the dev profile; install: a plain start, so a players' install in the
+game folder) and samples the physical disks, the game's own reads, its CPU and Defender's every half second, to the
+menu, or with `-Walk` (dev) through hosting until the island is dressed; quits after, appends to `logs\perf-measure.log`.
+Big Walk reads 1.9 GB of its own before its menu. The game was in G:'s Steam library (USB hard disk, 35 MB/s cold),
+so a start Windows had not cached froze for one 42-49 s frame (69 s to the menu, the 08:38 start of 2026-11-23), mods
+or not; the mods added the SDK reading and hashing every pack at load (330 MB: 9.5 s from G:, under 1 s from Z:) and
+Winter Walk's two lists (4 s on the first frame, now read on threads from `Plugin.Load`). So the game moved to
+`Z:\SteamLibrary` that day: from Z:, cold (just copied, unbuffered) the players' install reached its menu 7.6 s after
+its process started; warm vanilla 2.9 s, the dev profile 5.7 s, and launch to a dressed island in a walk 26 s (31-40 s
+from G:). Joining a walk is the mods' real cost. The SDK builds every puzzle in one frame: 4.2 s warm before, 3.5 s
+now (18.6 s from G: cold, where WinterIsle's 306 MB bundle took 9.2 s of it; warm 1.1 s, about 0.8 s of which is cooking
+its 176 collision meshes, 3.9 M vertices: Unity's "Prebake Collision Meshes" would move that into the pack at the cost
+of its size, not tried). The 0.5 s saved is the SDK's "Circle" lamps (40 in our puzzles), which it found by searching
+every lamp in the game: `winterwalk\SdkSpeedups.cs` gives it their place (a Harmony postfix on `GameRefs.Light.ExactPath`;
+an SDK update can move it, and the log then says so). In the frame after, every Winter Walk driver found its puzzle at
+once (0.73 s of ours in a 0.84 s frame; room lights 145 ms, mine 93, sleeper 77): now one a frame, room lights only
+among the packs' objects and the mine's material among the loaded materials, so no frame of ours over about 0.15 s.
+The dresser took 7-8 s at about 20 fps (70 us a copy) and ended with a 0.7 s frame; from prototypes it copies in 1.2 s
+of the main thread and dresses in 3.4 s, switching on in about ten 60 ms frames. Launch to a dressed island: 21.4 s.
+Half floats for normals and colours would shrink the packs only 8-17% after compression (tried on the biggest meshes),
+so the pack size is the content's. A players' install
+started from G: also cost 14.5 s of Defender's CPU, and 0.5 s from Z:, but the Z: files had just been written (so
+probably scanned then): whether Defender scans a friend's 330 MB of packs again after its updates is not known. The
+minute from G: cold is inferred (1.9 GB at G:'s measured 35 MB/s, and the 23:11 dev start of 2026-11-22 froze 42 s with
+its packs warm on Z:); no cold vanilla start from G: was run.
+
+**The puzzle sleeper** (`winterwalk\PuzzleSleep.cs`, 2026-11-22): every one of the SDK's puzzle components runs an
+Update every frame wherever the players are, and through Il2CppInterop each call is dear: the 29 redesigned puzzles
+carried 2,667 of them and cost about 3 ms a frame from anywhere (base island 118 fps, Winter Isle 111; with the
+puzzles switched off 150-163). The sleeper switches a component off (`Behaviour.enabled`: only its Update stops;
+it is still drawn, solid, and keeps its state) while no player in the walk is within `PuzzleSleep.Range` (200 m)
+and its puzzle is not running. Measured in one session: sleeper on 162.7 / 152.2 fps (base / isle), off 125.6 /
+119.5, and the 1% lows 141 / 126 against 58 / 62. Never slept: PuzzleSDK, radio dead and reverb zones, sim-press
+switches, terrain holes, gourd vices, plinths, boxes, pillows, tower buttons. `PuzzleSleep.Off` wakes everything
+for tests. Found with the companion's `comp` command: `comp?list=1` counts components on the puzzles by type,
+`comp?type=T&on=0` switches a type off (`*` all behaviours, `range:A:F` by first letter, `Renderer`/`Collider`,
+`go=1` deactivates their objects), `comp?type=x&on=1` puts everything back. Puzzle designs should still keep
+their SDK part count down: a running puzzle, and every puzzle near a player, pays in full.
+
+Measuring needs a quiet PC: another game or emulator running (the user's Sonic build, 2026-11-22) took about a
+third off every reading, base game included, and readings drifted down while it ran.
+
+**Winter Walk's own time** (the heartbeat's "Winter Walk x ms/frame") was 0.45 ms and is 0.2: every method of a
+game type called from the plugin, even `Vector2.Distance`, `Mathf.Sqrt` or a `Vector3` constructor, is a call into
+the game, so loops use plain floats and `System.Math`; stopped trains, cabins and mantrips are placed once, not every
+frame; towers are asked four times a second; the weather runs five times a second.
+
+`game 'perf?s=5'` waits s/2 seconds, then measures s seconds of frames (mean fps, 1 % low, worst frame, where the
+camera looks). `teleport?x=..&y=..&z=..&yaw=..` faces the player; `active?prefix=Grass%20&on=0` switches every object
+whose name starts so (to see what something costs); `Dresser.TestHide` 1/2/3 hides our firs / the game's plants /
+rocks. Measure uncapped (`set?path=UnityEngine.Application.targetFrameRate&value=-1`, then back to 30), at Very High
+(`render?quality=4`), and **set the hour (`time?hour=13`) before every reading**: a game day is 15 real minutes, and
+without it readings drifted by 15 fps as the sun and the night came round. This PC tops out at about 163 fps. The
+review viewpoints (`tools\review\review-viewpoints.txt`, twelve on each island) are the comparison set; on
+2026-11-22, warmed and in two passes, the base game averaged 153.7 fps and the island 142.9 before the fir LOD change.
+
 ## Testing
+
+`tools\review\puzzle-capture.ps1 [-Names A,B]` captures every island puzzle from the running game into
+`shots\puzzles\` (the review page's thumbnails are its `-s.png` views at 420 x 199): an aerial and four eye-level views, a view while running, and its start/stop/win results with the
+game's log lines from that time. The redesign specs of 2026-11-22 (each puzzle's roles, wiring, anti-cheese table)
+are in `Z:\Temp\claude\BigWalkMods\puzzle-specs\<Name>.md` with `<Name>.impl.md` beside them; since the rework of
+2026-11-24 they are right only for the five relays that stayed, and each other puzzle's spec is the comment at the
+head of its `PuzzleDef`.
 
 1. `bwm.ps1 build <Puzzle>` and Read `previews\<Puzzle>-*.png`.
 2. `bwm.ps1 play` (once), then after each rebuild `bwm.ps1 game reload`.
 3. `bwm.ps1 game 'shot?file=...'` with a camera and target position, and Read the image in `shots\`. World
    position = site + local offset when yaw is 0. `time?hour=13` first for daylight.
 4. `bwm.ps1 game 'puzzle?name=<Puzzle>&do=start'` then `do=win` exercises the start, deal and win paths.
+5. Items: `game 'move?name=VanillaItem&nx=..&ny=..&nz=..&x=..&y=..&z=..'` moves the item nearest (nx, ny, nz).
+   Put it a few metres above a zone and let it fall in: an item placed directly inside a zone is not counted,
+   because the zone only notices things entering.
 
-What this cannot do: pick things up, press buttons as a player, or anything with two players. Those go to
+An idle test player falls asleep about 12 s after the walk loads (red screen); asleep it reports no ground and ignores
+`press`, so movement tests must start within those seconds of `play`.
+
+A button is pressed by the test player with `press?action=use` when the crosshair is on it within 2 m (aim with
+`stickLookY`, about 41 degrees a second; `use` with no name says what the reach sees), or from anywhere with
+`use?name=`. What this cannot do: hang things on snap points, or anything with two players. Those go to
 the user and friends, who must all have the same packs and SDK version.
 
 ## Things that are easy to get wrong
 
+- **This PC's CPU (2026-11-20):** one core of the i9-13900K (logical CPUs 4 and 5) logs machine-check errors, and
+  the PC has frozen twice under bursty load (game + teleport-and-screenshot loops + Unity builds). `bwm.local.ps1`
+  (not committed) sets `BWM_AFFINITY` so `bwm.ps1` keeps Unity and the game off that core (`play` and `launch`), and
+  `CpuAffinity = FFFFFFCF` in the profile's `bwm.winterwalk.cfg` makes Winter Walk do it in the game itself, however
+  it starts (a players' install on this PC needs the same line in the game folder's config). On 2026-11-21 the game
+  crashed three times on that core (a code address one bit wrong, garbage pointers) a minute or less after Windows
+  logged corrected errors on APIC 16. Never run a Unity build
+  while the game is up (`game quit` first), keep the frame cap, and leave a few seconds between teleports.
 - **Unity licence:** batch mode only finds the licence while Unity Hub is running and signed in. `bwm.ps1`
   starts the Hub if needed. Only editor 6000.3.17f1 (at `Z:\Unity\6000.3.17f1`) is wanted; never let the Hub
   install another version (it defaults to C:, which is nearly full).
+- **When Steam will not start the game** (2026-11-25: its launch waited on a "playing on another device" prompt that only the user may answer): start the exe itself with `SteamAppId` and `SteamGameId` set to 1478500 in the environment and the Doorstop arguments of `$SteamGameArgs` (none for the installed copy), then `bwm.ps1 play` hosts as usual. The game then says it is offline, which a solo test does not mind.
 - **Steam:** the game launches through Steam. If Steam shows "Refresh Sign In", nothing starts until the
   user signs in.
+- **Shader variants:** never turn URP's variant stripping off to "be safe". The stock Lit shader alone becomes
+  221,000 variants and the build runs for hours. `Cli.KeepShaderVariants` enables the lighting features in our
+  pipeline asset instead, so stripping keeps the variants the game may ask for.
 - **Do not `Start-Process -Wait` Unity:** it also waits for Unity's compiler server, which lingers for minutes.
 - **Stripped engine methods:** the game is IL2CPP, so engine methods it never calls are missing. In the
   companion prefer the generic forms (`FindObjectOfType<T>()`), and test each new call live.
+- **Never `game 'inspect?type=...'` an engine component** (a Collider, a Renderer): it reads every property by
+  reflection, and on `UnityEngine.CapsuleCollider` the game died at once with nothing in its log (2026-11-29).
+- **The tutorial puzzle** (`TutorialPuzzle.cs`, on the mainland) is a smoke test only: its pack is kept out of the
+  profile (its gourd would count towards the island's towers). `build-all` re-exports it; delete
+  `profile\BepInEx\plugins\BigPuzzleSDK\BwmTutorial.puzzlepack` afterwards.
 - **Puzzle ids:** the SDK ties a puzzle's permanent id to its root object in `Assets\Puzzles\<Name>\<Name>.unity`
   and records it in `unity\ProjectSettings\BigWalkPuzzleIds.json`. Builds reuse that root. Deleting the scene
   or that file gives the puzzle a new id, which breaks saves and multiplayer matching for it.
 - **Saves:** the companion only ever hosts on the save slot named "BWM Test". Never select another slot.
+- **Players' install** (`tools\install\`): `Install.cmd` finds Big Walk through Steam's library list and copies
+  `payload\` into the game folder: Doorstop enabled with paths relative to the game, BepInEx's core and .NET, the
+  SDK mod, the packs in `plugins\BigChristmasWalk\` (never the SDK's `BigPuzzleSDK` folder: packs there switch on its
+  creator keys) and Winter Walk. It records what it copied in `BepInEx\BigChristmasWalk.installed.txt` and backs up
+  what it replaced; a newer version updates in place; `Uninstall.cmd` removes it and restores the backup. It refuses
+  a game folder whose Doorstop points elsewhere (this PC's dev setup) unless `-Force`. Tested 2026-11-21 on a fake
+  folder and on this PC's game (installed with `-Force`, booted through Steam with 35 packs, uninstalled: the dev
+  files came back byte-identical). The first start generates BepInEx's interop (needs the internet once).
 - **SDK internals:** the framework and companion call the SDK's exporter, checks, map importer and reload by
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
-- **Game folder:** only `winhttp.dll`, `.doorstop_version` and `doorstop_config.ini` (enabled = false,
-  absolute paths into `profile\`) were added to `G:\SteamLibrary\steamapps\common\Big Walk`.
-- **Disk:** C: is nearly full. Unity, its caches and this repo are on Z:; keep it that way.
+  Winter Walk also patches `GameRefs.Light.ExactPath` (`SdkSpeedups.cs`, Circle lamps' place) with Harmony.
+- **Game folder:** `Z:\SteamLibrary\steamapps\common\Big Walk` (moved from G:'s Steam library on 2026-11-23: G: is a
+  USB hard disk and a cold start waited a minute on it). A players' install (2026.11.30-ff4aafe, updated in place by each release's own Install.cmd) is in it, so a plain
+  Steam start runs that; `play`/`launch` still load the dev profile. Tools find the folder through Steam's library list
+  (`Find-Game` in `tools\install\Install-Common.ps1`); `World.GameData` (the Unity side) names it.
+- **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
+
+## Git
+
+The repo is on GitHub (`origin`), public since 2026-11-22 by the user's choice (it was private before). The user has given standing permission to commit and push whenever
+the work forms a meaningful commit (a feature working in game, a spike answered, notes updated); do not ask
+each time, and do not commit broken or half-built states.
+
+**Releasing and installing are standing too** (the user, 2026-11-24, after the firework posts were released and
+installed on this PC at their word: "You can make that a standing rule for this project whenever we make any
+improvements/additions"). So once an improvement or addition works in the running game and is committed and pushed,
+without asking: `bwm.ps1 package`; check the zip's packs and plugin against the tested build; `bwm.ps1 release
+<version> -Notes <file>` with notes written for players (what changed, what is not tested); then update this PC's
+installed copy with that release's own `Install.ps1 -Yes` (the game closed), check the `CpuAffinity` line is still in
+the game folder's config, and start it once from Steam (`tools\perf\startup.ps1 -Mode install`) to see it reach the
+menu. Say afterwards what was released and installed. Claude's reading of its scope: changes players get (packs or
+the Winter Walk plugin), not notes-only or test-tool-only commits, and never a broken or half-built state. The user
+still copies the zip to Google Drive themselves, and the repo's visibility stays theirs.
+
+## From the players' session of 2026-11-24: built, tested alone on the test save, NOT yet played by a group
+
+Written from the log and F8 marks of a three-player walk. Tested with one player that night (what was seen is in
+"Tested" below); everything here still wants a walk with friends before it is trusted, and none of it is released.
+
+**Tested (one player, 23:00):** every pack builds with the new shaders and passes the SDK's checks; the game starts
+with no new error; `JoinFlood` applied and a test round sent 2,504 values in shares of 157 with no error (nobody
+was there to receive them); the lobby carries `bcwver` and the three join messages read right through
+`JoinVersion.TestHost` 0/1/2 and `Preview` (the real popup needs a second PC); the sea's volume is untouched at the
+spawn rooms and 0 at the plaza and at Footprints (not listened to); the how-to board reads well from 4 m
+(`shots\t-howto.png`); Summit Shot's exit turnstile lets the test player out and not in (the blind turnstiles were
+not walked: the test player has no blindfold on); Footprints' Blind Watch put the sighted test player back outside
+the gate; the roof check reads 5 rays in the belfry and the Lookouts' hut and 0 outside and under firs, and the
+snowfall costs nothing measurable (plaza 140.7 fps with, 139.9 without). **Not shown either way:** the see-through
+ground (walls and snow draw as before; the outlines were only ever seen in a walk with other players), the tower
+fix (needs a second hosting in one game session and five gourds), anything with two players.
+
+- **Joining players never got the puzzles' state** (`winterwalk\JoinFlood.cs`): the SDK sends every synced value again
+  after a join (`SyncedValue.ResendAll`, at 3, 6, 10, 16, 25, 40, 60 s) in one frame, the game makes one message of
+  it, 68,000 bytes against a limit of 64,350: the host's log has `ValidatePacketSize: cannot send packet larger than
+  64350 bytes` and `GetBatch needs a fresh writer!` seven times a join, and none of it arrived (lamps, doors, lobby
+  groups as built, not as they stood). JoinFlood takes `ResendAll` over (Harmony) and sends a sixteenth every 0.15 s
+  with the SDK's own `Resend()`. `JoinFlood.State`, `Off`, `TestSend`. Look for those two errors in a host's log.
+- **Seeing through our walls and snow** (`unity\Assets\Shaders\BwmGBuffer.hlsl`): our GBufferDepth passes wrote depth
+  only, so the GBuffer's normals under our pixels were those of the game's own things behind (players, SDK parts, the
+  mine's tunnel material), and the game's ambient occlusion (HBAO) drew their outlines on our surfaces (the user's F8
+  marks 10 and 11 at the Lookouts' hut). The pass now writes the normal (target 2) and a plain albedo; Winter Walk
+  sets `_BwmGBufferOct` from the renderer's `accurateGbufferNormals`. Every pack needs a rebuild to take it. This is
+  the likely cause, not a proven one: if it still shows, look at what else reads the GBuffer.
+- **The sea's sound** (`winterwalk\IsleSound.cs`): the game's `AmbiencePlayer` takes the sea from a map of the base
+  island, and the isle lies outside it, where all is open sea. On the isle the ocean bus (`SoundData.OceanBus.BusVolume`)
+  and the beach sources (`ScriptableVolume`) now follow the listener's height: full below 3 m, silent from 11 m.
+  The game's wind is left alone; the isle has no ambience of its own yet.
+- **How-to-play boards** (`IsleKit.HowTo`, called by `StartCorner`): `tools\howto_art.py` paints one picture a puzzle
+  from `docs\puzzle-variety\howto.json` (name, players, up to five lines) into `unity\Assets\Textures\HowTo\`, hung
+  1.8 x 1.2 m over the start switch on `BWM/Picture`. Change a puzzle's rules, change its lines. Check each puzzle's
+  preview: a corner against a wall or under a low roof may put the board through it.
+- **Lookouts has no telescopes now.** They stood at the floor (the pivot is 1.1 m above the pillar's foot), level,
+  looking into the parapet. Raised and aimed they still saw nothing: the build measured each line of sight and the
+  ground between stands 20 m above the line to the North beacon, 18 m above the Summit's and just over the South's.
+  Each direction has a pennant in the station's colour with an arrow under it; the beacon masts are 24 m with a banner.
+- **The join message names the version** (`winterwalk\JoinVersion.cs`, lobby attribute `bcwver`, `version.txt` beside
+  the plugin from `Package.ps1`): "You need Big Christmas Walk <version>", what this PC has, what to do. Only a joiner
+  who has this code sees it.
+- **It does not snow under a roof** (`MineDriver.Roofed`): five rays up from round the camera; four meeting one of our
+  colliders (layer 10, not the dressing) within 16 m switch the snowfall off for that player. `MineDriver.RoofRays`,
+  `NoRoofs`, `NoSnow`. Flakes colliding with layer 10 were tried first and worked, at 19 fps at the plaza and 25 in the
+  belfry (old pack: 3 and 0), so the island's snowfall has no collision module.
+- **One-way turnstiles stood backwards** (the user, at Thin Ice: the blindfolded player could not get in). A one-way
+  Gate No items is entered at the side the part faces (local +z) and left at its back; every one here was placed on
+  the opposite belief. `IsleKit.OneWay(x, z, yaw)` gives the place and yaw for a gate walked the way `yaw` points;
+  `BlindGate` uses it, and so do the plain exits of Blind Carols, Blind Sculptor and Summit Shot (which let in, not
+  out). Walk each of the four gates both ways when testing.
+- **Footprints is for two or more** (the user: with open gates and the lamp board on the cab's own roof, facing the
+  field, a player simply read it and did the puzzle alone, and the guide in the cab could not see it). The field's
+  one gap now holds a two-way blind turnstile with a blindfold hook beside it, `BlindWatch` puts anyone inside the
+  fence without a blindfold out, and the lamp board stands behind the far fence facing the cab. The review page
+  (`build.py`, the artifact) is not rebuilt for it yet.
+- **The airport never opened in a second walk** (the user: five gourds on the airport tower, no planes, hangar shut).
+  `PlaneDriver` kept its plinths, its parked planes and the hangar doors for the whole game session; the user hosted
+  twice (20:11, 20:25), and in the second walk it watched objects of the first ("0 of 5 gourds" to the end). It now
+  starts over when its planes are gone, and all four tower drivers (gondola, mine, plane, train) drop plinths that no
+  longer exist before counting. Test by hosting, leaving to the menu and hosting again. Not ruled out: that the
+  plinths themselves did not take the gourds (the log has no line about a plinth). Two more planes stand on the
+  apron (six at the airport, two on the summit).
+- Also in that log, not acted on: the players flipped Stocking Sort's start switch nine times before working it out;
+  a spike of ground at a rail tunnel's mouth again (marks 1 and 2, -723, -965); snow fell inside Stocking Sort's room.
 
 ## Known open problems
 
-- Flat-colour materials made by `b.Box` show thin dark grid lines in the game. Cause unknown.
+- **Snow in two station mouths** (seams L6, 2026-11-29): at -1454, -841 and -850, -925 the ground stands 0.2 to 0.4 m
+  over the floor 1.5 m inside the mouth, with single ground points 1.9 m off their neighbours beside them (L4). It is
+  the 3 m grid's step from the level apron to the hill behind the wall (a mouth with rock over it keeps the hill 0.3 m
+  behind the wall). Not the crags: switching them off at changed ground and near mouths left both counts as they were.
+  Cutting the cells in the bore just inside the wall would leave a hole showing above the wall from in front (whole
+  1.5 m cells reach above its top).
+- **The summit** (fixed 2026-11-29, after release S). In release S the summit's flat was 431 m in a hollow, the ski
+  face's crest 90 m off at 490 m and the north arm at 525 m: the peak was about 365 m from the west and south coasts and
+  the mountain sinks into the sea over a width equal to its height (`RawHeight`), so the summit kept 0.74 of its height
+  and the ground inland nearly all; the gondola's last span climbed 46 degrees over the crest. Now (the user: "It's fine
+  to move the peak inland"; "You can redesign the summit and peak location however you need ... I'll even accept a very
+  flat summit"; chose "a broad summit plateau" for Summit Shot):
+  - `Peak` 90 m north (-1800, -1490); the ski face turned and shortened (`SkiRadius` 975.4, `SkiBearing` 0.2323) so its
+    foot (the Downhill finish, the lift's foot, the lodge) stays put; 90 m keeps the ground at the cavern's mouth within
+    a metre (60 m left it 12 m lower, 100 m buried it 6 m).
+  - `FalloffCap` 300: the mountain's coast falloff no wider than 300 m (knob `falloffCap`).
+  - The steep sides no steeper than 56 degrees (`h = max(profile, top - 1.48 d)`): the profile is steepest at the top, 61
+    degrees on the half-size mountain, and the no-walls sweeps (3b, 58) cut the summit's flat back 30 m across it.
+  - A plateau: `SummitRadius` 40 (21 before) plus Summit Shot's lobe (`SummitShotSpot`, 40 m north, `SummitShotReach` 26)
+    are the mountain function's own top (`dTop`), and every flat whose middle is on the summit's takes the summit's level.
+    600.5 m, level, nothing within 120 m over 601 m; Summit Shot, the pizzeria, disc golf, the pavilion, the gondola's top,
+    the Lookouts' post and the airstrip's deck (from 34 m out) all on it.
+  - 3b2: any flat the sweeps still cut into is put back and the ground round it filled up to 58 degrees from its edge, no
+    further than 40 m (a 600 m plateau's cone with no limit raised half the mountain by 20 to 170 m).
+  Within 150 m of the summit the ground is 15 to 28 m higher than the plain move made it, beyond 200 m about 5. On the
+  north foot Bauble Hunt is 20 m higher than in release S, Blizzard Walk 18, the Lookouts' north post 18, Blind Carols 10,
+  the Lookouts' south post 24 lower. Trials: `Z:\Temp\claude\BigWalkMods\trial\` (`flatcheck.py`, `summitcheck.py` with
+  `PEAK=x,z`, `displace.py`, `mouth.py`). The gondola's last span climbs 25 degrees, 6.5 m clear at least. The airstrip's
+  deck now stands on stilts over 100 m tall down the north-west flank. Still no way up to the summit on foot by the walk
+  graph's 27-degree rule; the gondola and the pizzeria's teleporters reach it.
+- **The Crystal Cavern's mouth can't be walked up to from outside**: it is 70 m over the north lowland on a 43 to 48
+  degree slope (37 in release S), with a shelf at its own level along the hillside to the west-south-west that a test
+  player slid off. Players reach the cavern from the mine (the halt and the way down) or by jetpack; a walkable approach
+  would be a switchback lane of some 260 m.
+- (Probably fixed 2026-11-22: the flat Glass sheet, see Glass above.) Flat-colour materials on the Glass Booth's pad and walls show thin dark grid lines in the game. The same
+  material on the test island and causeway does not. Cause unknown.
 - `ClearGround` leaves dark flat patches where some boulders were.
-- Packaging a puzzle for friends (Thunderstore zip) is not built.
-- Nothing has been tested with two players.
+- Releases (user, 2026-11-21): each players' zip becomes a release on the GitHub repo (`bwm.ps1 release`); the user
+  copies it to their Google Drive and shares it by link as they see fit. The user made the repo public on 2026-11-22;
+  leave its visibility alone unless they ask.
+- Nothing has been tested with two players. In particular: a standing rider as other players see them (`Riders`
+  moves only this PC's player), and seats clicked by a player who is not the host.
+- **Sitting down** (the game's own click; the user, 2026-11-25: "players still can't sit in seats"; 2026-11-28: remove
+  the auto-seating): a PuzzleSeat is clicked on an unseen box (`clickCenter`, `clickSize`). Ours were 0.6 m cubes about
+  the seat's top, half inside its collider, and the game's reach found them only in a narrow band of steep looks down.
+  `Kit.SeatClick` now stands the box clear over the seat, 0.1 to 1.0 m above its top and 0.6 to 0.8 m across, at every
+  seat (cabins, the pizzeria, coaches, gondola cabins, lift chairs, mantrips). Players' eyes are about level with it, so
+  a level look or one 30 degrees down sits them. `tools\record\seattest.py` (Winter Walk's SeatAssist off; it was
+  deleted on 2026-11-29) tried a pizzeria chair, a cabin seat and a coach seat with the game's input from 0.9, 1.3 and
+  1.8 m in front, level, 30 and 60 degrees down, and from the other three sides at 1.3 m: 12, 11 and 10 of 15 sat;
+  every level or 30-degree look from 0.9 or 1.3 m in front sat, only 60 degrees down (the floor short of the seat) and
+  some looks from 1.8 m missed. SeatAssist (a use near a seat with nothing under the crosshair sat the player) is gone.
+  An F8 mark looking down at a red shape between two arms is the player's own body, not a seat.
+- A seat is clicked from within about 2 m (the game's reach): from 2.6 m the test player's `use` did nothing, from
+  1.4 m it sat. Beside a mantrip that means standing right at its side.
+- Sea cliffs carry big smooth white sheets where the ground shader's "gully" snow lies on 58 degree faces (seen from
+  the sea at -1041, -2420); the edges are closed, but the faces could use more rock.
+- **Fixed 2026-11-23: physics queries finding nothing** (players "falling" on solid ground in the training room for some
+  seconds after joining, the tester's "OFF THE GROUND" round the plaza, dressing checks with thousands "over nothing").
+  The island's build had written 24 rocks with no height (NaN: a rock of a cluster off the island's edge), and one
+  collider at a NaN position makes every ray and ground check in the whole world find nothing while it is switched on
+  (so it came and went with the dressing's culling; some lay near the landing and the plaza). The build no longer writes
+  them and `Dresser.Load` leaves out any entry that is not finite. Found by switching every cell on (`Dresser.NearAll`
+  etc. = 99999), then `TestHide` by kind. A normal dressing check now finds 8 copies over nothing, not 1,100 to 1,800.
+- **The lane up from the landing** (island step 4a, 2026-11-23; players could not climb the bank behind the landing
+  beach, 10 m at 35 to 45 degrees): the route from the landing to the plaza is cut down to one in five, 5 m wide, never
+  filled, sparing the railway's bed and levelled flats. Walked with `tools\perf\walk.ps1` (beach to 12.7 m, never stuck).
+  The other paths are still only searched at up to 27 degrees between grid points and not graded.
+- **"Can still faintly see through the ground"** (players, 2026-11-23, on the release with the bridge): not reproduced on
+  this PC at any of the six quality levels, day or night, on the mainland, the bridge, the beach or the island. From
+  below (inside a mine shed or cut) the ground is not drawn, being one-sided. Needs a player's F8 mark (screenshot and
+  place in the debug log).
+- A tester's log (2026-11-22, RTX 5070 laptop, 2560x1600, quality level 5): they walked from the mainland onto the isle
+  and round the plaza and mine station M9 (about -580..-500, -850..-750). (1) There they were often "OFF THE GROUND"
+  while walking: the game's ground check and the debug log's rays found nothing under them (at -516, 13, -779 not
+  even the terrain 23 m down), so jump did nothing; what holds them up there is not yet known (check with `ground`
+  and `look` in the game). (2) At (-518, 11, -847) they wedged against a small "rock-pointy" dressing rock (grip 0,
+  too steep to jump) for over two minutes and quit. `winterwalk\Unstuck.cs` now sets a player who pushes to move
+  or jump for `Unstuck.StuckSeconds` (3) without moving, on ground too steep to use or held up off it, back on the
+  game's own `lastSafePosition` or the nearest open level spot (`Unstuck.TestRescue` for tests). (3) Their fps was
+  35-47 round the plaza and M9, 54-84 elsewhere on the isle and on the mainland.
+- Found by the debug log on 2026-11-21, not yet fixed:
+  - The "BWM Test" save loads the player into the game's spawn room at (-242, 37, -485) with no collider beneath (not
+    even terrain within 500 m) and holds them there, off the ground, unable to jump. Suspect the dev profile's
+    SkipIntro (players' installs do not have it): try without it.
+  - Memory: fixed 2026-11-22 (the scatter drawn instanced, drawn-only meshes not readable: see "Measuring
+    performance"). What is left over the base game (2.3 GB private, 0.8 GB video memory) is mostly the dressing's
+    95,500 copies (283,000 game objects), the colliders' meshes and our textures.
+  - Drawing: fixed 2026-11-22 by drawing the dressing by distance (see `winterwalk\`) and moving our firs' far LOD to
+    about 300 m. Unity reports every renderer as visible (`isVisible` is no guide); measure frame rates instead.
+  - Dressing: 27 copies float 0.6 m or more over what is under them (some over the sea or a tunnel cut), 25 stand
+    over open sea with nothing under them (near -1817, -2497), 2,749 rocks lie wholly under the ground.
+  - Jagged spikes at the rail tunnels' mouths (a tester's screenshot, 2026-11-21): snow-shaded, one-sided triangles
+    beside the track at a portal, seen from outside and gone looking back: slivers of the island's ground mesh left
+    standing where the ground is cut away over the tunnel (`InCut`), not dressing. A second shot shows one as a tall
+    thin sliver rising from the snow past the top of a portal's stone wall: a ground vertex far above its neighbours.
+    Suspect `HeightAt`'s smooth curve overshooting at the sharp step where the ground is cut or benched (or the crags
+    on steep ground). Separately, 72 dressing rocks reach
+    into the rail tunnels or the mine (the biggest 47-59 m granite cliffs through "Mine Walls", e.g. -940, 13, -1158;
+    by their boxes, so some may be near misses).
+  - Fixed 2026-11-22: seeing through our snow above Low (the shadow variants: see "Sun shadows in our shaders"), the
+    slowdown above Low (the island's grass and litter scatter, about a million vertices a district, cast shadows into
+    four cascades; now they cast none: uncapped 162-163 fps at Low, Medium and Very High at the summit on this PC's
+    RTX 4090, so friends' weaker GPUs are the real test), and ground in the train tunnels (snow galleries; a probe
+    from inside every third tunnel point, `look` along the bore at 2.5 m, found them clear).
