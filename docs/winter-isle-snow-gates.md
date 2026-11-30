@@ -24,6 +24,9 @@ fix 2026.11.29-6737a66 (the ski spray), which is the one to play. The multiplaye
 
 ## Weather and appearance: passed alone
 
+(The firs' shedding below was replaced on 30 November by snow in their crowns that melts and falls with the weather:
+CLAUDE.md, "Snow in the firs' crowns"; `tools/snow/treesnowtest.py`.)
+
 - `tools\snow\snowtest.py -746 -892 --rate 20` (open, sunny flat by the plaza): a walk cuts 56 to 62 mm (all of the
   cover); a storm fills it in 20 s at twenty times the pace; the sun brings it back whole (never deeper than the cover
   left); a walk through 80 mm of new powder cuts 118 mm while the old track lies hidden under it
@@ -40,7 +43,20 @@ fix 2026.11.29-6737a66 (the ski spray), which is the one to play. The multiplaye
 - Not yet judged by the user: how it all looks to a player, and whether the pace (open shore bare in about 25 minutes of
   clear days; a storm's 12 mm a minute) feels right.
 
-## Multiplayer: the friends' playtest (not done)
+## Multiplayer: the friends' playtest (partly seen, 29 November)
+
+A two-player walk on 6737a66 (this PC the **client**, 21:45 to 22:40; `session-20261129-214449.log`). Seen, from the
+client's log only (the host's lines are on the friend's PC):
+
+- the hello answered with the host's snowpack 0.7 s later, and the host's blocks arriving for the whole 55 minutes
+  (3,459 blocks, 14.2 MB held at the end); no snow errors or warnings; the weather's clock kept step with the host's,
+  through a storm from 22:03 to 22:19;
+- **not shown:** the checksum was compared at the join, when the host had no blocks yet (0 = 0), so it proves nothing;
+  the join was not in a storm; no reconnect and no re-hosting; the host's side of the log;
+- **found:** the client received 104,818 block messages (38.9 MB, about 12 KB/s) for 3,459 blocks: a block near a
+  walker is sent again on every change, so the 32 KiB/s catch-up budget is also the running rate, per friend on the
+  host's upload. Not changed yet (send a block only after it has been quiet a moment). The late voice packets in that
+  log all came at the join, so nothing shows it hurt the voice chat.
 
 Tried alone: the host streaming every block to itself through Mirror's local connection into a copy, with the budget
 and nearest-first order of a real friend, and comparing checksums when caught up (`SnowTrails.TestPeer`: 37 blocks,

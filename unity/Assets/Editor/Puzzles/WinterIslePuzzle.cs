@@ -768,12 +768,80 @@ public sealed class WinterIslePuzzle : PuzzleDef
     }
 
     // The snow's local effects (docs/winter-isle-snow-plan.md, stage 4), as switched-off prototypes that Winter Walk's
-    // SnowEffects copies into pools and plays where they happen: powder falling from a fir's branches when it sheds, the
+    // SnowEffects copies into pools and plays where they happen: powder falling from a fir's bough as its snow goes, the
     // puff where that lands (also kicked up by boots in deep powder and by skis), and spindrift blown low over open snow.
     void SnowEffects(PuzzleBuilder b)
     {
         Piece holder = b.Empty("Snow Effects", 0f, 0f, 0f, false);
         Material flake = b.ShaderMaterial("BWM/Snowflake", "Snowflake");
+        // a clump of snow that falls from a fir, and a drop of meltwater: Winter Walk draws them instanced (TreeSnow).
+        // A clump is a few soft, bumpy lumps pushed together (one many-sided lump read as a stone)
+        void Clump(string name, int lumps, Color colour, Material material, int seed)
+        {
+            var random = new System.Random(seed);
+            float R(float a, float c) => a + (c - a) * (float)random.NextDouble();
+            // a ball of 42 points (an icosahedron, each face split in four), its triangles as indices into them
+            float g = (1f + Mathf.Sqrt(5f)) / 2f;
+            var ball = new List<Vector3> {
+                new Vector3(-1, g, 0), new Vector3(1, g, 0), new Vector3(-1, -g, 0), new Vector3(1, -g, 0), new Vector3(0, -1, g), new Vector3(0, 1, g),
+                new Vector3(0, -1, -g), new Vector3(0, 1, -g), new Vector3(g, 0, -1), new Vector3(g, 0, 1), new Vector3(-g, 0, -1), new Vector3(-g, 0, 1) };
+            for (int i = 0; i < ball.Count; i++) ball[i] = ball[i].normalized;
+            var faces = new[] { 0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1 };
+            var middle = new Dictionary<long, int>();
+            int Between(int a, int c)
+            {
+                long key = a < c ? a * 1000L + c : c * 1000L + a;
+                if (!middle.TryGetValue(key, out int m)) { m = ball.Count; ball.Add(((ball[a] + ball[c]) * 0.5f).normalized); middle[key] = m; }
+                return m;
+            }
+            var fine = new List<int>();
+            for (int f = 0; f < faces.Length; f += 3)
+            {
+                int a = faces[f], c = faces[f + 1], d = faces[f + 2], ac = Between(a, c), cd = Between(c, d), da = Between(d, a);
+                fine.AddRange(new[] { a, ac, da, c, cd, ac, d, da, cd, ac, cd, da });
+            }
+            var verts = new List<Vector3>();
+            var colours = new List<Color>();
+            var tris = new List<int>();
+            for (int k = 0; k < lumps; k++)
+            {
+                // the first lump in the middle, the others round it, smaller
+                Vector3 at = k == 0 ? Vector3.zero : new Vector3(R(-1f, 1f), R(-0.6f, 0.6f), R(-1f, 1f)).normalized * R(0.2f, 0.4f);
+                float size = k == 0 ? 0.62f : R(0.22f, 0.45f);
+                if (lumps == 1) size = 1f;
+                float shade = R(0.95f, 1.02f);
+                int first = verts.Count;
+                foreach (Vector3 p in ball)
+                {
+                    float bump = lumps == 1 ? 1f : R(0.74f, 1.24f);
+                    verts.Add(at + Vector3.Scale(p * (bump * size * 0.5f), new Vector3(1f, 0.85f, 1f)));
+                    colours.Add(new Color(colour.r * shade, colour.g * shade, colour.b * shade, 1f));
+                }
+                for (int i = 0; i < fine.Count; i++) tris.Add(first + fine[i]);
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(verts);
+            mesh.SetColors(colours);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();      // shared corners: soft
+            mesh.RecalculateBounds();
+            // (an inside-out ball would show only its far side: turn every triangle if the first looks inwards)
+            Vector3 v0 = verts[tris[0]], v1 = verts[tris[1]], v2 = verts[tris[2]];
+            if (Vector3.Dot(Vector3.Cross(v1 - v0, v2 - v0), (v0 + v1 + v2) / 3f) < 0f)
+            {
+                for (int i = 0; i < tris.Count; i += 3) { int s = tris[i + 1]; tris[i + 1] = tris[i + 2]; tris[i + 2] = s; }
+                mesh.SetTriangles(tris, 0);
+                mesh.RecalculateNormals();
+            }
+            Piece piece = b.Empty(name, 0f, 0f, 0f, false);
+            piece.Transform.SetParent(holder.Transform, false);
+            piece.Go.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh(name, mesh);
+            var rend = piece.Go.AddComponent<MeshRenderer>();
+            rend.sharedMaterial = material;
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        Clump("Snow Chunk", 7, new Color(0.96f, 0.97f, 1f, 1f), b.ShaderMaterial("BWM/Snowy", "Snow Lump", m => { m.SetFloat("_SnowLine", -2f); m.SetFloat("_SnowNoise", 0f); m.enableInstancing = true; }), 411);
+        Clump("Snow Drip", 1, new Color(0.72f, 0.8f, 0.9f, 1f), b.ShaderMaterial("BWM/Snowy", "Meltwater", m => { m.SetFloat("_SnowLine", 2f); m.SetColor("_ShadeColor", new Color(0.75f, 0.83f, 0.95f, 1f)); m.enableInstancing = true; }), 97);
         ParticleSystem Make(string name)
         {
             Piece piece = b.Empty(name, 0f, 0f, 0f, false);
@@ -798,22 +866,22 @@ public sealed class WinterIslePuzzle : PuzzleDef
             return g;
         }
 
-        // powder off the branches: a burst through the crown (a sphere of 1 m, scaled to the tree), flakes and clumps
-        // that fall, spreading a little as they go
+        // powder off a bough as its snow goes (a sphere of 1 m, scaled to the lump): a few flakes and crumbs that fall
+        // with it, spreading a little as they go
         {
             ParticleSystem ps = Make("Shed Fall");
             ParticleSystem.MainModule m = ps.main;
-            m.loop = false; m.duration = 1f; m.maxParticles = 320;
-            m.startLifetime = new ParticleSystem.MinMaxCurve(1.5f, 2.6f);
-            m.startSpeed = new ParticleSystem.MinMaxCurve(0f, 0.5f);
-            m.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.4f);
+            m.loop = false; m.duration = 0.6f; m.maxParticles = 100;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.8f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(0f, 0.35f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.07f);
             m.startColor = new Color(1f, 1f, 1f, 1f);
             m.gravityModifier = 0.5f;
             ParticleSystem.EmissionModule e = ps.emission;
             e.enabled = true; e.rateOverTime = 0f;
-            e.SetBursts(new[] { new ParticleSystem.Burst(0f, 170), new ParticleSystem.Burst(0.15f, 70) });      // (90 and 40 were a sprinkle you could miss at 10 m)
+            e.SetBursts(new[] { new ParticleSystem.Burst(0f, 44), new ParticleSystem.Burst(0.12f, 26), new ParticleSystem.Burst(0.3f, 14) });
             ParticleSystem.ShapeModule s = ps.shape;
-            s.enabled = true; s.shapeType = ParticleSystemShapeType.Sphere; s.radius = 1f;
+            s.enabled = true; s.shapeType = ParticleSystemShapeType.Sphere; s.radius = 0.55f;
             ParticleSystem.NoiseModule n = ps.noise;
             n.enabled = true; n.strength = 0.35f; n.frequency = 0.6f;
             ParticleSystem.ColorOverLifetimeModule c = ps.colorOverLifetime;
@@ -3315,6 +3383,9 @@ public sealed class WinterIslePuzzle : PuzzleDef
         Material firMaterial = b.ShaderMaterial("BWM/Fir", "Fir", m => Kit.SetTreeMaps(m, "FirBark"));
         Material birchMaterial = b.ShaderMaterial("BWM/Fir", "Birch", m => Kit.SetTreeMaps(m, "BirchBark"));
         var models = new List<(Mesh near, Mesh far, float height, Material material)>();
+        // where each model's sprays are, by the clump of snow they hold: Winter Walk drops that snow from them (TreeSnow)
+        var boughText = new System.Text.StringBuilder("# the island firs' sprays, written by WinterIslePuzzle's build. model, clump code (Kit.AddFir), x, y, z of its middle, length\n");
+        int boughCount = 0;
         for (int v = 0; v < WinterIsleDressing.TreeModels.Count; v++)
         {
             var (kind, tall, seed) = WinterIsleDressing.TreeModels[v];
@@ -3324,11 +3395,21 @@ public sealed class WinterIslePuzzle : PuzzleDef
             else
             {
                 float girth = kind == "spruce" ? 0.58f : kind == "pine" ? 0.9f : 1f, clear = kind == "pine" ? 0.5f : 0f;
-                Kit.AddFir(near, Vector3.zero, tall, seed, 1f, girth, clear);
-                Kit.AddFir(far, Vector3.zero, tall, seed, 0.5f, girth, clear);
+                var sprays = new List<Kit.FirBough>();
+                Kit.AddFir(near, Vector3.zero, tall, seed, 1f, girth, clear, sprays);
+                Kit.AddFir(far, Vector3.zero, tall, seed, 0.5f, girth, clear, new List<Kit.FirBough>());      // (numbered the same way; its sprays are not listed)
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                foreach (var s in sprays)
+                {
+                    boughText.Append(v).Append('\t').Append(s.code).Append('\t').Append(s.middle.x.ToString("0.###", inv)).Append('\t').Append(s.middle.y.ToString("0.###", inv))
+                        .Append('\t').Append(s.middle.z.ToString("0.###", inv)).Append('\t').Append(s.length.ToString("0.###", inv)).Append('\n');
+                    boughCount++;
+                }
             }
             models.Add((b.SaveMesh("Fir " + v, near.ToMesh(true)), b.SaveMesh("Fir " + v + " far", far.ToMesh(true)), tall, kind == "birch" ? birchMaterial : firMaterial));
         }
+        System.IO.File.WriteAllText(System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "..", "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.boughs")), boughText.ToString());
+        Debug.Log("[BWM] Winter Isle: " + boughCount + " fir sprays listed for the falling snow");
         // The models ride in the pack switched off, far under the island; Winter Walk copies them to every place
         // the dressing list gives ("fir:<model>")
         var firModels = new GameObject("Fir Models");

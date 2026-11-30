@@ -968,20 +968,38 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     pressed itself in the 2 s before. `TestPeer` streams the host's blocks to itself through Mirror's local connection
     into a copy and compares (`RoundTrip`); `SyncState`, `SaveState`, `TestCheckpoint`.
   - **The cover drawn** (`unity\Assets\Shaders\BwmCover.hlsl`): SnowClimate draws its bands into a 238 x 195 texture every
-    2 s (r cover, g fresh, 4 mm a step; b wetness). The ground lets heath through where the pack is under 50 mm, buries
-    it again under fresh snow and darkens thawing ground; firs (`BWM/Fir`) shed in clumps and rock caps (`BWM/SnowOverlay`)
-    melt back below 30 mm. At the authored winter's depths nothing differs from before.
-  - **Effects** (`winterwalk\SnowEffects.cs`, prototypes in the island pack's "Snow Effects"): gusts (a blizzard) and
-    thaws shake firs within 35 m of the camera, at most 8 at a time: the fir shader dips their branches in all five
-    passes (`_BwmShedA/B`, 12 remembered; the dipping ones first, `_BwmShedActive`, so the vertex loop is empty nearly
-    always; the snow they keep is worked out per vertex: per pixel it cost 7 % of the 1% low by the plaza) and thins
-    their snow until snowfall recharges it (2 min of full snow, 3 without), powder falls from the crown
-    and puffs where it lands; spindrift streams low in a wind (a blizzard; always a little above 250 m); skis, and boots
-    in deep fresh snow, kick up powder (the prototypes scale differently: "Shed Fall" by its shape only, so a big tree's
-    copy spreads wider without bigger flakes; "Snow Puff" whole, so a ski's spray is a small copy of a load's landing: in
-    bda9b72 the puff scaled by shape only and every ski puff was a cloud of metre-wide particles). Nothing airborne where `MineDriver.Sheltered` (now also what the blizzard's
-    snowfall asks), and a teleport restarts the falling snow at the new place. Config `SnowEffectsQuality` 0..3.
-    `TestRelease` n, `ForceGust`, `State`; `tools\snow\effectstest.py [shed] [drift] [cover] [reset]`.
+    2 s (r cover, g fresh, 4 mm a step; b wetness; a the point's canopy band). The ground lets heath through where the
+    pack is under 50 mm, buries it again under fresh snow and darkens thawing ground; rock caps (`BWM/SnowOverlay`) melt
+    back below 30 mm. At the authored winter's depths nothing differs from before.
+  - **Snow in the firs' crowns** (2026-11-30; the user: the old random shedding "reads as superficial - snow should melt
+    and fall off trees dynamically"). SnowClimate keeps a **canopy** apart from the ground's pack: by height band (8) and
+    sunny or shaded ground (2) a load 0..1 (storms fill it in `CrownFillStorm` 150 s, the ordinary snowfall 540, frost
+    1500; full sun at the coast empties it in `CrownMelt` 360 s, nothing above 320 m) and a turnover clock that runs
+    while snow falls or blows. Saved after the snowpack's blocks and sent after the snowpack (older readers stop before
+    it); a host's small correction shifts the shown value and its target alike, so it does not re-time a swing.
+    `BwmCanopy.hlsl` (in all five passes of `BWM/Fir`): the island's fir meshes number every bough by a clump (second UV;
+    5 sectors x 6 tiers x 4 ranks, `Kit.AddFir` with a spray list), each clump has its own point from the tree's place
+    (a hash; the sunny side sooner); until the load falls past it the snow thins in ragged patches, then it lets go, its
+    four ranks one after another, the bough springs up and swings to rest (loaded boughs hang low); in a storm clumps
+    slide off by turns and fill again. Far trees do the same; birches, trunks and puzzle firs just follow the load.
+    Nothing is kept or sent per tree, so every PC sees the same boughs go. `winterwalk\TreeSnow.cs` runs the same rule
+    (**change the hash or the point in both places**) for firs within 40 m and drops the snow from the bough: soft crumbly
+    clumps (instanced; "Snow Chunk" in the island's "Snow Effects") that may break apart, land, burst and lie 24 s,
+    powder with them, and meltwater drips in a thaw. It reads `WinterIsle.boughs` (the sprays, written by the island's
+    build) and `WinterIsle.dressing`. About 110 fps in the grove as before (119 while thawing), under 0.1 ms of ours.
+    Tests: `TreeSnow.State`, `Last`, `TestDrop` n with `TestX`/`TestZ`, `Off` (the authored winter); weather by
+    `SnowClimate.ForceSun`, `Rate`, `ForceBlizzard`; `tools\snow\treesnowtest.py [thaw] [storm] [drop] [video]`
+    (`video` films the thaw at a quarter speed; the boughs and lumps follow `Time.timeScale`, the weather does not, so
+    set `Rate` to match). Packs other than the island's keep their own copy of the shader until rebuilt (The Tree and
+    Hold the Star keep their snow).
+  - **Effects** (`winterwalk\SnowEffects.cs`, prototypes in the island pack's "Snow Effects"): spindrift streams low in a
+    wind (a blizzard; always a little above 250 m); skis, and boots in deep fresh snow, kick up powder; TreeSnow's powder
+    and puffs come from the same pools. The pooled copies have light probes off (probes of the base island lit some puffs
+    as dark smudges, others cream). The prototypes scale differently: "Shed Fall" by its shape only; "Snow Puff" whole,
+    so a ski's spray is a small copy of a load's landing (in bda9b72 the puff scaled by shape only and every ski puff was
+    a cloud of metre-wide particles). Nothing airborne where `MineDriver.Sheltered`, and a teleport restarts the falling
+    snow at the new place. Config `SnowEffectsQuality` 0..3 (0 draws the trees' snow but drops nothing). `ForceGust`,
+    `State`; `tools\snow\effectstest.py [drift] [cover] [reset]`.
   - The player's origin rides 0.75 m above the ground, the camera 0.6 m above that. Config `SnowTracks` turns the
     tracks' drawing off (they are still recorded).
 - **Loose snow** is items: `b.Item(name, mesh, material, x, z, height, mass)` makes something players can pick

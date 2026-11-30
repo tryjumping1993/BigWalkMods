@@ -778,8 +778,23 @@ namespace Bwm
         // surface and 0 deep inside it. uv.x below 0 marks bark. girth below 1 makes a slim spruce: a narrow crown of
         // fewer, more drooping boughs. clear above 0 makes a pine: that share of the height is bare trunk, with a
         // shorter, broader crown above it that a walker passes under.
-        public static void AddFir(MeshBuilder mb, Vector3 foot, float height, int seed, float detail = 1f, float girth = 1f, float clear = 0f)
+        public const int FirSectors = 5, FirTiers = 6;
+        public struct FirBough { public int code; public Vector3 middle; public float length; }
+
+        public static void AddFir(MeshBuilder mb, Vector3 foot, float height, int seed, float detail = 1f, float girth = 1f, float clear = 0f, List<FirBough> boughs = null)
         {
+            // With 'boughs' given, the tree's snow falls clump by clump (the island's firs; BwmFir.shader and Winter
+            // Walk's TreeSnow): the boughs are divided into FirSectors ways round the trunk and FirTiers up it, and in
+            // each such clump four ranks from its top down, which let go one after another. Each bough's vertices carry
+            // 1 + rank + 4 x (sector + FirSectors x tier), and the list gets each spray's middle and length. The
+            // same division in the near and the far version, so both lose the same snow.
+            int Clump(float upCrown, float around)
+            {
+                float level = Mathf.Clamp(upCrown, 0f, 0.999f) * FirTiers;
+                int cTier = (int)level, cRank = Mathf.Clamp((int)((1f - (level - cTier)) * 4f), 0, 3);
+                int cSector = Mathf.Min(FirSectors - 1, (int)(Mathf.Repeat(around / (2f * Mathf.PI), 1f) * FirSectors));
+                return 1 + cRank + 4 * (cSector + FirSectors * cTier);
+            }
             var random = new System.Random(seed * 7919 + 3);
             float R(float a, float b) => a + (b - a) * (float)random.NextDouble();
             var tint = new Color(R(0.82f, 1.05f), R(0.85f, 1.08f), R(0.8f, 1.0f), 1f);
@@ -859,6 +874,7 @@ namespace Bwm
                     float droop = Mathf.Lerp(0.38f, 0.12f, t) * (clear > 0f ? 0.25f : 1f) + (1f - girth) * 0.55f - Mathf.Clamp01((t - 0.72f) / 0.28f) * 0.25f + R(-0.06f, 0.06f);
                     var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                     Vector3 root = foot + Vector3.up * y + dir * trunkR * 0.8f;
+                    mb.Tag = boughs != null ? Clump(t, a) : 0;
                     var inner = new Color(tint.r, tint.g, tint.b, 0.25f);
                     var mid = new Color(tint.r, tint.g, tint.b, 0.75f);
                     var outer = new Color(tint.r, tint.g, tint.b, 1f);
@@ -883,6 +899,7 @@ namespace Bwm
                     }
                 }
             }
+            mb.Tag = 0;
             // the top: a slim leader up the middle (the core's dark green, not a card) with small whorls of short,
             // nearly level sprays up it, each smaller than the one below, so the crown ends in a narrow spire
             // (a tuft of sprays pointing up read as a feather duster or a palm crown)
@@ -907,9 +924,11 @@ namespace Bwm
                     {
                         float a = spin + w * 2.39996f + 2f * Mathf.PI * k / sprays;
                         var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                        mb.Tag = boughs != null ? Clump(Mathf.Lerp(0.88f, 0.999f, f), a) : 0;
                         Bough(foot + Vector3.up * height * Mathf.Lerp(0.895f, 0.965f, f), d, height * Mathf.Lerp(0.05f, 0.02f, f), Mathf.Lerp(0.15f, -0.08f, f), 0.5f, top, top, top, false);
                     }
                 }
+                mb.Tag = 0;
             }
 
             // One spray along a curving bough from 'from', out along 'dirFlat' and drooping: a shallow roof of two
@@ -927,6 +946,7 @@ namespace Bwm
                 Vector3 wingL = (side * Mathf.Cos(roof) + Vector3.down * Mathf.Sin(roof)) * (width * 0.5f);
                 Vector3 wingR = (-side * Mathf.Cos(roof) + Vector3.down * Mathf.Sin(roof)) * (width * 0.5f);
                 int which = random.Next(4);
+                if (boughs != null && mb.Tag != 0) boughs.Add(new FirBough { code = mb.Tag, middle = p1 - foot, length = length });
                 for (int half = 0; half < 2; half++)
                 {
                     Vector3 w = half == 0 ? wingL : wingR;
@@ -1447,6 +1467,16 @@ namespace Bwm
         readonly List<int> tris = new List<int>();
         readonly List<Vector3> normals = new List<Vector3>();      // zero: worked out from the faces
         bool anyNormals;
+        readonly List<Vector2> tags = new List<Vector2>();
+        bool anyTags;
+        // A number the vertices added from now on carry in the second UV channel (0: none, and no channel at all if no
+        // vertex has one): a fir's boughs are numbered by the clump of snow they hold (AddFir, BwmFir.shader)
+        public int Tag;
+        void Tagged(int count)
+        {
+            if (Tag != 0) anyTags = true;
+            for (int i = 0; i < count; i++) tags.Add(new Vector2(Tag, 0f));
+        }
 
         public int VertexCount => verts.Count;
 
@@ -1457,6 +1487,7 @@ namespace Bwm
             colors.Add(color); colors.Add(color); colors.Add(color);
             uvs.Add(Vector2.zero); uvs.Add(Vector2.zero); uvs.Add(Vector2.zero);
             normals.Add(Vector3.zero); normals.Add(Vector3.zero); normals.Add(Vector3.zero);
+            Tagged(3);
             tris.Add(v); tris.Add(v + 1); tris.Add(v + 2);
         }
 
@@ -1468,6 +1499,7 @@ namespace Bwm
             uvs.Add(ua); uvs.Add(ub); uvs.Add(uc); uvs.Add(ud);
             colors.Add(ca); colors.Add(cb); colors.Add(cc); colors.Add(cd);
             normals.Add(Vector3.zero); normals.Add(Vector3.zero); normals.Add(Vector3.zero); normals.Add(Vector3.zero);
+            Tagged(4);
             tris.Add(v); tris.Add(v + 2); tris.Add(v + 1);
             tris.Add(v); tris.Add(v + 3); tris.Add(v + 2);
         }
@@ -1480,6 +1512,7 @@ namespace Bwm
             colors.Add(ca); colors.Add(cb); colors.Add(cc);
             uvs.Add(Vector2.zero); uvs.Add(Vector2.zero); uvs.Add(Vector2.zero);
             normals.Add(Vector3.zero); normals.Add(Vector3.zero); normals.Add(Vector3.zero);
+            Tagged(3);
             tris.Add(v); tris.Add(v + 1); tris.Add(v + 2);
         }
 
@@ -1504,6 +1537,7 @@ namespace Bwm
             mesh.SetVertices(verts);
             mesh.SetColors(colors);
             mesh.SetUVs(0, uvs);
+            if (anyTags) mesh.SetUVs(1, tags);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             if (anyNormals)

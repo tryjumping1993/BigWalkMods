@@ -3,7 +3,8 @@ The PC may be locked (a screen recorder would see the lock screen), so every fra
 Fast things (skis, planes, sitting down) are shot in slow motion (Time.timeScale) so the frames come out smooth;
 rides that run on the network clock (trains, mantrips, lifts) are shot in real time and played back faster.
 
-  python rec.py <scene> [<scene> ...]        scenes: ski plane sit trainseat train mantrip lift snow shed
+  python rec.py <scene> [<scene> ...]        scenes: ski plane sit trainseat train mantrip lift snow
+(the firs' snow thawing and falling: tools/snow/treesnowtest.py video)
 """
 import glob, math, os, re, subprocess, sys, time, urllib.parse, urllib.request
 
@@ -315,27 +316,6 @@ def snow():
     setv(C + "ForceSun", 0); setv(C + "Rate", 1); setv(C + "TestReset", "true")
     for i in range(12): sc.shot(cam, tgt, 58)
     setv("WinterWalk.WeatherDriver.ForceBlizzard", -1); setv(C + "ForceSun", -1)
-    sc.encode()
-
-
-def shed():
-    # a fir in the grove south of the lake shedding its snow, in slow motion (Time.timeScale 0.1): released first, then
-    # framed from where SnowEffects.Last says it stands
-    E = "WinterWalk.SnowEffects."
-    setv("WinterWalk.SnowClimate.ForceSun", 0); setv(E + "ForceGust", 0)
-    y = ground_y(-900, -1560, 35.0)
-    g("teleport?x=-900&y=%.2f&z=-1560&yaw=0" % (y + 1.5)); time.sleep(3.5); stand_up()
-    sc = Scene("shed", 24)
-    slow(0.1)
-    setv(E + "TestRelease", 1); time.sleep(0.3)
-    last = getv(E + "Last")
-    fx, fy, fz, fh = [float(v) for v in re.findall(r"-?\d+\.\d+", last)[:4]]
-    print("  shed:", last)
-    cam, tgt = [fx + 7.0, fy + fh * 0.45, fz - 6.0], [fx, fy + fh * 0.5, fz]
-    for i in range(60): sc.shot(cam, tgt, 55)
-    slow(1)
-    for i in range(10): sc.shot(cam, tgt, 55); time.sleep(0.3)
-    setv(E + "ForceGust", -1); setv("WinterWalk.SnowClimate.ForceSun", -1)
     sc.encode()
 
 

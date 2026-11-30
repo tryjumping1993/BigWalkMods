@@ -250,6 +250,7 @@ namespace WinterWalk
         {
             public SaveFile file;
             public byte[] header;                         // the climate and the weather's clock, as at the checkpoint
+            public byte[] trailer;                        // the firs' crowns (after the blocks: an older reader stops before them)
             public readonly List<long> keys = new List<long>();
             public readonly List<uint> prints = new List<uint>();
             public readonly List<byte[]> raws = new List<byte[]>();
@@ -277,6 +278,7 @@ namespace WinterWalk
                                 w.Write((int)(kv.Key >> 32)); w.Write((int)(uint)(kv.Key & 0xffffffffL));
                                 w.Write(kv.Value.Key); w.Write(kv.Value.Value.Length); w.Write(kv.Value.Value);
                             }
+                            w.Write(trailer);
                             w.Flush(); fs.Flush(true);
                             bytes = fs.Length;
                         }
@@ -306,6 +308,13 @@ namespace WinterWalk
                 SnowClimate.Write(w);
                 w.Flush();
                 job.header = ms.ToArray();
+            }
+            using (var ms = new MemoryStream())
+            using (var w = new BinaryWriter(ms))
+            {
+                SnowClimate.WriteCrowns(w);
+                w.Flush();
+                job.trailer = ms.ToArray();
             }
             foreach (long key in saveDirty)
             {
@@ -371,6 +380,7 @@ namespace WinterWalk
                 saveFile.blocks[key] = new KeyValuePair<uint, byte[]>(print, copy);
                 kept++;
             }
+            if (climate) SnowClimate.ReadCrowns(r);      // (a save from before the crowns held snow: they start as authored)
             return "read " + kept + " blocks" + (moved > 0 ? ", dropped " + moved + " where the island's ground has changed" : "") + (climate ? "" : ", the snowpack of another layout (the island's own winter instead)")
                 + "; weather " + (SnowClimate.Seconds / 60.0).ToString("0.0") + " min in, its clock at " + clock.ToString("0");
         }
@@ -499,7 +509,7 @@ namespace WinterWalk
         {
             using var ms = new MemoryStream();
             using var w = new BinaryWriter(ms);
-            w.Write(KindClimate); w.Write(SnowClimate.WeatherOffset); SnowClimate.Write(w); w.Flush();
+            w.Write(KindClimate); w.Write(SnowClimate.WeatherOffset); SnowClimate.Write(w); SnowClimate.WriteCrowns(w); w.Flush();
             byte[] payload = ms.ToArray();
             Send(peer.conn, payload);
             peer.bytes += payload.Length;
@@ -699,7 +709,7 @@ namespace WinterWalk
                 {
                     double offset = r.ReadDouble();
                     if (test) { if (!SnowClimate.ReadCheck(r)) RoundTrip = "the snowpack came back in another layout"; return; }
-                    if (SnowClimate.Read(r)) { SnowClimate.WeatherOffset = offset; if (!gotClimate) Plugin.L.LogInfo("Winter Walk: the host's snowpack arrived (weather " + (SnowClimate.Seconds / 60.0).ToString("0.0") + " min in)"); gotClimate = true; }
+                    if (SnowClimate.Read(r)) { SnowClimate.ReadCrowns(r); SnowClimate.WeatherOffset = offset; if (!gotClimate) Plugin.L.LogInfo("Winter Walk: the host's snowpack arrived (weather " + (SnowClimate.Seconds / 60.0).ToString("0.0") + " min in)"); gotClimate = true; }
                     else if (!gotClimate) { gotClimate = true; Plugin.L.LogWarning("Winter Walk: the host's snowpack is of another layout of bands: this PC keeps its own"); }
                 }
                 else if (kind == KindBlocks)

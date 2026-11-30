@@ -68,55 +68,9 @@ Shader "BWM/Fir"
                 f.z);
         }
 
-        // Snow shed from a tree's branches (docs/winter-isle-snow-plan.md, stage 4; Winter Walk's SnowEffects): up to
-        // BWM_SHED_MOST trees at a time. Every pass moves the same vertices, so the dip shows in the shadow and the depth
-        // too; the lit pass also thins the snow on a tree that has just shed, until snowfall loads it again.
-        #define BWM_SHED_MOST 12
-        float4 _BwmShedA[BWM_SHED_MOST];      // the trunk's x and z, the crown's radius, seconds since the release
-        float4 _BwmShedB[BWM_SHED_MOST];      // the ground's height, the tree's height, the snow it keeps (0..1), how far its branches dip (m)
-        float _BwmShedCount;      // trees remembered (their snow is still coming back)
-        float _BwmShedActive;     // the first this many are dipping now (usually none: nothing to do for every vertex)
-        float3 BwmShedMove(float3 p)
-        {
-            float3 d = float3(0, 0, 0);
-            int count = (int)_BwmShedActive;
-            [loop] for (int k = 0; k < count; k++)
-            {
-                float4 a = _BwmShedA[k];
-                if (a.w > 2.0) continue;
-                float2 off = p.xz - a.xy;
-                float r2 = dot(off, off);
-                if (r2 >= a.z * a.z) continue;
-                float4 b = _BwmShedB[k];
-                float up = (p.y - b.x) / max(b.y, 1.0);
-                if (up < 0.08 || up > 1.05) continue;
-                float reach = r2 / (a.z * a.z);      // (the tips dip most: the square of the distance out)
-                float swing = sin(a.w * 10.5) * exp(-a.w * 3.2);      // a dip and a rebound, still in under two seconds
-                d.y -= b.w * reach * swing * (1.0 - up * 0.4);
-            }
-            return d;
-        }
-        float3 BwmShedPlace(float3 positionOS)
-        {
-            float3 p = TransformObjectToWorld(positionOS);
-            return p + BwmShedMove(p);
-        }
-        // (per vertex, passed on to the pixels: a loop over a dozen trees for every pixel of every fir cost 7 % of the 1% low)
-        float BwmShedKeep(float3 p)
-        {
-            float keep = 1.0;
-            int count = (int)_BwmShedCount;
-            [loop] for (int k = 0; k < count; k++)
-            {
-                float4 a = _BwmShedA[k], b = _BwmShedB[k];
-                if (b.z >= 0.999) continue;
-                float r = length(p.xz - a.xy) / max(a.z, 0.1);
-                float up = (p.y - b.x) / max(b.y, 1.0);
-                if (r >= 1.0 || up < 0.05 || up > 1.1) continue;
-                keep = min(keep, lerp(b.z, 1.0, smoothstep(0.75, 1.0, r)));
-            }
-            return keep;
-        }
+        // The snow in the crown as the weather leaves it, and the boughs that hang and spring with it: every pass moves
+        // the same vertices, so the shadow and the depth move too
+        #include "BwmCanopy.hlsl"
 
         // uv.x < 0 marks bark (the trunk is not cut out)
         float Alpha(float2 uv)
@@ -145,7 +99,7 @@ Shader "BWM/Fir"
             #include "BwmSnowCommon.hlsl"
             #include "BwmLamps.hlsl"
             #include "BwmGlow.hlsl"
-            #include "BwmCover.hlsl"
+            #pragma target 4.5
 
             struct Attributes
             {
@@ -154,6 +108,7 @@ Shader "BWM/Fir"
                 float4 tangentOS : TANGENT;
                 half4 color : COLOR;
                 float2 uv : TEXCOORD0;
+                float2 bough : TEXCOORD1;      // x: the clump of snow the bough holds (0: none)
             };
 
             struct Varyings
@@ -164,17 +119,17 @@ Shader "BWM/Fir"
                 float2 uv : TEXCOORD2;
                 float fogFactor : TEXCOORD3;
                 float4 tangentWS : TEXCOORD4;
-                float shedKeep : TEXCOORD5;      // the snow a tree that has just shed keeps here (BwmShedKeep)
+                float2 canopy : TEXCOORD5;      // the share of its snow the bough holds now, and how wet it is (BwmCanopy.hlsl)
                 half4 color : COLOR;
             };
 
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                float3 positionWS = BwmShedPlace(v.positionOS.xyz);      // (a tree shedding its snow dips its branches)
+                float3 positionWS;
+                BwmFirPlace(v.positionOS.xyz, v.bough.x, positionWS, o.canopy.x, o.canopy.y);
                 o.positionCS = TransformWorldToHClip(positionWS);
                 o.positionWS = positionWS;
-                o.shedKeep = _BwmShedCount > 0.5 ? BwmShedKeep(positionWS) : 1.0;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.tangentWS = float4(TransformObjectToWorldDir(v.tangentOS.xyz), v.tangentOS.w);
                 o.uv = v.uv;
@@ -211,7 +166,8 @@ Shader "BWM/Fir"
                 }
                 half4 mask = spray ? SAMPLE_TEXTURE2D(_FrondMask, sampler_FrondMask, i.uv) : half4(0, 1, 1, 0);
 
-                float3 needles = tex.rgb * i.color.rgb * lerp(0.55, 1.0, mask.g);
+                float wet = i.canopy.y;
+                float3 needles = tex.rgb * i.color.rgb * lerp(0.55, 1.0, mask.g) * (1.0 - 0.12 * wet);      // (wet needles are darker)
                 float3 albedo = needles * lerp(0.5, 1.0, depth);
                 if (bark) albedo = SAMPLE_TEXTURE2D(_BarkTex, sampler_BarkTex, barkUV).rgb * i.color.rgb;
                 if (wood) albedo = i.color.rgb;
@@ -230,9 +186,17 @@ Shader "BWM/Fir"
                     snow = max(smoothstep(0.62, 0.9, n.y + (clumps - 0.5) * 0.2), 0.55 * smoothstep(0.85, 0.95, dot(geometric, normalize(float3(0.72, 0.2, 0.66))) + (clumps - 0.5) * 0.4)
                         * smoothstep(0.6, 0.72, Noise3(positionWS * float3(5, 2.2, 5) + 3.1)) * (bark ? 1.0 : 0.0));      // (in small patches: a full strip read as a white stripe down the trunk)
                 if (core) snow = 0.75 * smoothstep(0.2, 0.6, geometric.y + (clumps - 0.5) * 0.4);      // (the distant version's crown takes snow too, or it reads dark green beside the snowy near trees)
-                // the snowpack as it is now (BwmCover.hlsl): as the snow on the ground thins the crown sheds in clumps
-                float holds = BwmCoverSnow(positionWS) * i.shedKeep;      // (and a tree that has just shed keeps less)
-                snow *= smoothstep(clumps * 0.8, clumps * 0.8 + 0.2, holds);
+                // what the bough holds now (BwmCanopy.hlsl): as it melts its snow breaks into small ragged patches before it
+                // drops. (The breaks are fine-grained and hard-edged, like the spray's own snow: thinned by the broad smooth
+                // noise alone it showed as soft dark smudges.) Far off, where the grain is under a pixel, it just thins
+                if (i.canopy.x < 0.999)
+                {
+                    float grain = saturate(1.6 - viewDistance / 45.0);
+                    float breakup = Noise3(positionWS * 4.0) * 0.3 + lerp(0.5, Noise3(positionWS * 13.0), grain) * 0.4 + lerp(0.5, Noise3(positionWS * 31.0), grain) * 0.3;
+                    breakup = saturate((breakup - 0.5) * 2.1 + 0.5);
+                    float edge = lerp(0.22, 0.05, grain);
+                    snow *= smoothstep(-edge, edge, breakup - (1.0 - i.canopy.x) * (1.0 + 2.0 * edge) + edge);
+                }
 
                 Light sun = BwmSun(positionWS);
                 float ndl = dot(n, sun.direction);
@@ -242,7 +206,9 @@ Shader "BWM/Fir"
                 float3 shade = albedo * _ShadeColor.rgb * BwmShadeLight(ambient, 0.14) * lerp(0.6, 1.0, depth);
                 float3 color = shade + albedo * sun.color * lit + needles * sun.color * through;      // sunlight adds to the sky's light
                 // the snow itself, lit as all the island's snow is (BwmSnowCommon); deep in the crown it is in shade
-                color = lerp(color, BwmSnowOn(_SnowColor.rgb, _SnowShade.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, lerp(0.6, 1.0, depth)), snow);
+                color = lerp(color, BwmSnowOn(_SnowColor.rgb, _SnowShade.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, lerp(0.6, 1.0, depth)) * (1.0 - 0.09 * wet), snow);      // (wet snow is greyer)
+                // wet snow glints towards the sun (not the needles: their rough normals turned it into tan patches)
+                color += sun.color * (pow(saturate(dot(reflect(-sun.direction, n), v)), 80.0) * 0.22 * wet * sun.shadowAttenuation * snow);
                 albedo = lerp(albedo, _SnowColor.rgb, snow);      // for the lamps
 
                 #if defined(_ADDITIONAL_LIGHTS)
@@ -286,13 +252,15 @@ Shader "BWM/Fir"
             float3 _LightDirection;
             float3 _LightPosition;
 
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
+            #pragma target 4.5
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
 
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                float3 positionWS = BwmShedPlace(v.positionOS.xyz);
+                float3 positionWS; float holds, wet;
+                BwmFirPlace(v.positionOS.xyz, v.bough.x, positionWS, holds, wet);
                 float3 normalWS = TransformObjectToWorldNormal(v.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                     float3 lightDirection = normalize(_LightPosition - positionWS);
@@ -327,10 +295,11 @@ Shader "BWM/Fir"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma target 4.5
             #include "BwmGBuffer.hlsl"
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 normalWS : TEXCOORD7; };
-            Varyings Vert(Attributes v) { Varyings o; o.positionCS = TransformWorldToHClip(BwmShedPlace(v.positionOS.xyz)); o.uv = v.uv; o.normalWS = TransformObjectToWorldNormal(v.normalOS); return o; }
+            Varyings Vert(Attributes v) { Varyings o; float3 p; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough.x, p, holds, wet); o.positionCS = TransformWorldToHClip(p); o.uv = v.uv; o.normalWS = TransformObjectToWorldNormal(v.normalOS); return o; }
             BwmGBufferOut Frag(Varyings i, bool front : SV_IsFrontFace) { clip(Alpha(i.uv) - _Cutoff); return BwmGBuffer(i.normalWS, front); }
             ENDHLSL
         }
@@ -347,9 +316,10 @@ Shader "BWM/Fir"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
+            #pragma target 4.5
+            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; };
-            Varyings Vert(Attributes v) { Varyings o; o.positionCS = TransformWorldToHClip(BwmShedPlace(v.positionOS.xyz)); o.uv = v.uv; return o; }
+            Varyings Vert(Attributes v) { Varyings o; float3 p; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough.x, p, holds, wet); o.positionCS = TransformWorldToHClip(p); o.uv = v.uv; return o; }
             half4 Frag(Varyings i) : SV_Target { clip(Alpha(i.uv) - _Cutoff); return i.positionCS.z; }
             ENDHLSL
         }
@@ -364,12 +334,14 @@ Shader "BWM/Fir"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
+            #pragma target 4.5
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float2 uv : TEXCOORD1; };
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                o.positionCS = TransformWorldToHClip(BwmShedPlace(v.positionOS.xyz));
+                float3 p; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough.x, p, holds, wet);
+                o.positionCS = TransformWorldToHClip(p);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.uv = v.uv;
                 return o;

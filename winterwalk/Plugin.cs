@@ -50,6 +50,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<PuzzleSleep>();
             ClassInjector.RegisterTypeInIl2Cpp<SnowTrails>();
             ClassInjector.RegisterTypeInIl2Cpp<SnowEffects>();
+            ClassInjector.RegisterTypeInIl2Cpp<TreeSnow>();
             ClassInjector.RegisterTypeInIl2Cpp<SkiDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<GondolaDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<MineDriver>();
@@ -84,6 +85,7 @@ namespace WinterWalk
             go.AddComponent<PuzzleSleep>();
             go.AddComponent<SnowTrails>();
             go.AddComponent<SnowEffects>();
+            go.AddComponent<TreeSnow>();
             go.AddComponent<SkiDriver>();
             go.AddComponent<GondolaDriver>();
             go.AddComponent<GondolaDriver>().ConfigureLift("Ski Lift Line", "Ski Lift Chairs", "Ski Lift Chair ", 1.6f, 9f);      // the chairlift from the lodge
