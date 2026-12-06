@@ -2,10 +2,8 @@
 //
 // On an empty in the Airfield pack (b.AddCustomScript(empty, "PlaneControl")). Winter Walk's PlaneDriver flies the
 // planes; this only carries their poses between PCs (PlaneDriver reaches it by reflection: another assembly).
-// The pilot's PC flies its plane and reports its pose about ten times a second ("k x y z yaw pitch bank speed"): the
-// host's own report goes straight into Inbox, a client's goes to the host as a synced event. The host keeps the table of
-// every plane (its pilots' reports, and the planes nobody flies, which it brings down and puts back on their stands)
-// and publishes it as a synced text ("k x y z yaw pitch bank speed;..."), which every other PC moves its planes from.
+// A guest pilot reports position, rotation and velocity about ten times a second. The host publishes the table for
+// every plane, including its own and any plane it is landing after the pilot leaves.
 // The 2026-11-24 planes were each PC's own business: other players saw nobody flying (the user, 2026-11-29).
 //
 // This runs inside the game (IL2CPP): plain C# and the SDK's synced values only.
@@ -21,7 +19,7 @@ public class PlaneControl : MonoBehaviour
     // for Winter Walk's PlaneDriver
     public static string Poses = "";
     public static int PosesVersion;
-    public static readonly List<string> Inbox = new List<string>();      // host: pilots' reports not yet taken
+    public static readonly List<(PuzzleSeat seat, string pose)> Inbox = new List<(PuzzleSeat, string)>();
     static PlaneControl live;
     public static bool Present { get { return live != null; } }
     public static bool Host { get { return PuzzleSDK.IsHost; } }
@@ -33,17 +31,26 @@ public class PlaneControl : MonoBehaviour
         reports.FiredFromClient += OnReport;
     }
 
-    void OnDestroy() { if (live == this) live = null; }
-
-    // Any PC: its pilot's plane is here
-    public static void Report(string text)
+    void OnDestroy()
     {
-        if (live == null || text == null) return;
-        if (PuzzleSDK.IsHost) { if (Inbox.Count < 100) Inbox.Add(text); }
-        else live.reports.Fire(text);
+        if (live != this) return;
+        live = null;
+        Poses = "";
+        PosesVersion++;
+        Inbox.Clear();
     }
 
-    void OnReport(PuzzlePlayer player, string text) { if (text != null && Inbox.Count < 100) Inbox.Add(text); }
+    // Guest: report the pose of the plane they are flying.
+    public static void Report(string text)
+    {
+        if (live != null && !PuzzleSDK.IsHost && text != null) live.reports.Fire(text);
+    }
+
+    void OnReport(PuzzlePlayer player, string text)
+    {
+        PuzzleSeat seat = player?.seat;
+        if (seat != null && text != null && Inbox.Count < 100) Inbox.Add((seat, text));
+    }
 
     // Host: every plane's pose
     public static void Publish(string text)

@@ -29,6 +29,7 @@ SIGNS = {
     "FightClub": (1400, 400, RED, "A FIGHT EVERY MINUTE  -  STAND ON A PAD TO BET", "DINO FIGHT CLUB"),
     "BetRed": (1024, 330, RED, "STAND HERE TO BET ON", "RED HORN"),
     "BetBlue": (1024, 330, BLUE, "STAND HERE TO BET ON", "BLUE PLATES"),
+    "Crossbows": (1024, 300, GREEN, "PICK ONE UP  -  AIM AND PRESS USE", "CROSSBOWS"),
 }
 BOLD = ["segoeuib.ttf", "arialbd.ttf", "verdanab.ttf"]
 

@@ -15,10 +15,15 @@ public class DinoControl : MonoBehaviour
 {
     private readonly SyncedString orders = new SyncedString("dino orders");
     private readonly SyncedEvent<string> reports = new SyncedEvent<string>("dino reports");
+    // SDK 0.1.7 routes synced text to guests but drops host-to-guest synced events in its receive handler.
+    // The driver timestamps each bolt so a snapshot delivered during join cannot replay an old hit.
+    private readonly SyncedString bolts = new SyncedString("crossbow bolt");
 
     public static string Orders = "";
     public static int Version;
     public static readonly Queue<string> Reports = new Queue<string>();      // host: reports from every player, its own too
+    public static readonly Queue<int> BowsUsed = new Queue<int>();
+    public static readonly Queue<string> Bolts = new Queue<string>();
     static DinoControl live;
 
     void Awake()
@@ -26,9 +31,23 @@ public class DinoControl : MonoBehaviour
         live = this;
         orders.Changed += OnOrders;
         reports.FiredFromClient += OnReport;
+        bolts.Changed += OnBolt;
     }
 
-    void OnDestroy() { if (live == this) live = null; }
+    void OnDestroy()
+    {
+        if (live != this) return;
+        live = null;
+        BowsUsed.Clear();
+        Bolts.Clear();
+    }
+
+    // The SDK fires On Use on the host after checking that the sender actually holds the item.
+    public void UseCrossbow(int bow) { if (PuzzleSDK.IsHost && BowsUsed.Count < 32) BowsUsed.Enqueue(bow); }
+
+    public static void PublishBolt(string text) { if (live != null && PuzzleSDK.IsHost) live.bolts.Set(text); }
+
+    void OnBolt(string text) { if (Bolts.Count < 32) Bolts.Enqueue(text); }
 
     void OnOrders(string text) { Orders = text ?? ""; Version++; }
 

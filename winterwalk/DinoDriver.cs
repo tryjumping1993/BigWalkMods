@@ -25,7 +25,7 @@ using UnityEngine;
 
 namespace WinterWalk
 {
-    public class DinoDriver : MonoBehaviour
+    public partial class DinoDriver : MonoBehaviour
     {
         public DinoDriver(IntPtr ptr) : base(ptr) { }
 
@@ -55,7 +55,7 @@ namespace WinterWalk
             public Transform[] legs = new Transform[4];
             public Vector2 home; public float radius; public int kind;
             public float stride, legSwing;
-            public int mode;                   // 0 calm, 1 chasing, 2 going home
+            public int mode;                   // 0 calm, 1 chasing, 2 going home, 3 stunned
             public uint target;
             public double t0, chaseSince, farSince, safeSince;
             public Vector2 p0, v0;             // the host's last word: where at t0, and how fast
@@ -63,6 +63,7 @@ namespace WinterWalk
             public float annoyed; public uint loudest; public float loudestAmount;
             public readonly Dictionary<int, Vector3> waypoints = new Dictionary<int, Vector3>();
             public float nextGround;
+            public readonly List<(Transform part, Bounds bounds)> boltTargets = new List<(Transform, Bounds)>();
         }
 
         readonly List<Dino> dinos = new List<Dino>();
@@ -105,6 +106,9 @@ namespace WinterWalk
             dinos.Clear();
             packRoot = GameObject.Find("Dinosaurs");
             if (packRoot == null) { State = "no Dinosaurs pack loaded"; return false; }
+            ResetCrossbows();
+            seenVersion = -1;
+            lastPublished = "";
             for (int i = 0; i < packRoot.transform.childCount; i++)
             {
                 Transform t = packRoot.transform.GetChild(i);
@@ -113,6 +117,12 @@ namespace WinterWalk
                 d.eyes = d.head != null ? d.head.Find("Angry Eyes") : null;
                 string[] names = { "Leg FL", "Leg FR", "Leg BL", "Leg BR" };
                 for (int l = 0; l < 4; l++) d.legs[l] = t.Find(names[l]);
+                foreach (string part in new[] { "Body", "Head", "Tail", "Leg FL", "Leg FR", "Leg BL", "Leg BR" })
+                {
+                    Transform target = t.Find(part);
+                    MeshFilter filter = target != null ? target.GetComponent<MeshFilter>() : null;
+                    if (filter != null && filter.sharedMesh != null) d.boltTargets.Add((target, filter.sharedMesh.bounds));
+                }
                 d.kind = t.name.EndsWith("Longneck") ? 0 : t.name.EndsWith("Plated") ? 1 : 2;
                 d.home = new Vector2(t.position.x, t.position.z);
                 d.radius = d.kind == 0 ? 50f : 45f;
@@ -381,7 +391,7 @@ namespace WinterWalk
                 else if (w.Length >= 3 && w[0] == "caught")
                 {
                     int index = int.Parse(w[2], CultureInfo.InvariantCulture);
-                    if (index >= 0 && index < dinos.Count) GoHome(dinos[index], now);
+                    if (index >= 0 && index < dinos.Count && dinos[index].mode == 1) GoHome(dinos[index], now);
                 }
             }
         }
@@ -401,6 +411,11 @@ namespace WinterWalk
             for (int i = 0; i < dinos.Count; i++)
             {
                 Dino d = dinos[i];
+                if (d.mode == 3)
+                {
+                    if (now - d.t0 >= StunSeconds) { GoHome(d, now); changed = true; }
+                    continue;
+                }
                 if (d.mode == 0)
                 {
                     d.annoyed = Mathf.Max(0f, d.annoyed - Calming * dt);
@@ -517,7 +532,7 @@ namespace WinterWalk
             if (d.head != null)
             {
                 float graze = d.mode == 0 && !moving ? 18f + 6f * Mathf.Sin(t * 0.7f + index) : 0f;
-                float raise = d.mode == 1 ? -14f : 0f;
+                float raise = d.mode == 1 ? -14f : d.mode == 3 ? 28f : 0f;
                 d.head.localRotation = Quaternion.Slerp(d.head.localRotation, Quaternion.Euler(graze + raise + Mathf.Sin(d.phase * 2f) * 3f, Mathf.Sin(t * 0.4f + index) * 12f, 0f), Mathf.Clamp01(dt * 3f));
             }
             if (d.tail != null) d.tail.localRotation = Quaternion.Euler(0f, Mathf.Sin(t * (d.mode == 1 ? 6f : 1.3f) + index) * (d.mode == 1 ? 18f : 10f), 0f);
@@ -577,6 +592,7 @@ namespace WinterWalk
                 float dt = Mathf.Min(Time.deltaTime, 0.1f);
                 bool host = IsHost;
                 PlayerCharacter me = Me();
+                Crossbows(me, host, now);
                 if (me != null)
                 {
                     Vector3 mp = me.transform.position;

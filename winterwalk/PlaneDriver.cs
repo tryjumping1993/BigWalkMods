@@ -55,10 +55,11 @@ namespace WinterWalk
         {
             public int k; public Transform model, prop; public MeshCollider col;
             public PlayerPose front, back;
+            public BigPuzzleSDK.PuzzleSeat frontSeat;
             public Vector3 home; public float homeYaw;
-            public Vector3 pos; public float yaw, pitch, bank, speed, spin;
+            public Vector3 pos, velocity; public float yaw, pitch, bank, speed, spin;
             public bool onGround = true, atHome = true;
-            public Vector3 tPos; public float tYaw, tPitch, tBank, tSpeed, tAt = -1f;      // the pose last heard
+            public Vector3 tPos, tVelocity; public float tYaw, tPitch, tBank, tSpeed, tAt = -1f;      // the pose last heard
             public float reportedAt = -10f, restSince = -1f, sentAt;
         }
         readonly List<Plane> planes = new List<Plane>();
@@ -106,13 +107,13 @@ namespace WinterWalk
         static void Seats(Plane p)
         {
             if (p.front != null && p.back != null) return;
-            foreach (string n in new[] { "Seat Front", "Seat Back" })
+            Transform front = p.model.Find("Seat Front"), back = p.model.Find("Seat Back");
+            if (front != null)
             {
-                Transform s = p.model.Find(n);
-                Transform poseT = s != null ? s.Find("pose") : null;
-                PlayerPose pose = poseT != null ? poseT.GetComponent<PlayerPose>() : null;
-                if (n == "Seat Front") p.front = pose; else p.back = pose;
+                p.frontSeat = front.GetComponent<BigPuzzleSDK.PuzzleSeat>();
+                p.front = front.GetComponentInChildren<PlayerPose>(true);
             }
+            if (back != null) p.back = back.GetComponentInChildren<PlayerPose>(true);
         }
 
         static bool Occupied(PlayerPose pose) { try { return pose != null && pose.occupant != null; } catch (Exception) { return false; } }
@@ -187,25 +188,26 @@ namespace WinterWalk
             return false;
         }
 
-        static string Pose(int k, Vector3 p, float yaw, float pitch, float bank, float speed) =>
-            k + " " + F(p.x, "0.00") + " " + F(p.y, "0.00") + " " + F(p.z, "0.00") + " " + F(Mathf.Repeat(yaw, 360f), "0.0") + " " + F(pitch, "0.0") + " " + F(bank, "0.0") + " " + F(speed, "0.0");
+        static string Pose(int k, Vector3 p, float yaw, float pitch, float bank, float speed, Vector3 velocity) =>
+            FormattableString.Invariant($"{k} {p.x:0.00} {p.y:0.00} {p.z:0.00} {Mathf.Repeat(yaw, 360f):0.0} {pitch:0.0} {bank:0.0} {speed:0.0} {velocity.x:0.0} {velocity.y:0.0} {velocity.z:0.0}");
 
-        static bool Parse(string s, out int k, out Vector3 p, out float yaw, out float pitch, out float bank, out float speed)
+        static bool Parse(string s, out int k, out Vector3 p, out float yaw, out float pitch, out float bank, out float speed, out Vector3 velocity)
         {
-            k = 0; p = Vector3.zero; yaw = pitch = bank = speed = 0f;
+            k = 0; p = velocity = Vector3.zero; yaw = pitch = bank = speed = 0f;
             string[] f = s.Trim().Split(' ');
-            if (f.Length < 8 || !int.TryParse(f[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out k)) return false;
-            float[] v = new float[7];
-            for (int i = 0; i < 7; i++) if (!float.TryParse(f[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]) || float.IsNaN(v[i])) return false;
+            if (f.Length != 11 || !int.TryParse(f[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out k)) return false;
+            float[] v = new float[10];
+            for (int i = 0; i < v.Length; i++) if (!float.TryParse(f[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]) || !float.IsFinite(v[i])) return false;
             p = new Vector3(v[0], v[1], v[2]); yaw = v[3]; pitch = v[4]; bank = v[5]; speed = v[6];
+            velocity = new Vector3(v[7], v[8], v[9]);
             return true;
         }
 
         Plane ByNumber(int k) { foreach (Plane p in planes) if (p.k == k) return p; return null; }
 
-        static void Hear(Plane p, Vector3 pos, float yaw, float pitch, float bank, float speed, float now)
+        static void Hear(Plane p, Vector3 pos, float yaw, float pitch, float bank, float speed, Vector3 velocity, float now)
         {
-            p.tPos = pos; p.tYaw = yaw; p.tPitch = pitch; p.tBank = bank; p.tSpeed = speed; p.tAt = now;
+            p.tPos = pos; p.tYaw = yaw; p.tPitch = pitch; p.tBank = bank; p.tSpeed = speed; p.tVelocity = velocity; p.tAt = now;
         }
 
         // ---- the ground under a plane, and what stands in its way ----
@@ -246,6 +248,7 @@ namespace WinterWalk
         // ---- the plane this PC's player flies ----
         void Fly(Plane p, float dt)
         {
+            Vector3 before = p.pos;
             float gap = Gap(p.pos, p.model);
             bool onGround = gap < 0.35f;
             float throttle = Forward();
@@ -287,6 +290,7 @@ namespace WinterWalk
             p.pos += v * dt;
             p.onGround = onGround;
             Float(p, dt);
+            p.velocity = dt > 0f ? (p.pos - before) / dt : Vector3.zero;
             Speed = p.speed;
             State = "flying plane " + p.k + ": " + (onGround ? "on the ground" : F(gap, "0") + " m up") + " at " + F(p.speed, "0") + " m/s, heading " + F(Mathf.Repeat(p.yaw, 360f), "0");
         }
@@ -304,14 +308,22 @@ namespace WinterWalk
         // ---- the host: a plane nobody here flies ----
         void HostPlane(Plane p, float dt, float now, List<Vector3> players)
         {
-            bool reported = now - p.reportedAt < 1.0f;
+            bool occupied = Occupied(p.front);
+            bool reported = occupied && now - p.reportedAt < 1.0f;
             if (reported) { Follow(p, dt, now); p.restSince = -1f; p.atHome = false; return; }
-            bool seated = Occupied(p.front) || Occupied(p.back);
-            if (Occupied(p.front)) { p.restSince = -1f; return; }      // a pilot whose PC has not been heard from yet: hold
+            p.velocity = Vector3.zero;
+            bool seated = occupied || Occupied(p.back);
+            if (occupied) { p.restSince = -1f; return; }      // a pilot whose PC has not been heard from yet: hold
+            if (p.reportedAt > 0f)
+            {
+                p.reportedAt = -10f;
+                p.onGround = Gap(p.pos, p.model) < 0.35f;
+            }
             if (p.atHome) return;
             // nobody flies it: bring it down, slowing, and let it stand
             if (!p.onGround || p.speed > 0.05f)
             {
+                Vector3 before = p.pos;
                 float gap = Gap(p.pos, p.model);
                 p.onGround = gap < 0.35f;
                 if (p.onGround) { p.speed = Mathf.MoveTowards(p.speed, 0f, Brake * dt); p.pitch = Mathf.MoveTowards(p.pitch, 0f, 30f * dt); p.bank = Mathf.MoveTowards(p.bank, 0f, 30f * dt); }
@@ -321,6 +333,7 @@ namespace WinterWalk
                 if (Blocked(p, v * dt, p.onGround)) { p.speed = 0f; v.x = v.z = 0f; }
                 p.pos += v * dt;
                 Float(p, dt);
+                p.velocity = dt > 0f ? (p.pos - before) / dt : Vector3.zero;
                 p.restSince = -1f;
                 return;
             }
@@ -340,7 +353,7 @@ namespace WinterWalk
         {
             if (p.tAt < 0f) return;
             float ahead = Mathf.Min(now - p.tAt, 0.4f);
-            Vector3 target = p.tPos + Quaternion.Euler(-p.tPitch, p.tYaw, 0f) * Vector3.forward * (p.tSpeed * ahead);
+            Vector3 target = p.tPos + p.tVelocity * ahead;
             if ((target - p.pos).sqrMagnitude > 30f * 30f) { p.pos = target; p.yaw = p.tYaw; p.pitch = p.tPitch; p.bank = p.tBank; }
             // (plain arithmetic: engine methods the game never calls may be stripped from it)
             float k = 1f - (float)Math.Exp(-12.0 * dt);
@@ -421,7 +434,7 @@ namespace WinterWalk
         }
         Plane ghostState;
 
-        void ReadTable(float now, Plane mine, bool host)
+        void ReadTable(float now, bool host)
         {
             if (versionF == null || posesF == null) return;
             int version = (int)versionF.GetValue(null);
@@ -431,12 +444,11 @@ namespace WinterWalk
             if (string.IsNullOrEmpty(text)) return;
             foreach (string entry in text.Split(';'))
             {
-                if (!Parse(entry, out int k, out Vector3 pos, out float yaw, out float pitch, out float bank, out float speed)) continue;
-                if (ghostState != null && k == ghostOf) Hear(ghostState, pos, yaw, pitch, bank, speed, now);
+                if (!Parse(entry, out int k, out Vector3 pos, out float yaw, out float pitch, out float bank, out float speed, out Vector3 velocity)) continue;
+                if (ghostState != null && k == ghostOf) Hear(ghostState, pos, yaw, pitch, bank, speed, velocity, now);
                 if (host) continue;      // (the host's own table)
                 Plane p = ByNumber(k);
-                if (p == null || p == mine) continue;
-                Hear(p, pos, yaw, pitch, bank, speed, now);
+                if (p != null) Hear(p, pos, yaw, pitch, bank, speed, velocity, now);
             }
         }
 
@@ -478,18 +490,19 @@ namespace WinterWalk
                 }
                 Flying = mine != null; Piloting = pilot;
                 if (pc != null && (TestBoard || TestBack)) { bool front = TestBoard; TestBoard = TestBack = false; TestSit(pc, front); }
-                if (control) ReadTable(now, pilot ? mine : null, host);
+                if (control) ReadTable(now, host);
                 if (host && control && inboxF != null)
                 {
-                    var inbox = inboxF.GetValue(null) as List<string>;
+                    var inbox = inboxF.GetValue(null) as List<(BigPuzzleSDK.PuzzleSeat seat, string pose)>;
                     if (inbox != null && inbox.Count > 0)
                     {
-                        foreach (string s in inbox)
-                            if (Parse(s, out int k, out Vector3 pos, out float yaw, out float pitch, out float bank, out float speed))
+                        foreach (var (seat, pose) in inbox)
+                            if (Parse(pose, out int k, out Vector3 pos, out float yaw, out float pitch, out float bank, out float speed, out Vector3 velocity))
                             {
                                 Plane p = ByNumber(k);
-                                if (p == null || p == mine) continue;
-                                Hear(p, pos, yaw, pitch, bank, speed, now);
+                                // The host can be in the back seat of a plane flown by a guest.
+                                if (p == null || p.frontSeat == null || seat != p.frontSeat || (pilot && p == mine)) continue;
+                                Hear(p, pos, yaw, pitch, bank, speed, velocity, now);
                                 p.reportedAt = now;
                             }
                         inbox.Clear();
@@ -509,10 +522,11 @@ namespace WinterWalk
                     {
                         Fly(p, dt);
                         p.atHome = false;
-                        if (control && now >= p.sentAt + 0.1f)
+                        p.reportedAt = -10f;
+                        if (!host && control && now >= p.sentAt + 0.1f)
                         {
                             p.sentAt = now;
-                            reportM.Invoke(null, new object[] { Pose(p.k, p.pos, p.yaw, p.pitch, p.bank, p.speed) });
+                            reportM.Invoke(null, new object[] { Pose(p.k, p.pos, p.yaw, p.pitch, p.bank, p.speed, p.velocity) });
                         }
                     }
                     else if (host) HostPlane(p, dt, now, players);
@@ -525,8 +539,9 @@ namespace WinterWalk
                     var parts = new List<string>();
                     foreach (Plane p in planes)
                     {
-                        bool heard = now - p.reportedAt < 1.0f;
-                        parts.Add(heard ? Pose(p.k, p.tPos, p.tYaw, p.tPitch, p.tBank, p.tSpeed) : Pose(p.k, p.pos, p.yaw, p.pitch, p.bank, p.speed));
+                        bool heard = now - p.reportedAt < 1.0f && Occupied(p.front);
+                        parts.Add(heard ? Pose(p.k, p.tPos, p.tYaw, p.tPitch, p.tBank, p.tSpeed, p.tVelocity)
+                                        : Pose(p.k, p.pos, p.yaw, p.pitch, p.bank, p.speed, p.velocity));
                     }
                     publishM.Invoke(null, new object[] { string.Join(";", parts) });
                 }
