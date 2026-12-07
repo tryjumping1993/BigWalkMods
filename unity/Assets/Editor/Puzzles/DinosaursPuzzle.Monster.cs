@@ -198,6 +198,27 @@ public sealed partial class DinosaursPuzzle
             piece.Transform.SetParent(store.transform, false);
             piece.Transform.localPosition = Vector3.zero;
         }
+        {
+            // the fire's sounds (toolsiresound.py), each on a source Winter Walk copies and plays (FireSound.cs, which sets
+            // the copies' distances itself: the SDK's checks fail a pack's sound that carries over 500 m)
+            void Sound(string name, string file, bool loop, float min, float max, int priority)
+            {
+                var clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Fire/" + file + ".wav");
+                if (clip == null) throw new System.Exception("Dinosaurs: Assets/Audio/Fire/" + file + ".wav is missing (python tools/firesound.py makes it)");
+                var go = new GameObject("Fire Sound " + name);
+                go.transform.SetParent(store.transform, false);
+                var source = go.AddComponent<AudioSource>();
+                source.clip = clip; source.loop = loop; source.playOnAwake = false; source.volume = 1f;
+                source.spatialBlend = 1f; source.dopplerLevel = 0f; source.spread = 50f; source.priority = priority;
+                source.rolloffMode = AudioRolloffMode.Logarithmic; source.minDistance = min; source.maxDistance = max;
+            }
+            Sound("Breath", "FireBreath", true, 34f, 500f, 40);
+            Sound("Strike", "FireStrike", true, 20f, 500f, 50);
+            Sound("Burn A", "FireBurnA", true, 5f, 150f, 110);
+            Sound("Burn B", "FireBurnB", true, 5f, 150f, 110);
+            Sound("Burst", "FireBurst", false, 24f, 500f, 60);
+            Sound("Catch", "FireCatch", false, 7f, 170f, 120);
+        }
         store.SetActive(false);
         Debug.Log("[BWM] Dinosaurs: the monster, waiting under the sea at " + Sdk.F(MonsterStart.x) + ", " + Sdk.F(MonsterStart.y));
     }

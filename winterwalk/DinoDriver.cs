@@ -579,6 +579,12 @@ namespace WinterWalk
 
         float nextState;
 
+        // For filming (tools\record\monster.py): the dinosaurs' and the monster's clock runs at this share of real time while
+        // it is not 1 (the host alone: a slowed clock is behind the network's for the rest of the session).
+        public static float TestClockRate = 1f;
+        internal static double ClockOffset;
+        static double clockLast;
+
         void Update()
         {
             using var diag = Diag.Time("dinosaurs");
@@ -592,7 +598,10 @@ namespace WinterWalk
                 }
                 Bind();
                 Night = IsNight();
-                double now = Mirror.NetworkTime.time;
+                double net = Mirror.NetworkTime.time;
+                if (clockLast > 0.0 && TestClockRate != 1f) ClockOffset -= (net - clockLast) * (1.0 - TestClockRate);
+                clockLast = net;
+                double now = net + ClockOffset;
                 float dt = Mathf.Min(Time.deltaTime, 0.1f);
                 bool host = IsHost;
                 PlayerCharacter me = Me();

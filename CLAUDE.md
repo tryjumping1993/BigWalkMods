@@ -73,7 +73,14 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   no more: "CROSSBOWS", "DINO FIGHT CLUB", "RED HORN", a teleporter's destination. Never how to use something, which
   button to press or where to stand. That day every sign in `tools\sign_art.py` lost its instruction line, and the
   how-to-play boards over the start switches became name plates (the puzzle's name and "players: n"; Claude's reading
-  of the rule, the user has not said so of those boards); their rule lines stay in `howto.json` as a record only.
+  of the rule). **The rules are there for whoever asks** (the user, later that day: "have the players be able to walk
+  up to the puzzle signs and use the action button to read the rules/hints if they desire, otherwise keep them
+  simplified"): `howto_art.py` also paints each board with its lines into `Textures\HowToRules\`, `IsleKit.HowTo`
+  hangs it as "How To Rules", switched off, on the same quad as "How To Board", and `winterwalk\BoardReader.cs` swaps
+  the two on this PC only when its player presses use looking at the board from within `Reach` 4.5 m (the camera's ray
+  against the plate's box; the board has no collider); use again, walking `Away` 8 m or `ReadSeconds` 90 turns it back.
+  Nothing is sent. `BoardReader.TestRead` turns the nearest board, `State`, `Last`. Tested alone at Footprints with
+  the game's own use button (`shots\board-2.png`). So change a puzzle's rules, change its lines in `howto.json`.
 - **What kind of puzzle (the user, 2026-11-24):** "there aren't enough puzzles that don't rely on timers or
   isolation. Isolation should be seldom; the majority of the puzzles should be completable by 3-4 players and shouldn't
   always isolate them and include some puzzles that 1 or 2 players could complete (like the basketball puzzle in the
@@ -917,11 +924,11 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   of orders through `DinoControl.PublishMonster` (a `SyncedString`: phase, the walk's segment and its start on the
   network clock, the fire's time, target and sweep, life, the last 36 burns); every PC places and animates it from
   that. It comes `MonsterFirstMinutes` 6 into a walk (and `MonsterReturnMinutes` 20 after a defeat), rises from the
-  sea at -2700, -1450 west of the mountain, wades round the north-west coast (`Approach`) and comes ashore at the north
-  lowland's west end, then walks at 4.5 m/s between random lowland points (`SnowClimate.RandomLand`: under 50 m, never
+  sea at -2700, -1450 west of the mountain, wades round the north-west coast (`Approach`) and comes ashore on the beach at the north
+  lowland's west end (-1790, -812; until 2026-12-07 the way in ended at -2010, -820, 200 m out at sea), then walks at 4.5 m/s between random lowland points (`SnowClimate.RandomLand`: under 50 m, never
   over 75 m or on steep ground), or towards a player on the island, and for a while towards whoever shot it last. Every 9 to 22 s it stops, its back plates glow for
   2.4 s and it breathes fire for 3.2 s at a player 12 to 95 m off or the ground ahead. The fire: `MonsterFire.cs`
-  (particles in plain arrays drawn instanced, as SnowSpray; two real lights), `Dresser.Fire.cs` (firs and trees
+  (particles in plain arrays drawn instanced, as SnowSpray; see "The fire's look" below), `Dresser.Fire.cs` (firs and trees
   within 13 m burn for 26 s, are swapped for a charred snag after 9 s and grow back after 12 min; trees under its feet
   are flattened), `SnowClimate.Scorch` (the cover textures bare and wet there for 9 min, fading back), footprints by
   `SnowTrails.Pit`. A dinosaur within 11 m of it or in the fire is knocked out (`Dino.mode` 4: lies on its side for
@@ -938,7 +945,63 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   dinosaur knocked out, the test player caught by the fire three times, a real crossbow bolt (life 599) and the bar,
   a defeat by `MonsterTestHit` and the wait for its return; 145 fps beside it with seven trees alight against 149
   with it off. Not tested: a second player (the orders and burns as a friend sees them, a joiner mid-fight), being
-  trodden on, a head shot. It makes no sound (the game's audio was not looked into).
+  trodden on, a head shot. Only its fire makes a sound (below): no roar, no footfalls.
+- **The fire's look** (2026-12-07; the user, of the first trailer's stills: "the fire effect lacks sufficient detail ...
+  it should be a glorious, detailed blaze that looks like a focused bonfire"). Until then every particle was a soft
+  round puff of one colour added to what was behind it: by day, over snow, the breath was a white cloud. Now `BWM/Fire`
+  cuts each flame as a tongue out of scrolling noise (a 256 px tiling texture Winter Walk makes itself,
+  `MonsterFire.MakeNoise`, the global `_BwmFireNoise`: r billows, g filaments, b grain, a a slow field that bends it): a
+  teardrop two to three times as long as wide, standing along the way it moves, swaying towards its tip, white and
+  yellow low in its heart, orange and red at its edge, breaking up as it ages (a jet's age is sent cubed: with its own
+  age the breath faded out half way to its target). **Flames cover what is behind them** (premultiplied, alpha up to
+  0.92) instead of adding up: that is what keeps them orange against snow by day. The matrix is the particle: column 0
+  (width, heat, a number of its own), column 1 the long axis, column 2 (age, kind, opacity). Smoke, flames and sparks
+  are three materials one render queue apart (instanced batches are otherwise sorted by distance, batch by batch, and
+  smoke covered flames). `MonsterFire.Bonfire` builds a fire: tongues standing in the ground that lean in to the middle
+  (`Foot`: a flame's middle is 0.24 of its length up, so its widest part is at the ground), a hot heart, tongues breaking
+  away above, sparks, smoke lit from below. The strike is one, and **each place the breath struck burns on as a bonfire
+  for `KLinger` 26 s** (from the orders' burns, so on every PC). A burning tree's flames stand at the outside of its
+  crown (inside it the boughs hid them). One real light goes to the nearest fire, a quarter as strong by day (at full
+  strength it turned the rocks round a daytime fire orange). At night flames keep `_NightDim` 0.62 of their brightness,
+  and `MonsterFire.NightBoost` 0.35 gives some back (0.84). A fire's smoke is 11 big puffs a second, so one plume (at 7
+  smaller ones it was a string of puffs).
+  Live: `MonsterFire.Bright`, `Heat`, `BreakUp`, `Cover` (`_BwmFireTune`), `TestBonfire` (a fire `TestAhead` 16 m before
+  the player; `TestRadius`; `TestDrop`: the camera's height over the ground there). A change to the shader needs the
+  Dinosaurs pack rebuilt. `shots\fire-b*.png` (a bonfire by day and at midnight), `fire-c*.png` (the breath). Very High,
+  uncapped, 95 m from the breath and three fires: 141 fps with the fire and its sound, 143 with both off.
+- **The fire's sounds** (2026-12-07; the user: "accompanying fiery sound effects associated with the fire, burning
+  trees, and a firebreath's impact on the ground"). **The game plays ordinary Unity audio** (its own layer,
+  `AudioSourceController`, over AudioSources on mixer groups) and has no fire in it, so the sounds are made:
+  `tools\firesound.py` writes six mono WAVs into `unity\Assets\Audio\Fire\` (committed; `--preview <dir>` draws their
+  spectrograms): noise shaped into a fire's lapping, hiss and crackle (Farnell's analysis). FireBreath (loop: rumble, a
+  roar beating eleven times a second, a tearing edge), FireStrike (loop: a duller roar and snow hissing to steam),
+  FireBurnA/B (loops of 10 and 8.3 s: lapping, soft roar, crackle, snaps, pops), FireBurst (a thump and a falling
+  whoomph), FireCatch (a rush with crackle coming up). The Dinosaurs pack holds each on a switched-off AudioSource
+  "Fire Sound <name>" in "Monster Store" (**the SDK's checks fail a pack's sound whose Max Distance is over 500 m**);
+  `winterwalk\FireSound.cs` plays copies of them, with distances it sets itself, from what `MonsterFire` draws on this
+  PC each frame (so nothing is sent, and `TestBonfire` sounds too): `Charge` (the breath's loop low and rising while the
+  plates glow), `Jet` (a burst at the mouth, the loop at the point of the jet nearest the listener), `Hit` (a burst and
+  the strike's loop where it lands), `Burning` (five crackling voices for the fires near the listener, fires within
+  `Group` 9 m sharing one, the loudest first; a rush once a tree as it catches). **A source with no mixer group does not
+  follow the game's volume sliders**; the SDK sets every pack source's volume to its own times Master times Sound
+  Effects, so FireSound reads that product off the pack's own source (built at 1) once a second; config
+  `MonsterSoundVolume` scales it. Claude cannot hear, and a recorder of the PC's output was refused: `FireSound.TestMeter`
+  puts each voice's own output and the listener's whole mix (dB) in `FireSound.Meter`. Measured that way on the isle:
+  ambience about -37 dB; a bonfire -27 dB from 16 m, -36 from 40, -42 from 90 (as loud as it gets within 10 m; with 5 m
+  it was lost in the ambience from 16 m); the breath -20 to -25 dB from 70 m. Live: `FireSound.Off`, `Volume`,
+  `BreathLevel`, `StrikeLevel`, `BurnLevel`, `BurstLevel`, `CatchLevel`, `TestBurst`, `State`, `Last`. Tested alone:
+  every voice starts, moves and dies away when it should through a charge, a breath, its strike, 19 fires and the trees
+  catching. Not heard by anyone when written (the user was sent `shots\fire-sounds-sampler.m4a`, the clips laid out in
+  the game's order); not tested: a second player.
+- **Filming the monster** (`tools\record\monster.py [walk fire after night dino defeat sea landfall join]`): frames are
+  the companion's shots (about 0.4 s each), so the script sets `DinoDriver.TestClockRate` (the monster's clock:
+  `ClockOffset`, which `Dresser.Fire.cs` uses too) and `Time.timeScale` to 1 / (24 x the seconds a frame takes), and the
+  clips play at real speed at 24 fps; it hides the player 115 m behind the camera. Clips and `monster_trailer.mp4` go to
+  `Z:\Temp\claude\BigWalkMods\videos\`. `MonsterTestHit` set while the monster is away is dropped (left pending, it
+  killed the monster the moment it next arrived). The clips are silent (sounds do not slow with the clock). The sea
+  shot is from ahead of the monster, low over the water (its head breaks the surface about x -2600, 100 m after it
+  sets off, and 20 m of it stands out 15 s later); the landfall's camera has a given height (the companion's `ground`
+  behind that beach, at -1720, -806, said 3.2 m where the snow is some 15 m higher: a camera set by it saw no monster).
 - **Crossbows** (cb99bd3, `winterwalk\DinoDriver.Crossbow.cs`): items "Crossbow n" on a rack by The Tree under a
   painted board; held, use fires a bolt (host judges; 45 m against players and dinosaurs, which it stuns 5 s). The
   marker "Crossbow 0" is at -696.93, 9.94, -793: the test player picks it up from 1.1 m north of it facing south (yaw

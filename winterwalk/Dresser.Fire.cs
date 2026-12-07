@@ -102,7 +102,7 @@ namespace WinterWalk
             if (Burns.Count == 0 || Time.unscaledTime < nextFireTick) return;
             nextFireTick = Time.unscaledTime + 0.25f;
             double now;
-            try { now = Mirror.NetworkTime.time; } catch (Exception) { return; }
+            try { now = Mirror.NetworkTime.time + DinoDriver.ClockOffset; } catch (Exception) { return; }
             int alight = 0, charred = 0, trodden = 0;
             for (int k = Burns.Count - 1; k >= 0; k--)
             {

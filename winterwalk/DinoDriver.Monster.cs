@@ -50,10 +50,11 @@ namespace WinterWalk
 
         const float KWalk = 4.5f, KSea = 8f, KCharge = 2.4f, KBurn = 3.2f, KFireReach = 8f, KStomp = 7.5f, KBoltRange = 150f, KRegenAfter = 20f, KRegen = 2f;
         const float KBurnRadius = 13f, KScorchSeconds = 540f, KLowland = 50f, KTooHigh = 75f, KDying = 42f;
+        const float KLinger = 26f;      // each place the breath struck burns on as a bonfire this long, dying down (as long as a tree burns)
         // out of the sea west of the mountain, round the north-west coast, ashore on the north lowland's west end
         static readonly Vector2[] Approach =
         {
-            new Vector2(-2700f, -1450f), new Vector2(-2420f, -1250f), new Vector2(-2330f, -960f), new Vector2(-2180f, -760f), new Vector2(-2010f, -820f),
+            new Vector2(-2700f, -1450f), new Vector2(-2420f, -1250f), new Vector2(-2300f, -960f), new Vector2(-2080f, -770f), new Vector2(-1790f, -812f),      // (the last is on the beach: until 2026-12-07 it was (-2010, -820), 200 m out at sea)
         };
 
         struct KBurnt { public double t; public float x, z, r; }
@@ -73,6 +74,7 @@ namespace WinterWalk
             public Vector2 shown; public float y, heading, stride, roll, lift; public bool placed;
             public float nextGround, nextTread, nextCatch; public int steps;
             public readonly HashSet<long> applied = new HashSet<long>();
+            public readonly Dictionary<long, float> burnGround = new Dictionary<long, float>();      // (the ground's height at each fire)
         }
         Kaiju kaiju;
         // the host's plan
@@ -115,6 +117,7 @@ namespace WinterWalk
             Transform store = packRoot.transform.Find("Monster Store");
             Transform fire = store != null ? store.Find("Monster Fire") : null, snag = store != null ? store.Find("Burnt Tree") : null;
             if (fire != null) MonsterFire.Use(fire.GetComponent<MeshFilter>().sharedMesh, fire.GetComponent<MeshRenderer>().sharedMaterial);
+            FireSound.Use(store, packRoot.transform);
             Dresser.SnagProto = snag != null ? snag.gameObject : null;
             k.shown = Approach[0]; k.y = -70f;
             root.gameObject.SetActive(false);
@@ -349,6 +352,7 @@ namespace WinterWalk
             switch (k.phase)
             {
                 case 0:
+                    MonsterTestHit = 0f;
                     if (allowed && (now >= k.arriveAt || MonsterTestArrive))
                     {
                         MonsterTestArrive = false;
@@ -586,6 +590,24 @@ namespace WinterWalk
             else if (kLightMouth.enabled || kLightStrike.enabled) { kLightMouth.enabled = false; kLightStrike.enabled = false; }
 
             ApplyBurns(k, now);
+
+            // the fires it leaves: each place the breath struck burns on as a bonfire, dying down
+            for (int i = 0; i < k.burns.Count; i++)
+            {
+                KBurnt burnt = k.burns[i];
+                double since = now - burnt.t;
+                if (since < 0.0 || since > KLinger || !MonsterFire.Near(burnt.x, burnt.z, 420f)) continue;
+                long key = (long)(burnt.t * 100.0) * 31 + (long)(burnt.x * 10f);
+                if (!k.burnGround.TryGetValue(key, out float ground))
+                {
+                    if (k.burnGround.Count > 200) k.burnGround.Clear();
+                    ground = KGround(new Vector2(burnt.x, burnt.z), 0f);
+                    k.burnGround[key] = ground;
+                }
+                if (ground < -1f) continue;      // (in the sea)
+                float f = (float)(since / KLinger);
+                MonsterFire.Bonfire(burnt.x, ground, burnt.z, 3.6f - 1.8f * f, Mathf.Min(1f, (float)since / 0.6f) * (1f - f * f), dt, !firing);
+            }
 
             // what it treads on: trees go down, and each foot that lands leaves its pit in the snow
             if (moving && ashore && Time.unscaledTime >= k.nextTread)
