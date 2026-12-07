@@ -89,6 +89,20 @@ public static class IsleKit
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), white, white, white, white);
         Material paint = b.ShaderMaterial("BWM/Picture", "How To", mat => { mat.SetTexture("_MainTex", picture); mat.SetFloat("_Indoor", 0f); mat.SetFloat("_Shine", 0.15f); mat.SetFloat("_Cull", 0f); });
         b.MeshPiece("How To Board", face.ToMesh(), paint, false).Transform.position = b.WorldPoint(cx, cz, baseHeight, onGround);
+
+        // the same board with the rules on, switched off: Winter Walk's BoardReader shows it in the plate's place to
+        // a player who looks at the board and presses use (the user, 2026-12-07: the rules for whoever wants them)
+        string rulesPath = "Assets/Textures/HowToRules/" + b.Name + ".png";
+        var rulesImporter = UnityEditor.AssetImporter.GetAtPath(rulesPath) as UnityEditor.TextureImporter;
+        if (rulesImporter == null) { Debug.Log("[BWM] " + b.Name + ": no rules for its board (" + rulesPath + " is missing: tools/howto_art.py)"); return; }
+        if (rulesImporter.wrapMode != TextureWrapMode.Clamp || !rulesImporter.mipmapEnabled || rulesImporter.alphaIsTransparency || rulesImporter.maxTextureSize < 1024)
+        { rulesImporter.wrapMode = TextureWrapMode.Clamp; rulesImporter.mipmapEnabled = true; rulesImporter.alphaIsTransparency = false; rulesImporter.maxTextureSize = 1024; rulesImporter.SaveAndReimport(); }
+        var rulesPicture = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(rulesPath);
+        if (rulesPicture == null) return;
+        Material rulesPaint = b.ShaderMaterial("BWM/Picture", "How To Rules", mat => { mat.SetTexture("_MainTex", rulesPicture); mat.SetFloat("_Indoor", 0f); mat.SetFloat("_Shine", 0.15f); mat.SetFloat("_Cull", 0f); });
+        Piece rules = b.MeshPiece("How To Rules", face.ToMesh(), rulesPaint, false);
+        rules.Transform.position = b.WorldPoint(cx, cz, baseHeight, onGround);
+        rules.Go.SetActive(false);
     }
 
     // A board on two posts at (cx, cz) facing 'yaw' (its face looks along +z turned by yaw), 'width' wide, its face

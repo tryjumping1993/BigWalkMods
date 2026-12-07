@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(REPO, "docs", "puzzle-variety", "howto.json")
 OUT = os.path.join(REPO, "unity", "Assets", "Textures", "HowTo")
+RULES = os.path.join(REPO, "unity", "Assets", "Textures", "HowToRules")      # the same boards with the rules on
 W, H = 1024, 682                      # the board is 1.8 x 1.2 m
 MARGIN = 58
 GREEN = (22, 58, 40)                  # a painted board, dark so the letters carry in snow glare
@@ -69,16 +70,47 @@ def board(entry):
     return img, size
 
 
+def rules(entry):
+    # the board as a player sees it after looking at it and pressing use (winterwalk/BoardReader.cs): the name, the
+    # players, and what to do in up to five lines
+    img = Image.new("RGB", (W, H), GREEN)
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W - 1, H - 1], outline=RED, width=16)
+    d.rectangle([20, 20, W - 21, H - 21], outline=CREAM, width=4)
+    inner = W - 2 * MARGIN
+    title = fitted(d, entry["title"], BOLD, 92, inner * 0.66)
+    d.text((MARGIN, 44), entry["title"], font=title, fill=GOLD)
+    players = "players: " + entry["players"]
+    pf = fitted(d, players, SEMI, 40, inner * 0.33)
+    d.text((W - MARGIN - d.textlength(players, font=pf), 82), players, font=pf, fill=CREAM)
+    d.line([MARGIN, 160, W - MARGIN, 160], fill=GOLD, width=5)
+    lines = entry["lines"]
+    size = 62      # one size for the whole board: the longest line decides
+    for line in lines:
+        size = min(size, fitted(d, line, SEMI, size, inner).size)
+    f = font(SEMI, size)
+    top, bottom = 186, H - 46
+    pitch = min((bottom - top) / max(len(lines), 1), size * 1.5)
+    y = top + ((bottom - top) - pitch * len(lines)) / 2
+    for line in lines:
+        d.text((MARGIN, y), line, font=f, fill=CREAM)
+        y += pitch
+    img.putalpha(GLOSS)
+    return img
+
+
 def main():
     with open(SOURCE, encoding="utf-8") as fh:
         data = json.load(fh)
     os.makedirs(OUT, exist_ok=True)
+    os.makedirs(RULES, exist_ok=True)
     made = []
     for name, entry in data.items():
         if name.startswith("_"):
             continue
         img, size = board(entry)
         img.save(os.path.join(OUT, name + ".png"))
+        rules(entry).save(os.path.join(RULES, name + ".png"))
         made.append((name, img, size))
     print("howto_art: %d boards in %s" % (len(made), OUT))
     if "--preview" in sys.argv:

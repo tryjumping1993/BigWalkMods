@@ -25,6 +25,7 @@ namespace WinterWalk
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<bool> Tracks;
         internal static ConfigEntry<int> EffectsQuality;
+        internal static ConfigEntry<float> MonsterVolume;
         internal static ConfigEntry<float> BlizzardMean;
         internal static ConfigEntry<bool> MonsterOn;
         internal const float RockSnowRaise = 0.2f;      // rocks keep more bare granite than the list's snow line says
@@ -36,6 +37,7 @@ namespace WinterWalk
             Tracks = Config.Bind("General", "SnowTracks", true, "Players leave tracks in the Winter Isle's snow.");
             EffectsQuality = Config.Bind("General", "SnowEffectsQuality", 2, "Snow falling from trees, spindrift and powder from boots and skis, on this PC only: 0 off, 1 low, 2 normal, 3 high. (The snow itself, its tracks and its weather are the same for everyone.)");
             MonsterOn = Config.Bind("General", "Monster", true, "The host's setting: a giant fire-breathing monster comes out of the sea to roam the Winter Isle until the players defeat it (crossbows), and comes back later. False keeps it away.");
+            MonsterVolume = Config.Bind("General", "MonsterSoundVolume", 1f, "How loud the monster's fire is on this PC, 0 to 1. (It also follows the game's Master and Sound Effects sliders.)");
             Diag.Start(Config, "0.1.0");      // the debug log (Diag.cs), first, so it sees everything after
             Dresser.Prefetch();      // the island's lists, read on threads while the game loads
             Scatter.Prefetch();
@@ -76,6 +78,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<Radios>();
             ClassInjector.RegisterTypeInIl2Cpp<SeatReach>();
             ClassInjector.RegisterTypeInIl2Cpp<FightClub>();
+            ClassInjector.RegisterTypeInIl2Cpp<BoardReader>();
             var go = new GameObject("WinterWalk");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.hideFlags = HideFlags.HideAndDontSave;
@@ -112,6 +115,7 @@ namespace WinterWalk
             go.AddComponent<OtherGear>();     // skis, boards and jetpacks drawn on the other players who wear them
             go.AddComponent<Radios>();        // the fixed radios in the vehicles and by the towers, on the walkie-talkies' channel
             go.AddComponent<SeatReach>();     // a seated player's own seat's click box off, so they can reach what is in front
+            go.AddComponent<BoardReader>();   // a puzzle's name plate shows its rules to whoever looks at it and presses use
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));
         }
     }
