@@ -26,6 +26,7 @@ namespace WinterWalk
         internal static ConfigEntry<bool> Tracks;
         internal static ConfigEntry<int> EffectsQuality;
         internal static ConfigEntry<float> BlizzardMean;
+        internal static ConfigEntry<bool> MonsterOn;
         internal const float RockSnowRaise = 0.2f;      // rocks keep more bare granite than the list's snow line says
 
         public override void Load()
@@ -34,6 +35,7 @@ namespace WinterWalk
             Enabled = Config.Bind("General", "WinterSky", true, "Blend the sky and light towards winter near the Winter Isle.");
             Tracks = Config.Bind("General", "SnowTracks", true, "Players leave tracks in the Winter Isle's snow.");
             EffectsQuality = Config.Bind("General", "SnowEffectsQuality", 2, "Snow falling from trees, spindrift and powder from boots and skis, on this PC only: 0 off, 1 low, 2 normal, 3 high. (The snow itself, its tracks and its weather are the same for everyone.)");
+            MonsterOn = Config.Bind("General", "Monster", true, "The host's setting: a giant fire-breathing monster comes out of the sea to roam the Winter Isle until the players defeat it (crossbows), and comes back later. False keeps it away.");
             Diag.Start(Config, "0.1.0");      // the debug log (Diag.cs), first, so it sees everything after
             Dresser.Prefetch();      // the island's lists, read on threads while the game loads
             Scatter.Prefetch();

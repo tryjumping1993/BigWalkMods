@@ -299,8 +299,68 @@ namespace WinterWalk
         // The snowpack's net change at a point (millimetres), smoothed between the four nearest points' bands
         public static float NetAt(float x, float z) => Sample(x, z, Net);
         // The cover at a point (millimetres of snow over the ground: 0 is bare)
-        public static float CoverAt(float x, float z) { if (!Loaded) return 300f; return Mathf.Max(0f, Sample(x, z, Base) + Sample(x, z, Fresh)); }
-        public static float FreshAt(float x, float z) => Sample(x, z, Fresh);
+        public static float CoverAt(float x, float z) { if (!Loaded) return 300f; return Mathf.Max(0f, Sample(x, z, Base) + Sample(x, z, Fresh)) * (1f - ScorchAt(x, z)); }
+        public static float FreshAt(float x, float z) => Sample(x, z, Fresh) * (1f - ScorchAt(x, z));
+
+        // ---- ground a fire has scorched (the monster: DinoDriver.Monster.cs) ----
+        // A fire melts the snow where it burns, whatever the weather: each point of the map keeps the time until which it
+        // is scorched (this PC's clock). The cover drawn there (the ground's snow, the snow on things, the drifts) is taken
+        // away and the ground left wet; over the last ScorchFade seconds the snow comes back. Drawn only: the snowpack's
+        // bands, the save and what friends are sent know nothing of it (every PC scorches the same places from the
+        // monster's orders).
+        public static float ScorchFade = 240f;
+        public static int Scorches;
+        static float[] scorchUntil; static float scorchLast;
+        public static void Scorch(float x, float z, float radius, float seconds)
+        {
+            if (!Loaded || seconds <= 0f) return;
+            if (scorchUntil == null) scorchUntil = new float[cw * cd];
+            float now = Time.unscaledTime;
+            int r = (int)(radius / cell) + 1, ci = Mathf.RoundToInt((x - x0) / cell), cj = Mathf.RoundToInt((z - z0) / cell);
+            for (int j = cj - r; j <= cj + r; j++)
+                for (int i = ci - r; i <= ci + r; i++)
+                {
+                    if (i < 0 || j < 0 || i >= cw || j >= cd) continue;
+                    float dx = x0 + i * cell - x, dz = z0 + j * cell - z, d = (float)Math.Sqrt(dx * dx + dz * dz);
+                    if (d > radius + cell * 0.5f) continue;
+                    // (the rim comes back first)
+                    float until = now + seconds - ScorchFade * 0.8f * Math.Min(1f, d / Math.Max(radius, 1f));
+                    if (until > scorchUntil[j * cw + i]) scorchUntil[j * cw + i] = until;
+                }
+            if (now + seconds > scorchLast) scorchLast = now + seconds;
+            Scorches++;
+            nextCover = Math.Min(nextCover, now + 0.3f);
+        }
+        static float ScorchOf(int c, float now)
+        {
+            float left = scorchUntil[c] - now;
+            return left <= 0f ? 0f : left >= ScorchFade ? 1f : left / ScorchFade;
+        }
+        // how scorched a point is now, 0..1
+        public static float ScorchAt(float x, float z)
+        {
+            if (scorchUntil == null || Time.unscaledTime > scorchLast) return 0f;
+            int c = CellAt(x, z);
+            return c < 0 ? 0f : ScorchOf(c, Time.unscaledTime);
+        }
+
+        // ---- the lie of the land, for whatever walks it (the monster) ----
+        public static float ElevAt(float x, float z) { if (!Loaded) return 0f; int c = CellAt(x, z); return c < 0 || (flags[c] & 1) == 0 ? -1f : elev[c] / 10f; }      // -1: sea, or off the map
+        public static int SlopeAt(float x, float z) { if (!Loaded) return 0; int c = CellAt(x, z); return c < 0 ? 0 : slope[c]; }
+        // a place on land no higher than 'top' and no steeper than 'steep' degrees, clear of what is built, at random
+        public static bool RandomLand(System.Random random, float top, int steep, out float x, out float z)
+        {
+            x = z = 0f;
+            if (!Loaded) return false;
+            for (int attempt = 0; attempt < 200; attempt++)
+            {
+                int c = random.Next(cw * cd);
+                if ((flags[c] & 1) == 0 || (flags[c] & (2 | 4)) != 0 || elev[c] / 10f > top || elev[c] / 10f < 3f || slope[c] > steep) continue;
+                x = x0 + (c % cw) * cell; z = z0 + (c / cw) * cell;
+                return true;
+            }
+            return false;
+        }
         // How old the snow's surface is at a point, 0 fresh powder .. 1 old wet snow (BwmCover.hlsl's BwmSnowAge)
         public static float AgeAt(float x, float z)
         {
@@ -440,13 +500,23 @@ namespace WinterWalk
             for (int c = 0; c < Canopies; c++) { Crown(c, shown, out float amount, out _, out _, out _); crownByte[c] = (byte)(Mathf.Clamp01(amount) * 255f + 0.5f); }
             var dr = new byte[Bands]; var wt = new byte[Bands];
             for (int b = 0; b < Bands; b++) { dr[b] = (byte)(Mathf.Clamp(drift[b], 0f, 1.5f) / 1.5f * 255f + 0.5f); wt[b] = (byte)(Mathf.Clamp01(wet[b]) * 255f + 0.5f); }
+            bool scorched = scorchUntil != null && now <= scorchLast;
             for (int c = 0, k = 0; c < band.Length; c++, k += 4)
             {
                 int b = (flags[c] & 1) != 0 ? band[c] : shore;
                 int canopy = CrownBandOfCell(c);
                 coverBytes[k] = r[b]; coverBytes[k + 1] = g[b]; coverBytes[k + 2] = bl[b]; coverBytes[k + 3] = (byte)canopy;
                 cover2Bytes[k] = crownByte[canopy]; cover2Bytes[k + 1] = dr[b]; cover2Bytes[k + 2] = wt[b]; cover2Bytes[k + 3] = 255;
+                if (!scorched || scorchUntil[c] <= now) continue;
+                // scorched by a fire: the snow gone from the ground and from things, the ground wet
+                float s = ScorchOf(c, now), keep = 1f - s;
+                byte wetByte = (byte)(s * 255f);
+                coverBytes[k] = (byte)(coverBytes[k] * keep); coverBytes[k + 1] = (byte)(coverBytes[k + 1] * keep);
+                if (wetByte > coverBytes[k + 2]) coverBytes[k + 2] = wetByte;
+                cover2Bytes[k] = (byte)(cover2Bytes[k] * keep); cover2Bytes[k + 1] = (byte)(cover2Bytes[k + 1] * keep);
+                if (wetByte > cover2Bytes[k + 2]) cover2Bytes[k + 2] = wetByte;
             }
+            if (scorched) nextCover = Math.Min(nextCover, now + 1f);      // (the snow's return is drawn every second)
             if (coverUpload <= 1)
             {
                 try

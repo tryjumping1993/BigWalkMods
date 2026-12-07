@@ -18,12 +18,17 @@ public class DinoControl : MonoBehaviour
     // SDK 0.1.7 routes synced text to guests but drops host-to-guest synced events in its receive handler.
     // The driver timestamps each bolt so a snapshot delivered during join cannot replay an old hit.
     private readonly SyncedString bolts = new SyncedString("crossbow bolt");
+    // The monster (DinoDriver.Monster.cs): the host's text of where it is going, what it breathes fire at, what it has
+    // burnt lately and how much life it has left; every PC places it and burns the same trees from that.
+    private readonly SyncedString monster = new SyncedString("monster orders");
 
     public static string Orders = "";
     public static int Version;
     public static readonly Queue<string> Reports = new Queue<string>();      // host: reports from every player, its own too
     public static readonly Queue<int> BowsUsed = new Queue<int>();
     public static readonly Queue<string> Bolts = new Queue<string>();
+    public static string Monster = "";
+    public static int MonsterVersion;
     static DinoControl live;
 
     void Awake()
@@ -32,6 +37,7 @@ public class DinoControl : MonoBehaviour
         orders.Changed += OnOrders;
         reports.FiredFromClient += OnReport;
         bolts.Changed += OnBolt;
+        monster.Changed += OnMonster;
     }
 
     void OnDestroy()
@@ -48,6 +54,16 @@ public class DinoControl : MonoBehaviour
     public static void PublishBolt(string text) { if (live != null && PuzzleSDK.IsHost) live.bolts.Set(text); }
 
     void OnBolt(string text) { if (Bolts.Count < 32) Bolts.Enqueue(text); }
+
+    void OnMonster(string text) { Monster = text ?? ""; MonsterVersion++; }
+
+    public static void PublishMonster(string text)
+    {
+        if (live == null || !PuzzleSDK.IsHost) return;
+        live.monster.Set(text);
+        Monster = text;
+        MonsterVersion++;
+    }
 
     void OnOrders(string text) { Orders = text ?? ""; Version++; }
 

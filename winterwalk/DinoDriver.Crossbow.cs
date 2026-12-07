@@ -139,9 +139,16 @@ namespace WinterWalk
                 }
             }
 
+            // the monster: a far bigger mark, struck from much further off (DinoDriver.Monster.cs)
+            bool monster = false, monsterHead = false;
+            if (dinosaur < 0 && MonsterBolt(from, aim, distance < BoltRange ? distance : float.MaxValue, NetId(shooter), now, out float far, out monsterHead))
+            {
+                distance = far; victim = null; monster = true;
+            }
+
             uint target = victim != null ? NetId(victim) : 0;
             Vector3 end = from + aim * distance;
-            CrossbowLast = "Crossbow " + number + " at " + from + " hit " + (dinosaur >= 0 ? "dinosaur " + dinosaur : target != 0 ? "player " + target : "no player or dinosaur") + " at " + end;
+            CrossbowLast = "Crossbow " + number + " at " + from + " hit " + (monster ? "the monster" + (monsterHead ? "'s head" : "") + " (life " + kaiju.hp.ToString("0") + ")" : dinosaur >= 0 ? "dinosaur " + dinosaur : target != 0 ? "player " + target : "no player or dinosaur") + " at " + end;
             Diag.Event(CrossbowLast);
             string payload = FormattableString.Invariant($"{now:R} {target} {from.x:R} {from.y:R} {from.z:R} {end.x:R} {end.y:R} {end.z:R}");
             publishBolt.Invoke(null, new object[] { payload });
@@ -161,7 +168,7 @@ namespace WinterWalk
 
             var from = new Vector3(float.Parse(parts[2], BoltCulture), float.Parse(parts[3], BoltCulture), float.Parse(parts[4], BoltCulture));
             var end = new Vector3(float.Parse(parts[5], BoltCulture), float.Parse(parts[6], BoltCulture), float.Parse(parts[7], BoltCulture));
-            if ((from - me.transform.position).sqrMagnitude > 100f * 100f || (end - from).sqrMagnitude < 0.04f) return;
+            if ((from - me.transform.position).sqrMagnitude > 160f * 160f || (end - from).sqrMagnitude < 0.04f) return;
             MeshRenderer eyes = dinos[0].eyes != null ? dinos[0].eyes.GetComponent<MeshRenderer>() : null;
             if (eyes == null || eyes.sharedMaterial == null) return;
             var trace = new GameObject("Crossbow Bolt");

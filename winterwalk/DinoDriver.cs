@@ -55,7 +55,8 @@ namespace WinterWalk
             public Transform[] legs = new Transform[4];
             public Vector2 home; public float radius; public int kind;
             public float stride, legSwing;
-            public int mode;                   // 0 calm, 1 chasing, 2 going home, 3 stunned
+            public int mode;                   // 0 calm, 1 chasing, 2 going home, 3 stunned (a crossbow), 4 knocked out (the monster)
+            public float roll;
             public uint target;
             public double t0, chaseSince, farSince, safeSince;
             public Vector2 p0, v0;             // the host's last word: where at t0, and how fast
@@ -133,6 +134,7 @@ namespace WinterWalk
                 dinos.Add(d);
             }
             State = dinos.Count + " dinosaurs";
+            FindMonster();
             return dinos.Count > 0;
         }
 
@@ -411,9 +413,9 @@ namespace WinterWalk
             for (int i = 0; i < dinos.Count; i++)
             {
                 Dino d = dinos[i];
-                if (d.mode == 3)
+                if (d.mode == 3 || d.mode == 4)
                 {
-                    if (now - d.t0 >= StunSeconds) { GoHome(d, now); changed = true; }
+                    if (now - d.t0 >= (d.mode == 4 ? KnockSeconds : StunSeconds)) { GoHome(d, now); changed = true; }
                     continue;
                 }
                 if (d.mode == 0)
@@ -517,8 +519,10 @@ namespace WinterWalk
             }
             float want = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
             d.heading = Mathf.MoveTowardsAngle(d.heading, want, (d.mode == 1 ? 240f : 70f) * dt);
-            d.root.position = new Vector3(d.shown.x, Mathf.Lerp(d.root.position.y, d.ground, Mathf.Clamp01(dt * 8f)), d.shown.y);
-            d.root.rotation = Quaternion.Euler(0f, d.heading, 0f);
+            // (knocked out by the monster, it lies on its side)
+            d.roll = Mathf.MoveTowards(d.roll, d.mode == 4 ? 84f : 0f, 160f * dt);
+            d.root.position = new Vector3(d.shown.x, Mathf.Lerp(d.root.position.y, d.ground + d.roll / 84f * 0.8f, Mathf.Clamp01(dt * 8f)), d.shown.y);
+            d.root.rotation = Quaternion.Euler(0f, d.heading, d.roll);
             // legs swing with the distance walked; the head bobs, the tail sways; red eyes while it chases
             d.phase += travelled / d.stride * Mathf.PI;
             float swing = travelled > 0.0005f ? d.legSwing : 0f;
@@ -532,7 +536,7 @@ namespace WinterWalk
             if (d.head != null)
             {
                 float graze = d.mode == 0 && !moving ? 18f + 6f * Mathf.Sin(t * 0.7f + index) : 0f;
-                float raise = d.mode == 1 ? -14f : d.mode == 3 ? 28f : 0f;
+                float raise = d.mode == 1 ? -14f : d.mode >= 3 ? 28f : 0f;
                 d.head.localRotation = Quaternion.Slerp(d.head.localRotation, Quaternion.Euler(graze + raise + Mathf.Sin(d.phase * 2f) * 3f, Mathf.Sin(t * 0.4f + index) * 12f, 0f), Mathf.Clamp01(dt * 3f));
             }
             if (d.tail != null) d.tail.localRotation = Quaternion.Euler(0f, Mathf.Sin(t * (d.mode == 1 ? 6f : 1.3f) + index) * (d.mode == 1 ? 18f : 10f), 0f);
@@ -593,6 +597,7 @@ namespace WinterWalk
                 bool host = IsHost;
                 PlayerCharacter me = Me();
                 Crossbows(me, host, now);
+                MonsterUpdate(me, host, now, dt);
                 if (me != null)
                 {
                     Vector3 mp = me.transform.position;

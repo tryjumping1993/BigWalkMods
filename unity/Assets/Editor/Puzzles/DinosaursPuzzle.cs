@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using Bwm;
 using UnityEngine;
 
-public sealed class DinosaursPuzzle : PuzzleDef
+public sealed partial class DinosaursPuzzle : PuzzleDef
 {
     public override string Name => "Dinosaurs";
     public override int PuzzleType => 2;
@@ -69,6 +69,7 @@ public sealed class DinosaursPuzzle : PuzzleDef
         CrossbowRack(b, bare, script);
         Debug.Log("[BWM] Dinosaurs: " + Homes.Length + " at their homes");
         FightClub(b, bare, glowMat);
+        Monster(b, bare, glowMat);
     }
 
     static void CrossbowRack(PuzzleBuilder b, Material bare, Component control)
@@ -109,7 +110,7 @@ public sealed class DinosaursPuzzle : PuzzleDef
 
     static GameObject Part(PuzzleBuilder b, GameObject parent, string name, MeshBuilder mb, Vector3 pivot, Material mat)
     {
-        Piece p = b.MeshPiece("Dino " + parent.name + " " + name, mb.ToMesh(), mat, false);
+        Piece p = b.MeshPiece("Dino " + (parent.transform.parent != null && parent.name == "Head" ? parent.transform.parent.name + " " : "") + parent.name + " " + name, mb.ToMesh(), mat, false);      // (meshes are saved by piece name: until 2026-12-07 every dinosaur's eyes were "Dino Head Angry Eyes", so all had the last one built)
         p.Go.name = name;
         p.Transform.SetParent(parent.transform, false);
         p.Transform.localPosition = pivot;

@@ -901,6 +901,43 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   (stands the test player on the coming minute's winner's pad, or the loser's, moves the clock, shoots the fight into
   `shots\fight-*.png`). Tested alone on 2026-11-29: a bet on the winner got a trophy on its pad, a bet on the loser
   none; the charges, the knock-down and the lamps look right (`shots\fight-sheet.jpg`). Not tested: two players betting.
+- **The monster** (2026-12-07; the user: "a gigantic (~40m tall), Godzilla esque creature that roams the winter isle,
+  breathing fire, lighting trees aflame, melting snow ... approach the island from the water on the far side of the
+  mountain ... mostly confined to the lowlands. This monster can defeat dinosaurs and damage players similarly to other
+  dinosaurs. HE can be defeated, but has significant HP and would take a group of players concentrated effort"). Built
+  by the Dinosaurs pack (`DinosaursPuzzle.Monster.cs`: "Monster" with Body, "Plates Glow", Neck > Head > Jaw, three
+  tail parts, legs with shins, arms, no colliders; "Monster Store" holds the "Monster Fire" quad on `BWM/Fire` and the
+  "Burnt Tree" snag) and run by `winterwalk\DinoDriver.Monster.cs`. **Only the host decides**, and publishes one line
+  of orders through `DinoControl.PublishMonster` (a `SyncedString`: phase, the walk's segment and its start on the
+  network clock, the fire's time, target and sweep, life, the last 36 burns); every PC places and animates it from
+  that. It comes `MonsterFirstMinutes` 6 into a walk (and `MonsterReturnMinutes` 20 after a defeat), rises from the
+  sea at -2700, -1450 west of the mountain, wades round the north-west coast (`Approach`) and comes ashore at the north
+  lowland's west end, then walks at 4.5 m/s between random lowland points (`SnowClimate.RandomLand`: under 50 m, never
+  over 75 m or on steep ground), or towards a player on the island, and for a while towards whoever shot it last. Every 9 to 22 s it stops, its back plates glow for
+  2.4 s and it breathes fire for 3.2 s at a player 12 to 95 m off or the ground ahead. The fire: `MonsterFire.cs`
+  (particles in plain arrays drawn instanced, as SnowSpray; two real lights), `Dresser.Fire.cs` (firs and trees
+  within 13 m burn for 26 s, are swapped for a charred snag after 9 s and grow back after 12 min; trees under its feet
+  are flattened), `SnowClimate.Scorch` (the cover textures bare and wet there for 9 min, fading back), footprints by
+  `SnowTrails.Pit`. A dinosaur within 11 m of it or in the fire is knocked out (`Dino.mode` 4: lies on its side for
+  `KnockSeconds` 60, then walks home). A player in the fire and not under a roof (`MineDriver.Sheltered`), or under
+  its feet, is caught as by a dinosaur (drops everything, wakes at the last tower). **Players fight it with the
+  crossbows** (by The Tree): a bolt within 150 m takes 1 of `MonsterMaxHP` 600, 3 in the head (the ray against each
+  part's bounds, `MonsterBolt`); a life bar hangs over it for 25 s after a hit; unhit for 20 s it heals 2 a second, so
+  one player cannot wear it down (a crossbow reloads in 1.25 s: four players firing steadily need about three minutes).
+  At 0 it falls on its side, lies 42 s and is gone. Config `Monster` (General) switches it off for a host. Tests (host):
+  `DinoDriver.MonsterTestArrive` (from the sea now), `MonsterTestAshore` (on the lowland now), `MonsterTestFire`,
+  `MonsterTestHit` n, `MonsterTestGotoX` and `Z` (walks there), `MonsterOff`; `MonsterState`, `MonsterLast`,
+  `MonsterHP`; `MonsterFire.State`, `Off`; `Dresser.FireState`. Tested alone on 2026-12-07 (`shots\monster-*.png`):
+  rising from the sea, walking, fire by day and at midnight, trees alight then snags, scorched snow, footprints, a
+  dinosaur knocked out, the test player caught by the fire three times, a real crossbow bolt (life 599) and the bar,
+  a defeat by `MonsterTestHit` and the wait for its return; 145 fps beside it with seven trees alight against 149
+  with it off. Not tested: a second player (the orders and burns as a friend sees them, a joiner mid-fight), being
+  trodden on, a head shot. It makes no sound (the game's audio was not looked into).
+- **Crossbows** (cb99bd3, `winterwalk\DinoDriver.Crossbow.cs`): items "Crossbow n" on a rack by The Tree under a
+  painted board; held, use fires a bolt (host judges; 45 m against players and dinosaurs, which it stuns 5 s). The
+  marker "Crossbow 0" is at -696.93, 9.94, -793: the test player picks it up from 1.1 m north of it facing south (yaw
+  180), looking about 40 degrees down (`use` says "prop yes"); the board's beam is then in the way of shots under
+  about 28 degrees up.
 - **Puzzles' far parts:** a `PuzzleDef` can list `ExtraSites` (world x, z, radius) that the island levels and keeps
   clear like its site (`LookoutsPuzzle.cs`, whose four lookouts are kilometres apart). No paths are drawn to sites
   west of x = -2300; the train, the mine and the planes reach them.

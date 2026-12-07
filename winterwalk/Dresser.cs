@@ -19,7 +19,7 @@ using UnityEngine;
 
 namespace WinterWalk
 {
-    public class Dresser : MonoBehaviour
+    public partial class Dresser : MonoBehaviour
     {
         public Dresser(IntPtr ptr) : base(ptr) { }
 
@@ -667,6 +667,7 @@ namespace WinterWalk
             using var diag = Diag.Time("dresser");
             try
             {
+                FireTick();      // trees a fire has burnt (Dresser.Fire.cs)
                 if (Time.unscaledTime >= nextCheck)
                 {
                     nextCheck = Time.unscaledTime + 1f;
@@ -793,6 +794,7 @@ namespace WinterWalk
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             dirty = false;
+            ForgetFires();
             if (holder != null) Destroy(holder);
             rockSnow.Clear(); stilled.Clear(); leafSnow.Clear(); warned.Clear(); protos.Clear();
             Templates();
