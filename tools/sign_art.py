@@ -18,18 +18,20 @@ GOLD = (246, 196, 84)
 BLUE = (28, 52, 130)
 GLOSS = 26
 
-# key: (width px, height px, ground colour, small line above, big line)
+# key: (width px, height px, ground colour, the words)
+# A sign names the thing and no more (the user, 2026-12-07: no prompts or helper text, "this isn't in the style of
+# the game"): until then each had a small line above telling players what to do ("PICK ONE UP - AIM AND PRESS USE").
 SIGNS = {
-    "ToPizzeria": (1024, 400, RED, "TELEPORTER  -  STAND ON THE PAD", "TO CAST IRON PIZZA"),
-    "ToPlaza": (1024, 400, RED, "TELEPORTER  -  STAND ON THE PAD", "TO THE PLAZA"),
-    "ToWinterIsle": (1024, 400, RED, "TELEPORTER  -  STAND ON THE PAD", "TO THE WINTER ISLE"),
-    "SkiStand": (1024, 300, RED, "SKIS AND SNOWBOARDS", "PICK UP A PAIR TO WEAR IT"),
-    "DiscGolf": (1024, 480, GREEN, "PICK UP A DISC AND THROW", "SUMMIT DISC GOLF"),
+    "ToPizzeria": (1024, 400, RED, "CAST IRON PIZZA"),
+    "ToPlaza": (1024, 400, RED, "THE PLAZA"),
+    "ToWinterIsle": (1024, 400, RED, "THE WINTER ISLE"),
+    "SkiStand": (1024, 300, RED, "SKIS AND SNOWBOARDS"),
+    "DiscGolf": (1024, 480, GREEN, "SUMMIT DISC GOLF"),
     # the mine hall's fight club (DinosaursPuzzle.FightClub, release S)
-    "FightClub": (1400, 400, RED, "A FIGHT EVERY MINUTE  -  STAND ON A PAD TO BET", "DINO FIGHT CLUB"),
-    "BetRed": (1024, 330, RED, "STAND HERE TO BET ON", "RED HORN"),
-    "BetBlue": (1024, 330, BLUE, "STAND HERE TO BET ON", "BLUE PLATES"),
-    "Crossbows": (1024, 300, GREEN, "PICK ONE UP  -  AIM AND PRESS USE", "CROSSBOWS"),
+    "FightClub": (1400, 400, RED, "DINO FIGHT CLUB"),
+    "BetRed": (1024, 330, RED, "RED HORN"),
+    "BetBlue": (1024, 330, BLUE, "BLUE PLATES"),
+    "Crossbows": (1024, 300, GREEN, "CROSSBOWS"),
 }
 BOLD = ["segoeuib.ttf", "arialbd.ttf", "verdanab.ttf"]
 
@@ -53,14 +55,12 @@ def fitted(draw, text, size, width):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for key, (w, h, ground, small, big) in SIGNS.items():
+    for key, (w, h, ground, words) in SIGNS.items():
         img = Image.new("RGBA", (w, h), ground + (GLOSS,))
         d = ImageDraw.Draw(img)
         d.rectangle([14, 14, w - 15, h - 15], outline=GOLD + (GLOSS,), width=6)
-        fs = fitted(d, small, int(h * 0.16), w - 120)
-        fb = fitted(d, big, int(h * 0.36), w - 110)
-        d.text((w / 2, h * 0.27), small, font=fs, fill=GOLD + (GLOSS,), anchor="mm")
-        d.text((w / 2, h * 0.63), big, font=fb, fill=CREAM + (GLOSS,), anchor="mm")
+        f = fitted(d, words, int(h * 0.44), w - 130)
+        d.text((w / 2, h * 0.5), words, font=f, fill=CREAM + (GLOSS,), anchor="mm")
         img.save(os.path.join(OUT, key + ".png"))
         print("wrote", key)
 

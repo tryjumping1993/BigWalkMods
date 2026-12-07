@@ -55,25 +55,16 @@ def board(entry):
     d.rectangle([20, 20, W - 21, H - 21], outline=CREAM, width=4)
     inner = W - 2 * MARGIN
 
-    title = fitted(d, entry["title"], BOLD, 92, inner * 0.66)
-    d.text((MARGIN, 44), entry["title"], font=title, fill=GOLD)
+    # A name plate: the puzzle's name and how many it is for. Until 2026-12-07 the board also carried the entry's
+    # "lines" (what to do, step by step); the user: no prompts or helper text, "this isn't in the style of the game".
+    # The lines stay in howto.json as the record of each puzzle's rules.
+    title = fitted(d, entry["title"], BOLD, 150, inner)
+    d.text((W / 2, H * 0.40), entry["title"], font=title, fill=GOLD, anchor="mm")
+    d.line([W * 0.3, H * 0.60, W * 0.7, H * 0.60], fill=GOLD, width=5)
     players = "players: " + entry["players"]
-    pf = fitted(d, players, SEMI, 40, inner * 0.33)
-    d.text((W - MARGIN - d.textlength(players, font=pf), 82), players, font=pf, fill=CREAM)
-    d.line([MARGIN, 160, W - MARGIN, 160], fill=GOLD, width=5)
-
-    lines = entry["lines"]
-    # one size for the whole board: the longest line decides
-    size = 62
-    for line in lines:
-        size = min(size, fitted(d, line, SEMI, size, inner).size)
-    f = font(SEMI, size)
-    top, bottom = 186, H - 46
-    pitch = min((bottom - top) / max(len(lines), 1), size * 1.5)
-    y = top + ((bottom - top) - pitch * len(lines)) / 2
-    for line in lines:
-        d.text((MARGIN, y), line, font=f, fill=CREAM)
-        y += pitch
+    pf = fitted(d, players, SEMI, 64, inner * 0.7)
+    d.text((W / 2, H * 0.73), players, font=pf, fill=CREAM, anchor="mm")
+    size = title.size
     img.putalpha(GLOSS)
     return img, size
 
@@ -89,8 +80,6 @@ def main():
         img, size = board(entry)
         img.save(os.path.join(OUT, name + ".png"))
         made.append((name, img, size))
-        if size < 44:
-            print("  note: %s is set in %d px letters (a long line)" % (name, size))
     print("howto_art: %d boards in %s" % (len(made), OUT))
     if "--preview" in sys.argv:
         cols = 5

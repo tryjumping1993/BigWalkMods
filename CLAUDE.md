@@ -68,6 +68,12 @@ code 0 and a final `[BWM] OK` mean success. Other build flags: `-NoPreview`, `-N
 Add a class in `unity\Assets\Editor\Puzzles\`. `GlassBoothPuzzle.cs` is the model for a real puzzle (pad,
 walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the minimal smoke test.
 
+- **No prompts or helper text in the world** (the user, 2026-12-07, of the crossbow rack's "PICK ONE UP - AIM AND
+  PRESS USE": "there is no need for [it]. This isn't in the style of the game"). A painted board names its thing and
+  no more: "CROSSBOWS", "DINO FIGHT CLUB", "RED HORN", a teleporter's destination. Never how to use something, which
+  button to press or where to stand. That day every sign in `tools\sign_art.py` lost its instruction line, and the
+  how-to-play boards over the start switches became name plates (the puzzle's name and "players: n"; Claude's reading
+  of the rule, the user has not said so of those boards); their rule lines stay in `howto.json` as a record only.
 - **What kind of puzzle (the user, 2026-11-24):** "there aren't enough puzzles that don't rely on timers or
   isolation. Isolation should be seldom; the majority of the puzzles should be completable by 3-4 players and shouldn't
   always isolate them and include some puzzles that 1 or 2 players could complete (like the basketball puzzle in the
@@ -1405,7 +1411,8 @@ fix (needs a second hosting in one game session and five gourds), anything with 
   The game's wind is left alone; the isle has no ambience of its own yet.
 - **How-to-play boards** (`IsleKit.HowTo`, called by `StartCorner`): `tools\howto_art.py` paints one picture a puzzle
   from `docs\puzzle-variety\howto.json` (name, players, up to five lines) into `unity\Assets\Textures\HowTo\`, hung
-  1.8 x 1.2 m over the start switch on `BWM/Picture`. Change a puzzle's rules, change its lines. Check each puzzle's
+  1.8 x 1.2 m over the start switch on `BWM/Picture`. Since 2026-12-07 only the name and the players are painted (see
+  "No prompts or helper text in the world"); the lines are kept in the file as each puzzle's rules. Check each puzzle's
   preview: a corner against a wall or under a low roof may put the board through it.
 - **Lookouts has no telescopes now.** They stood at the floor (the pivot is 1.1 m above the pillar's foot), level,
   looking into the parapet. Raised and aimed they still saw nothing: the build measured each line of sight and the
