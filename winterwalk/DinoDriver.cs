@@ -375,6 +375,7 @@ namespace WinterWalk
                     if (pc == null) { LastReport = raw + ": no such player"; continue; }
                     Vector3 at = pc.transform.position;
                     LastReport = raw + " from " + at;
+                    if (!safe) MonsterNoise(id, at, amount, now);
                     float nearest = 1e9f; int nearestIndex = -1;
                     for (int i = 0; i < dinos.Count; i++) { float dd = Vector2.Distance(new Vector2(at.x, at.z), dinos[i].pos); if (dd < nearest) { nearest = dd; nearestIndex = i; } }
                     if (nearestIndex >= 0) LastReport += "; nearest dinosaur " + nearestIndex + " at " + dinos[nearestIndex].pos + " (" + nearest.ToString("0.#") + " m), mode " + dinos[nearestIndex].mode + ", annoyed " + dinos[nearestIndex].annoyed.ToString("0.##") + ", safe " + safe;
@@ -390,6 +391,7 @@ namespace WinterWalk
                         if (heard >= d.loudestAmount * 0.5f || d.loudest == 0) { d.loudest = id; d.loudestAmount = heard; }
                     }
                 }
+                else if (w[0] == "missile") { try { MissileFired(w, now); } catch (Exception) { } }
                 else if (w.Length >= 3 && w[0] == "caught")
                 {
                     int index = int.Parse(w[2], CultureInfo.InvariantCulture);
@@ -607,6 +609,7 @@ namespace WinterWalk
                 PlayerCharacter me = Me();
                 Crossbows(me, host, now);
                 MonsterUpdate(me, host, now, dt);
+                Missiles(me, host, now, dt);
                 if (me != null)
                 {
                     Vector3 mp = me.transform.position;

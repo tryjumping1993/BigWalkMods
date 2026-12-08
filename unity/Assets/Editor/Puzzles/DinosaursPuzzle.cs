@@ -75,7 +75,7 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
     static void CrossbowRack(PuzzleBuilder b, Material bare, Component control)
     {
         const float x = 9f, z = 2f;
-        Color wood = B(113, 67, 39), steel = B(54, 70, 78), cord = B(238, 216, 163);
+        Color wood = B(113, 67, 39);
         var rack = new MeshBuilder();
         foreach (float side in new[] { -1.13f, 1.13f })
             Kit.AddBox(rack, new Vector3(side, -0.15f, 0f), new Vector3(0.14f, 0.91f, 0.6f), wood);
@@ -85,23 +85,22 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
         IsleKit.BoardOnPosts(b, "Crossbow Sign", x, z - 0.62f, 0f, 2.2f, 1.02f, 1.69f, B(22, 58, 40));
         IsleKit.PaintedWords(b, "Crossbow Words", "Crossbows", x, z - 0.55f, 0f, 2.14f, 1.06f, 0.59f);
 
+        // Light guns (the user, 2026-12-08: "change the crossbows into light guns modeled after the ones in the crystal
+        // cavern, functioning similarly but with higher damage to godzilla"): the cavern lance's grip and clear crystal,
+        // a little longer, with a pistol grip. The items keep the name "Crossbow n" (the scripts and Winter Walk know
+        // them by it); held, use fires a beam (DinoDriver.Crossbow.cs).
+        Material crystal = b.ShaderMaterial("BWM/Crystal", "Light Gun");
+        Color grip = new Color(0.05f, 0.05f, 0.06f), brass = new Color(0.3f, 0.26f, 0.12f), clear = new Color(0.7f, 0.95f, 1f) * 1.3f;
         for (int i = 0; i < 4; i++)
         {
             var bow = new MeshBuilder();
-            Kit.AddBox(bow, new Vector3(0f, -0.035f, -0.035f), new Vector3(0.085f, 0.07f, 0.61f), wood);
-            Kit.AddBox(bow, new Vector3(0f, -0.105f, -0.085f), new Vector3(0.07f, 0.1f, 0.12f), wood);
-            foreach (int side in new[] { -1, 1 })
-            {
-                var grip = new Vector3(0f, 0.01f, 0.24f);
-                var bend = new Vector3(side * 0.15f, 0.01f, 0.23f);
-                var tip = new Vector3(side * 0.26f, 0.01f, 0.15f);
-                Tube(bow, grip, bend, 0.025f, 0.018f, steel, 6);
-                Tube(bow, bend, tip, 0.018f, 0.009f, steel, 6);
-                Tube(bow, tip, new Vector3(0f, 0.01f, 0f), 0.005f, 0.005f, cord, 5);
-            }
-            Tube(bow, new Vector3(0f, 0.045f, 0.02f), new Vector3(0f, 0.045f, 0.34f), 0.012f, 0.012f, cord, 6);
-            Cone(bow, new Vector3(0f, 0.045f, 0.32f), new Vector3(0f, 0.045f, 0.39f), 0.023f, steel, 6);
-            Piece item = b.Item("Crossbow " + i, bow.ToMesh(), bare, x + (i - 1.5f) * 0.62f, z, 0.94f, 0.8f);
+            Kit.AddBox(bow, new Vector3(0f, -0.02f, 0.08f), new Vector3(0.045f, 0.045f, 0.18f), grip);
+            Kit.AddBox(bow, new Vector3(0f, -0.1f, 0.03f), new Vector3(0.038f, 0.12f, 0.05f), grip);
+            Kit.AddBox(bow, new Vector3(0f, -0.04f, 0.175f), new Vector3(0.1f, 0.08f, 0.03f), brass);
+            Cone(bow, new Vector3(0f, 0f, 0.26f), new Vector3(0f, 0f, 0.44f), 0.03f, clear, 6);      // the crystal: two six-sided points, base to base
+            Cone(bow, new Vector3(0f, 0f, 0.26f), new Vector3(0f, 0f, 0.17f), 0.03f, clear, 6);
+            foreach (int side in new[] { -1, 1 }) Cone(bow, new Vector3(side * 0.03f, 0.012f, 0.2f), new Vector3(side * 0.05f, 0.03f, 0.31f), 0.012f, clear, 5);      // two lesser shards beside it
+            Piece item = b.Item("Crossbow " + i, bow.ToMesh(), crystal, x + (i - 1.5f) * 0.62f, z, 0.94f, 0.8f);
             item.Set("PuzzleItem", "useAnimation", (int)BigPuzzleSDK.PuzzleItemUseAnimation.FlareGun);
             item.Set("PuzzleItem", "savesOnReload", false);
             item.On("PuzzleItem", "onUse", control, "UseCrossbow", i);

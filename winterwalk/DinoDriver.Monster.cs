@@ -41,8 +41,15 @@ namespace WinterWalk
         public static bool MonsterOff;                      // (host) keeps it away, as the config does
         public static float MonsterMaxHP = 600f;
         public static float MonsterFirstMinutes = 6f;       // into a walk before it first comes
-        public static float MonsterReturnMinutes = 20f;     // after a defeat
-        public static bool MonsterTestArrive, MonsterTestAshore, MonsterTestFire;
+        // His timetable (the user, 2026-12-08): he roams MonsterRoamMinutes, walks into the nearest sea and is away
+        // MonsterReturnMinutes; defeated, he stays away MonsterDefeatMinutes.
+        public static float MonsterRoamMinutes = 15f, MonsterReturnMinutes = 15f, MonsterDefeatMinutes = 30f;
+        public static float MonsterHears = 50f;             // a player's noise within this of him provokes him (as does a hit)
+        public static float MonsterProvoked = 40f;          // seconds he goes for whoever provoked him, after their last noise or hit
+        public static float MonsterGunHit = 4f, MonsterGunHead = 12f, MonsterMissileShare = 0.15f;      // a light gun's hit; a plane's missile, of his whole life
+        public static bool MonsterTestArrive, MonsterTestAshore, MonsterTestFire, MonsterTestFly, MonsterTestLeave;
+        // (live, for looking at the flying pose)
+        public static float KLeanFly = 50f, KNeckFly = -46f, KLegFly = 62f, KShinFly = 48f, KTailFly = -17f, KFold = 80f, KFoldMid = -150f, KFoldTip = 150f;
         public static float MonsterTestHit;
         public static float MonsterTestGotoX, MonsterTestGotoZ;      // (host) both set: it walks there now
         public static float MonsterHP;                      // read-only
@@ -50,6 +57,7 @@ namespace WinterWalk
 
         const float KWalk = 4.5f, KSea = 8f, KCharge = 2.4f, KBurn = 3.2f, KFireReach = 8f, KStomp = 7.5f, KBoltRange = 150f, KRegenAfter = 20f, KRegen = 2f;
         const float KBurnRadius = 13f, KScorchSeconds = 540f, KLowland = 50f, KTooHigh = 75f, KDying = 42f;
+        const float KFlySpeed = 22f;
         const float KLinger = 26f;      // each place the breath struck burns on as a bonfire this long, dying down (as long as a tree burns)
         // out of the sea west of the mountain, round the north-west coast, ashore on the north lowland's west end
         static readonly Vector2[] Approach =
@@ -62,6 +70,12 @@ namespace WinterWalk
         {
             public Transform root, neck, head, jaw, glow, eyes;
             public readonly Transform[] tail = new Transform[3], leg = new Transform[2], shin = new Transform[2], arm = new Transform[2];
+            public readonly Transform[] wing = new Transform[2], wingMid = new Transform[2], wingTip = new Transform[2];
+            // flight (the user, 2026-12-08: "give godzilla wings and have him fly around all heights of the map/mountain"):
+            // a segment's mode is 0 on the ground, 1 in the air with ya and yb the heights over the ground under him at its
+            // two ends (0 at a take-off's start and a landing's end), 2 sinking into the sea where he stands
+            public int mode; public float ya, yb;
+            public float fly, flap, lastHeading, bank; public bool wasAir;
             public readonly List<(Transform part, Bounds bounds, bool head)> targets = new List<(Transform, Bounds, bool)>();
             public Material glowMaterial;
             // the host's orders
@@ -80,6 +94,7 @@ namespace WinterWalk
         // the host's plan
         readonly System.Random kRandom = new System.Random();
         bool kHostInit, kDirty; int kRoute; double kNextFire; uint kAggro; double kAggroUntil; Vector2 kGoal; int kGoalSteps; uint kGoalPlayer;
+        double kLeaveAt, kNextFlight, kNoiseFade; int kLegs; float kAgl; bool kLeaving, kSeaKnown; Vector2 kSea;
         float kNextPublish, kNextHost; string kPublished = ""; int kSeenVersion = -1;
         float kNextState; bool kWarned;
         Light kLightStrike, kLightMouth; LineRenderer kBarBack, kBarFill;
@@ -104,6 +119,9 @@ namespace WinterWalk
                 k.leg[i] = root.Find("Leg " + sides[i]);
                 k.shin[i] = k.leg[i] != null ? k.leg[i].Find("Shin " + sides[i]) : null;
                 k.arm[i] = root.Find("Arm " + sides[i]);
+                k.wing[i] = root.Find("Wing " + sides[i]);
+                k.wingMid[i] = k.wing[i] != null ? k.wing[i].Find("Wing Mid " + sides[i]) : null;
+                k.wingTip[i] = k.wingMid[i] != null ? k.wingMid[i].Find("Wing Tip " + sides[i]) : null;
             }
             if (k.neck == null || k.head == null || k.leg[0] == null || k.leg[1] == null) { MonsterState = "the pack's Monster lacks parts"; return; }
             var parts = new List<Transform> { root.Find("Body"), k.neck, k.head, k.jaw, k.tail[0], k.tail[1], k.tail[2], k.leg[0], k.leg[1], k.shin[0], k.shin[1], k.arm[0], k.arm[1] };
@@ -162,8 +180,9 @@ namespace WinterWalk
         // ---- the orders' text ----
         string EncodeMonster(Kaiju k)
         {
-            var sb = new StringBuilder("K2|");
+            var sb = new StringBuilder("K3|");
             sb.Append(k.phase).Append('|').Append(F(k.t0)).Append('|').Append(F(k.a.x)).Append('|').Append(F(k.a.y)).Append('|').Append(F(k.b.x)).Append('|').Append(F(k.b.y)).Append('|').Append(F(k.dur)).Append('|')
+              .Append(k.mode).Append('|').Append(F(k.ya)).Append('|').Append(F(k.yb)).Append('|')
               .Append(F(k.fireAt)).Append('|').Append(F(k.fireTo.x)).Append('|').Append(F(k.fireTo.y)).Append('|').Append(F(k.fireTo.z)).Append('|').Append(F(k.sweep.x)).Append('|').Append(F(k.sweep.y)).Append('|')
               .Append(F(Mathf.Ceil(k.hp))).Append('|').Append(F(k.hitAt < 0 ? 0 : k.hitAt)).Append('|').Append(F(k.arriveAt)).Append('|');
             for (int i = 0; i < k.burns.Count; i++)
@@ -176,17 +195,18 @@ namespace WinterWalk
 
         static bool DecodeMonster(Kaiju k, string text)
         {
-            if (string.IsNullOrEmpty(text) || !text.StartsWith("K2|", StringComparison.Ordinal)) return false;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("K3|", StringComparison.Ordinal)) return false;
             string[] f = text.Split('|');
-            if (f.Length < 18) return false;
+            if (f.Length < 21) return false;
             double D(string s) => double.Parse(s, CultureInfo.InvariantCulture);
             k.phase = int.Parse(f[1], CultureInfo.InvariantCulture);
             k.t0 = D(f[2]); k.a = new Vector2(P(f[3]), P(f[4])); k.b = new Vector2(P(f[5]), P(f[6])); k.dur = P(f[7]);
-            k.fireAt = D(f[8]); k.fireTo = new Vector3(P(f[9]), P(f[10]), P(f[11])); k.sweep = new Vector2(P(f[12]), P(f[13]));
-            k.hp = P(f[14]); double hit = D(f[15]); k.hitAt = hit <= 0 ? -1e9 : hit; k.arriveAt = D(f[16]);
+            k.mode = int.Parse(f[8], CultureInfo.InvariantCulture); k.ya = P(f[9]); k.yb = P(f[10]);
+            k.fireAt = D(f[11]); k.fireTo = new Vector3(P(f[12]), P(f[13]), P(f[14])); k.sweep = new Vector2(P(f[15]), P(f[16]));
+            k.hp = P(f[17]); double hit = D(f[18]); k.hitAt = hit <= 0 ? -1e9 : hit; k.arriveAt = D(f[19]);
             k.burns.Clear();
-            if (f[17].Length > 0)
-                foreach (string one in f[17].Split(';'))
+            if (f[20].Length > 0)
+                foreach (string one in f[20].Split(';'))
                 {
                     string[] w = one.Split(',');
                     if (w.Length >= 4) k.burns.Add(new KBurnt { t = D(w[0]), x = P(w[1]), z = P(w[2]), r = P(w[3]) });
@@ -198,9 +218,69 @@ namespace WinterWalk
         void KSegment(Kaiju k, double now, Vector2 from, Vector2 to, float speed)
         {
             k.t0 = now; k.a = from; k.b = to; k.dur = Mathf.Max(0.1f, (to - from).magnitude / speed);
+            k.mode = 0; k.ya = k.yb = 0f;
             kDirty = true;
         }
-        void KStand(Kaiju k, double now, Vector2 at, float seconds) { k.t0 = now; k.a = at; k.b = at; k.dur = seconds; kDirty = true; }
+        // (agl over 0: hovering that high)
+        void KStand(Kaiju k, double now, Vector2 at, float seconds, float agl = 0f) { k.t0 = now; k.a = at; k.b = at; k.dur = seconds; k.mode = agl > 0f ? 1 : 0; k.ya = k.yb = agl; kDirty = true; }
+        void KFly(Kaiju k, double now, Vector2 from, Vector2 to, float aglFrom, float aglTo)
+        {
+            k.t0 = now; k.a = from; k.b = to; k.dur = Mathf.Max(3.5f, (to - from).magnitude / KFlySpeed);
+            k.mode = 1; k.ya = aglFrom; k.yb = aglTo; kAgl = aglTo;
+            kDirty = true;
+        }
+        // where a flight goes next: whoever provoked him; else, one time in three, the mountain's top; else anywhere over
+        // the isle and the sea round it. Never more than 650 m in one leg.
+        Vector2 PickFlight(double now, Vector2 pos)
+        {
+            Vector2 to;
+            PlayerCharacter hunted = kAggro != 0 && now < kAggroUntil ? PlayerById(kAggro) : null;
+            if (hunted != null) to = new Vector2(hunted.transform.position.x, hunted.transform.position.z) + new Vector2(KR(-50f, 50f), KR(-50f, 50f));
+            else if (kRandom.NextDouble() < 0.33) to = new Vector2(-1800f, -1490f) + new Vector2(KR(-160f, 160f), KR(-160f, 160f));
+            else to = new Vector2(KR(Dresser.X0 - 120f, Dresser.X1 + 120f), KR(Dresser.Z0 - 120f, Dresser.Z1 + 120f));
+            Vector2 d = to - pos;
+            if (d.magnitude > 650f) to = pos + d.normalized * 650f;
+            if (d.magnitude < 120f) to = pos + (d.sqrMagnitude > 1f ? d.normalized : Vector2.right) * 120f;
+            return to;
+        }
+        // The nearest open sea to walk into: along 24 bearings, the first water that goes on for 260 m (the lake and the
+        // creek do not: the first version walked him into the lake, where he paced from bank to bank), and 150 m out into it.
+        static bool OpenSea(Vector2 from, Vector2 dir, float r)
+        {
+            for (float more = 0f; more <= 260f; more += 26f) { Vector2 q = from + dir * (r + more); if (SnowClimate.ElevAt(q.x, q.y) >= 0f) return false; }
+            return true;
+        }
+        static Vector2 TowardSea(Vector2 pos)
+        {
+            float best = 1e9f; Vector2 pick = pos + new Vector2(0f, 600f);
+            for (int a = 0; a < 24; a++)
+            {
+                Vector2 dir = new Vector2(Mathf.Cos(a * Mathf.PI / 12f), Mathf.Sin(a * Mathf.PI / 12f));
+                for (float r = 0f; r < 1400f && r < best; r += 20f)
+                {
+                    Vector2 q = pos + dir * r;
+                    if (SnowClimate.ElevAt(q.x, q.y) >= 0f || !OpenSea(pos, dir, r)) continue;
+                    best = r; pick = q + dir * 150f;
+                    break;
+                }
+            }
+            return pick;
+        }
+        // Host: a player's noise near him provokes him (DinoDriver.HearReports hands every report on)
+        readonly Dictionary<uint, float> kNoise = new Dictionary<uint, float>();
+        void MonsterNoise(uint id, Vector3 at, float amount, double now)
+        {
+            Kaiju k = kaiju;
+            if (k == null || k.phase != 1 || amount <= 0f) return;
+            float dx = at.x - k.shown.x, dz = at.z - k.shown.y, dist = Mathf.Sqrt(dx * dx + dz * dz);
+            if (dist > MonsterHears || Mathf.Abs(at.y - k.root.position.y) > 140f) return;
+            kNoise.TryGetValue(id, out float had);
+            had += amount * (1f - 0.5f * dist / MonsterHears);
+            kNoise[id] = had;
+            if (had < Threshold) return;
+            if (kAggro != id || now > kAggroUntil) { MonsterLast = "the monster heard player " + id + " " + dist.ToString("0") + " m off and turns on them"; Diag.Event(MonsterLast); }
+            kAggro = id; kAggroUntil = now + MonsterProvoked; kNoise[id] = Threshold * 0.6f;
+        }
 
         void Knock(Dino d, double now)
         {
@@ -238,22 +318,9 @@ namespace WinterWalk
             if (hunted != null && OnIsland(hunted.transform.position)) { kGoalPlayer = kAggro; kGoalSteps = 2; }
             else if (kGoalSteps <= 0 || (kGoal - pos).magnitude < 60f)
             {
+                // (until 2026-12-08 half his walks made for a player on the isle. The user: "they should have to provoke
+                // him by making noise within 50m or by damaging him, otherwise he just roams randomly destroying things")
                 kGoalPlayer = 0; kGoalSteps = 6;
-                try
-                {
-                    var all = PlayerCharacter.allPlayerCharacters;
-                    var onIsle = new List<PlayerCharacter>();
-                    for (int i = 0; all != null && i < all.Count; i++)
-                    {
-                        PlayerCharacter pc = all[i];
-                        if (pc == null) continue;
-                        Vector3 pp = pc.transform.position;
-                        float e = SnowClimate.ElevAt(pp.x, pp.z);
-                        if (e >= 0f && e < KTooHigh && pp.y > e - 6f) onIsle.Add(pc);
-                    }
-                    if (onIsle.Count > 0 && kRandom.NextDouble() < 0.5) kGoalPlayer = NetId(onIsle[kRandom.Next(onIsle.Count)]);
-                }
-                catch (Exception) { }
                 if (kGoalPlayer == 0 && SnowClimate.RandomLand(kRandom, KLowland - 5f, 20, out float gx, out float gz)) kGoal = new Vector2(gx, gz);
             }
             if (kGoalPlayer != 0)
@@ -282,7 +349,7 @@ namespace WinterWalk
             return pick;
         }
 
-        bool PlanFire(Kaiju k, double now, Vector2 pos)
+        bool PlanFire(Kaiju k, double now, Vector2 pos, float agl = 0f)
         {
             Vector3 target = Vector3.zero; bool have = false;
             try
@@ -295,11 +362,10 @@ namespace WinterWalk
                     if (pc == null || (pc.playerNetworking != null && pc.playerNetworking.isGhost)) continue;
                     Vector3 pp = pc.transform.position;
                     float d = (new Vector2(pp.x, pp.z) - pos).magnitude;
-                    if (d < 12f || d > 95f || Mathf.Abs(pp.y - k.y) > 30f) continue;
-                    if (NetId(pc) == kAggro && now < kAggroUntil) { pick = pc; break; }
-                    if (d < nearest) { nearest = d; pick = pc; }
+                    if (d < 12f || d > (agl > 0f ? 125f : 95f) || Mathf.Abs(pp.y - k.root.position.y) > (agl > 0f ? 170f : 30f)) continue;
+                    if (NetId(pc) == kAggro && now < kAggroUntil) { pick = pc; break; }      // (only whoever provoked him)
                 }
-                if (pick != null && kRandom.NextDouble() < 0.75) { Vector3 pp = pick.transform.position; target = new Vector3(pp.x, pp.y - 0.75f, pp.z); have = true; }
+                if (pick != null && kRandom.NextDouble() < 0.85) { Vector3 pp = pick.transform.position; target = new Vector3(pp.x, pp.y - 0.75f, pp.z); have = true; }
             }
             catch (Exception) { }
             for (int attempt = 0; attempt < 10 && !have; attempt++)
@@ -314,11 +380,12 @@ namespace WinterWalk
             Vector2 to = new Vector2(target.x - pos.x, target.z - pos.y);
             Vector2 across = to.sqrMagnitude > 1f ? new Vector2(-to.y, to.x).normalized : Vector2.right;
             k.fireAt = now + KCharge; k.fireTo = target; k.sweep = across * (kRandom.Next(2) == 0 ? 11f : -11f);
-            KStand(k, now, pos, KCharge + KBurn + 0.9f);
+            KStand(k, now, pos, KCharge + KBurn + 0.9f, agl);
+            float high = agl + 30f;
             for (int i = k.burns.Count - 1; i >= 0; i--) if (now - k.burns[i].t > Dresser.RegrowSeconds) k.burns.RemoveAt(i);
             foreach (float u in new[] { -0.66f, 0f, 0.66f })
             {
-                var burnt = new KBurnt { t = k.fireAt + 0.1 + Math.Sqrt((target.x - pos.x) * (target.x - pos.x) + (target.z - pos.y) * (target.z - pos.y) + 900.0) / 62.0 + KBurn * (u + 1f) * 0.5f * 0.8f, x = target.x + k.sweep.x * u, z = target.z + k.sweep.y * u, r = KBurnRadius };
+                var burnt = new KBurnt { t = k.fireAt + 0.1 + Math.Sqrt((target.x - pos.x) * (target.x - pos.x) + (target.z - pos.y) * (target.z - pos.y) + high * high) / 62.0 + KBurn * (u + 1f) * 0.5f * 0.8f, x = target.x + k.sweep.x * u, z = target.z + k.sweep.y * u, r = KBurnRadius };
                 k.burns.Add(burnt);      // (dinosaurs there are knocked out when the fire reaches the place: KnockBurnt)
             }
             while (k.burns.Count > 36) k.burns.RemoveAt(0);
@@ -357,11 +424,13 @@ namespace WinterWalk
             {
                 MonsterTestAshore = false;
                 k.phase = 1; k.hp = MonsterMaxHP; k.hitAt = -1e9; k.fireAt = 0; kRoute = Approach.Length - 1; kNextFire = now + 8.0; kGoalSteps = 0;
+                kLeaveAt = now + MonsterRoamMinutes * 60.0; kNextFlight = now + KR(70f, 130f); kLeaving = false; kLegs = 0; kAgl = 0f; kAggro = 0;
                 KStand(k, now, new Vector2(-760f, -930f), 1.5f);
             }
             if (MonsterTestGotoX != 0f && MonsterTestGotoZ != 0f && k.phase == 1)
             {
-                KSegment(k, now, KPos(k, now), new Vector2(MonsterTestGotoX, MonsterTestGotoZ), KWalk);
+                if (k.mode == 1 && kAgl > 1f) KFly(k, now, KPos(k, now), new Vector2(MonsterTestGotoX, MonsterTestGotoZ), kAgl, kAgl);
+                else KSegment(k, now, KPos(k, now), new Vector2(MonsterTestGotoX, MonsterTestGotoZ), KWalk);
                 k.fireAt = 0; kNextFire = now + k.dur + 4.0; MonsterTestGotoX = MonsterTestGotoZ = 0f;
             }
             Vector2 pos = KPos(k, now);
@@ -373,6 +442,7 @@ namespace WinterWalk
                     {
                         MonsterTestArrive = false;
                         k.phase = 1; k.hp = MonsterMaxHP; k.hitAt = -1e9; k.fireAt = 0; kRoute = 1; kNextFire = now + 40.0; kGoalSteps = 0; kAggro = 0;
+                        kLeaveAt = now + MonsterRoamMinutes * 60.0; kNextFlight = now + KR(150f, 230f); kLeaving = false; kLegs = 0; kAgl = 0f;
                         KSegment(k, now, Approach[0], Approach[1], KSea);
                         MonsterLast = "the monster rises from the sea west of the mountain";
                         Plugin.L.LogInfo("Winter Walk: " + MonsterLast);
@@ -385,25 +455,76 @@ namespace WinterWalk
                     if (k.hp <= 0f)
                     {
                         k.hp = 0f; k.phase = 2; k.fireAt = 0;
-                        KStand(k, now, pos, KDying);
+                        KStand(k, now, pos, KDying, k.mode == 1 ? Mathf.Lerp(k.ya, k.yb, Mathf.Clamp01((float)((now - k.t0) / Mathf.Max(0.1f, k.dur)))) : 0f);      // (shot down in flight: he falls from there)
+                        kLeaving = false; kLegs = 0; kAgl = 0f;
                         MonsterLast = "the monster is defeated at " + pos;
                         Plugin.L.LogInfo("Winter Walk: " + MonsterLast);
                         Diag.Event(MonsterLast);
                         break;
                     }
                     if (now - k.hitAt > KRegenAfter && k.hp < MonsterMaxHP) k.hp = Mathf.Min(MonsterMaxHP, k.hp + KRegen * dt);
-                    if (SnowClimate.ElevAt(pos.x, pos.y) >= 0f)
+                    if (now > kNoiseFade) { kNoiseFade = now + 1.0; if (kNoise.Count > 0) foreach (uint id in new List<uint>(kNoise.Keys)) { float left = kNoise[id] - 0.2f; if (left <= 0f) kNoise.Remove(id); else kNoise[id] = left; } }
+                    if (k.mode != 1 && SnowClimate.ElevAt(pos.x, pos.y) >= 0f)
                         foreach (Dino d in dinos) if (d.root.gameObject.activeSelf && (d.pos - pos).magnitude < 11f) Knock(d, now);
                     if (now < k.t0 + k.dur && !(MonsterTestFire && kRoute >= Approach.Length - 1 && now > k.fireAt + KBurn)) break;
                     if (kRoute < Approach.Length - 1) { kRoute++; KSegment(k, now, pos, Approach[kRoute], KSea); break; }
+                    {
+                        bool air = k.mode == 1 && kAgl > 1f;
+                        if (now >= kLeaveAt || MonsterTestLeave) { MonsterTestLeave = false; if (!kLeaving) { kLeaving = true; kSeaKnown = false; MonsterLast = "the monster makes for the sea"; Diag.Event(MonsterLast); } }
+                        if (k.mode == 2)
+                        {
+                            // under: away for the quarter of an hour
+                            k.phase = 0; k.mode = 0; k.arriveAt = now + MonsterReturnMinutes * 60.0; kLeaving = false; kDirty = true;
+                            MonsterLast = "the monster is back in the sea; he returns in " + MonsterReturnMinutes.ToString("0") + " min";
+                            Plugin.L.LogInfo("Winter Walk: " + MonsterLast);
+                            Diag.Event(MonsterLast);
+                            break;
+                        }
+                        if (air)
+                        {
+                            if (!kLeaving && kLegs > 0 && (now >= kNextFire || MonsterTestFire) && PlanFire(k, now, pos, kAgl)) { MonsterTestFire = false; kNextFire = now + KCharge + KBurn + KR(9f, 22f); break; }
+                            if (!kLeaving && kLegs > 0) { kLegs--; KFly(k, now, pos, PickFlight(now, pos), kAgl, KR(35f, 120f)); break; }
+                            // down: onto lowland within reach, or where he is if there is none (the sea included: he wades)
+                            Vector2 spot = pos; bool found = false;
+                            for (int i = 0; i < 40 && !found; i++)
+                            {
+                                float a = KR(0f, Mathf.PI * 2f), r = KR(120f, 420f);
+                                Vector2 q = pos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                                if (KIsLowland(q)) { spot = q; found = true; }
+                            }
+                            if (!found && SnowClimate.RandomLand(kRandom, KLowland - 5f, 20, out float lx, out float lz)) { spot = new Vector2(lx, lz); Vector2 d = spot - pos; if (d.magnitude > 700f) spot = pos + d.normalized * 700f; }
+                            KFly(k, now, pos, spot, kAgl, 0f);
+                            kNextFlight = now + k.dur + KR(70f, 140f); kGoalSteps = 0;
+                            break;
+                        }
+                        if (kLeaving)
+                        {
+                            bool wet = SnowClimate.ElevAt(pos.x, pos.y) < 0f;
+                            if (!kSeaKnown) { kSea = TowardSea(pos); kSeaKnown = true; }      // (one place, chosen once)
+                            Vector2 step = kSea - pos;
+                            if (step.magnitude < 12f) { KStand(k, now, pos, 14f); k.mode = 2; kSeaKnown = false; break; }      // (he sinks where he stands)
+                            Vector2 next = step.magnitude > 110f ? pos + step.normalized * 110f : kSea;
+                            KSegment(k, now, pos, next, wet ? KSea : KWalk);
+                            break;
+                        }
+                        if (now >= kNextFlight || MonsterTestFly)
+                        {
+                            MonsterTestFly = false;
+                            kLegs = kRandom.Next(2, 6);
+                            KFly(k, now, pos, PickFlight(now, pos), 0f, KR(45f, 100f));
+                            MonsterLast = "the monster takes off at " + pos;
+                            Diag.Event(MonsterLast);
+                            break;
+                        }
+                    }
                     if ((now >= kNextFire || MonsterTestFire) && PlanFire(k, now, pos)) { MonsterTestFire = false; kNextFire = now + KCharge + KBurn + KR(9f, 22f); break; }
                     KSegment(k, now, pos, PickStep(k, now, pos), KWalk);
                     break;
                 default:
                     if (now - k.t0 > KDying)
                     {
-                        k.phase = 0; k.arriveAt = now + MonsterReturnMinutes * 60.0; kDirty = true;
-                        MonsterLast = "the monster is gone; back in " + MonsterReturnMinutes.ToString("0") + " min";
+                        k.phase = 0; k.mode = 0; k.arriveAt = now + MonsterDefeatMinutes * 60.0; kDirty = true;
+                        MonsterLast = "the monster is gone; back in " + MonsterDefeatMinutes.ToString("0") + " min";
                         Plugin.L.LogInfo("Winter Walk: " + MonsterLast);
                     }
                     break;
@@ -433,8 +554,8 @@ namespace WinterWalk
             }
             if (!hit) return false;
             impact = best;
-            k.hp -= headHit ? 3f : 1f;
-            k.hitAt = now; kAggro = shooter; kAggroUntil = now + 60.0; kDirty = true;
+            k.hp -= headHit ? MonsterGunHead : MonsterGunHit;
+            k.hitAt = now; kAggro = shooter; kAggroUntil = now + MonsterProvoked; kDirty = true;
             return true;
         }
 
@@ -524,9 +645,30 @@ namespace WinterWalk
             }
             else k.shown = Vector2.Lerp(k.shown, target, Mathf.Clamp01(dt * 4f));
             float travelled = (k.shown - before).magnitude;
-            if (Time.unscaledTime >= k.nextGround) { k.nextGround = Time.unscaledTime + 0.2f; k.lift = KGround(k.shown, k.y + 60f); }
-            k.y = Mathf.Lerp(k.y, k.lift, Mathf.Clamp01(dt * 1.6f));
+            // in the air: so high over the ground under him and ahead of him (the island's height map: he climbs the
+            // mountain's faces and clears its ridges rather than flying through them); over the sea, over the water
+            float segment = k.dur > 0.01f ? Mathf.Clamp01((float)((now - k.t0) / k.dur)) : 1f;
+            float agl = k.mode == 1 ? Mathf.Lerp(k.ya, k.yb, segment * segment * (3f - 2f * segment)) : 0f;
+            if (k.phase == 2 && k.mode == 1) { float fall = Mathf.Clamp01((float)(now - k.t0) / 2.4f); agl = k.ya * (1f - fall * fall); }      // (shot down: he falls)
+            bool air = k.mode == 1 && agl > 2.5f;
+            if (Time.unscaledTime >= k.nextGround)
+            {
+                k.nextGround = Time.unscaledTime + 0.2f;
+                if (k.mode == 1)
+                {
+                    Vector2 dir = k.b - k.a;
+                    Vector2 aheadOf = dir.sqrMagnitude > 1f ? k.shown + dir.normalized * 70f : k.shown;
+                    float under = Mathf.Max(0f, Mathf.Max(SnowClimate.ElevAt(k.shown.x, k.shown.y), agl > 20f ? SnowClimate.ElevAt(aheadOf.x, aheadOf.y) : -1f));
+                    k.lift = (agl < 12f ? Mathf.Max(under, KGround(k.shown, under + 60f)) : under) + agl;
+                }
+                else k.lift = KGround(k.shown, k.y + 60f);
+            }
+            k.y = Mathf.Lerp(k.y, k.lift, Mathf.Clamp01(dt * (k.mode == 1 ? 1.1f : 1.6f)));
             bool ashore = k.y > -4f;
+            k.fly = Mathf.MoveTowards(k.fly, air ? 1f : 0f, dt / 1.3f);
+            // (he comes down hard: the snow takes it, and what stood there is flattened)
+            if (k.wasAir && !air && k.phase == 1 && ashore) { Dresser.Fire(k.shown.x, k.shown.y, 9f, now, now, true); k.steps = -99; }
+            k.wasAir = air;
 
             // the way it faces: the way it walks, or the fire's mark
             Vector3 mark = firing ? KSweep(k, now) : k.fireTo;
@@ -534,6 +676,10 @@ namespace WinterWalk
             if (moving) { Vector2 d1 = k.b - k.a; want = Mathf.Atan2(d1.x, d1.y) * Mathf.Rad2Deg; }
             else if (charging || firing) want = Mathf.Atan2(k.fireTo.x - k.shown.x, k.fireTo.z - k.shown.y) * Mathf.Rad2Deg;
             k.heading = Mathf.MoveTowardsAngle(k.heading, want, (moving ? 30f : 50f) * dt);
+            // he banks into his turns in the air
+            float turned = dt > 1e-4f ? Mathf.DeltaAngle(k.lastHeading, k.heading) / dt : 0f;
+            k.lastHeading = k.heading;
+            k.bank = Mathf.Lerp(k.bank, Mathf.Clamp(-turned * 1.1f, -28f, 28f) * k.fly, Mathf.Clamp01(dt * 2f));
 
             // dying: it staggers, falls on its side, lies, and sinks away
             float sink = 0f, lean = moving ? 4f : firing ? 9f : 0f, wantRoll = 0f;
@@ -553,30 +699,45 @@ namespace WinterWalk
             }
             k.stride += travelled / 15f * Mathf.PI;
             float bob = Mathf.Abs(Mathf.Sin(k.stride)) * 0.7f;
-            k.root.position = new Vector3(k.shown.x, k.y + sink + (moving ? bob : 0f), k.shown.y);
-            k.root.rotation = Quaternion.Euler(lean, k.heading, k.roll);
+            if (k.mode == 2 && k.phase == 1) sink -= 50f * segment;      // (back into the sea: he goes under where he stands)
+            float beat = k.fly > 0.01f ? Mathf.Sin(k.flap) * -1.6f * k.fly : 0f;      // (the body rises on each down-stroke)
+            k.root.position = new Vector3(k.shown.x, k.y + sink + (moving && !air ? bob : 0f) + beat, k.shown.y);
+            k.root.rotation = Quaternion.Euler(Mathf.Lerp(lean, KLeanFly, k.fly), k.heading, k.roll * (1f - k.fly) + k.bank);
 
             // legs: the thigh swings, the knee bends as the leg comes forward; arms and tail sway
             float ease = Mathf.Clamp01(dt * 6f);
             for (int s = 0; s < 2; s++)
             {
                 float ph = k.stride + (s == 0 ? 0f : Mathf.PI);
-                float swing = moving ? Mathf.Sin(ph) * 24f : 0f, knee = moving ? Mathf.Max(0f, Mathf.Cos(ph)) * 34f : 0f;
-                k.leg[s].localRotation = Quaternion.Slerp(k.leg[s].localRotation, Quaternion.Euler(swing - knee * 0.4f, 0f, 0f), ease);
-                if (k.shin[s] != null) k.shin[s].localRotation = Quaternion.Slerp(k.shin[s].localRotation, Quaternion.Euler(knee, 0f, 0f), ease);
-                if (k.arm[s] != null) k.arm[s].localRotation = Quaternion.Slerp(k.arm[s].localRotation, Quaternion.Euler((moving ? -Mathf.Sin(ph) * 12f : 0f) + (charging || firing ? -25f : 0f), 0f, 0f), ease);
+                float swing = moving && !air ? Mathf.Sin(ph) * 24f : 0f, knee = moving && !air ? Mathf.Max(0f, Mathf.Cos(ph)) * 34f : 0f;
+                // (in the air the legs trail behind him, the knees bent)
+                k.leg[s].localRotation = Quaternion.Slerp(k.leg[s].localRotation, Quaternion.Euler(swing - knee * 0.4f + KLegFly * k.fly, 0f, 0f), ease);
+                if (k.shin[s] != null) k.shin[s].localRotation = Quaternion.Slerp(k.shin[s].localRotation, Quaternion.Euler(knee + KShinFly * k.fly, 0f, 0f), ease);
+                if (k.arm[s] != null) k.arm[s].localRotation = Quaternion.Slerp(k.arm[s].localRotation, Quaternion.Euler((moving && !air ? -Mathf.Sin(ph) * 12f : 0f) + (charging || firing ? -25f : 0f) + 30f * k.fly, 0f, 0f), ease);
+                // wings: folded back along the body on the ground; spread and beating in the air, each joint a little
+                // behind the one before, so the stroke runs out along the wing
+                if (k.wing[s] != null)
+                {
+                    float side = s == 0 ? -1f : 1f;
+                    float stroke = Mathf.Sin(k.flap), mid = Mathf.Sin(k.flap - 0.7f), tip = Mathf.Sin(k.flap - 1.4f);
+                    Quaternion spread = Quaternion.Euler(0f, side * -8f, side * (10f + 30f * stroke)), folded = Quaternion.Euler(0f, side * KFold, side * -12f);
+                    k.wing[s].localRotation = Quaternion.Slerp(folded, spread, k.fly);
+                    if (k.wingMid[s] != null) k.wingMid[s].localRotation = Quaternion.Slerp(Quaternion.Euler(0f, side * KFoldMid, 0f), Quaternion.Euler(0f, side * 6f, side * (6f + 20f * mid)), k.fly);
+                    if (k.wingTip[s] != null) k.wingTip[s].localRotation = Quaternion.Slerp(Quaternion.Euler(0f, side * KFoldTip, 0f), Quaternion.Euler(0f, side * 10f, side * (4f + 24f * tip)), k.fly);
+                }
             }
+            if (k.fly > 0.01f) k.flap += dt * Mathf.PI * 2f * 0.55f;
             for (int i = 0; i < 3; i++)
-                if (k.tail[i] != null) k.tail[i].localRotation = Quaternion.Euler(k.phase == 2 ? 0f : Mathf.Sin(t * 0.45f + i * 1.1f) * 2.5f, k.phase == 2 ? 0f : Mathf.Sin(t * 0.6f - i * 0.9f) * (7f + 3f * i), 0f);
+                if (k.tail[i] != null) k.tail[i].localRotation = Quaternion.Euler((k.phase == 2 ? 0f : Mathf.Sin(t * 0.45f + i * 1.1f) * 2.5f) + KTailFly * k.fly, k.phase == 2 ? 0f : Mathf.Sin(t * 0.6f - i * 0.9f) * (7f + 3f * i), 0f);
 
             // neck and jaw: at the fire's mark while it draws breath and breathes; else looking slowly about
-            Quaternion neckTo = Quaternion.Euler(Mathf.Sin(t * 0.23f) * 4f, k.phase == 2 ? 0f : Mathf.Sin(t * 0.31f) * 16f, 0f);
+            Quaternion neckTo = Quaternion.Euler(Mathf.Sin(t * 0.23f) * 4f + KNeckFly * k.fly, k.phase == 2 ? 0f : Mathf.Sin(t * 0.31f) * 16f, 0f);      // (in the air the head is held up, looking where he goes)
             float jawTo = k.phase == 2 ? ((float)(now - k.t0) < 2f ? 26f : 8f) : now - k.hitAt < 0.5 ? 16f : 2f + Mathf.Sin(t * 0.8f) * 2f;
             if (charging || firing)
             {
                 Vector3 local = k.root.InverseTransformPoint(mark) - k.neck.localPosition - new Vector3(0f, 4.5f, 0f);
                 float yaw = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -75f, 75f);
-                float pitch = Mathf.Clamp(Mathf.Atan2(-local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg * 0.85f, -15f, 58f);
+                float pitch = Mathf.Clamp(Mathf.Atan2(-local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg * 0.85f, -15f - 45f * k.fly, 58f);
                 neckTo = Quaternion.Euler(pitch, yaw, 0f);
                 jawTo = firing ? 32f : 10f * Mathf.Clamp01((float)(now - (k.fireAt - KCharge)) / KCharge);
             }
@@ -629,7 +790,7 @@ namespace WinterWalk
             }
 
             // what it treads on: trees go down, and each foot that lands leaves its pit in the snow
-            if (moving && ashore && Time.unscaledTime >= k.nextTread)
+            if (moving && ashore && !air && Time.unscaledTime >= k.nextTread)
             {
                 k.nextTread = Time.unscaledTime + 0.4f;
                 Dresser.Fire(k.shown.x, k.shown.y, 6.5f, now, now, true);
@@ -639,7 +800,7 @@ namespace WinterWalk
             {
                 int foot = steps & 1;
                 k.steps = steps;
-                if (moving && ashore && k.shin[foot] != null && (host || MonsterFire.Near(k.shown.x, k.shown.y, 260f)))
+                if (moving && ashore && !air && k.shin[foot] != null && (host || MonsterFire.Near(k.shown.x, k.shown.y, 260f)))
                 {
                     Vector3 sole = k.shin[foot].TransformPoint(new Vector3(0f, -9f, 1f));
                     foreach (RaycastHit hit in Physics.RaycastAll(new Vector3(sole.x, sole.y + 30f, sole.z), Vector3.down, 80f, ~0, QueryTriggerInteraction.Ignore))
@@ -666,7 +827,7 @@ namespace WinterWalk
                         float dx = mp.x - strike.x, dz = mp.z - strike.z;
                         if (dx * dx + dz * dz < KFireReach * KFireReach && Mathf.Abs(mp.y - strike.y) < 14f) CaughtByMonster(me, "fire");
                     }
-                    if (moving && ashore && !MineDriver.Underground && Time.unscaledTime >= caughtUntil)
+                    if (moving && ashore && !air && !MineDriver.Underground && Time.unscaledTime >= caughtUntil)
                     {
                         float dx = mp.x - k.shown.x, dz = mp.z - k.shown.y;
                         if (dx * dx + dz * dz < KStomp * KStomp && mp.y - k.y > -3f && mp.y - k.y < 12f) CaughtByMonster(me, "trodden on");
@@ -704,7 +865,7 @@ namespace WinterWalk
                 kNextState = Time.unscaledTime + 0.5f;
                 Vector2 p = k.shown;
                 MonsterState = k.phase == 0 ? "away" + (host ? "; comes in " + Math.Max(0.0, (k.arriveAt - now) / 60.0).ToString("0.0") + " min" + (MonsterOff || (Plugin.MonsterOn != null && !Plugin.MonsterOn.Value) ? " (kept away)" : "") : "")
-                    : (k.phase == 2 ? "defeated, " : "") + "at " + p.x.ToString("0") + ", " + k.y.ToString("0") + ", " + p.y.ToString("0") + (k.y < -4f ? " (in the sea)" : "") + "; life " + k.hp.ToString("0") + " of " + MonsterMaxHP.ToString("0")
+                    : (k.phase == 2 ? "defeated, " : "") + "at " + p.x.ToString("0") + ", " + k.y.ToString("0") + ", " + p.y.ToString("0") + (k.y < -4f ? " (in the sea)" : "") + (k.mode == 1 ? " (flying)" : k.mode == 2 ? " (going under)" : "") + (host && kLeaving ? " (making for the sea)" : "") + (host && k.phase == 1 ? "; " + (kAggro != 0 && now < kAggroUntil ? "provoked by player " + kAggro : "minding his own business") + ", leaves in " + Math.Max(0.0, (kLeaveAt - now) / 60.0).ToString("0.0") + " min" : "") + "; life " + k.hp.ToString("0") + " of " + MonsterMaxHP.ToString("0")
                       + (k.fireAt > 0 && now < k.fireAt + KBurn && now >= k.fireAt - KCharge ? (now < k.fireAt ? "; drawing breath" : "; breathing fire") : "") + "; " + Dresser.FireState + "; " + k.burns.Count + " fires lately"
                       + (ctlPublishMonster == null ? " (no monster orders in this DinoControl: the pack is older than the plugin)" : "");
             }

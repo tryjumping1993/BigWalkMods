@@ -24,6 +24,10 @@ public sealed partial class DinosaursPuzzle
     {
         Color hide = B(66, 92, 80), under = B(150, 150, 112), dark = B(40, 56, 52), bone = B(168, 184, 186), ivory = B(232, 224, 200), mouth = B(120, 24, 22);
         Color ember = new Color(1f, 0.22f, 0.03f), amber = new Color(1f, 0.45f, 0.05f);
+        // his Santa suit (the user, 2026-12-08: "put him in a santa costume"): a red coat with white fur at the hem, the
+        // cuffs, the collar and down the front, a black belt with a gold buckle, a hat with a bobble, boots, a beard
+        Color red = B(176, 26, 30), fur = B(238, 238, 232), boot = B(24, 24, 26), gold = B(212, 170, 58), membrane = B(118, 50, 46);
+        void Skin(MeshBuilder mb, Vector3 a, Vector3 p2, Vector3 c, Vector3 d, Color col) { mb.Quad(a, p2, c, d, col); mb.Quad(d, c, p2, a, Color.Lerp(col, dark, 0.35f)); }
 
         var monster = new GameObject("Monster");
         monster.transform.SetParent(b.Root.transform, false);
@@ -86,6 +90,17 @@ public sealed partial class DinosaursPuzzle
                     Plate(body, platesGlow, off, off - heart, along, 1.2f + 1.8f * size, 0.7f + 0.5f * size);
                 }
         }
+        // the coat over hips, chest and shoulders (the back plates stand out through it)
+        Blob(body, new Vector3(0f, 18f, -2f), new Vector3(6.95f, 6.8f, 7.55f), red, red, 20, 13);
+        Blob(body, new Vector3(0f, 25f, 1f), new Vector3(6.35f, 7.15f, 6.55f), red, red, 20, 13);
+        foreach (int s in new[] { -1, 1 }) Blob(body, new Vector3(4.6f * s, 27.5f, 2.2f), new Vector3(2.95f, 2.95f, 3.15f), red, red, 10, 7);
+        Vector3[] front = { new Vector3(0f, 30.6f, 5.0f), new Vector3(0f, 25f, 7.5f), new Vector3(0f, 18f, 5.9f), new Vector3(0f, 12.4f, 2.4f) };
+        for (int k = 0; k < 3; k++) Tube(body, front[k], front[k + 1], 0.95f, 0.95f, fur, 8);
+        Blob(body, new Vector3(0f, 12.5f, -2f), new Vector3(6.7f, 1.3f, 7.3f), fur, fur, 18, 6);            // the hem
+        Blob(body, new Vector3(0f, 31.3f, 1.6f), new Vector3(4.7f, 1.35f, 4.7f), fur, fur, 16, 6);          // the collar
+        Blob(body, new Vector3(0f, 20.6f, -0.6f), new Vector3(7.1f, 1.0f, 7.55f), boot, boot, 20, 6);       // the belt
+        Blob(body, new Vector3(0f, 20.6f, 6.95f), new Vector3(1.45f, 1.3f, 0.55f), gold, gold, 8, 5);       // its buckle
+        Blob(body, new Vector3(0f, 20.6f, 7.3f), new Vector3(0.8f, 0.7f, 0.35f), boot, boot, 8, 5);
         Put(monster, "Body", body, Vector3.zero, bare);
         GameObject glowGo = Put(monster, "Plates Glow", platesGlow, Vector3.zero, glowMat);
         glowGo.SetActive(false);
@@ -112,6 +127,10 @@ public sealed partial class DinosaursPuzzle
             Kit.AddGlow(eyes, new Vector3(2.12f * s, 1.65f, 3.5f), new Vector3(0.5f, 0.6f, 1.0f), 0f, amber, 0.3f + 0.2f * s);
         }
         for (int k = -1; k <= 1; k++) Cone(head, new Vector3(0.6f * k, -0.2f, 7.4f), new Vector3(0.6f * k, -1.0f, 7.5f), 0.22f, ivory, 5);
+        // the hat, between the horns: a fur brim, a red cone flopped back to one side, a bobble
+        Blob(head, new Vector3(0f, 3.05f, 1.3f), new Vector3(2.35f, 0.8f, 2.6f), fur, fur, 14, 6);
+        Cone(head, new Vector3(0f, 3.3f, 1.2f), new Vector3(1.9f, 7.8f, -3.2f), 2.05f, red, 12);
+        Blob(head, new Vector3(1.9f, 7.8f, -3.2f), Vector3.one * 0.95f, fur, fur, 8, 6);
         GameObject headGo = Put(neckGo, "Head", head, neckEnd, bare);
         Put(headGo, "Eyes", eyes, Vector3.zero, glowMat);
 
@@ -120,6 +139,9 @@ public sealed partial class DinosaursPuzzle
         Blob(jaw, new Vector3(0f, -0.25f, 1.7f), new Vector3(1.4f, 0.4f, 2.8f), mouth, mouth, 10, 5);      // the tongue
         foreach (int s in new[] { -1, 1 })
             for (int k = 0; k < 6; k++) Cone(jaw, new Vector3((1.5f - 0.1f * k) * s, -0.2f, 0.9f + k * 0.72f), new Vector3((1.5f - 0.1f * k) * s, 0.6f, 0.95f + k * 0.72f), 0.2f, ivory, 5);
+        // the beard, under the jaw (it moves with it)
+        Blob(jaw, new Vector3(0f, -1.7f, 2.5f), new Vector3(1.75f, 1.5f, 2.5f), fur, fur, 12, 8);
+        Cone(jaw, new Vector3(0f, -2.3f, 3.1f), new Vector3(0f, -5.4f, 3.9f), 1.35f, fur, 9);
         Put(headGo, "Jaw", jaw, new Vector3(0f, -0.5f, 2.2f), bare);
 
         // ---- the tail, in three lengths ----
@@ -150,10 +172,13 @@ public sealed partial class DinosaursPuzzle
             Vector3 knee = new Vector3(0f, -7.6f, 1.6f);
             Blob(thigh, Vector3.zero, new Vector3(3.9f, 4.4f, 4.4f), hide, hide, 12, 8);
             Tube(thigh, Vector3.zero, knee, 3.7f, 2.7f, hide, 12);
+            Tube(thigh, Vector3.zero, knee, 3.95f, 2.95f, red, 12);      // the trousers
             GameObject thighGo = Put(monster, "Leg " + name, thigh, new Vector3(4.4f * s, 17f, -1.5f), bare);
             var shin = new MeshBuilder();
             Tube(shin, Vector3.zero, new Vector3(0f, -7.4f, -1.6f), 2.6f, 2.0f, hide, 12);
             Blob(shin, new Vector3(0f, -8.2f, 0.6f), new Vector3(2.7f, 1.25f, 4.0f), dark, dark, 12, 6);      // the foot
+            Tube(shin, new Vector3(0f, -1.2f, -0.26f), new Vector3(0f, -7.4f, -1.6f), 2.75f, 2.2f, boot, 12);      // the boot, with a fur top
+            Tube(shin, new Vector3(0f, -0.4f, -0.09f), new Vector3(0f, -1.6f, -0.35f), 2.95f, 2.95f, fur, 12);
             for (int k = -1; k <= 1; k++) Cone(shin, new Vector3(1.5f * k, -8.5f, 3.6f), new Vector3(1.9f * k, -9.2f, 6.2f), 0.7f, ivory, 7);
             Put(thighGo, "Shin " + name, shin, knee, bare);
 
@@ -162,7 +187,31 @@ public sealed partial class DinosaursPuzzle
             Tube(arm, Vector3.zero, elbow, 1.5f, 1.15f, hide, 10);
             Tube(arm, elbow, wrist, 1.1f, 0.85f, hide, 10);
             for (int k = -1; k <= 1; k++) Cone(arm, wrist + new Vector3(0.5f * k, 0f, 0.3f), wrist + new Vector3(0.8f * k, -0.7f, 2.0f), 0.3f, ivory, 6);
+            Tube(arm, Vector3.zero, elbow, 1.75f, 1.4f, red, 10);      // the sleeve, with a fur cuff
+            Tube(arm, elbow, Vector3.Lerp(elbow, wrist, 0.72f), 1.35f, 1.15f, red, 10);
+            Tube(arm, Vector3.Lerp(elbow, wrist, 0.7f), Vector3.Lerp(elbow, wrist, 0.95f), 1.35f, 1.3f, fur, 10);
             Put(monster, "Arm " + name, arm, new Vector3(5.6f * s, 26.5f, 4f), bare);
+
+            // a wing in three lengths, each a bone with its stretch of membrane behind it: about 30 m from shoulder to
+            // tip (the user, 2026-12-08: "give godzilla wings"). Winter Walk folds them along his back on the ground and
+            // spreads and beats them in the air.
+            var w1 = new MeshBuilder();
+            Vector3 wa = new Vector3(9.5f * s, 2.4f, 0.4f);
+            Tube(w1, Vector3.zero, wa, 1.15f, 0.8f, hide, 8);
+            Skin(w1, Vector3.zero, wa, wa + new Vector3(0f, -1.2f, -9.5f), new Vector3(0.5f * s, -7.5f, -5.5f), membrane);
+            GameObject wing1 = Put(monster, "Wing " + name, w1, new Vector3(4.0f * s, 30f, -2.2f), bare);
+            var w2 = new MeshBuilder();
+            Vector3 wb = new Vector3(10.5f * s, 0.8f, 0f);
+            Tube(w2, Vector3.zero, wb, 0.8f, 0.5f, hide, 8);
+            Skin(w2, Vector3.zero, wb, wb + new Vector3(0f, -1f, -8f), new Vector3(0f, -1.2f, -9.5f), membrane);
+            GameObject wing2 = Put(wing1, "Wing Mid " + name, w2, wa, bare);
+            var w3 = new MeshBuilder();
+            Vector3 wc = new Vector3(9.5f * s, -0.6f, -1.5f), finger = new Vector3(5f * s, -0.9f, -7f);
+            Tube(w3, Vector3.zero, wc, 0.5f, 0.15f, hide, 7);
+            Tube(w3, Vector3.zero, finger, 0.35f, 0.1f, dark, 6);
+            Skin(w3, Vector3.zero, wc, finger, new Vector3(0f, -1f, -8f), membrane);
+            Cone(w3, Vector3.zero, new Vector3(0f, 1.9f, 1.3f), 0.42f, ivory, 6);      // the thumb's claw
+            Put(wing2, "Wing Tip " + name, w3, wb, bare);
         }
 
         // ---- what Winter Walk draws with ----

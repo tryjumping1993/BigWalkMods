@@ -31,7 +31,7 @@ SIGNS = {
     "FightClub": (1400, 400, RED, "DINO FIGHT CLUB"),
     "BetRed": (1024, 330, RED, "RED HORN"),
     "BetBlue": (1024, 330, BLUE, "BLUE PLATES"),
-    "Crossbows": (1024, 300, GREEN, "CROSSBOWS"),
+    "Crossbows": (1024, 300, GREEN, "LIGHT GUNS"),      # (the board's file keeps its name: the rack was crossbows until 2026-12-08)
 }
 BOLD = ["segoeuib.ttf", "arialbd.ttf", "verdanab.ttf"]
 

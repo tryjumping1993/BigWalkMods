@@ -43,6 +43,7 @@ namespace WinterWalk
 
         public static bool ForceOpen;       // for testing: open the hangar without the airport tower's gourds
         public static bool Open;            // read-only: whether the hangar is open
+        internal static Transform PilotedModel;      // the plane this PC's player flies (the missiles leave from it)
         public static bool Flying;          // read-only: whether this PC's player sits in a plane (either seat)
         public static bool Piloting;        // read-only: ... in its front seat
         public static float Speed;          // read-only: the airspeed of the plane this player is in
@@ -488,7 +489,7 @@ namespace WinterWalk
                     if (p.front != null && p.front.Pointer == sitting.Pointer) { mine = p; pilot = true; }
                     else if (p.back != null && p.back.Pointer == sitting.Pointer) mine = p;
                 }
-                Flying = mine != null; Piloting = pilot;
+                Flying = mine != null; Piloting = pilot; PilotedModel = pilot ? mine.model : null;
                 if (pc != null && (TestBoard || TestBack)) { bool front = TestBoard; TestBoard = TestBack = false; TestSit(pc, front); }
                 if (control) ReadTable(now, host);
                 if (host && control && inboxF != null)

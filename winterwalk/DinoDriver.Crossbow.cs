@@ -157,6 +157,7 @@ namespace WinterWalk
         void ReceiveBolt(PlayerCharacter me, string text, float time, double now)
         {
             string[] parts = text.Split(' ');
+            if (parts.Length == 9 && (parts[8] == "m" || parts[8] == "M")) { ReceiveMissile(parts, now); return; }
             if (parts.Length != 8 || !double.TryParse(parts[0], NumberStyles.Float, BoltCulture, out double shotAt) ||
                 Math.Abs(now - shotAt) > BoltLifetime || !uint.TryParse(parts[1], out uint target)) return;
             if (target != 0 && target == NetId(me) && me.faller != null && !me.faller.isDazed)
@@ -171,11 +172,14 @@ namespace WinterWalk
             if ((from - me.transform.position).sqrMagnitude > 160f * 160f || (end - from).sqrMagnitude < 0.04f) return;
             MeshRenderer eyes = dinos[0].eyes != null ? dinos[0].eyes.GetComponent<MeshRenderer>() : null;
             if (eyes == null || eyes.sharedMaterial == null) return;
-            var trace = new GameObject("Crossbow Bolt");
-            traces.Add((trace, time + 0.13f));
+            // a light gun's beam (the crossbow's bolt until 2026-12-08): a pale blue line that widens from the crystal, for
+            // a quarter of a second
+            var trace = new GameObject("Light Gun Beam");
+            traces.Add((trace, time + 0.25f));
             LineRenderer line = trace.AddComponent<LineRenderer>();
             line.sharedMaterial = eyes.sharedMaterial;
-            line.widthMultiplier = 0.025f;
+            line.widthMultiplier = 1f;
+            try { line.startWidth = 0.02f; line.endWidth = 0.11f; line.startColor = line.endColor = new Color(0.55f, 0.92f, 1f); } catch (Exception) { line.widthMultiplier = 0.06f; }
             line.positionCount = 2;
             line.SetPosition(0, from + (end - from).normalized * 0.2f);
             line.SetPosition(1, end);

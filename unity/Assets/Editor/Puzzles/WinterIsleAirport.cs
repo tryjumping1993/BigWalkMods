@@ -101,6 +101,8 @@ public static class WinterIsleAirport
             Kit.AddBox(body, new Vector3(sx * 5.2f, 0.72f, -0.4f), new Vector3(0.6f, 0.14f, 1.52f), trim);
             Kit.AddBox(body, new Vector3(sx * 1.75f, 0.84f, -3.3f), new Vector3(0.22f, 0.22f, 5.8f), hull);            // a boom
             Kit.AddBox(body, new Vector3(sx * 1.75f, 0.95f, -5.95f), new Vector3(0.08f, 1.15f, 0.9f), trim);           // its fin
+            Kit.AddBox(body, new Vector3(sx * 3.2f, 0.4f, -0.25f), new Vector3(0.3f, 0.3f, 1.5f), Dark);               // a missile launcher under the wing (Winter Walk's DinoDriver.Missile.cs)
+            Kit.AddBox(body, new Vector3(sx * 3.2f, 0.45f, 0.55f), new Vector3(0.2f, 0.2f, 0.22f), trim);              // the missile's nose in its mouth
             Kit.AddBox(body, new Vector3(sx * 1.0f, 0f, -0.5f), new Vector3(0.18f, 0.5f, 0.5f), Dark);                 // a main wheel
             Kit.AddBox(body, new Vector3(sx * 0.8f, 0.25f, -0.5f), new Vector3(0.06f, 0.5f, 0.06f), Dark);             // its leg
         }

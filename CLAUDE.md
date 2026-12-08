@@ -1559,6 +1559,45 @@ fix (needs a second hosting in one game session and five gourds), anything with 
 - **When Steam will not launch** (again on 2026-12-07 night): the direct start in "Things that are easy to get wrong"
   works; the game then says it is offline.
 
+## The user's changes of 2026-12-08 (built and tested alone; NOT yet played by a group)
+
+These replace what the older notes above say of the same things.
+- **Jetpack.** (1) It is worn in the **belt's slot** (`PlayerRegistry.holsterPocket`, pin group `WearHolster`, which
+  every PC adds to the jetpacks' `propGroups` beside `Backpack`: `GearItems.LetOnBack`), so the back pocket stays free
+  for a backpack; with a belt on it takes the back pocket, with both taken it stays in the hand. Its model is still
+  drawn on the back, `GearItems.OverPack` 0.22 m further out when the back holds a pack. Seen: jetpack in the belt's
+  slot and the back pocket free and willing; not seen: a backpack actually on (the test could not lift one off its
+  hook). (2) **Firing only lifts.** The stick forward pushes the way the camera looks (to 24 m/s), back brakes, let go
+  it slows to a hover (`Coast` 6 m/s2): flown with `TestFire` / `TestStick`: straight up at speed 0, 24 m/s forward, a
+  hover 4 s after letting go. (3) **Calm Air is gone**: it fires everywhere (the packs' "Calm Air ..." boxes are
+  unread; `InCalmAir` is always false), so players can fly over any puzzle's walls.
+- **Skis and boards** (`SkiDriver.cs`). They **hold their line**: the slope pulls a rider along the way they look, with
+  `Slip` 0.25 of it straight down the fall line (before, the whole pull was down the fall line and dragged riders off
+  any run that crosses the slope: the middle run below its first 90 m lies 20 degrees off it). A rider who leaves the
+  "Piste Sheet" moving **glides on over the island's ground** (drag `LooseDrag` 0.3 + 0.009 v2) until under `LooseStop`
+  1.5 m/s; nobody starts sliding off a piste. Drag on the sheet is 0.06 + 0.006 v2 (was 0.25 + 0.012 v2). **Jump**
+  (Rewired's jump; `TestJump`) throws the rider up at `JumpSpeed` 4.5 m/s with their speed. Held up by a **lump of the
+  mountain** (the runs cross crags: one 3.4 m high stands in the Downhill course's red lane below gate 2) they are
+  popped over it; anything else stops them. `TestToX` / `TestToZ` steer a test rider at a point; `TestMap` writes where
+  the sheet is to `Z:\Temp\claude\BigWalkMods\sheet.txt`. Ridden gate to gate down the Downhill course: 549 m in 49 s
+  without stopping. The island's sheet and crags were not changed.
+- **The monster** (`DinoDriver.Monster.cs`, orders "K3"): **wings and flight** (a segment's `mode` 1 with heights over
+  the ground at its ends; he takes off every minute or two, flies two to five legs at 22 m/s to anywhere over the isle,
+  the summit one leg in three, 35 to 120 m over the ground by the height map, breathes fire from the air, and lands on
+  lowland); a **Santa suit** (the model); **fifteen minutes on, fifteen off** (`MonsterRoamMinutes`,
+  `MonsterReturnMinutes`: he lands, walks to the nearest open sea, 260 m of unbroken water so not the lake, and goes
+  under, `mode` 2); **thirty after a defeat** (`MonsterDefeatMinutes`); and he **minds his own business** unless a
+  player makes noise within `MonsterHears` 50 m (the dinosaurs' noise reports) or hurts him, then goes for that player
+  for `MonsterProvoked` 40 s. A teleported or jumping test player is noisy and provokes him. Tests: `MonsterTestFly`, `MonsterTestLeave`, the live pose numbers (`KLeanFly`,
+  `KTailFly` and others). Seen: `shots\santa-*.png`.
+- **Light guns** (were crossbows; the items are still named "Crossbow n"): the cavern lance's look, a beam, 4 a hit
+  and 12 to the head of his 600 (`MonsterGunHit`, `MonsterGunHead`). **Missiles** (`DinoDriver.Missile.cs`): a short
+  press of use while piloting (Rewired action "use"; a long press is the radio's switch) fires one every 8 s; the
+  host judges it and it takes `MonsterMissileShare` 0.15 of his whole life. Tested: a gun's hit (596), a test missile
+  from the ground (510), a missile fired from a flying plane with the game's own use button (it flew its 540 m).
+- Not done from the plan: a lobby attribute with the SDK's id summary; the island's runs left as they are; the film of
+  the fire's timing; the monster's arrival is still the wade round the coast, not a flight in.
+
 ## Known open problems
 
 - **Snow in two station mouths** (seams L6, 2026-11-29): at -1454, -841 and -850, -925 the ground stands 0.2 to 0.4 m
