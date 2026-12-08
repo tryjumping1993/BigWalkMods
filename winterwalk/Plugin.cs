@@ -79,6 +79,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<SeatReach>();
             ClassInjector.RegisterTypeInIl2Cpp<FightClub>();
             ClassInjector.RegisterTypeInIl2Cpp<BoardReader>();
+            ClassInjector.RegisterTypeInIl2Cpp<Telescopes>();
             var go = new GameObject("WinterWalk");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.hideFlags = HideFlags.HideAndDontSave;
@@ -116,6 +117,7 @@ namespace WinterWalk
             go.AddComponent<Radios>();        // the fixed radios in the vehicles and by the towers, on the walkie-talkies' channel
             go.AddComponent<SeatReach>();     // a seated player's own seat's click box off, so they can reach what is in front
             go.AddComponent<BoardReader>();   // a puzzle's name plate shows its rules to whoever looks at it and presses use
+            go.AddComponent<Telescopes>();    // the puzzles' telescopes look wherever their user looks
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));
         }
     }

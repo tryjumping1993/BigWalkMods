@@ -1,6 +1,7 @@
 // Winter Walk's help for the puzzle SDK: lookups it is slow at that we can answer, so the frame that builds every puzzle
 // on joining a walk is shorter. Nothing here changes what the SDK builds: only how quickly it finds the game's objects.
 using System;
+using System.Collections.Generic;
 using HarmonyLib;
 
 namespace WinterWalk
@@ -26,6 +27,78 @@ namespace WinterWalk
             }
             catch (Exception e) { Plugin.L.LogWarning("Winter Walk: the SDK's lamp lookup was not sped up: " + e.GetType().Name + ": " + e.Message); }
             ApplyMovedModel();
+            ApplyTickets();
+        }
+
+        // ---- the network ids the SDK passes over ----
+        // The SDK numbers every switch, state, pose and holder of the puzzles it builds from 1000 up, passing over the
+        // ids the game's own objects hold ON THAT PC (Tickets.CollectVanilla), and the host tells joiners only where each
+        // puzzle's numbers start. The game's ids lie at random all through the range and which objects are loaded
+        // differs by lobby size and by when a PC looks (this PC as a joiner on 2026-12-07 passed over 532 ids and ended
+        // at 6628; hosting alone, 557 and 6518), so inside a puzzle the numbers slipped between PCs after the first id
+        // one passed over and the other did not: lamps, displays, doors and telescopes after that point never heard the
+        // host (players: "only the host can see the puzzle progress indicator lights"). So every PC passes over one
+        // list instead, shipped beside the plugin: WinterIsle.tickets, every id the game uses at any lobby size, made
+        // from the game itself (start it with BWM_TICKET_DUMP naming a file and host: the set is written there; see
+        // tools	ickets.py). The list is for one build of the game; with another the SDK is left as it is.
+        static HashSet<ushort> shipped; static string shippedFor = "";
+        public static string Tickets = "not applied";
+        static void ApplyTickets()
+        {
+            try
+            {
+                Type tickets = AccessTools.TypeByName("BigPuzzleSDK.Tickets");
+                var target = tickets != null ? AccessTools.Method(tickets, "CollectVanilla") : null;
+                if (target == null) { Plugin.L.LogWarning("Winter Walk: the SDK's network id numbering was not found (another SDK version?): ids may differ between PCs"); return; }
+                string file = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "WinterIsle.tickets");
+                if (System.IO.File.Exists(file))
+                {
+                    var set = new HashSet<ushort>();
+                    foreach (string line in System.IO.File.ReadAllLines(file))
+                    {
+                        if (line.StartsWith("game ", StringComparison.Ordinal)) { shippedFor = line.Substring(5).Trim(); continue; }
+                        if (ushort.TryParse(line.Trim(), out ushort id)) set.Add(id);
+                    }
+                    if (set.Count > 0) shipped = set;
+                }
+                new Harmony("bwm.winterwalk.sdk.tickets").Patch(target, postfix: new HarmonyMethod(typeof(SdkSpeedups), nameof(CollectPostfix)));
+                Tickets = shipped != null ? "list of " + shipped.Count + " ids for game " + shippedFor : "no WinterIsle.tickets beside the plugin";
+                if (shipped == null) Plugin.L.LogWarning("Winter Walk: no WinterIsle.tickets beside the plugin: the SDK numbers its parts by what this PC has loaded, which may differ from the host's");
+            }
+            catch (Exception e) { Plugin.L.LogWarning("Winter Walk: the SDK's network id numbering was not patched: " + e.GetType().Name + ": " + e.Message); }
+        }
+
+        static void CollectPostfix(ref HashSet<ushort> __result)
+        {
+            try
+            {
+                string game = UnityEngine.Application.version;
+                // (Steam starts the game, so no environment variable reaches it: a file beside the plugin asks instead)
+                string ask = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "tickets-dump.txt");
+                string dump = System.IO.File.Exists(ask) ? System.IO.File.ReadAllText(ask).Trim() : null;
+                if (!string.IsNullOrEmpty(dump) && __result != null)
+                {
+                    var ids = new List<ushort>(__result); ids.Sort();
+                    var lines = new List<string> { "game " + game };
+                    foreach (ushort id in ids) lines.Add(id.ToString());
+                    System.IO.File.WriteAllLines(dump, lines);
+                    Plugin.L.LogInfo("Winter Walk: wrote this lobby's " + ids.Count + " game network ids to " + dump);
+                }
+                if (shipped == null || __result == null) return;
+                if (shippedFor != game)
+                {
+                    Tickets = "the list is for game " + shippedFor + ", this is " + game + ": not used";
+                    Plugin.L.LogWarning("Winter Walk: WinterIsle.tickets is for game " + shippedFor + " and this is " + game + ": the SDK numbers its parts by what this PC has loaded, which may differ from the host's");
+                    return;
+                }
+                int here = __result.Count, strange = 0;
+                foreach (ushort id in __result) if (!shipped.Contains(id)) strange++;
+                __result = new HashSet<ushort>(shipped);
+                Tickets = "the SDK passes over the list's " + shipped.Count + " ids (this PC has " + here + " loaded, " + strange + " of them not in the list)";
+                if (strange > 0) Plugin.L.LogWarning("Winter Walk: " + Tickets + ": the list is incomplete, and a puzzle part numbered with one of those will not sync on this PC");
+                else Plugin.L.LogInfo("Winter Walk: " + Tickets + ": every PC numbers the puzzles' parts alike");
+            }
+            catch (Exception e) { Plugin.L.LogWarning("Winter Walk: the network id list was not applied: " + e.GetType().Name + ": " + e.Message); }
         }
 
         // ---- the model every custom item is copied from ----

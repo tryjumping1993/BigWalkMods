@@ -141,6 +141,8 @@ namespace WinterWalk
             float f = (float)((now - k.t0) / k.dur);
             return Vector2.Lerp(k.a, k.b, f < 0f ? 0f : f > 1f ? 1f : f);
         }
+        // seconds the breath takes from the mouth to where it lands
+        static double KFlight(Vector3 mouth, Vector3 strike) => (strike - mouth).magnitude / 62.0;
         static Vector3 KSweep(Kaiju k, double now)
         {
             float u = Mathf.Clamp01((float)((now - k.fireAt) / KBurn)) * 2f - 1f;
@@ -316,9 +318,8 @@ namespace WinterWalk
             for (int i = k.burns.Count - 1; i >= 0; i--) if (now - k.burns[i].t > Dresser.RegrowSeconds) k.burns.RemoveAt(i);
             foreach (float u in new[] { -0.66f, 0f, 0.66f })
             {
-                var burnt = new KBurnt { t = k.fireAt + 0.3 + KBurn * (u + 1f) * 0.5f * 0.8f, x = target.x + k.sweep.x * u, z = target.z + k.sweep.y * u, r = KBurnRadius };
-                k.burns.Add(burnt);
-                foreach (Dino d in dinos) if (d.root.gameObject.activeSelf && (d.pos - new Vector2(burnt.x, burnt.z)).magnitude < KBurnRadius + 2f) Knock(d, now);
+                var burnt = new KBurnt { t = k.fireAt + 0.1 + Math.Sqrt((target.x - pos.x) * (target.x - pos.x) + (target.z - pos.y) * (target.z - pos.y) + 900.0) / 62.0 + KBurn * (u + 1f) * 0.5f * 0.8f, x = target.x + k.sweep.x * u, z = target.z + k.sweep.y * u, r = KBurnRadius };
+                k.burns.Add(burnt);      // (dinosaurs there are knocked out when the fire reaches the place: KnockBurnt)
             }
             while (k.burns.Count > 36) k.burns.RemoveAt(0);
             MonsterLast = "the monster breathes fire at " + target;
@@ -326,8 +327,23 @@ namespace WinterWalk
             return true;
         }
 
+        // Host: a dinosaur is knocked out when the fire reaches where it stands. Until 2026-12-08 every dinosaur along
+        // the sweep fell the moment the breath was planned, the 2.4 s of drawing breath before any flame.
+        readonly HashSet<double> kKnocked = new HashSet<double>();
+        void KnockBurnt(Kaiju k, double now)
+        {
+            if (kKnocked.Count > 200) kKnocked.Clear();
+            for (int i = 0; i < k.burns.Count; i++)
+            {
+                KBurnt burnt = k.burns[i];
+                if (now < burnt.t || now > burnt.t + 3.0 || !kKnocked.Add(burnt.t)) continue;
+                foreach (Dino d in dinos) if (d.root.gameObject.activeSelf && (d.pos - new Vector2(burnt.x, burnt.z)).magnitude < KBurnRadius + 2f) Knock(d, now);
+            }
+        }
+
         void MonsterHost(Kaiju k, double now, float dt)
         {
+            KnockBurnt(k, now);
             bool allowed = !MonsterOff && (Plugin.MonsterOn == null || Plugin.MonsterOn.Value);
             if (!kHostInit)
             {
@@ -582,10 +598,13 @@ namespace WinterWalk
             {
                 Vector3 strike = KSweep(k, now);
                 MonsterFire.Breath(mouth, strike, dt);
-                MonsterFire.Ground(strike, 7f, dt);
+                // (the flames land, and catch, only once the jet has flown there: 62 m/s over as much as 95 m. Until
+                // 2026-12-08 the ground burned and players were caught from the breath's first moment)
+                bool landed = now >= k.fireAt + KFlight(mouth, strike);
+                if (landed) MonsterFire.Ground(strike, 7f, dt);
                 float flicker = 1f + 0.12f * Mathf.Sin(t * 13f) * Mathf.Sin(t * 7f);      // (0.25 at 31 and 17: the snow for 60 m round flashed)
                 kLightMouth.transform.position = mouth; kLightMouth.range = 55f; kLightMouth.intensity = 7f * flicker; kLightMouth.enabled = true;
-                kLightStrike.transform.position = strike + Vector3.up * 4f; kLightStrike.range = 60f; kLightStrike.intensity = 9f * flicker; kLightStrike.enabled = true;
+                kLightStrike.transform.position = strike + Vector3.up * 4f; kLightStrike.range = 60f; kLightStrike.intensity = 9f * flicker; kLightStrike.enabled = landed;
             }
             else if (kLightMouth.enabled || kLightStrike.enabled) { kLightMouth.enabled = false; kLightStrike.enabled = false; }
 
@@ -641,9 +660,9 @@ namespace WinterWalk
                 try { ghost = me.playerNetworking != null && me.playerNetworking.isGhost; } catch (Exception) { }
                 if (!ghost && !PlaneDriver.Flying)
                 {
-                    if (firing && now >= k.fireAt + 0.35 && !MineDriver.Sheltered)
+                    Vector3 strike = firing ? KSweep(k, now) : Vector3.zero;
+                    if (firing && now >= k.fireAt + KFlight(k.head.TransformPoint(new Vector3(0f, -0.5f, 7.2f)), strike) + 0.15 && !MineDriver.Sheltered)
                     {
-                        Vector3 strike = KSweep(k, now);
                         float dx = mp.x - strike.x, dz = mp.z - strike.z;
                         if (dx * dx + dz * dz < KFireReach * KFireReach && Mathf.Abs(mp.y - strike.y) < 14f) CaughtByMonster(me, "fire");
                     }

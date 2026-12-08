@@ -1,8 +1,8 @@
 // Blind Sculptor (puzzle 15, blind mask): the Snow Sculptor's Court. A blindfold game for a group, in the open, with
 // no clock.
 //
-// A walled court holds a snow plinth with a five-slot peg board (the "sculpture") and twelve picture tiles lying in
-// four sloped racks. Starting the puzzle deals the commission: five of the twelve pictures, in order, on a split-flap
+// A walled court holds a snow plinth with a five-slot peg board (the "sculpture") and nine picture tiles lying in
+// four sloped racks. Starting the puzzle deals the commission: five of the nine pictures, in order, on a split-flap
 // Display on the board at the watchtower's south rail. Two copies of it hang outside the court: on the south wall
 // between the turnstiles, and on a board at the north end of the guides' step.
 //   - The sculptor puts on a blindfold and goes in through the blind turnstile. The court is for the blindfolded
@@ -17,8 +17,8 @@
 // blindfold. Nobody is shut in and nothing muffles a voice: the court's east side is a railing of bars, not glass.
 // (Before the user's rules of 2026-11-24: tiles in invisible ink that only the tower's ink telescope showed, the
 // commission hidden in a kiosk, an eight-minute clock, and two wrong checks stopped the puzzle and dealt again.)
-// The picture set is the Peg set (index 1, the game's set B), reserved for this puzzle island-wide: the board
-// matches tiles by picture only, so no other island puzzle may use Peg tiles.
+// The picture set is Emotes (the game's set D). The board matches tiles by picture only, and Glass Booth is the
+// one other puzzle with Emotes tiles.
 //
 // Local coordinates: x right, z forward (+z north at yaw 0). Court parts stand on the level pad (onGround: false,
 // measured from the root's level, pad top at Floor); the tower stands on the ground under its centre.
@@ -47,7 +47,10 @@ public sealed class BlindSculptorPuzzle : PuzzleDef
     // Racks: centre (x, z) and the Peg image in each bay (z - 0.65, z, z + 0.65)
     static readonly Vector2[] RackAt = { new Vector2(-4.6f, 6.4f), new Vector2(1.2f, 6.5f), new Vector2(-4.6f, -1.9f), new Vector2(3.8f, 3.0f) };
     static readonly string[] RackName = { "North-West", "North", "South-West", "East" };
-    static readonly int[][] RackTiles = { new[] { 1, 7, 4 }, new[] { 10, 2, 8 }, new[] { 5, 11, 3 }, new[] { 12, 6, 9 } };
+    // (nine tiles: the game's picture sets have nine pictures each. Until 2026-12-08 there were twelve from the "Peg"
+    // set, which has one picture, a disc: the racks held blank tiles and the commission showed one disc and four
+    // empty flaps, for the host too)
+    static readonly int[][] RackTiles = { new[] { 1, 7, 4 }, new[] { 2, 8 }, new[] { 5, 3 }, new[] { 6, 9 } };
 
     // Rack profile (x relative to the rack's centre; heights above the pad): the face slopes 55 degrees, rising west
     const float RackHalfX = 0.35f, RackHalfZ = 1.0f;
@@ -166,18 +169,18 @@ public sealed class BlindSculptorPuzzle : PuzzleDef
         b.Part("Switch Start", 0.0f, -3.775f, Floor + 1.25f, 0f, false).Named("Inside Stop Switch");
         b.Part("Live Light", 0.35f, -3.82f, Floor + 1.42f, 0f, false).Named("Inside Live Light");
 
-        // ---- the twelve tiles, lying face up the slope in their bays (face east and 35 degrees up), their pictures
+        // ---- the nine tiles, lying face up the slope in their bays (face east and 35 degrees up), their pictures
         //      plain to everyone ----
         Vector2 n = new Vector2(Mathf.Cos(35f * Mathf.Deg2Rad), Mathf.Sin(35f * Mathf.Deg2Rad));      // face normal: (east, up)
         float midX = (SlopeLowX + SlopeHighX) / 2f, midH = (SlopeLowH + SlopeHighH) / 2f;
         for (int r = 0; r < RackAt.Length; r++)
-            for (int bay = 0; bay < 3; bay++)
+            for (int bay = 0; bay < RackTiles[r].Length; bay++)
             {
                 int image = RackTiles[r][bay];
-                float x = RackAt[r].x + midX + n.x * 0.25f, z = RackAt[r].y + (bay - 1) * 0.65f, h = midH + n.y * 0.25f;      // its back (0.24 m deep) clear of the slope
+                float x = RackAt[r].x + midX + n.x * 0.25f, z = RackAt[r].y + (RackTiles[r].Length == 2 ? bay * 2 - 1 : bay - 1) * 0.65f, h = midH + n.y * 0.25f;      // its back (0.24 m deep) clear of the slope
                 Piece tile = b.Part("Peg Tile", x, z, Floor + h, 90f, false).Named("Tile " + image + " (" + RackName[r] + ")");
                 tile.Transform.rotation = b.Root.transform.rotation * Quaternion.Euler(-35f, 90f, 0f);
-                tile.Set("PuzzlePegTile", "imageSet", 1)      // Peg (the game's set B): reserved for this puzzle on the island
+                tile.Set("PuzzlePegTile", "imageSet", 2)      // Emotes (the enum's index; the game's set D): only Glass Booth, far off, shares it
                     .Set("PuzzlePegTile", "image", image);
             }
 

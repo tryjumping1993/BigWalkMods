@@ -1534,7 +1534,30 @@ fix (needs a second hosting in one game session and five gourds), anything with 
 - **The fire's lights are calmer**: the bonfires' real light glides between fires and flickers 12 % (it jumped to the
   nearest fire each frame and flickered 35 %), the breath's 12 % at 13 and 7 rad/s (25 % at 31 and 17). A guess at
   "flickering at night"; ask for an F8 mark while it flickers if it is still seen.
-- `press?action=stickLookY&value=1` looked down in these tests and -1 up (the notes above say the reverse).
+- **Only the host saw the puzzles' lamps** (and displays, doors, telescopes: anything of the SDK's that syncs by
+  network id). The SDK numbers its parts from 1000 up passing over the ids the game's own objects hold on that PC
+  (`Tickets.CollectVanilla`, once a game start), and those differ by lobby size (6,591 ids in a lobby of two, 6,612 of
+  three, 6,591 other ones of four; 6,753 together), so numbers inside a puzzle slipped between PCs. Winter Walk now
+  ships `winterwalk\WinterIsle.tickets` (copied beside the plugin by its build), the union for one game build, and a
+  postfix in `SdkSpeedups.cs` gives the SDK that list instead (`SdkSpeedups.Tickets` says what it did; with another
+  game build it is not used and the log warns). **After a game update run `tools	ickets.ps1`** (hosts at 2, 3 and 4
+  players, four minutes, game closed) and release. The SDK's summary line ("network ids 1000-X, N skipped") still
+  differs between lobby sizes, since other parts get built; in one lobby it must be the same on every PC.
+- **Blind Sculptor showed no commission**, for the host too: its tiles were twelve pictures of the "Peg" set, which has
+  one picture (a disc). Now nine tiles of Emotes (`imageSet` 2 by the enum's index; the game's sets have nine pictures:
+  a Display says "image 10 does not exist (valid: 0 to 9)"). Look at a dealt Display in the game after changing tiles.
+- **Blindfolds come back to their hooks** (`DiscGolf.cs`, `blind`): one lying loose over 2 m from its hook for
+  `BlindRest` 12 s with nobody within `BlindNobody` 3 m is laid back by the host; all four blind puzzles. Before, all of
+  a puzzle's masks could end inside its blind-only ground, where nobody without one may go.
+- **Telescopes** (`winterwalk\Telescopes.cs`): the SDK's copy kept the game's 60x zoom (a 3 degree view turning 2
+  degrees a second), its head lock and the original's aim (11 degrees aside, 9 up: sky). Ours: `Zoom` 0.2 (12 degree
+  view, 8 degrees a second), head free (measured: all round, 37 down to 59 up), opening the way the part faces.
+  `tools`-less test: aim at "PillarCastableTarget", `press?action=use`, read `Camera.main.transform.eulerAngles`.
+- **The monster's fire hurts when it arrives**: dinosaurs were knocked out when the breath was planned (2.4 s before
+  any flame) and players caught 0.35 s into it wherever the aim was; now both wait for the jet's flight (`KFlight`, 62
+  m/s) and each burn's own time (`KnockBurnt`). Not filmed yet.
+- **When Steam will not launch** (again on 2026-12-07 night): the direct start in "Things that are easy to get wrong"
+  works; the game then says it is offline.
 
 ## Known open problems
 

@@ -46,6 +46,7 @@ namespace WinterWalk
         public static float Stability = -0.012f;    // the air's twist at no angle (more negative: turns right more when fast)
         public static float Fade = 0.20f;           // and how it grows with the angle (more: fades left harder when slow)
         public static float RestSeconds = 30f, NobodyWithin = 30f;
+        public static float BlindRest = 12f, BlindNobody = 3f;      // a blindfold lying loose: this long, nobody this near
         // for tests (host): TestThrow m/s launches disc 1 from over the rack towards the first basket's place,
         // TestPitch degrees up, TestBank degrees (right positive), TestYaw degrees right of that line
         public static float TestThrow, TestPitch = 8f, TestBank, TestYaw;
@@ -57,6 +58,7 @@ namespace WinterWalk
         {
             public BigPuzzleSDK.PuzzleItem item; public Prop prop; public Rigidbody rb; public string name; public Vector3 home;
             public BigPuzzleSDK.PuzzleVanillaItem vitem;      // (Island Gear's tools: the game's own items, not the SDK's Items)
+            public bool blind;               // a blind puzzle's blindfold: back by its hook sooner, whoever is about
             public bool flies = true;        // a disc; false for skis, boards, jetpacks and tools, which only come back to their place
             public int mode;                 // 0 lying, 1 held, 2 just let go, 3 flying
             public float since, turn, lastYaw; public bool yawKnown;
@@ -111,16 +113,20 @@ namespace WinterWalk
                 else if (disc) discs.Add(new Disc { item = item, prop = prop, rb = prop.rb, name = n, home = item.transform.position });
                 else baskets.Add(new Basket { prop = prop, rb = prop.rb, name = n, at = V(item.transform.position) });
             }
-            int tools = 0;
+            int tools = 0, blindfolds = 0;
             foreach (BigPuzzleSDK.PuzzleVanillaItem item in FindObjectsOfType<BigPuzzleSDK.PuzzleVanillaItem>())
             {
                 if (item == null) continue;
                 string n = item.gameObject.name;
-                if (!StationTool(n)) continue;
+                // (a blind puzzle's blindfolds, hung on hooks outside its blind-only ground by IsleKit.BlindfoldHook: one
+                // taken off or dropped inside lay where nobody without one may go, and with all of them inside the
+                // puzzle was dead: players, 2026-12-07)
+                bool blind = n == "Blindfold";
+                if (!StationTool(n) && !blind) continue;
                 Prop prop = PropOf(item);
                 if (prop == null || prop.rb == null) continue;
-                discs.Add(new Disc { vitem = item, prop = prop, rb = prop.rb, name = n, home = item.transform.position, flies = false });
-                tools++;
+                discs.Add(new Disc { vitem = item, prop = prop, rb = prop.rb, name = blind ? "Blindfold (" + item.transform.root.name + ")" : n, home = item.transform.position, flies = false, blind = blind });
+                if (blind) blindfolds++; else tools++;
             }
             if (discs.Count == 0) return;
             discs.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
@@ -130,7 +136,7 @@ namespace WinterWalk
             foreach (Disc d in discs) if (d.flies) { rack += V(d.home); real++; }
             if (real > 0) rack /= real;
             firstBasket = baskets.Count > 0 ? baskets[0].at : rack + new N3(0f, 0f, 10f);
-            Plugin.L.LogInfo("Winter Walk: disc golf: " + real + " discs, " + baskets.Count + " baskets; " + (discs.Count - real - tools) + " gear items and " + tools + " station tools come back to their places");
+            Plugin.L.LogInfo("Winter Walk: disc golf: " + real + " discs, " + baskets.Count + " baskets; " + (discs.Count - real - tools - blindfolds) + " gear items and " + tools + " station tools come back to their places; " + blindfolds + " blindfolds come back to their hooks");
         }
 
         // ---- baskets stand up ----
@@ -365,6 +371,7 @@ namespace WinterWalk
                 if (d.restSince < 0f) d.restSince = now;
                 float nearest = float.MaxValue;
                 foreach (N3 p in players) nearest = Math.Min(nearest, (p - at).Length());
+                if (d.blind) { if (now - d.restSince > BlindRest && nearest > BlindNobody) Home(d, "lay " + BlindRest.ToString("0") + " s off its hook with nobody beside it"); continue; }
                 if (now - d.restSince > RestSeconds && nearest > NobodyWithin) { Home(d, "lay " + RestSeconds.ToString("0") + " s with nobody near"); if (d.flies) onRack++; continue; }
                 if (d.flies && now - d.restSince > 3f && nearest > furthestBy) { furthestBy = nearest; furthest = d; }
             }

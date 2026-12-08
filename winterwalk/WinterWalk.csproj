@@ -31,4 +31,7 @@
     </Reference>
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="WinterIsle.tickets" Condition="Exists('WinterIsle.tickets')" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
