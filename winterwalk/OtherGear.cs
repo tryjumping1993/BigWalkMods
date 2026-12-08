@@ -66,9 +66,33 @@ namespace WinterWalk
                 var groups = prop.propGroups;
                 if (groups == null) return false;
                 if (!groups.Contains(PropGroup.Backpack)) groups.Add(PropGroup.Backpack);
+                // (and the belt's slot, the holster pocket, where it goes first, so the back stays free for a backpack)
+                if (!groups.Contains(PropGroup.WearHolster)) groups.Add(PropGroup.WearHolster);
                 return true;
             }
             catch (Exception e) { Plugin.L.LogWarning("Winter Walk: gear: could not let a jetpack onto backs: " + e.GetType().Name + ": " + e.Message); return false; }
+        }
+
+        // How much further out a jetpack is drawn on this player's back: with a backpack on as well (the jetpack is then
+        // in the belt's slot), it sits behind the pack rather than inside it. Asked every frame, looked up twice a second.
+        public static float OverPack = 0.22f;
+        static readonly Dictionary<IntPtr, (float until, float extra)> packs = new Dictionary<IntPtr, (float, float)>();
+        internal static float PackExtra(PlayerCharacter pc)
+        {
+            if (pc == null) return 0f;
+            float now = Time.unscaledTime;
+            if (packs.TryGetValue(pc.Pointer, out var known) && now < known.until) return known.extra;
+            float extra = 0f;
+            try
+            {
+                PropHome back = pc.registry != null ? pc.registry.backpackPocket : null;
+                Prop there = back != null ? back.pinnedProp : null;
+                if (there != null && Kind(there) != 3) extra = OverPack;
+            }
+            catch (Exception) { }
+            if (packs.Count > 64) packs.Clear();
+            packs[pc.Pointer] = (now + 0.5f, extra);
+            return extra;
         }
 
         // The kind of gear this prop is (0 none)
@@ -327,7 +351,7 @@ namespace WinterWalk
                         if (forward.sqrMagnitude < 1e-4f) forward = Vector3.forward;
                         forward.Normalize();
                         Vector3 centre = w.anchor != null ? w.anchor.position : p + Vector3.up * -0.5f;
-                        w.model.transform.position = centre - forward * JetpackDriver.Back + Vector3.up * JetpackDriver.Up;
+                        w.model.transform.position = centre - forward * (JetpackDriver.Back + GearItems.PackExtra(w.pc)) + Vector3.up * JetpackDriver.Up;
                         w.model.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
                         w.model.transform.localScale = Vector3.one * JetpackDriver.Scale;
                         bool burn = w.vel.y > FlameRise || (w.accelSince >= 0f && now - w.accelSince > FlameHold);

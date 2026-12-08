@@ -41,7 +41,7 @@ namespace WinterWalk
         // direction)"): two and a half seconds to reach a speed that crossed the island in four minutes. With the stick
         // pulled back the push goes against the flight (Brake), down to a hover, so the speed can still be put down
         // on a spot.
-        public static float Push = 16f, MaxAcross = 24f, Brake = 20f;
+        public static float Push = 16f, MaxAcross = 24f, Brake = 20f, Coast = 6f;
         const float MaxRise = 8f;
         public static float TestStick;          // for testing without a controller: the stick's forward (1) or back (-1)
         public static float Speed;              // metres a second over the ground, at the last step (for tests)
@@ -94,6 +94,7 @@ namespace WinterWalk
         // of their hands, which had to be picked up again (the user: they "shouldn't need to recharge"). While a
         // jetpack is worn, falls are ignored (PlayerFaller.ignoreFalling), and given back as they were when it is off.
         bool fallOff, savedIgnoreFalling;
+        PlayerCharacter wearer;
 
         // Calm Air boxes: per box its centre and three half-axis vectors (rotation times half the scale), as floats
         readonly System.Collections.Generic.List<Transform> calm = new System.Collections.Generic.List<Transform>();
@@ -256,15 +257,27 @@ namespace WinterWalk
             backTries++;
             try
             {
-                PropHome back = pc.registry != null ? pc.registry.backpackPocket : null;
-                if (back == null) { BackState = "no back pocket"; return; }
-                Prop there = back.pinnedProp;
-                if (there != null) { BackState = "the back is taken (" + there.gameObject.name + "): the jetpack stays in the hand"; if (backTries == 1) Diag.Event("jetpack: " + BackState); backTries = 3; return; }
+                // The jetpack goes into the belt's slot (the holster pocket) if that is free, so the back pocket stays
+                // free for a backpack (the user, 2026-12-08: "make it possible to have the jetpack and a backpack on at
+                // the same time"); with a belt on it takes the back pocket as before, and with both taken it stays in
+                // the hand. Wherever the item is, the model is drawn on the back.
                 GearItems.LetOnBack(jetpack);
-                if (!back.IsSafeToPlace(jetpack)) { BackState = "the back pocket will not take it"; Diag.Event("jetpack: " + BackState + " (try " + backTries + ")"); return; }
-                pc.actions.ActionPlaceInHome(jetpack, back);
-                BackState = "put on the back";
-                Diag.Event("jetpack: onto the back (try " + backTries + ")");
+                PlayerRegistry reg = pc.registry;
+                if (reg == null) { BackState = "no pockets"; return; }
+                string taken = "";
+                foreach (var (name, home) in new[] { ("the belt's slot", reg.holsterPocket), ("the back", reg.backpackPocket) })
+                {
+                    if (home == null) continue;
+                    Prop there = home.pinnedProp;
+                    if (there != null) { taken += (taken == "" ? "" : ", ") + name + " holds " + there.gameObject.name; continue; }
+                    if (!home.IsSafeToPlace(jetpack)) { taken += (taken == "" ? "" : ", ") + name + " will not take it"; continue; }
+                    pc.actions.ActionPlaceInHome(jetpack, home);
+                    BackState = "put in " + name;
+                    Diag.Event("jetpack: into " + name + " (try " + backTries + ")");
+                    return;
+                }
+                BackState = "no pocket free (" + taken + "): the jetpack stays in the hand";
+                if (backTries == 1) Diag.Event("jetpack: " + BackState);
             }
             catch (Exception e) { BackState = "onto the back failed: " + e.GetType().Name + ": " + e.Message; Plugin.L.LogWarning("Winter Walk: jetpack: " + BackState); }
         }
@@ -410,7 +423,8 @@ namespace WinterWalk
                 if (forward.sqrMagnitude < 1e-4f) forward = Vector3.forward;
                 forward.Normalize();
                 Vector3 centre = anchor != null ? anchor.position : player.position + Vector3.up * -0.5f;
-                worn.transform.position = centre - forward * Back + Vector3.up * Up;
+                if (wearer == null || wearer.transform != player) wearer = player.GetComponent<PlayerCharacter>();
+                worn.transform.position = centre - forward * (Back + GearItems.PackExtra(wearer)) + Vector3.up * Up;
                 worn.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
             }
             catch (Exception) { }
@@ -478,9 +492,10 @@ namespace WinterWalk
                 if (grounded && !TestFire) { armed = false; firing = false; }
                 else if (!held) armed = true;      // let go after the jump (or walked off an edge): the next press fires
                 firing = (armed || TestFire) && held;      // (no fuel: it never runs out)
-                KeepCalm();
-                InCalmAir = calmBox.Length > 0 && Calm(p);
-                if (InCalmAir) firing = false;             // Calm Air: no thrust over a puzzle (TestFire included)
+                // (Calm Air is gone: the user, 2026-12-08, "remove the calm skies regions". Until then a jetpack did not
+                // fire inside a puzzle's "Calm Air ..." box and kept only a sprint's speed there. The packs still carry
+                // the boxes; nothing reads them.)
+                InCalmAir = false;
                 if (flame != null && flame.activeSelf != firing) flame.SetActive(firing);
                 wasHeld = held;
                 PlayerCharacter pc = me.GetComponent<PlayerCharacter>();
@@ -515,7 +530,6 @@ namespace WinterWalk
                 // stopped by something (a wall, a trunk, a cliff): the flight has the speed that is left, not a push kept
                 // up against the wall for when the flier turns away
                 if (speed > 4f && went >= 0f && went < speed * 0.5f) { flight = wentBy; speed = went; changed = true; }
-                if (InCalmAir && speed > CalmDrift) { flight *= CalmDrift / speed; speed = CalmDrift; changed = true; }
                 if (firing)
                 {
                     Camera cam = Camera.main;
@@ -528,10 +542,18 @@ namespace WinterWalk
                         float less = Mathf.Min(speed, Brake * -stick * dt);
                         if (speed > 1e-3f) flight -= flight * (less / speed);
                     }
-                    else if (look.sqrMagnitude > 1e-4f)
+                    else if (stick > 0.3f && look.sqrMagnitude > 1e-4f)
                     {
-                        flight += look.normalized * (Push * dt);
+                        // stick forward: pushed the way the camera looks. (Until 2026-12-08 firing alone pushed, stick
+                        // or no stick: the user, "easier to control by not making them propel you forward automatically")
+                        flight += look.normalized * (Push * stick * dt);
                         if (flight.magnitude > MaxAcross) flight = flight.normalized * MaxAcross;
+                    }
+                    else
+                    {
+                        // stick let go: the flight slows to a hover, so holding jump alone goes straight up and hangs
+                        float less = Mathf.Min(speed, Coast * dt);
+                        if (speed > 1e-3f) flight -= flight * (less / speed);
                     }
                     changed = true;
                 }
