@@ -27,6 +27,8 @@ namespace WinterWalk
         public static float TestPush;          // for testing: the stick (1 forward)
         public static float TestWeave;         // for testing: carve turns, this many degrees either side of the fall line, one each way in TestWeavePeriod seconds
         public static float TestWeavePeriod = 3.4f;
+        public static float TestToX, TestToZ;  // for testing: steer towards this point (0, 0: off)
+        public static bool TestJump;           // for testing: as if jump were pressed this step
         public static float TestHop;           // for testing landings: the skier is thrown up at this many m/s, once
         float hopUntil;
 
@@ -62,6 +64,51 @@ namespace WinterWalk
             return kind;
         }
         float airSince;
+        public static float LooseStop = 1.5f, LooseDrag = 0.3f, JumpSpeed = 4.5f, Slip = 0.25f;      // off the sheet: walk again below this speed; its drag; a jump's speed up
+        bool wasJump, lastPlaceKnown; Vector3 lastPlace; int blocked;
+        // for tests: a map of where the sheet is (set TestMap; written to Z:\Temp\claude\BigWalkMods\sheet.txt: one row a
+        // 10 m of z from -1750 to -1050, one character a 10 m of x from -1850 to -850, '#' sheet, '.' none)
+        public static bool TestMap;
+        static void WriteMap()
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int z = -1750; z <= -1050; z += 10)
+            {
+                for (int x = -1850; x <= -850; x += 10)
+                {
+                    bool sheet = false;
+                    foreach (RaycastHit hit in Physics.RaycastAll(new Vector3(x, 700f, z), Vector3.down, 720f, ~0, QueryTriggerInteraction.Ignore))
+                        if (hit.collider != null && hit.collider.name == "Piste Sheet") { sheet = true; break; }
+                    sb.Append(sheet ? '#' : '.');
+                }
+                sb.Append((char)10);
+            }
+            System.IO.File.WriteAllText(@"Z:\Temp\claude\BigWalkMods\sheet.txt", sb.ToString());
+        }
+        int jumpAction = -2;
+        bool JumpHeld()
+        {
+            if (TestJump) { TestJump = false; return true; }
+            try
+            {
+                if (jumpAction == -2)
+                {
+                    jumpAction = -1;
+                    for (int id = 0; id < 256 && jumpAction < 0; id++)
+                    {
+                        Rewired.InputAction a = Rewired.ReInput.mapping.GetAction(id);
+                        if (a != null && a.name != null && a.name.ToLowerInvariant().Contains("jump")) jumpAction = a.id;
+                    }
+                }
+                if (jumpAction >= 0)
+                {
+                    Rewired.Player player = Rewired.ReInput.players.GetPlayer(0);
+                    if (player != null) return player.GetButton(jumpAction);
+                }
+            }
+            catch (Exception) { jumpAction = -1; }
+            try { return Input.GetKey(KeyCode.Space); } catch (Exception) { return false; }
+        }
 
         // (Walking up to a rack put gear on until 2026-11-29; the user: "walk-up pickup should also be removed for skis
         // and jetpacks". The racks are stands of skis and boards to pick up now, as the summit's always was.)
@@ -116,6 +163,7 @@ namespace WinterWalk
                     else if (fromItem) { fromItem = false; Gear = 0; Diag.Event("ski gear: put down"); }
                 }
                 if (fromItem) offPisteSince = -1f;
+                if (TestMap) { TestMap = false; WriteMap(); }
                 Wear(t);
                 if (Gear == 0 || PlaneDriver.Flying) { Driven.Give("ski"); State = Gear == 0 ? "no gear" : "in a plane"; wasOn = false; airborne = false; return; }
 
@@ -123,12 +171,30 @@ namespace WinterWalk
                 bool on = false;
                 Vector3 normal = Vector3.up;
                 float gap = 0f, nearest = float.MaxValue;
+                bool ground = false; Vector3 groundNormal = Vector3.up; float groundAt = float.MaxValue;
                 foreach (RaycastHit hit in Physics.RaycastAll(p + Vector3.up * 0.5f, Vector3.down, 14f, ~0, QueryTriggerInteraction.Ignore))
                 {
-                    if (hit.collider == null || hit.collider.name != "Piste Sheet" || hit.distance >= nearest) continue;
-                    nearest = hit.distance; on = true; normal = hit.normal; gap = hit.distance - 0.5f - BodyHeight;
+                    if (hit.collider == null) continue;
+                    string hitName = hit.collider.name;
+                    if (hitName == "Piste Sheet") { if (hit.distance < nearest) { nearest = hit.distance; on = true; normal = hit.normal; gap = hit.distance - 0.5f - BodyHeight; } }
+                    else if (hitName.StartsWith("Island ", StringComparison.Ordinal) && hit.distance < groundAt) { groundAt = hit.distance; ground = true; groundNormal = hit.normal; }
                 }
                 if (on && gap > 2.7f && !wasOn && !airborne) on = false;      // (a sheet far below someone walking: not riding)
+                // Off the sheet with speed in hand (a run's flat foot, a gap between sheets, a landing beside the run):
+                // the rider glides on over the island's own snow, slowing in the loose snow, until they are down to
+                // LooseStop; only then do they walk. Until 2026-12-08 the sheet's edge stopped a rider dead (the user:
+                // "not come to an immediate stop when they hit a flat region"). Nobody starts sliding off a piste: only
+                // speed brought from one carries on.
+                bool loose = false;
+                if (!on && ground && (airborne || (wasOn && velocity.magnitude > LooseStop)))
+                { on = true; loose = true; normal = groundNormal; gap = groundAt - 0.5f - BodyHeight; }
+                // a jetpack fired in the air takes over
+                if (JetpackDriver.Firing && (airborne || wasOn)) { Driven.Give("ski"); airborne = false; wasOn = false; State = "jetpack"; return; }
+                // jump: off the snow with all the speed there is (the user, 2026-12-08: "jump on the skis and snowboard
+                // while maintaining momentum"); the air phase below is the one a kicker's lip gives
+                bool jump = JumpHeld();
+                if (jump && !wasJump && on && wasOn && !airborne && gap < 0.4f) { velocity += Vector3.up * JumpSpeed; airborne = true; airSince = Time.unscaledTime; hopUntil = Time.time + 0.2f; Diag.Event("ski: jumped at " + velocity.magnitude.ToString("0.0") + " m/s"); }
+                wasJump = jump;
                 // In the air: off a kicker's lip (or a roller taken fast) the snow falls away below. Keep the speed, let
                 // gravity have it, until the snow comes back up to meet them (or four seconds pass)
                 if (TestHop > 0f && on && wasOn && !airborne) { velocity += Vector3.up * TestHop; TestHop = 0f; airborne = true; airSince = Time.unscaledTime; hopUntil = Time.time + 0.2f; }
@@ -144,7 +210,7 @@ namespace WinterWalk
                     State = (Gear == 2 ? "boarding" : "skiing") + ": in the air";
                     return;
                 }
-                if (airborne) { airborne = false; if (on) velocity = Vector3.ProjectOnPlane(velocity, normal) * 0.9f; }      // landed
+                if (airborne) { airborne = false; if (on) velocity = Vector3.ProjectOnPlane(velocity, normal) * 0.97f; }      // landed (0.9 until 2026-12-08)
                 if (!on)
                 {
                     Driven.Give("ski");      // off the piste the player walks as ever
@@ -154,7 +220,7 @@ namespace WinterWalk
                     else if (Time.unscaledTime - offPisteSince > OffPisteSeconds)      // (gear set by a test, not held)
                     { Gear = 0; State = "gear off: left the piste"; Diag.Event("ski gear (set by a test) came off after " + OffPisteSeconds + " s off the piste"); }
                     else State = "off the piste (gear " + Gear + ", " + (OffPisteSeconds - (Time.unscaledTime - offPisteSince)).ToString("0") + " s left)";
-                    wasOn = false;
+                    wasOn = false; lastPlaceKnown = false;
                     Speed = 0f;
                     return;
                 }
@@ -172,13 +238,25 @@ namespace WinterWalk
                 float dt = Time.fixedDeltaTime;
                 Vector3 fall = Vector3.ProjectOnPlane(Vector3.down, normal);      // down the slope, its length the sine of the slope
                 velocity = Vector3.ProjectOnPlane(velocity, normal);
-                velocity += fall * (9.81f * dt);
                 // steer: turn what speed there is towards where the player looks, along the slope
                 Camera cam = Camera.main;
                 Vector3 look = cam != null && !Straight ? Vector3.ProjectOnPlane(cam.transform.forward, normal) : fall;
+                // (for tests: towards a point, as a player looking down the run does)
+                if (TestToX != 0f || TestToZ != 0f) { Vector3 to = new Vector3(TestToX - p.x, 0f, TestToZ - p.z); if (to.sqrMagnitude > 1f) look = Vector3.ProjectOnPlane(to, normal); }
                 if (TestWeave > 0f) look = Quaternion.AngleAxis((float)Math.Sin(Time.time * 6.2832f / TestWeavePeriod) * TestWeave, normal) * fall;
                 bool haveLook = look.sqrMagnitude > 1e-4f;
                 if (haveLook) look.Normalize();
+                // Gravity: skis and boards run along their length and their edges hold them across the slope, so the
+                // slope pulls a rider along the way they point (the way they look), with only a little slip straight
+                // down the fall line. Until 2026-12-08 the whole pull was down the fall line whatever way the rider
+                // faced: where a run crosses the slope (the middle run below its first 90 m lies 20 degrees off the
+                // fall line) it dragged every rider off the run's lower edge and into the firs beside it.
+                {
+                    Vector3 heading = velocity.sqrMagnitude > 1f ? velocity.normalized : haveLook ? look : fall.normalized;
+                    Vector3 along = haveLook ? Vector3.Slerp(heading, look, 0.5f).normalized : heading;
+                    float pull = Vector3.Dot(fall, along);
+                    velocity += along * (pull * (1f - Slip) * 9.81f * dt) + fall * (Slip * 9.81f * dt);
+                }
                 // poling: with the mover off the stick walks nobody, so on the flat (a run's foot, a cat track) a skier
                 // stood where they stopped. The stick pushed forward now poles them along the way they look.
                 float stick = TestPush != 0f ? TestPush : PlaneDriver.Stick();
@@ -197,7 +275,53 @@ namespace WinterWalk
                 // drag, and a top speed
                 speed = velocity.magnitude;
                 float top = board ? 23f : 27f;
-                speed = Mathf.Min(top, speed - (0.25f + 0.012f * speed * speed) * dt);
+                // (on the sheet 0.25 + 0.012 v2 until 2026-12-08: a flat ate 14 m/s in a few seconds. Now any slope over
+                // half a degree moves a rider and a flat is coasted across; loose snow off the sheet drags more)
+                speed = Mathf.Min(top, speed - (loose ? LooseDrag + 0.009f * speed * speed : 0.06f + 0.006f * speed * speed) * dt);
+                // held up by something (a trunk, a fence, a wall): the speed is what is left, not a push kept up against it
+                Vector3 went = lastPlaceKnown ? (p - lastPlace) / dt : velocity;
+                lastPlace = p; lastPlaceKnown = true;
+                if (speed > 3f && went.magnitude < speed * 0.35f)
+                {
+                    if (++blocked >= 5)
+                    {
+                        blocked = 0;
+                        // A lump of the mountain in the way (the runs cross rough ground in places: a 4 m crag stands in the
+                        // Downhill course's red lane below its second gate, where a test rider sat for two minutes): the
+                        // rider is popped over it with the speed they came with. Anything else (a trunk, a post, a wall)
+                        // stops them.
+                        Vector3 ahead = velocity.sqrMagnitude > 1e-4f ? velocity.normalized : look;
+                        ahead.y = 0f;
+                        float rise = -1f;
+                        if (ahead.sqrMagnitude > 1e-4f)
+                        {
+                            ahead.Normalize();
+                            for (float reach = 2f; reach <= 8f && rise < 0f; reach += 2f)
+                                foreach (RaycastHit hit in Physics.RaycastAll(p + ahead * reach + Vector3.up * 9f, Vector3.down, 12f, ~0, QueryTriggerInteraction.Ignore))
+                                {
+                                    if (hit.collider == null) continue;
+                                    string n2 = hit.collider.name;
+                                    if (n2 != "Piste Sheet" && !n2.StartsWith("Island ", StringComparison.Ordinal)) continue;
+                                    float up = hit.point.y - (p.y - BodyHeight);
+                                    if (up > 0.3f && up > rise) rise = up;
+                                }
+                        }
+                        if (rise > 0f && rise < 7f)
+                        {
+                            float keep = Mathf.Max(speed, 9f);
+                            velocity = ahead * keep + Vector3.up * Mathf.Sqrt(2f * 9.81f * (rise + 1.0f));
+                            airborne = true; airSince = Time.unscaledTime; hopUntil = Time.time + 0.25f;
+                            Diag.Event("ski: over a " + rise.ToString("0.0") + " m lump at " + keep.ToString("0.0") + " m/s");
+                            Diag.Touched("ski");
+                            body.linearVelocity = velocity;
+                            Speed = keep;
+                            State = (board ? "boarding" : "skiing") + ": over a lump";
+                            return;
+                        }
+                        speed = went.magnitude;
+                    }
+                }
+                else blocked = 0;
                 if (speed < 0f) speed = 0f;
                 velocity = velocity.sqrMagnitude > 1e-6f ? velocity.normalized * speed : Vector3.zero;
                 Speed = speed;
@@ -207,7 +331,7 @@ namespace WinterWalk
                 // keep to the snow: close the gap to the sheet a little each step
                 Diag.Touched("ski");
                 body.linearVelocity = velocity + Vector3.down * Mathf.Clamp(gap * 6f, -2f, 6f);
-                State = (board ? "boarding " : "skiing ") + speed.ToString("0.0") + " m/s";
+                State = (board ? "boarding " : "skiing ") + speed.ToString("0.0") + " m/s" + (loose ? ", off the sheet" : "") + (blocked > 0 ? ", held up" : "");
             }
             catch (Exception e)
             {

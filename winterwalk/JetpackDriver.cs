@@ -53,6 +53,7 @@ namespace WinterWalk
         float lastStep = -1f;
         const float BodyHeight = 0.75f;         // a standing player's origin above the ground
 
+        public static bool Firing;              // thrust is on this step (SkiDriver lets go of a flier)
         public static bool Worn;                // whether this player has a jetpack on (the companion can set it)
         public static float Fuel;               // seconds left
         public static bool TestFire;            // for testing without a controller: fire as if jump were held in the air
@@ -492,6 +493,7 @@ namespace WinterWalk
                 if (grounded && !TestFire) { armed = false; firing = false; }
                 else if (!held) armed = true;      // let go after the jump (or walked off an edge): the next press fires
                 firing = (armed || TestFire) && held;      // (no fuel: it never runs out)
+                Firing = firing;
                 // (Calm Air is gone: the user, 2026-12-08, "remove the calm skies regions". Until then a jetpack did not
                 // fire inside a puzzle's "Calm Air ..." box and kept only a sprint's speed there. The packs still carry
                 // the boxes; nothing reads them.)
