@@ -25,6 +25,69 @@ namespace WinterWalk
                 Plugin.L.LogInfo("Winter Walk: the SDK looks its Circle lamps up at " + CircleLamp);
             }
             catch (Exception e) { Plugin.L.LogWarning("Winter Walk: the SDK's lamp lookup was not sped up: " + e.GetType().Name + ": " + e.Message); }
+            ApplyMovedModel();
+        }
+
+        // ---- the model every custom item is copied from ----
+        // The SDK makes each Grabbable Item (crossbows, jetpacks, skis, discs, snowballs, trophies...) as a copy of the big
+        // cowbell on the shelf in the spawn room's teaching area, looked up at that exact place. A prop a player picks up
+        // leaves its place in the hierarchy, so once anyone had carried that cowbell off (it draws the dinosaurs), a PC
+        // that built its puzzles afterwards, every joiner and the host's next walk on that save, had "nothing to copy" for
+        // all 122 items: none could be picked up (a walk of 2026-12-07). The SDK already looks for a moved original for
+        // its Vanilla Items (PuzzleVanillaCopy.FindMovedProp); this gives its exact lookup the same answer for the
+        // cowbell.
+        const string ItemModel = "CowBellLargeProp", SpareModel = "LandmarksNonChallenge/SecretZone/Positioner/PropShelf2/CowBellLargeProp";
+        public static bool TestNoShelf;      // for tests: as if the cowbell were off its shelf
+        static System.Reflection.MethodInfo findMoved, findOne;
+        static UnityEngine.GameObject movedModel;
+        static bool toldMoved, toldGone;
+        static void ApplyMovedModel()
+        {
+            try
+            {
+                Type templates = AccessTools.TypeByName("BigPuzzleSDK.Templates"), copy = AccessTools.TypeByName("BigPuzzleSDK.PuzzleVanillaCopy");
+                var target = templates != null ? AccessTools.Method(templates, "Find", new[] { typeof(string[]) }) : null;
+                findOne = templates != null ? AccessTools.Method(templates, "Find", new[] { typeof(string) }) : null;
+                findMoved = copy != null ? AccessTools.Method(copy, "FindMovedProp", new[] { typeof(string[]) }) : null;
+                if (target == null || findMoved == null) { Plugin.L.LogWarning("Winter Walk: the SDK's model lookup was not found (another SDK version?): custom items cannot be made once the spawn room's big cowbell has been carried off its shelf"); return; }
+                new Harmony("bwm.winterwalk.sdk.model").Patch(target, postfix: new HarmonyMethod(typeof(SdkSpeedups), nameof(FindPostfix)));
+                Plugin.L.LogInfo("Winter Walk: custom items are still made when the spawn room's big cowbell is off its shelf");
+            }
+            catch (Exception e) { Plugin.L.LogWarning("Winter Walk: the SDK's model lookup was not patched: " + e.GetType().Name + ": " + e.Message); }
+        }
+
+        static void FindPostfix(string[] __0, ref UnityEngine.GameObject __result)
+        {
+            try
+            {
+                if (__0 == null || __0.Length == 0 || __0[0] == null || !__0[0].EndsWith("/" + ItemModel, StringComparison.Ordinal)) return;
+                if (TestNoShelf) __result = null;
+                if (__result != null) return;
+                // the game keeps a spare of every prop in its "SecretZone" (the SDK copies its pillow and others from
+                // there): the same on every PC, and nobody can carry it off. Failing that, the cowbell wherever it is now.
+                if (movedModel == null && findOne != null) movedModel = findOne.Invoke(null, new object[] { SpareModel }) as UnityEngine.GameObject;
+                if (movedModel != null)
+                {
+                    // (the spare has never woken, so its Prop has not yet looked up its own body, and the SDK's "set the
+                    // mass" found none on every copy: every item would have weighed what the cowbell does)
+                    try { Prop spare = movedModel.GetComponent<Prop>(); if (spare != null && spare.rb == null) spare.rb = movedModel.GetComponent<UnityEngine.Rigidbody>(); } catch (Exception) { }
+                }
+                if (movedModel == null) movedModel = findMoved.Invoke(null, new object[] { __0 }) as UnityEngine.GameObject;
+                if (movedModel == null)
+                {
+                    if (!toldGone) { toldGone = true; Plugin.L.LogWarning("Winter Walk: the big cowbell that custom items are copied from is nowhere in this walk: they cannot be made"); }
+                    return;
+                }
+                __result = movedModel;
+                if (!toldMoved)
+                {
+                    toldMoved = true;
+                    string path = movedModel.name;
+                    for (UnityEngine.Transform t = movedModel.transform.parent; t != null; t = t.parent) path = t.name + "/" + path;
+                    Plugin.L.LogInfo("Winter Walk: the big cowbell is off its shelf; custom items are copied from " + path);
+                }
+            }
+            catch (Exception e) { if (!toldGone) { toldGone = true; Plugin.L.LogWarning("Winter Walk: looking for the moved cowbell failed: " + e.GetType().Name + ": " + e.Message); } }
         }
 
         static void ExactPathPostfix(BigPuzzleSDK.PuzzleLightType kind, ref string __result)

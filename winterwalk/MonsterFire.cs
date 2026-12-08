@@ -437,9 +437,16 @@ namespace WinterWalk
                         fireLight = go.AddComponent<Light>();
                         fireLight.type = LightType.Point; fireLight.shadows = LightShadows.None; fireLight.color = new Color(1f, 0.5f, 0.16f);
                     }
-                    fireLight.transform.position = new Vector3(litX, litY, litZ);
-                    fireLight.range = litRange;
-                    fireLight.intensity = litPower * (0.25f + 0.75f * WeatherDriver.Night) * (1f + 0.35f * (float)Math.Sin(now * 13.0) * (float)Math.Sin(now * 7.3));
+                    // (the light glides from one fire to the next and its strength follows: set straight to the nearest fire
+                    // each frame it jumped between fires and, 35 % brighter and dimmer several times a second, made the
+                    // snow for 40 m round flash at night)
+                    Vector3 want = new Vector3(litX, litY, litZ), was = fireLight.transform.position;
+                    float wantPower = litPower * (0.25f + 0.75f * WeatherDriver.Night) * (1f + 0.12f * (float)Math.Sin(now * 9.0) * (float)Math.Sin(now * 5.3));
+                    bool far = !fireLight.enabled || (want - was).sqrMagnitude > 60f * 60f;
+                    float ease = far ? 1f : Math.Min(1f, Time.unscaledDeltaTime * 3f);
+                    fireLight.transform.position = far ? want : Vector3.Lerp(was, want, ease);
+                    fireLight.range = far ? litRange : fireLight.range + (litRange - fireLight.range) * ease;
+                    fireLight.intensity = far ? 0f : fireLight.intensity + (wantPower - fireLight.intensity) * ease;
                     fireLight.enabled = true;
                     fireLightUntil = Time.unscaledTime + 0.5f;
                 }

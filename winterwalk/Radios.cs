@@ -44,7 +44,7 @@ namespace WinterWalk
             "LandmarksNonChallenge/Lookouts/Lookout_YellowZigzag/RoofStuff/FixedRadio",
             "LandmarksNonChallenge/Lookouts/Lookout_GreenHourglass/RoofStuff/FixedRadio",
         };
-        const int FirstTicket = 60000;
+        const int FirstTicket = 60000, Block = 8, SecondRange = 62000;
         static readonly HashSet<string> Removed = new HashSet<string>
         {
             "SaveIdentity", "BuoySaver", "PeckEffectSavableHome", "PeckEffectGourdMap", "LandmarkSaveSetter", "CullingLocation", "TerrainAligner", "ClearStamp",
@@ -149,14 +149,41 @@ namespace WinterWalk
             marks.Sort((a, b) => string.CompareOrdinal(a.path, b.path));
             bool same = marks.Count == radios.Count;
             for (int i = 0; same && i < marks.Count; i++) same = radios[i].mark != null && radios[i].mark.Pointer == marks[i].t.Pointer && radios[i].copy != null;
+            if (same && !IsHost && builtFor != HostIds() && HostIds().StartsWith("v1;", StringComparison.Ordinal)) same = false;      // (the host made its radios again)
             if (same || marks.Count == 0) return;
 
             Transform model = AtPath(Model);
             if (model == null) { State = "the lookout's radio is not loaded"; return; }
             if (!loggedChannels) LogChannels();
             radios.Clear();
+            // Which ids: the game's own objects hold ids all through the range (about one in ten, at random), and which
+            // of them are loaded differs between PCs and lobbies. Until 2026-12-07 every PC counted up from 60000 passing
+            // over the ones in use on that PC: a host who began alone had 60000-60174 and a joiner in the same walk
+            // 60000-60175, so most radios had other ids on a joiner's PC than on the host's and their switches reached
+            // nothing (players: the vehicles' radios did not work). Now the host says which ids it passed over (through
+            // the island pack's MineControl script) and every PC passes over exactly those.
             HashSet<ushort> used = GameTickets();
-            int next = FirstTicket;
+            bool host = IsHost;
+            HashSet<ushort> pass = used;
+            if (!host)
+            {
+                string told = HostIds();
+                if (told.StartsWith("v1;", StringComparison.Ordinal))
+                {
+                    pass = new HashSet<ushort>();
+                    foreach (string part in told.Substring(3).Split(',')) if (ushort.TryParse(part, out ushort id)) pass.Add(id);
+                    builtFor = told; waitSince = 0f;
+                }
+                else
+                {
+                    if (waitSince == 0f) waitSince = Time.unscaledTime;
+                    if (Time.unscaledTime - waitSince < 90f) { State = "waiting for the host's radio ids"; nextScan = Time.unscaledTime + 2f; return; }
+                    Plugin.L.LogWarning("Winter Walk: radios: the host has not said which network ids its radios have (an older Big Christmas Walk?): this PC works them out itself, and they may not match");
+                    builtFor = told;
+                }
+            }
+            int next = FirstTicket, clashes = 0;
+            var passed = new List<ushort>();
             var holder = new GameObject("Radio Copies");
             holder.SetActive(false);      // nothing in a copy wakes before it has its own tickets
             foreach (var (path, mark) in marks)
@@ -176,7 +203,9 @@ namespace WinterWalk
                 while (r.ids.Count < r.switches.Count + r.states.Count && next <= ushort.MaxValue)
                 {
                     ushort id = (ushort)next++;
-                    if (!used.Contains(id)) r.ids.Add(id);
+                    if (pass.Contains(id)) { passed.Add(id); continue; }
+                    if (used.Contains(id)) clashes++;      // (the game uses it on this PC and not on the host's: Put leaves the game's object alone)
+                    r.ids.Add(id);
                 }
                 int slot = 0;
                 foreach (PeckSwitch s in r.switches) { s.useTicket = true; s.ticket = r.ids[slot]; s.shellReference = new SeaShell.ShellReference(r.ids[slot]); slot++; }
@@ -211,7 +240,8 @@ namespace WinterWalk
             }
             Destroy(holder);
             string range = radios.Count > 0 && radios[0].ids.Count > 0 ? radios[0].ids[0] + "-" + radios[radios.Count - 1].ids[radios[radios.Count - 1].ids.Count - 1] : "none";
-            Plugin.L.LogInfo("Winter Walk: radios: " + radios.Count + " made from the lookout's (network ids " + range + "), on '" + Channel + "'");
+if (host) { mine = "v1;" + string.Join(",", passed); Publish(mine); }
+            Plugin.L.LogInfo("Winter Walk: radios: " + radios.Count + " made from the lookout's (network ids " + range + ", passing over " + passed.Count + (host ? " the game uses here; joiners are told which" : " as the host said" + (clashes > 0 ? "; " + clashes + " of ours are in use by the game on this PC and will not sync" : "")) + "), on '" + Channel + "'");
         }
 
         // Every network id the game's own objects use (not the SDK's copies, nor ours)
@@ -286,8 +316,33 @@ namespace WinterWalk
             Plugin.L.LogInfo("Winter Walk: radios: the game's channels: " + string.Join("; ", list) + "; the walkie-talkies' '" + (walkie ?? "?") + "', the lookouts' '" + (lookout ?? "?") + "': ours join '" + Channel + "'");
         }
 
+        // ---- the host's ids, through the island pack's MineControl script ----
+        static string mine = "", builtFor = "";
+        static float waitSince;
+        static Type control; static System.Reflection.FieldInfo controlIds; static System.Reflection.MethodInfo controlPublish;
+        static bool IsHost { get { try { return Mirror.NetworkServer.active; } catch (Exception) { return false; } } }
+        static bool Bind()
+        {
+            if (control != null) return true;
+            foreach (System.Reflection.Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type t;
+                try { t = asm.GetType("MineControl"); } catch (Exception) { continue; }
+                if (t == null) continue;
+                controlIds = t.GetField("RadioIds", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                controlPublish = t.GetMethod("PublishRadios", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (controlIds == null || controlPublish == null) return false;
+                control = t;
+                return true;
+            }
+            return false;
+        }
+        static string HostIds() { try { return Bind() ? (controlIds.GetValue(null) as string ?? "") : ""; } catch (Exception) { return ""; } }
+        static void Publish(string text) { try { if (Bind()) controlPublish.Invoke(null, new object[] { text }); } catch (Exception) { } }
+
         void Check()
         {
+            if (IsHost && mine != "" && radios.Count > 0 && HostIds() != mine) Publish(mine);      // (the script woke after the radios were made, or again)
             int made = 0, tuned = 0, talking = 0, hearing = 0;
             var sb = new System.Text.StringBuilder();
             foreach (Radio r in radios)

@@ -1508,6 +1508,34 @@ fix (needs a second hosting in one game session and five gourds), anything with 
 - Also in that log, not acted on: the players flipped Stocking Sort's start switch nine times before working it out;
   a spike of ground at a rail tunnel's mouth again (marks 1 and 2, -723, -965); snow fell inside Stocking Sort's room.
 
+## From the players' walk of 2026-12-07 (this PC a joiner): fixed, tested alone, NOT yet played by a group
+
+- **No custom item could be picked up** (crossbows, jetpacks, skis, discs, snowballs, trophies: all 122). The SDK makes
+  every Grabbable Item as a copy of the big cowbell on the teaching area's shelf, looked up at that exact place; a prop
+  somebody carries leaves its place, and a PC that builds its puzzles after that (every joiner; the host's next walk on
+  that save) logs "[PuzzleItem] The game object it copies isn't loaded in this lobby ... has nothing to copy" for each.
+  `winterwalk\SdkSpeedups.cs` (a Harmony postfix on the SDK's `Templates.Find(string[])`) answers with the game's spare
+  cowbell in its SecretZone (`LandmarksNonChallenge/SecretZone/Positioner/PropShelf2/CowBellLargeProp`: never awake, so
+  its `Prop.rb` is filled in first or the SDK's "set the mass" fails on every copy), else the cowbell wherever it is
+  (the SDK's own `FindMovedProp`). `SdkSpeedups.TestNoShelf` then `game reload` tries it: all items made, a crossbow
+  picked up and fired. The 1,262 "Spawn scene object not found" errors in a joiner's log are the host's spawn messages
+  arriving before the SDK has built the puzzles, and are there in a good join too.
+- **The fixed radios' network ids differed between PCs.** The game's own objects hold ids all through 0..65535 (11,700
+  of them, about one in ten of any range, 25 in 60000-60174), and which are loaded differs by lobby: counting up from
+  60000 past the ones in use on each PC gave a host who began alone 60000-60174 and a joiner 60000-60175, so most radios'
+  switches reached nothing from a joiner's PC. Now the host publishes the ids it passed over ("v1;60007,60020,...")
+  through the island pack's `MineControl` script (`RadioIds`, `PublishRadios`: a second SyncedString) and joiners pass
+  over exactly those; a joiner waits up to 90 s for it (`Radios.State` "waiting for the host's radio ids"). Not tested
+  with a second PC.
+- **Snow in Cast Iron Pizza** (F8 marks 1 and 2): since the summit became a plateau the terrace's top and the ground
+  were the same plane (they fought for every pixel: the "ground flickering"), and at the plateau's edge, 40 m out, the
+  ground's curve stood as a mound on the kitchen's floor. The island now draws its ground under the terrace 4 cm lower
+  at its edge and 0.45 m lower from 1.5 m in (`Vertex` in `WinterIslePuzzle.cs`; the height grid is as it was).
+- **The fire's lights are calmer**: the bonfires' real light glides between fires and flickers 12 % (it jumped to the
+  nearest fire each frame and flickered 35 %), the breath's 12 % at 13 and 7 rad/s (25 % at 31 and 17). A guess at
+  "flickering at night"; ask for an F8 mark while it flickers if it is still seen.
+- `press?action=stickLookY&value=1` looked down in these tests and -1 up (the notes above say the reverse).
+
 ## Known open problems
 
 - **Snow in two station mouths** (seams L6, 2026-11-29): at -1454, -841 and -850, -925 the ground stands 0.2 to 0.4 m

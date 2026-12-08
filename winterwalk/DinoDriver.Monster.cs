@@ -583,7 +583,7 @@ namespace WinterWalk
                 Vector3 strike = KSweep(k, now);
                 MonsterFire.Breath(mouth, strike, dt);
                 MonsterFire.Ground(strike, 7f, dt);
-                float flicker = 1f + 0.25f * Mathf.Sin(t * 31f) * Mathf.Sin(t * 17f);
+                float flicker = 1f + 0.12f * Mathf.Sin(t * 13f) * Mathf.Sin(t * 7f);      // (0.25 at 31 and 17: the snow for 60 m round flashed)
                 kLightMouth.transform.position = mouth; kLightMouth.range = 55f; kLightMouth.intensity = 7f * flicker; kLightMouth.enabled = true;
                 kLightStrike.transform.position = strike + Vector3.up * 4f; kLightStrike.range = 60f; kLightStrike.intensity = 9f * flicker; kLightStrike.enabled = true;
             }

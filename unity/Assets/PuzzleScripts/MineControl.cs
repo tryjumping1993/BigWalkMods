@@ -15,6 +15,10 @@ public class MineControl : MonoBehaviour
 {
     // made as a field, so every PC makes it in the same order
     private readonly SyncedString hold = new SyncedString("mine hold");
+    // The fixed radios' network ids, as the host worked them out (Winter Walk's Radios; carried here because this
+    // script is in the island's pack already): "v1;" and the ids the host passed over, counting up from the first
+    private readonly SyncedString radioIds = new SyncedString("radio ids");
+    public static string RadioIds = "";
 
     // The latest hold on this PC (the host's own, or what it sent)
     public static string Hold = "";
@@ -32,12 +36,24 @@ public class MineControl : MonoBehaviour
         Stops.Clear();
         Version++;
         hold.Changed += OnChanged;
+        RadioIds = "";
+        radioIds.Changed += OnRadioIds;
     }
 
     void OnChanged(string text)
     {
         Hold = text ?? "";
         Version++;
+    }
+
+    void OnRadioIds(string text) { RadioIds = text ?? ""; }
+
+    // Host: the radios' ids, for every player
+    public static void PublishRadios(string text)
+    {
+        if (live == null) return;
+        live.radioIds.Set(text);
+        RadioIds = text;
     }
 
     void OnDestroy() { if (live == this) live = null; }

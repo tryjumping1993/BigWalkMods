@@ -2912,6 +2912,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         var uvs = new List<Vector2>();
         var colors = new List<Color>();
         var tris = new List<int>();
+        float pizzaLevel = HeightAt(Summit);
         int Vertex(int fi, int fj, int ci, int cj)      // the fine vertex at (fi, fj), made when first asked for; (ci, cj) is a whole cell it is in
         {
             int f = fj * fw + fi;
@@ -2929,6 +2930,16 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 var fl = flats[fp.Key];
                 float d = (p - fl.at).magnitude;
                 if (d < fl.radius + fl.blend) y += (fp.Value - 0.04f) * (1f - Smooth((d - fl.radius) / fl.blend));
+            }
+            // under Cast Iron Pizza's terrace (its top is the summit's level, as the plateau's ground is) the ground is
+            // drawn 4 cm lower at the terrace's edge and 0.45 m lower from 1.5 m in: level with it, the snow fought the
+            // paving for every pixel, and at the plateau's edge 40 m out the ground's curve rises a little before it
+            // falls, which stood as a mound of snow on the kitchen's floor (a player's F8 marks, 2026-12-07)
+            {
+                Vector2 rel = p - Summit;
+                float u = Vector2.Dot(rel, CastIronPizzaPuzzle.Out), v = Mathf.Abs(Vector2.Dot(rel, CastIronPizzaPuzzle.Side));
+                float inside = Mathf.Min(Mathf.Min(u - CastIronPizzaPuzzle.TerraceFrom, CastIronPizzaPuzzle.TerraceTo - u), CastIronPizzaPuzzle.TerraceHalf - v);
+                if (inside >= 0f) y = Mathf.Min(y, pizzaLevel - 0.04f - 0.41f * Smooth(inside / 1.5f));
             }
             verts.Add(new Vector3(p.x - root.x, y - root.y, p.y - root.z));
             uvs.Add(Vector2.Lerp(Vector2.Lerp(under[k], under[k + 1], tx), Vector2.Lerp(under[k + row], under[k + row + 1], tx), tz));
