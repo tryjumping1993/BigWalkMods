@@ -1650,6 +1650,44 @@ These replace what the older notes above say of the same things.
   puzzle's walls (the isolation relays too), as the jetpack does now that Calm Air is gone; the hook, hookend, light-gun bolts and
   missiles share one `SyncedString`, so if the SDK keeps only the latest value a quick pull's `hook`/`hookend` pair can reach a
   joiner as just `e` and draw no beam (damage is host-side; only visuals are at risk; `TestEcho` proves the path, not the coalescing).
+- **Mothra** (`DinosaursPuzzle.Moth.cs`, `winterwalk\DinoDriver.Moth.cs`, `DinoDriver.Fight.cs`; the user: "a monster similar to
+  Godzilla, aka Mothra, in an elf costume, who comes through at a five minute offset from godzilla and flies similar patterns. If
+  it encounters godzilla, they fight to the death with breathtaking animations. Mothra also targets players in the same way as
+  godzilla"; and "don't bother filming the fight"). A giant moth in the Dinosaurs pack ("Moth": "Body", "Head" > "Eyes", "Legs",
+  "Wing FL/FR/BL/BR" each with a switched-off "Glow"; no colliders; parked under the sea at `MothStart` -1250, -2650): about 20 m
+  long, wings 64 m across (gold, red edges, green eyespots, a 30 x 13 grid per wing: at 14 x 7 the spots were blocks), dressed as an
+  elf (green tunic, fur collar, belt and gold buttons, a red and white striped abdomen and legs, curled green shoes, pointed ears, a
+  floppy hat with a bell). Her own orders ("M1|...") go through a second `SyncedString` in `DinoControl` ("moth orders",
+  `PublishMoth`): **a script change, so the Dinosaurs pack's build must export `WinterWalkScripts.dll`** (it did: no "Could not
+  write"). **Timetable:** she comes `MothOffsetMinutes` 5 after each of his arrivals (when he goes from away to about), never before
+  her own defeat cooldown (`mDefeatedUntil`), from the sea south of the isle; roams `MonsterRoamMinutes`, then flies out 650 m
+  beyond the nearest edge of the isle's box and is gone `MonsterReturnMinutes`; defeated she falls burning, lies, sinks and stays
+  away `MonsterDefeatMinutes`. **Flight:** always in the air, legs of 120 to 600 m at `MFly` 24 m/s, 40 to 110 m over the ground,
+  the summit one in three, toward him one in three while he is about (that is how they meet). **Attack** (every 12 to 25 s, like
+  his breath): she hovers, her eyespots light (`MCharge` 1.8 s) and she throws a storm of golden scales (`MStorm` 3 s,
+  `MonsterFire.Scales`: Ember particles streaming at 38 m/s) at whoever provoked her (noise within `MonsterHears` 50 m, or a
+  hit, through the same reports as his) or the ground ahead: a player there is caught as by his fire, a dinosaur knocked out,
+  nothing burns. `MothMaxHP` 520; light guns (checked after him: a beam that strikes him does not reach her) and missiles (15 % of
+  her life) hurt her; she heals as he does. **The fight** (`DinoDriver.Fight.cs`, host only): when both are about, he is ashore on
+  his feet (his approach done, on ground 2 m and more up, not flying, leaving or breathing fire) and she is not leaving or
+  throwing, within `FightRange` 220 m: his planning stops (`MonsterHost` breaks while `FightOn`), she flies to a ring round him
+  (`FightRadius` 62 m, `FightHeight` 42 m) and they trade blows, his first: his fire at where she hovers (no burns: in the air),
+  her dive at his chest (`MDive` 44 m/s, wings swept, legs forward, a thump) and climb away to the ring's far side, or a turn of
+  the ring and her scales at him. Blows land from a pending list when they arrive (never a future `hitAt`); she tumbles and burns
+  (`Kindle` on her wings for 4 s from any of his breath within 14 m of her), he staggers, roars, faces her and raises his arms
+  when she comes within 34 m (MonsterShow, behind `FightOn`). The winner is drawn at the start weighted by their lives, has the
+  last blow (7 or 9 blows if he wins, 8 if she does), the loser's blows sized to end them on it, the winner losing up to 45 %;
+  players' shots count too; a watchdog ends a fight past `FightLongest` 150 s. Then the loser dies their usual death, the winner
+  goes on, and no new fight for 90 s. Tests (host, `set?path=WinterWalk.DinoDriver.X`): `MothTestArrive`, `MothTestHere` (hangs 25 s
+  over -760, -900 at 55 m), `MothTestAttack`, `MothTestHit`, `MothTestLeave`, `MothOff`; `FightTest` (him ashore at the plaza, her
+  over him: the fight starts on the next tick), `FightTestWinner` 1 / 2 / 0; `MothState`, `MothLast`, `MothHP`, `FightState`,
+  `FightLast`. Tested alone on 2026-12-09: she was found and timed 5 min after him (10.7 against 5.6 min at the start); flown
+  over the isle (`shots\moth-*.png`); provoked by `TestNoise` and her storm caught the test player ("Mothra's scales", woke at The
+  Tree); a test missile from the camera struck her (520 to 442); sent away (gone out to sea in 42 s) and brought in from the sea;
+  a fight won by him (9 blows, she 520 to 0 on the last, he kept 330, then went on) and one won by her (8 blows, he 600 to 0, she kept
+  286 and flew on). Not tested: a second player (her orders and the fight as a friend sees them), a real light gun's beam on her
+  (the pick-up kept missing; the missile's test of her bounds is the same `MothRay` the guns use), the fight's start in an
+  ordinary walk rather than `FightTest`. **No sound of her own:** only his fire's sounds and `FireSound.Hit` for a dive's thump.
 - **Monday's walk log (`session-20261207-200841.log`, this PC a joiner) is gone**: the game keeps twelve and that night's
   release tests made twelve more; its F8 marks went with it. What its tally lines still said and was never looked at: 20 Il2CppInterop
   "native->managed trampoline" NullReferenceExceptions in one burst at 20:18:44 (source unknown, no stack kept; seen once, 3 s

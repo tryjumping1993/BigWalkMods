@@ -70,6 +70,7 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
         Debug.Log("[BWM] Dinosaurs: " + Homes.Length + " at their homes");
         FightClub(b, bare, glowMat);
         Monster(b, bare, glowMat);
+        Moth(b, bare, glowMat);
     }
 
     static void CrossbowRack(PuzzleBuilder b, Material bare, Component control)

@@ -240,6 +240,28 @@ namespace WinterWalk
             lod = 1f;
         }
 
+        // Mothra's scales (DinoDriver.Moth.cs): glittering golden motes streaming from her wings to where she aims, and a swirl
+        // of them there; strength 0..1 (a little while she gathers them, all of it while she throws them)
+        internal static void Scales(Vector3 from, Vector3 to, float spread, float dt, float strength)
+        {
+            if (Off || (!Near(from.x, from.z, SeeFar) && !Near(to.x, to.z, SeeFar))) return;
+            Detail(to.x, to.z);
+            float dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, len = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (len < 1f) return;
+            float ux = dx / len, uy = dy / len, uz = dz / len, speed = 38f;
+            int n = N(150f * strength, dt);
+            for (int i = 0; i < n; i++)
+            {
+                float v = speed * R(0.8f, 1.2f);
+                Add(Ember, from.x + R(-spread, spread), from.y + R(-spread, spread) * 0.5f, from.z + R(-spread, spread), ux * v + R(-3f, 3f), uy * v + R(-2f, 2f), uz * v + R(-3f, 3f),
+                    len / v * R(0.9f, 1.15f), R(0.14f, 0.32f), 0.06f, 1f, 0.86f, 1f);
+            }
+            n = N(70f * strength, dt);
+            for (int i = 0; i < n; i++)
+                Add(Ember, to.x + R(-6f, 6f), to.y + R(-2f, 4f), to.z + R(-6f, 6f), R(-6f, 6f), R(-1f, 5f), R(-6f, 6f), R(0.8f, 1.7f), R(0.12f, 0.26f), 0.05f, 1f, 0.8f, 1f);
+            lod = 1f;
+        }
+
         // A bonfire: tongues standing on the ground that lean in to its middle, tallest there; tongues that break away
         // above them; sparks carried up; smoke over it. Strength 1 at its fiercest; shine: it may have the real light.
         internal static void Bonfire(float x, float y, float z, float radius, float strength, float dt, bool shine)

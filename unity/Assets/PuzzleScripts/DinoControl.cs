@@ -21,6 +21,9 @@ public class DinoControl : MonoBehaviour
     // The monster (DinoDriver.Monster.cs): the host's text of where it is going, what it breathes fire at, what it has
     // burnt lately and how much life it has left; every PC places it and burns the same trees from that.
     private readonly SyncedString monster = new SyncedString("monster orders");
+    // Mothra (DinoDriver.Moth.cs): the host's text of where she flies, what she throws her scales at, her life, and whether
+    // she is fighting the monster
+    private readonly SyncedString moth = new SyncedString("moth orders");
 
     public static string Orders = "";
     public static int Version;
@@ -29,6 +32,8 @@ public class DinoControl : MonoBehaviour
     public static readonly Queue<string> Bolts = new Queue<string>();
     public static string Monster = "";
     public static int MonsterVersion;
+    public static string Moth = "";
+    public static int MothVersion;
     static DinoControl live;
 
     void Awake()
@@ -38,6 +43,7 @@ public class DinoControl : MonoBehaviour
         reports.FiredFromClient += OnReport;
         bolts.Changed += OnBolt;
         monster.Changed += OnMonster;
+        moth.Changed += OnMoth;
     }
 
     void OnDestroy()
@@ -56,6 +62,16 @@ public class DinoControl : MonoBehaviour
     void OnBolt(string text) { if (Bolts.Count < 32) Bolts.Enqueue(text); }
 
     void OnMonster(string text) { Monster = text ?? ""; MonsterVersion++; }
+
+    void OnMoth(string text) { Moth = text ?? ""; MothVersion++; }
+
+    public static void PublishMoth(string text)
+    {
+        if (live == null || !PuzzleSDK.IsHost) return;
+        live.moth.Set(text);
+        Moth = text;
+        MothVersion++;
+    }
 
     public static void PublishMonster(string text)
     {

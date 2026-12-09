@@ -462,6 +462,7 @@ namespace WinterWalk
                         Diag.Event(MonsterLast);
                         break;
                     }
+                    if (FightOn) break;      // (the fight moves him: DinoDriver.Fight.cs)
                     if (now - k.hitAt > KRegenAfter && k.hp < MonsterMaxHP) k.hp = Mathf.Min(MonsterMaxHP, k.hp + KRegen * dt);
                     if (now > kNoiseFade) { kNoiseFade = now + 1.0; if (kNoise.Count > 0) foreach (uint id in new List<uint>(kNoise.Keys)) { float left = kNoise[id] - 0.2f; if (left <= 0f) kNoise.Remove(id); else kNoise[id] = left; } }
                     if (k.mode != 1 && SnowClimate.ElevAt(pos.x, pos.y) >= 0f)
@@ -675,7 +676,8 @@ namespace WinterWalk
             float want = k.heading;
             if (moving) { Vector2 d1 = k.b - k.a; want = Mathf.Atan2(d1.x, d1.y) * Mathf.Rad2Deg; }
             else if (charging || firing) want = Mathf.Atan2(k.fireTo.x - k.shown.x, k.fireTo.z - k.shown.y) * Mathf.Rad2Deg;
-            k.heading = Mathf.MoveTowardsAngle(k.heading, want, (moving ? 30f : 50f) * dt);
+            else if (FightOn) want = Mathf.Atan2(moth.root.position.x - k.shown.x, moth.root.position.z - k.shown.y) * Mathf.Rad2Deg;      // (he keeps his face to Mothra)
+            k.heading = Mathf.MoveTowardsAngle(k.heading, want, (moving ? 30f : FightOn ? 70f : 50f) * dt);
             // he banks into his turns in the air
             float turned = dt > 1e-4f ? Mathf.DeltaAngle(k.lastHeading, k.heading) / dt : 0f;
             k.lastHeading = k.heading;
@@ -696,6 +698,9 @@ namespace WinterWalk
             {
                 k.roll = Mathf.Lerp(k.roll, Mathf.Sin(k.stride) * 2.2f, Mathf.Clamp01(dt * 4f));
                 if (k.eyes != null && !k.eyes.gameObject.activeSelf) k.eyes.gameObject.SetActive(true);
+                // struck in the fight: he staggers back and sways
+                float struck = (float)(now - k.hitAt);
+                if (FightOn && struck >= 0f && struck < 1.4f) { float fade = 1f - struck / 1.4f; k.roll += Mathf.Sin(struck * 11f) * 8f * fade; lean -= 10f * fade; }
             }
             k.stride += travelled / 15f * Mathf.PI;
             float bob = Mathf.Abs(Mathf.Sin(k.stride)) * 0.7f;
@@ -704,8 +709,10 @@ namespace WinterWalk
             k.root.position = new Vector3(k.shown.x, k.y + sink + (moving && !air ? bob : 0f) + beat, k.shown.y);
             k.root.rotation = Quaternion.Euler(Mathf.Lerp(lean, KLeanFly, k.fly), k.heading, k.roll * (1f - k.fly) + k.bank);
 
-            // legs: the thigh swings, the knee bends as the leg comes forward; arms and tail sway
+            // legs: the thigh swings, the knee bends as the leg comes forward; arms and tail sway (and in the fight, up at
+            // Mothra as she comes close)
             float ease = Mathf.Clamp01(dt * 6f);
+            bool mothClose = FightOn && (moth.root.position - (k.root.position + Vector3.up * 30f)).sqrMagnitude < 34f * 34f;
             for (int s = 0; s < 2; s++)
             {
                 float ph = k.stride + (s == 0 ? 0f : Mathf.PI);
@@ -713,7 +720,7 @@ namespace WinterWalk
                 // (in the air the legs trail behind him, the knees bent)
                 k.leg[s].localRotation = Quaternion.Slerp(k.leg[s].localRotation, Quaternion.Euler(swing - knee * 0.4f + KLegFly * k.fly, 0f, 0f), ease);
                 if (k.shin[s] != null) k.shin[s].localRotation = Quaternion.Slerp(k.shin[s].localRotation, Quaternion.Euler(knee + KShinFly * k.fly, 0f, 0f), ease);
-                if (k.arm[s] != null) k.arm[s].localRotation = Quaternion.Slerp(k.arm[s].localRotation, Quaternion.Euler((moving && !air ? -Mathf.Sin(ph) * 12f : 0f) + (charging || firing ? -25f : 0f) + 30f * k.fly, 0f, 0f), ease);
+                if (k.arm[s] != null) k.arm[s].localRotation = Quaternion.Slerp(k.arm[s].localRotation, Quaternion.Euler((moving && !air ? -Mathf.Sin(ph) * 12f : 0f) + (charging || firing ? -25f : 0f) + 30f * k.fly + (mothClose ? -75f + Mathf.Sin(t * 3f + s) * 15f : 0f), mothClose ? (s == 0 ? -1f : 1f) * -20f : 0f, 0f), ease);
                 // wings: folded back along the body on the ground; spread and beating in the air, each joint a little
                 // behind the one before, so the stroke runs out along the wing
                 if (k.wing[s] != null)
@@ -733,6 +740,12 @@ namespace WinterWalk
             // neck and jaw: at the fire's mark while it draws breath and breathes; else looking slowly about
             Quaternion neckTo = Quaternion.Euler(Mathf.Sin(t * 0.23f) * 4f + KNeckFly * k.fly, k.phase == 2 ? 0f : Mathf.Sin(t * 0.31f) * 16f, 0f);      // (in the air the head is held up, looking where he goes)
             float jawTo = k.phase == 2 ? ((float)(now - k.t0) < 2f ? 26f : 8f) : now - k.hitAt < 0.5 ? 16f : 2f + Mathf.Sin(t * 0.8f) * 2f;
+            if (FightOn && !charging && !firing)
+            {
+                Vector3 local = k.root.InverseTransformPoint(moth.root.position) - k.neck.localPosition - new Vector3(0f, 4.5f, 0f);
+                neckTo = Quaternion.Euler(Mathf.Clamp(Mathf.Atan2(-local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg * 0.85f, -60f, 40f), Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -75f, 75f), 0f);
+                if (mothClose || now - k.hitAt < 0.8 && now >= k.hitAt) jawTo = 30f;      // (a roar at her)
+            }
             if (charging || firing)
             {
                 Vector3 local = k.root.InverseTransformPoint(mark) - k.neck.localPosition - new Vector3(0f, 4.5f, 0f);

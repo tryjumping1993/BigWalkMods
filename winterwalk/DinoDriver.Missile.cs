@@ -21,7 +21,7 @@ namespace WinterWalk
 
         sealed class Missile { public Vector3 from, dir; public float length; public double t0; public bool hit, burst; public GameObject body; public double burstUntil; }
         readonly List<Missile> missiles = new List<Missile>();
-        readonly List<(double at, float damage, uint shooter)> missileHits = new List<(double, float, uint)>();
+        readonly List<(double at, float damage, uint shooter, bool moth)> missileHits = new List<(double, float, uint, bool)>();
         int useAction = -2; float useDownAt = -1f, nextMissile; bool useWas, missileSide;
 
         bool UseHeld()
@@ -80,7 +80,17 @@ namespace WinterWalk
                 {
                     if (now < missileHits[i].at) continue;
                     Kaiju k = kaiju;
-                    if (k != null && k.phase == 1)
+                    if (missileHits[i].moth)
+                    {
+                        Moth mo = moth;
+                        if (mo != null && mo.phase == 1)
+                        {
+                            mo.hp -= missileHits[i].damage; mo.hitAt = now; mAggro = missileHits[i].shooter; mAggroUntil = now + MonsterProvoked; mDirty = true;
+                            MothLast = "a missile struck Mothra (life " + Mathf.Max(0f, mo.hp).ToString("0") + ")";
+                            Diag.Event(MothLast);
+                        }
+                    }
+                    else if (k != null && k.phase == 1)
                     {
                         k.hp -= missileHits[i].damage; k.hitAt = now; kAggro = missileHits[i].shooter; kAggroUntil = now + MonsterProvoked; kDirty = true;
                         MonsterLast = "a missile struck the monster (life " + Mathf.Max(0f, k.hp).ToString("0") + ")";
@@ -137,9 +147,11 @@ namespace WinterWalk
                     if (!bounds.IntersectRay(ray, out float d) || d <= 0f || d >= length) continue;
                     length = d; struck = true;
                 }
-            if (struck) missileHits.Add((now + length / MissileSpeed, MonsterMaxHP * MonsterMissileShare, shooter));
+            bool atMoth = false;
+            if (MothRay(from, dir, length, out float md, out _)) { length = md; struck = true; atMoth = true; }      // (Mothra, if she is nearer)
+            if (struck) missileHits.Add((now + length / MissileSpeed, (atMoth ? MothMaxHP : MonsterMaxHP) * MonsterMissileShare, shooter, atMoth));
             Vector3 end = from + dir * length;
-            MonsterLast = "player " + shooter + " fired a missile: " + (struck ? "it will strike the monster " : "it flies ") + length.ToString("0") + " m";
+            MonsterLast = "player " + shooter + " fired a missile: " + (struck ? "it will strike " + (atMoth ? "Mothra " : "the monster ") : "it flies ") + length.ToString("0") + " m";
             Diag.Event(MonsterLast);
             if (publishBolt == null) return;
             string payload = string.Join(" ", new[] { now.ToString("0.###", CultureInfo.InvariantCulture), "0", F(from.x), F(from.y), F(from.z), F(end.x), F(end.y), F(end.z), struck ? "M" : "m" });
