@@ -43,7 +43,7 @@ namespace WinterWalk
         internal static ConfigEntry<string> MarkKey;
 
         internal static string Dir, FilePath;
-        const int Keep = 12;                       // session files kept
+        const int Keep = 40;                       // session files kept (twelve until 2026-12-09: Monday's walk log had been pushed out by a night of tests when it was asked for)
         const long Cap = 32L << 20;                // past this, only warnings and Winter Walk's own lines are written
         static readonly object gate = new object();
         static FileStream fs;

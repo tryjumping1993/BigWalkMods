@@ -482,6 +482,7 @@ namespace WinterWalk
                 Wear(t);
                 if (!Worn) { State = "no jetpack"; InCalmAir = false; return; }
 
+                if (HookshotDriver.Pulling) { armed = false; firing = false; Firing = false; State = "jetpack: the hookshot is pulling"; return; }      // (the hookshot has the player)
                 bool held = JumpHeld() || TestFire;
                 float gap = 99f;
                 foreach (RaycastHit hit in Physics.RaycastAll(p + Vector3.up * 0.3f, Vector3.down, 3f, ~0, QueryTriggerInteraction.Ignore))

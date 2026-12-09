@@ -5,6 +5,11 @@
 // at the gondola's top station, by the ski lift at the lodge, and at the mining yard. A scenery pack (nothing to
 // win); its items are not saved, so a reload puts every one back on its table.
 //
+// Hookshots (the user, 2026-12-09: "a hookshot tool (a la the legend of zelda) ... drag themselves to any point in the
+// world within 100m"; "close to this grapple beam mod"): one "Hookshot n" on the back edge of each station's table, a custom item of ours (a
+// barrel with a lens); winterwalk\HookshotDriver.cs does the rest. The pack also holds "Hook Models" (switched off): the star where the
+// beam strikes, a speck in the beam's material and the sounds.
+//
 // Firework posts (the user, 2026-11-24: "fire-work stations similar to the base game that lets players who got lost
 // ... provide a location that the other players can easily see"): the game's flare launcher on a striped post with a
 // button that fires it, under a sign with a gold burst and a lamp. One stands beside every gear station and one by
@@ -61,7 +66,7 @@ public sealed class IslandGearPuzzle : PuzzleDef
 
     // A station at world (x, z) facing 'yaw': posts, a pitched roof, a table with the items on it, a back rail with a
     // backpack and a belt on hooks, and lights along the front eave
-    int lamps, posts;
+    int lamps, posts, hookshots;
 
     // A firework post at world (x, z), its button towards 'yaw' + 180 (the front is -z, as a gear station's is)
     void FireworkPost(string name, Vector2 at, float yaw)
@@ -211,6 +216,14 @@ public sealed class IslandGearPuzzle : PuzzleDef
             b.Part("Vanilla Item", lx + p.x, lz + p.z, p.y, yaw + 180f).Named(name + " " + i)
                 .Set("PuzzleVanillaItem", "itemType", items[i]).Set("PuzzleVanillaItem", "savesOnReload", false);
         }
+        // a hookshot on the table's back edge, its barrel towards whoever comes up to the table
+        {
+            Vector3 p = L(1.72f, 1.06f, 0.38f);
+            Piece hookshot = b.Item("Hookshot " + (++hookshots), HookshotMesh(), IsleKit.Bare(b), lx + p.x, lz + p.z, p.y, 1f);
+            hookshot.Set("PuzzleItem", "useAnimation", (int)BigPuzzleSDK.PuzzleItemUseAnimation.FlareGun);
+            hookshot.Set("PuzzleItem", "savesOnReload", false);
+            hookshot.Transform.rotation = t * Quaternion.Euler(0f, 180f, 0f);
+        }
         // a backpack and a belt on hooks on the back board
         foreach (var (x, type, flag) in new[] { (-1.2f, Backpack, 1 << 16), (1.2f, Belt, 1 << 15) })
         {
@@ -286,9 +299,81 @@ public sealed class IslandGearPuzzle : PuzzleDef
         }
     }
 
+    // ---- the hookshot: a barrel with a brass collar, a grip and a three-pronged claw at its muzzle (+z is forward, as the
+    // light gun's; about 0.45 m long, held a third of a metre before the eyes) ----
+    static void Spike(MeshBuilder mb, Vector3 foot, Vector3 tip, float r, Color col)
+    {
+        Vector3 axis = (tip - foot).normalized;
+        Vector3 p1 = Vector3.Cross(axis, Mathf.Abs(axis.y) < 0.9f ? Vector3.up : Vector3.right).normalized, p2 = Vector3.Cross(p1, axis);
+        const int seg = 5;
+        for (int k = 0; k < seg; k++)
+        {
+            float a0 = 2f * Mathf.PI * k / seg, a1 = 2f * Mathf.PI * (k + 1) / seg;
+            Vector3 d0 = p1 * Mathf.Cos(a0) + p2 * Mathf.Sin(a0), d1 = p1 * Mathf.Cos(a1) + p2 * Mathf.Sin(a1);
+            Vector3 a = foot + d0 * r, c = foot + d1 * r;
+            if (Vector3.Dot(Vector3.Cross(c - a, tip - a), d0 + d1) >= 0f) mb.Tri(a, c, tip, col); else mb.Tri(c, a, tip, col);
+        }
+    }
+
+    static Mesh HookshotMesh()
+    {
+        var mb = new MeshBuilder();
+        Color steel = new Color(0.33f, 0.35f, 0.4f), bright = new Color(0.72f, 0.75f, 0.8f), brass = new Color(0.66f, 0.48f, 0.15f), wood = new Color(0.42f, 0.27f, 0.15f);
+        Kit.AddBox(mb, new Vector3(0f, -0.035f, 0.12f), new Vector3(0.075f, 0.075f, 0.3f), steel);        // the barrel
+        Kit.AddBox(mb, new Vector3(0f, -0.17f, 0.03f), new Vector3(0.05f, 0.14f, 0.06f), wood);          // the grip
+        Kit.AddBox(mb, new Vector3(0f, -0.047f, 0.2f), new Vector3(0.1f, 0.1f, 0.05f), brass);           // a collar
+        Kit.AddBox(mb, new Vector3(0f, -0.047f, -0.02f), new Vector3(0.09f, 0.1f, 0.04f), brass);        // and the butt
+        Kit.AddDisc(mb, new Vector3(0f, 0.04f, 0.08f), 0.055f, 0.035f, brass, 12);                       // the chain's reel on top
+        Kit.AddBox(mb, new Vector3(0f, -0.04f, 0.27f), new Vector3(0.09f, 0.085f, 0.07f), brass);        // the emitter's housing
+        Kit.AddBox(mb, new Vector3(0f, -0.028f, 0.335f), new Vector3(0.05f, 0.06f, 0.02f), new Color(0.6f, 0.92f, 1f));      // its lens
+        Spike(mb, new Vector3(0f, 0.05f, 0.27f), new Vector3(0f, 0.115f, 0.34f), 0.016f, bright);        // two little fins over it
+        Spike(mb, new Vector3(0f, -0.1f, 0.27f), new Vector3(0f, -0.145f, 0.32f), 0.014f, bright);
+        return mb.ToMesh();
+    }
+
+    // the star where the beam strikes, a speck in the beam's material (a LineRenderer takes it from there) and the
+    // hookshot's sounds (tools\hooksound.py), all for Winter Walk's HookshotDriver to find by name
+    void HookModels()
+    {
+        var models = new GameObject("Hook Models");
+        models.transform.SetParent(b.Root.transform, false);
+        var star = new MeshBuilder();
+        Color core = new Color(0.8f, 0.97f, 1f), edge = new Color(0.45f, 0.82f, 1f);
+        foreach (var axis in new[] { Vector3.right, Vector3.up, Vector3.forward })
+        {
+            Spike(star, axis * 0.04f, axis * 0.3f, 0.07f, edge);
+            Spike(star, -axis * 0.04f, -axis * 0.3f, 0.07f, edge);
+        }
+        Kit.AddBall(star, Vector3.zero, 0.07f, core);
+        var head = new GameObject("Hook Head");
+        head.transform.SetParent(models.transform, false);
+        head.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh("Hook Head", star.ToMesh());
+        Material glowing = b.ShaderMaterial("BWM/Crystal", "Hook Chain");      // (it glows, so the star and beam read by night and from afar)
+        head.AddComponent<MeshRenderer>().sharedMaterial = glowing;
+        var speck = new MeshBuilder();
+        Kit.AddBox(speck, new Vector3(0f, -40f, 0f), Vector3.one * 0.01f, Color.white);
+        var glow = new GameObject("Chain Glow");
+        glow.transform.SetParent(models.transform, false);
+        glow.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh("Hook Chain Speck", speck.ToMesh());
+        glow.AddComponent<MeshRenderer>().sharedMaterial = glowing;
+        foreach (var (name, file, loop, priority) in new[] { ("Fire", "HookFire", false, 60), ("Reel", "HookReel", true, 70), ("Land", "HookLand", false, 70) })
+        {
+            var clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Hook/" + file + ".wav");
+            if (clip == null) throw new System.Exception("Island Gear: Assets/Audio/Hook/" + file + ".wav is missing (python tools/hooksound.py makes it)");
+            var go = new GameObject("Hook Sound " + name);
+            go.transform.SetParent(models.transform, false);
+            var source = go.AddComponent<AudioSource>();
+            source.clip = clip; source.loop = loop; source.playOnAwake = false; source.volume = 1f;
+            source.spatialBlend = 1f; source.dopplerLevel = 0f; source.spread = 40f; source.priority = priority;
+            source.rolloffMode = AudioRolloffMode.Logarithmic; source.minDistance = 10f; source.maxDistance = 260f;
+        }
+        models.SetActive(false);
+    }
+
     public override void Build(PuzzleBuilder builder)
     {
         b = builder;
+        HookModels();
         site = b.Root.transform.position;
         var all = new[] { Binoculars, Walkie, Walkie, Megaphone, Torch, Compass, Gps, Map, Laser };
         var wanted = new List<(string name, Vector2 at, int[] items)>

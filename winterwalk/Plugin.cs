@@ -26,6 +26,7 @@ namespace WinterWalk
         internal static ConfigEntry<bool> Tracks;
         internal static ConfigEntry<int> EffectsQuality;
         internal static ConfigEntry<float> MonsterVolume;
+        internal static ConfigEntry<float> HookRange, HookSpeed, HookBoost, HookVolume;
         internal static ConfigEntry<float> BlizzardMean;
         internal static ConfigEntry<bool> MonsterOn;
         internal const float RockSnowRaise = 0.2f;      // rocks keep more bare granite than the list's snow line says
@@ -37,6 +38,10 @@ namespace WinterWalk
             Tracks = Config.Bind("General", "SnowTracks", true, "Players leave tracks in the Winter Isle's snow.");
             EffectsQuality = Config.Bind("General", "SnowEffectsQuality", 2, "Snow falling from trees, spindrift and powder from boots and skis, on this PC only: 0 off, 1 low, 2 normal, 3 high. (The snow itself, its tracks and its weather are the same for everyone.)");
             MonsterOn = Config.Bind("General", "Monster", true, "The host's setting: a giant fire-breathing monster comes out of the sea to roam the Winter Isle until the players defeat it (crossbows), and comes back later. False keeps it away.");
+            HookRange = Config.Bind("Hookshot", "HookshotRange", 100f, "How far the hookshot's beam reaches, in metres from the eyes.");
+            HookSpeed = Config.Bind("Hookshot", "HookshotSpeed", 46f, "The top speed the hookshot draws its player in at, in metres a second (a walk is 2, a sprint 3.5).");
+            HookBoost = Config.Bind("Hookshot", "HookshotBoost", 0.35f, "The share of the pull's speed kept along a wall or slope when the pull ends there, 0 to 1: a boost to carry on with. (Letting go of the beam with jump or use in mid-pull always keeps all the speed.)");
+            HookVolume = Config.Bind("Hookshot", "HookshotVolume", 1f, "How loud the hookshot is on this PC, 0 to 1. (It also follows the game's Master and Sound Effects sliders.)");
             MonsterVolume = Config.Bind("General", "MonsterSoundVolume", 1f, "How loud the monster's fire is on this PC, 0 to 1. (It also follows the game's Master and Sound Effects sliders.)");
             Diag.Start(Config, "0.1.0");      // the debug log (Diag.cs), first, so it sees everything after
             Dresser.Prefetch();      // the island's lists, read on threads while the game loads
@@ -63,6 +68,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<RoomLights>();
             ClassInjector.RegisterTypeInIl2Cpp<DinoDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<JetpackDriver>();
+            ClassInjector.RegisterTypeInIl2Cpp<HookshotDriver>();
             BlizzardMean = Config.Bind("General", "BlizzardMeanMinutes", 90f, "Blizzards arrive at random on the Winter Isle; this is the average wait between them, in minutes of play.");
             ClassInjector.RegisterTypeInIl2Cpp<WeatherDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<MapDriver>();
@@ -103,6 +109,7 @@ namespace WinterWalk
             go.AddComponent<RoomLights>();
             go.AddComponent<DinoDriver>();
             go.AddComponent<JetpackDriver>();
+            go.AddComponent<HookshotDriver>();
             go.AddComponent<WeatherDriver>();
             go.AddComponent<MapDriver>();
             go.AddComponent<SwimDriver>();

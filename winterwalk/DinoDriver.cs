@@ -392,6 +392,7 @@ namespace WinterWalk
                     }
                 }
                 else if (w[0] == "missile") { try { MissileFired(w, now); } catch (Exception) { } }
+                else if (w[0] == "hook" || w[0] == "hookend") { try { HookReported(w, now); } catch (Exception) { } }
                 else if (w.Length >= 3 && w[0] == "caught")
                 {
                     int index = int.Parse(w[2], CultureInfo.InvariantCulture);

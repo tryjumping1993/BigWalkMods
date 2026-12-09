@@ -158,6 +158,7 @@ namespace WinterWalk
         {
             string[] parts = text.Split(' ');
             if (parts.Length == 9 && (parts[8] == "m" || parts[8] == "M")) { ReceiveMissile(parts, now); return; }
+            if (parts.Length == 9 && (parts[8] == "h" || parts[8] == "H" || parts[8] == "e")) { ReceiveHook(me, parts, now); return; }
             if (parts.Length != 8 || !double.TryParse(parts[0], NumberStyles.Float, BoltCulture, out double shotAt) ||
                 Math.Abs(now - shotAt) > BoltLifetime || !uint.TryParse(parts[1], out uint target)) return;
             if (target != 0 && target == NetId(me) && me.faller != null && !me.faller.isDazed)

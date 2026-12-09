@@ -1221,7 +1221,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
 ## The debug log (players' and ours)
 
 `winterwalk\Diag.cs` writes one file per game start to `LocalLow\House House\Big Walk\WinterWalk-logs\session-*.log`
-(12 kept), on every player's PC: all of BepInEx's log with times (written through at once; heartbeats and snapshots
+(40 kept since 2026-12-09, 12 before), on every player's PC: all of BepInEx's log with times (written through at once; heartbeats and snapshots
 forced to disk for a PC that freezes), a header (PC, versions, every pack with a fingerprint to compare between
 friends), what became of the session before (closed normally or not, Windows' crash/hang records and CPU hardware
 errors in its time, a crash dump), a heartbeat every 10 s (fps, Winter Walk's own ms per frame by driver, memory, the
@@ -1597,6 +1597,58 @@ These replace what the older notes above say of the same things.
   from the ground (510), a missile fired from a flying plane with the game's own use button (it flew its 540 m).
 - Not done from the plan: a lobby attribute with the SDK's id summary; the island's runs left as they are; the film of
   the fire's timing; the monster's arrival is still the wade round the coast, not a flight in.
+
+## The user's changes of 2026-12-09 (built and tested alone; NOT yet played by a group)
+
+- **The hookshot** (`winterwalk\HookshotDriver.cs`, `DinoDriver.Hook.cs`, `IslandGearPuzzle.cs`, `tools\hooksound.py`; the user: "a
+  hookshot tool (a la the legend of zelda) ... drag themselves to any point in the world within 100m", then "our hookshot
+  should be close to this grapple beam mod": Gogo Gadget Justice's "Grapple Beam Laser", a paid mod on ko-fi that was
+  seen only through its page and demo video, never bought or run: "traverse across terrain, reel into walls, and launch
+  across distances on a crackling beam ... customizable movement boosts, fall-damage grace protection, and custom SFX
+  support"). Items "Hookshot 1".."5" (a barrel with a lens, custom items of ours) lie on the back edge of each Island Gear
+  station's table (landing, plaza, summit, lodge, mine); DiscGolf's rest-return takes them back to their tables. **Held,
+  a press of use** (read from Rewired by name, `use`, on the press) fires a beam from the eyes along the camera, `Range`
+  100 m (config `HookshotRange`); it arrives at once (a thin ice-blue line of 20 points thrown about afresh 22 times a
+  second, on the pack's `BWM/Crystal` glow so it reads by night, with a spinning star at the strike: "Hook Models" in the
+  Island Gear pack, switched off, holds the star, a speck in the beam's material and the sounds). The first solid thing
+  it meets takes it (not props, players, the sea's `FloatFloorCollider`, anything within 2 m); the beam then **draws the
+  player there** through their own Rigidbody with the game's mover held off (`Driven.Take "hookshot"`, as the skis and
+  the jetpack do): a ramp up to `PullSpeed` 46 m/s (config `HookshotSpeed`; 51 m in 1.5 s, 90 m in about 2.4 s), the last
+  few metres slowed to a landing. A floor takes them standing on it; a wall, a ceiling or a slope stops them 0.55 m off
+  it, where they hang and fall, **keeping `Keep` 0.35 of the speed along the surface** as a boost (config
+  `HookshotBoost`); a wall whose lip is within 3 m above the strike with room over it and nothing overhanging (the lowest
+  such top) is **mantled**: the pull goes up the face and over the edge onto the top. **Jump or use again lets go and
+  they fly on with all their speed** (the launch). A shot at nothing in reach flashes out and goes. The pull is checked each step by rays
+  from the middle and either side of the body and over the head (not underfoot, where a rider skims the ground), and ends
+  "blocked" after three steps against something fixed, "no headway" after 0.3 s without progress, or after 5 s. **No fall daze from
+  the shot until the player has landed** (`PlayerFaller.ignoreFalling`, at most 8 s; given back as it was, or kept on
+  under a worn jetpack): a daze drops what is held, the hookshot itself (hung 6 m up a wall and fallen: not dazed, still
+  holding). The jetpack does not fire while a pull runs (`HookshotDriver.Pulling`). **Sounds** (`tools\hooksound.py` makes
+  `unity\Assets\Audio\Hook\HookFire / HookReel / HookLand`: a click and a zap that falls from a shriek, a hum with a
+  buzz and crackle that rises in pitch with speed, a thump and fizzle): copies of the pack's sources played at the level the
+  game's sliders give (read off the pack's own source, as FireSound does) times `HookshotVolume`. Claude cannot hear them:
+  only that each plays, where and at what volume (`HookSound.Plays`, `Last`). **Other players** see the beam, star and sounds
+  from their shooter's hand: the shooter's PC reports `hook <netId> <point> <hit> <eye>` and `hookend <netId>` through
+  DinoControl's reports, the host republishes them through the bolt channel in the nine words the missile uses (last word
+  `H` hit, `h` miss, `e` end), every PC but the shooter's draws them (`ReceiveHook`). Tests (all `game 'set?path=...'`):
+  `HookshotDriver.TestFire` (fire from the camera now, held or not), `TestX/Y/Z` (aim there), `TestDry` (say what a shot would take,
+  `Last`, and move nobody), `TestEcho` (this PC also draws the host's word of its own shot: the network path alone), `State`,
+  `Last`, `Phase`, `Range`, `PullSpeed`, `Keep`, `Off`; the log's "hookshot:" lines. Picking one up: lay the item 1.1 m
+  before the test player with the companion's `move?name=VanillaItem&nx..` (its prop, not the marker "Hookshot n"), look
+  about 47 degrees down, `use`, `press?action=use`; a long teleport drops what is held; a test player inside a puzzle's walls
+  (the lodge's spot is inside StockingSort's stair walls) finds everything "too close" and the log names the collider.
+  Tested alone on 2026-12-09: picked up and fired with the game's own use button; pulls of 10 to 81 m over the airstrip, up a
+  wooded hillside (arrived), to the hangar's wall and eave (51 m in 1.5 s, then standing on the eave); a hang 6 m up a wall and the
+  fall with no daze and the hookshot in hand; letting go mid-pull with jump (flew on); misses; a worn jetpack beside it; the
+  network path through `TestEcho` (the second beam and its sounds). Not tested: a second player, hearing it, the claw of
+  other PCs' hands (their hand is guessed from their camera), a hookshot let go and found again after 30 s, a pull by a
+  player riding or flying (refused: seated, in a plane, on skis moving), pulls through dense trees on a joiner.
+- **Monday's walk log (`session-20261207-200841.log`, this PC a joiner) is gone**: the game keeps twelve and that night's
+  release tests made twelve more; its F8 marks went with it. What its tally lines still said and was never looked at: 20 Il2CppInterop
+  "native->managed trampoline" NullReferenceExceptions in one burst at 20:18:44 (source unknown, no stack kept; seen once, 3 s
+  before three "there is already and contact modification for binoculars" warnings, so likely someone using binoculars),
+  two "SNAPSHOT: jump pressed but no jump" (20:21, 20:23), six "did not find matching peg tile data for group: NoPropGroup".
+  None reproduces in the test sessions since. **Copy a walk's log out of `WinterWalk-logs` the same night** if you want to read it later (forty are kept now, not twelve).
 
 ## Known open problems
 
