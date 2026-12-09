@@ -332,6 +332,7 @@ namespace WinterWalk
             try
             {
                 Instance = this;
+                HookSound.Meters();
                 if (Off) { if (Phase != 0) End("switched off", false); Protect(null); State = "off"; return; }
                 Mirror.NetworkIdentity me = Mirror.NetworkClient.localPlayer;
                 if (me == null) { State = "no player"; return; }
@@ -352,12 +353,12 @@ namespace WinterWalk
                 bool test = TestFire; TestFire = false;
                 bool seated = false;
                 try { seated = pc.poser != null && pc.poser.currentPose != null; } catch (Exception) { }
-                bool busy = seated || PlaneDriver.Flying || (SkiDriver.Gear != 0 && SkiDriver.Speed > 2f);
+                bool busy = seated || PlaneDriver.Flying || (SkiDriver.Gear != 0 && SkiDriver.Speed > 2f) || Time.unscaledTime - Riders.MovingAt < 0.4f;
 
                 if (Phase == 0)
                 {
                     State = holding ? "hookshot in hand" : "no hookshot";
-                    if (busy) { if (test) Last = "not now: seated or flying"; return; }
+                    if (busy) { if (test) Last = "not now: seated, flying, skiing or on a moving vehicle"; return; }
                     if (((holding && usePressed) || test) && now >= nextShot) Fire(pc, cam);
                     return;
                 }
@@ -624,11 +625,17 @@ namespace WinterWalk
     internal static class HookSound
     {
         public static float Volume = 1f;
+        public static float FireLevel = 0.55f, ReelLevel = 0.34f, LandLevel = 0.45f;      // each sound's own share, from what the meter read on 2026-12-09: at 1 the shooter's zap was -16 dB in the listener's mix, the reel -21 and the landing -15 (the isle's ambience is -37 to -40, the monster's breath from 70 m -20 to -25); at these the zap is about -25 and the reel -30
+        public static bool TestMeter;      // for tests (nobody here can listen): Meter says what the listener's whole mix and each sounding source put out, PeakDb the loudest the mix got
+        public static string Meter = "";
+        public static float PeakDb = -99f;
         public static int Plays;
         public static string Last = "";
         static Transform store;
         static AudioSource sliders;
-        static float gain = 1f, nextGain;
+        static float gain = 1f, nextGain, nextMeter;
+        static readonly List<AudioSource> sounding = new List<AudioSource>();
+        static Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<float> meterBuffer;
 
         internal static void Use(Transform models)
         {
@@ -637,6 +644,41 @@ namespace WinterWalk
             Transform first = models.Find("Hook Sound Fire");
             sliders = first != null ? first.GetComponent<AudioSource>() : null;
             Plugin.L.LogInfo("Winter Walk: hookshot sounds: " + (sliders != null ? "ready" : "the pack has none (an older Island Gear pack)"));
+        }
+
+
+        static double DbOf(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<float> samples)
+        {
+            double sum = 0; int n = samples.Length;
+            for (int i = 0; i < n; i++) { float v = samples[i]; sum += v * v; }
+            double rms = Math.Sqrt(sum / Math.Max(1, n));
+            return rms < 1e-6 ? -99.0 : 20.0 * Math.Log10(rms);
+        }
+
+        // every frame (HookshotDriver.Update): while testing, the listener's whole mix and each of our sounding sources, in dB
+        internal static void Meters()
+        {
+            if (!TestMeter || Time.unscaledTime < nextMeter) return;
+            nextMeter = Time.unscaledTime + 0.1f;
+            try
+            {
+                if (meterBuffer == null) meterBuffer = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<float>(1024);
+                var sb = new System.Text.StringBuilder();
+                for (int i = sounding.Count - 1; i >= 0; i--)
+                {
+                    AudioSource a = sounding[i];
+                    if (a == null) { sounding.RemoveAt(i); continue; }
+                    if (!a.isPlaying) continue;
+                    a.GetOutputData(meterBuffer, 0);
+                    sb.Append(a.gameObject.name.Replace("Hook Voice ", "")).Append(' ').Append(DbOf(meterBuffer).ToString("0.0")).Append(" dB at vol ").Append(a.volume.ToString("0.00")).Append("; ");
+                }
+                AudioListener.GetOutputData(meterBuffer, 0);
+                double mix = DbOf(meterBuffer);
+                if (mix > PeakDb) PeakDb = (float)mix;
+                sb.Append("listener ").Append(mix.ToString("0.0")).Append(" dB");
+                Meter = sb.ToString();
+            }
+            catch (Exception) { TestMeter = false; Meter = "the meter failed"; }
         }
 
         // plays a sound at a place; a loop is returned to be moved and stopped by its owner, a one-shot looks after itself
@@ -657,8 +699,10 @@ namespace WinterWalk
                 source.playOnAwake = false; source.loop = loop; source.pitch = pitch;
                 source.spatialBlend = 1f; source.dopplerLevel = 0f;
                 source.rolloffMode = AudioRolloffMode.Logarithmic; source.minDistance = 10f; source.maxDistance = 260f;
-                source.volume = Mathf.Clamp01(level * gain * Volume);
+                float own = name == "Fire" ? FireLevel : name == "Reel" ? ReelLevel : LandLevel;
+                source.volume = Mathf.Clamp01(level * own * gain * Volume);
                 source.Play();
+                if (TestMeter) { sounding.Add(source); if (sounding.Count > 24) sounding.RemoveAt(0); }
                 Plays++; Last = name + " at " + at.ToString("0") + ", volume " + source.volume.ToString("0.00") + (loop ? ", loop" : "");
                 if (!loop) UnityEngine.Object.Destroy(copy, (source.clip != null ? source.clip.length : 1f) / Mathf.Max(0.3f, pitch) + 0.25f);
                 return loop ? source : null;

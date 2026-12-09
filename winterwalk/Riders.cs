@@ -28,6 +28,7 @@ namespace WinterWalk
         public static float Reach = 9f;         // metres from the vehicle's own origin within which someone can be aboard it
         public static string State = "not started";
         public static int Carried;              // frames a player was carried
+        internal static float MovingAt = -1f;   // when this PC's player last stood on a vehicle that was moving
         // How the game's own mover is kept from carrying the player a second time while Riders carries them (release S:
         // a rider standing on a mantrip's deck crept forward 0.6 m in 5 s as it picked up speed, walked off its nose and
         // was run over): 0 tells it to ignore the platform under them (PlayerMover.ignorePlatform), 1 holds it off
@@ -124,6 +125,7 @@ namespace WinterWalk
                     Vector3 moved = position + rotation * (Quaternion.Inverse(lastRotation) * (at - lastPosition)) - at;
                     float step = moved.magnitude, dt = Math.Max(Time.unscaledDeltaTime, 1e-4f);
                     speed = (position - lastPosition).magnitude / dt;
+                    if (speed > 0.3f) MovingAt = Time.unscaledTime;      // (the hookshot is not for a rider on a moving vehicle)
                     // (a vehicle set down somewhere else altogether, as when a line opens, is not a ride: let it go)
                     // (a vehicle set down far off in one frame is not a ride; at 20 m/s a slow frame moves a mantrip 4 m, and a
                     // fixed 4 m let go of riders at the first stall)

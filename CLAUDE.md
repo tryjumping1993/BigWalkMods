@@ -1626,8 +1626,11 @@ These replace what the older notes above say of the same things.
   holding). The jetpack does not fire while a pull runs (`HookshotDriver.Pulling`). **Sounds** (`tools\hooksound.py` makes
   `unity\Assets\Audio\Hook\HookFire / HookReel / HookLand`: a click and a zap that falls from a shriek, a hum with a
   buzz and crackle that rises in pitch with speed, a thump and fizzle): copies of the pack's sources played at the level the
-  game's sliders give (read off the pack's own source, as FireSound does) times `HookshotVolume`. Claude cannot hear them:
-  only that each plays, where and at what volume (`HookSound.Plays`, `Last`). **Other players** see the beam, star and sounds
+  game's sliders give (read off the pack's own source, as FireSound does) times `HookshotVolume`. Claude cannot hear them. **Levels
+  by measurement** (`HookSound.TestMeter`: the listener's whole mix in dB, `Meter`, `PeakDb`): the isle's ambience is -37 to -40 dB; at
+  full volume the shooter's zap was -16, the reel -21 and the landing -15 (as loud as the monster's breath from 70 m: far too
+  loud for something every player carries), so the sounds' own shares are `FireLevel` 0.55, `ReelLevel` 0.34, `LandLevel` 0.45:
+  zap about -25, reel -30 to -33, landing -23. The judging is the user's. **Other players** see the beam, star and sounds
   from their shooter's hand: the shooter's PC reports `hook <netId> <point> <hit> <eye>` and `hookend <netId>` through
   DinoControl's reports, the host republishes them through the bolt channel in the nine words the missile uses (last word
   `H` hit, `h` miss, `e` end), every PC but the shooter's draws them (`ReceiveHook`). Tests (all `game 'set?path=...'`):
@@ -1642,7 +1645,11 @@ These replace what the older notes above say of the same things.
   fall with no daze and the hookshot in hand; letting go mid-pull with jump (flew on); misses; a worn jetpack beside it; the
   network path through `TestEcho` (the second beam and its sounds). Not tested: a second player, hearing it, the claw of
   other PCs' hands (their hand is guessed from their camera), a hookshot let go and found again after 30 s, a pull by a
-  player riding or flying (refused: seated, in a plane, on skis moving), pulls through dense trees on a joiner.
+  player riding or flying (refused: seated, in a plane, on skis moving, or on any vehicle that is moving: `Riders.MovingAt`; tried
+  standing on a mantrip at 4.6 m/s, `Last` said "not now"), pulls through dense trees on a joiner. **Known limits:** the beam crosses every
+  puzzle's walls (the isolation relays too), as the jetpack does now that Calm Air is gone; the hook, hookend, light-gun bolts and
+  missiles share one `SyncedString`, so if the SDK keeps only the latest value a quick pull's `hook`/`hookend` pair can reach a
+  joiner as just `e` and draw no beam (damage is host-side; only visuals are at risk; `TestEcho` proves the path, not the coalescing).
 - **Monday's walk log (`session-20261207-200841.log`, this PC a joiner) is gone**: the game keeps twelve and that night's
   release tests made twelve more; its F8 marks went with it. What its tally lines still said and was never looked at: 20 Il2CppInterop
   "native->managed trampoline" NullReferenceExceptions in one burst at 20:18:44 (source unknown, no stack kept; seen once, 3 s
