@@ -537,6 +537,7 @@ namespace WinterWalk
 
                 Diag.WatchTouches();
                 Player(now, dt);
+                StartTrace(now, dt);
 
                 if (KeyDown(markKey) || TestMark) { TestMark = false; Mark(); }
                 if (now >= nextBeat) { using (Diag.Time("diag")) Beat(now); }
@@ -547,6 +548,59 @@ namespace WinterWalk
             }
         }
         float now0;
+
+        // ---- the start-up trace: every frame over TraceMs in the first TraceSeconds of a walk, unthrottled ----
+        // (the [slow] lines above are one in five seconds; at a walk's start that hid most of the hitches)
+        public static float TraceSeconds = 40f, TraceMs = 40f;
+        int traceWalk = -1, traceCount, traceAfterBuild;
+        float buildAt = -1f, buildMs, lastHitchAt, worstAfterBuild;
+        bool traceDone;
+        // Settled: the puzzles are built and no frame over TraceMs since SettleQuiet seconds (StartFade reads it)
+        public static bool Settled;
+        public static float SettleQuiet = 1.5f;
+        public static float SettledAt = -1f;
+
+        void StartTrace(float now, float dt)
+        {
+            if (!inWalk) { traceWalk = -1; Settled = false; return; }
+            if (traceWalk != (int)(walkSince * 1000f))
+            {
+                traceWalk = (int)(walkSince * 1000f);
+                traceCount = traceAfterBuild = 0; buildAt = -1f; buildMs = 0f; lastHitchAt = now; worstAfterBuild = 0f; traceDone = false;
+                Settled = false; SettledAt = -1f;
+            }
+            if (traceDone) return;
+            float since = now - walkSince, ms = dt * 1000f;
+            if (ms > TraceMs && Time.frameCount > 10)
+            {
+                traceCount++;
+                lastHitchAt = now;
+                if (ms > 1000f && ms > buildMs) { buildMs = ms; buildAt = since; traceAfterBuild = 0; worstAfterBuild = 0f; }
+                else if (buildAt >= 0f) { traceAfterBuild++; if (ms > worstAfterBuild) worstAfterBuild = ms; }
+                int f = Time.frameCount - 1;
+                string ours = Diag.Shares(true, 4, out double total);
+                string who = Setup.WhoIn(f), dress = Dresser.StepIn(f);
+                Diag.Write("[start] +" + since.ToString("0.00", CultureInfo.InvariantCulture) + " s: a " + ms.ToString("0", CultureInfo.InvariantCulture)
+                    + " ms frame; Winter Walk's part " + total.ToString("0.0", CultureInfo.InvariantCulture) + " ms" + (ours.Length > 0 ? " (" + ours + ")" : "")
+                    + (who != null ? "; set-up turn: " + who : "") + (dress != null ? "; dresser: " + dress : ""));
+            }
+            if (!Settled && buildAt >= 0f && Dresser.Culling && now - lastHitchAt >= SettleQuiet)
+            {
+                Settled = true; SettledAt = since;
+                Diag.Event("start-up settled " + (lastHitchAt - walkSince).ToString("0.0", CultureInfo.InvariantCulture) + " s after the walk began ("
+                    + (lastHitchAt - walkSince - buildAt).ToString("0.0", CultureInfo.InvariantCulture) + " s after the puzzles' build frame of "
+                    + buildMs.ToString("0", CultureInfo.InvariantCulture) + " ms at +" + buildAt.ToString("0.0", CultureInfo.InvariantCulture) + " s): "
+                    + traceAfterBuild + " frames over " + TraceMs.ToString("0", CultureInfo.InvariantCulture) + " ms after the build, the worst "
+                    + worstAfterBuild.ToString("0", CultureInfo.InvariantCulture) + " ms; " + traceCount + " in all");
+            }
+            if (since >= TraceSeconds)
+            {
+                traceDone = true;
+                if (!Settled) Diag.Warn("start-up did not settle within " + TraceSeconds.ToString("0", CultureInfo.InvariantCulture) + " s: "
+                    + (buildAt < 0f ? "no build frame seen; " : "") + (!Dresser.Culling ? "the dressing is not drawn by distance yet; " : "")
+                    + traceCount + " frames over " + TraceMs.ToString("0", CultureInfo.InvariantCulture) + " ms, the last at +" + (lastHitchAt - walkSince).ToString("0.0", CultureInfo.InvariantCulture) + " s");
+            }
+        }
 
         bool KeyDown(KeyCode k)
         {

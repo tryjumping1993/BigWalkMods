@@ -86,10 +86,11 @@ namespace WinterWalk
         void Update()
         {
             if (Off) return;
+            using var diag = Diag.Time("radios");
             float now = Time.unscaledTime;
             try
             {
-                if (now >= nextScan && Setup.Turn()) { nextScan = now + (radios.Count == 0 ? 6f : 20f); Scan(); }
+                if (now >= nextScan && Setup.Turn()) { nextScan = now + (radios.Count == 0 ? (StartFade.Holding ? 0.5f : 6f) : 20f); Scan(); }
                 if (now >= nextCheck) { nextCheck = now + 3f; Check(); }
             }
             catch (Exception e) { State = "error: " + e.GetType().Name + ": " + e.Message; nextScan = now + 10f; }
@@ -132,6 +133,15 @@ namespace WinterWalk
 
         void Scan()
         {
+            // Every radio made still stands (its mark and copy alive, and a joiner's ids still the host's): nothing to do. Going
+            // through every object of every puzzle for the marks took 36 ms every 20 s (the start-up trace, 2026-12-09); a pack
+            // reload destroys the marks, so it is still noticed.
+            if (radios.Count > 0)
+            {
+                bool alive = true;
+                foreach (Radio r in radios) if (r.mark == null || r.copy == null) { alive = false; break; }
+                if (alive && (IsHost || builtFor == HostIds())) return;
+            }
             // the marks, in the order of their paths (the same on every PC)
             var marks = new List<(string path, Transform t)>();
             var seen = new HashSet<IntPtr>();

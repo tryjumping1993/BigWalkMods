@@ -278,8 +278,11 @@ namespace WinterWalk
             for (int i = 0; i < cells.Count; i++)
             {
                 float dx = cells[i].centre.x - ex, dz = cells[i].centre.y - ez;
+                // with the check's result cached, only what drawing by distance would show (Cull's rule); else all of it
+                float d = (float)Math.Sqrt(dx * dx + dz * dz) - CellSize * 0.7f;
                 for (int t = 0; t < 3; t++)
-                    if (cells[i].tier[t] != null) wakeOrder.Add(new KeyValuePair<float, int>(dx * dx + dz * dz, i * 3 + t));
+                    if (cells[i].tier[t] != null && (cachedOff == null || d < (t == 0 ? NearFar : t == 1 ? NearMid : NearAll)))
+                        wakeOrder.Add(new KeyValuePair<float, int>(dx * dx + dz * dz, i * 3 + t));
             }
             wakeOrder.Sort((a, b) => a.Key.CompareTo(b.Key));
             wakeAt = 0;
@@ -288,7 +291,7 @@ namespace WinterWalk
         void Wake()
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            float budget = Time.realtimeSinceStartup + WakeMs / 1000f;
+            float budget = Time.realtimeSinceStartup + (StartFade.Holding ? 0.25f : WakeMs / 1000f);
             while (wakeAt < wakeOrder.Count)
             {
                 int k = wakeOrder[wakeAt++].Value;
@@ -307,7 +310,11 @@ namespace WinterWalk
             // pass: 24 rocks in the list had no height, and a collider at a NaN position does that while it is switched on.
             // Load now leaves such entries out.)
             // (always, not only with the debug log on: the check is also what takes rocks out of the tunnels)
-            if (!SkipCheck) { checkAt = 0; removed = 0; checkFrom = Time.unscaledTime + CheckDelay; floating = moved = bodies = bare = buried = inTunnel = bareStanding = 0; worstFloat.Clear(); worstMoved.Clear(); worstBuried.Clear(); worstBare.Clear(); worstTunnel.Clear(); }
+            // With the check's result cached for these lists (CheckCache), its copies were switched off as they were made
+            // and drawing by distance starts now: until 2026-12-09 every copy stayed on for the 5 s before the check and
+            // its second, at 90 fps (24 on a cold start), the last of the start-of-walk stall.
+            if (cachedOff != null) { offEntries.Clear(); Plugin.L.LogInfo("Winter Walk: the dressing check's result from " + CacheName + ": " + removed + " copies left out (they reach into the mine or a rail tunnel)"); StartCulling(); }
+            else if (!SkipCheck) { checkAt = 0; removed = 0; offEntries.Clear(); checkFrom = Time.unscaledTime + CheckDelay; floating = moved = bodies = bare = buried = inTunnel = bareStanding = 0; worstFloat.Clear(); worstMoved.Clear(); worstBuried.Clear(); worstBare.Clear(); worstTunnel.Clear(); }
             else StartCulling();
             string Ms(double v) => v.ToString("0", CultureInfo.InvariantCulture);
             Plugin.L.LogInfo("Winter Walk: dressed the island with " + made + " copies (" + missing + " missing) in "
@@ -342,9 +349,10 @@ namespace WinterWalk
             }
         }
 
+        public static bool Culling;      // the dressing is drawn by distance (the start-up trace waits for it)
         void StartCulling()
         {
-            culling = true; cullCursor = 0;
+            culling = true; Culling = true; cullCursor = 0;
             int[] per = new int[3];
             foreach (Cell c in cells) for (int t = 0; t < 3; t++) per[t] += c.count[t];
             Tiers = per[0] + " within " + NearFar + " m, " + per[1] + " within " + NearMid + " m, " + per[2] + " within " + NearAll + " m, in " + cells.Count + " cells";
@@ -384,7 +392,7 @@ namespace WinterWalk
                         Bounds ob = own != null ? own.bounds : new Bounds(at, Vector3.one);
                         inBore = MineDriver.InBore(ob.min, ob.max);
                     }
-                    if (inBore) { c.gameObject.SetActive(false); removed++; inTunnel++; continue; }
+                    if (inBore) { c.gameObject.SetActive(false); removed++; inTunnel++; offEntries.Add(placedEntry[checkAt - 1]); continue; }
                 }
                 if (standing) { bottom = at.y; top = at.y + 2f; }
                 else
@@ -404,7 +412,7 @@ namespace WinterWalk
                         // ...and it goes: a rock standing in the mine's bore or a rail tunnel is taken away on every PC (the
                         // same rocks everywhere: the check is the same). A mantrip's rider drove through granite boulders
                         // (the recording of 2026-11-28); until then they were only counted.
-                        if (!KeepTunnelRocks) { c.gameObject.SetActive(false); removed++; }
+                        if (!KeepTunnelRocks) { c.gameObject.SetActive(false); removed++; offEntries.Add(placedEntry[checkAt - 1]); }
                         float size = b.extents.magnitude * 2f;
                         Keep(worstTunnel, size, () => e.kind + " (" + size.ToString("0.0", CultureInfo.InvariantCulture) + " m) at " + Diag.V(at) + " through '" + wn + "'");
                         break;
@@ -449,15 +457,16 @@ namespace WinterWalk
             // corner is all that reaches in: three were still met on 2026-11-28. Every copy is switched on here.
             if (!KeepTunnelRocks)
             {
-                var own = new HashSet<IntPtr>();
-                for (int i = 0; i < n; i++) if (copies[i] != null) own.Add(copies[i].Pointer);
+                var own = new Dictionary<IntPtr, int>();
+                for (int i = 0; i < n; i++) if (copies[i] != null) own[copies[i].Pointer] = i;
                 int swept = 0;
                 MineDriver.SweepBore(hit =>
                 {
                     Transform t = hit.collider != null ? hit.collider.transform : null;
                     if (t == null || !t.IsChildOf(h)) return;
-                    while (t != null && !own.Contains(t.Pointer)) t = t.parent;
-                    if (t != null && t.gameObject.activeSelf) { t.gameObject.SetActive(false); swept++; }
+                    int i = -1;
+                    while (t != null && !own.TryGetValue(t.Pointer, out i)) t = t.parent;
+                    if (t != null && t.gameObject.activeSelf) { t.gameObject.SetActive(false); swept++; offEntries.Add(placedEntry[i]); }
                 }, out int spans, out int rays);
                 removed += swept; inTunnel += swept;
                 if (spans > 0) Plugin.L.LogInfo("Winter Walk: the mine's bore swept for dressing: " + rays + " rays over " + spans + " spans, " + swept + " copies taken away");
@@ -473,7 +482,72 @@ namespace WinterWalk
             if (worstMoved.Count > 0) msg += "\n  moved worst: " + string.Join("; ", worstMoved.ConvertAll(kv => kv.Value));
             if (worstBare.Count > 0) msg += "\n  nothing under (some): " + string.Join("; ", worstBare.ConvertAll(kv => kv.Value));
             if (floating + moved + bodies + inTunnel > 0) Diag.Warn(msg); else Diag.Event(msg);
+            if (!KeepTunnelRocks && bare <= 5000) WriteCache(offEntries);
             StartCulling();
+        }
+
+        // ---- the check's result, cached ----
+        // The check takes away the same copies on every PC (it asks only the island's own fixed geometry), so its result
+        // is kept beside the plugin as WinterIsle.dresscheck, keyed by the lists it depends on (the dressing, the mine's
+        // line, the railway's), and shipped with the plugin. With a matching file the copies it names are switched off as
+        // they are made and the check is skipped; without one (a rebuilt island) the check runs as before and writes the
+        // file, which then goes into winterwalk\ to ship (bwm.ps1 companion copies it). [Debug] DressingCheck runs the
+        // whole check every time.
+        const string CacheName = "WinterIsle.dresscheck";
+        static ulong listHash;
+        HashSet<int> cachedOff;      // entries to leave switched off, from the cache; null: no cache (the check runs)
+        readonly List<int> offEntries = new List<int>();      // entries the running check switched off
+
+        static ulong Fnv(byte[] b, ulong h)
+        {
+            for (int i = 0; i < b.Length; i++) { h ^= b[i]; h *= 1099511628211UL; }
+            return h;
+        }
+
+        static string PluginDir => Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
+
+        static string CacheKey()
+        {
+            ulong FileHash(string name)
+            {
+                string f = Path.Combine(PluginDir, name);
+                return File.Exists(f) ? Fnv(File.ReadAllBytes(f), 14695981039346656037UL) : 0UL;
+            }
+            return "dressing " + listHash.ToString("x16") + " mine " + FileHash("WinterIsle.mineline").ToString("x16") + " rail " + FileHash("WinterIsle.railline").ToString("x16");
+        }
+
+        static HashSet<int> ReadCache()
+        {
+            string f = Path.Combine(PluginDir, CacheName);
+            try
+            {
+                if (!File.Exists(f)) { Plugin.L.LogInfo("Winter Walk: no " + CacheName + ": the dressing check runs"); return null; }
+                string key = CacheKey(), wantKey = null;
+                var off = new HashSet<int>();
+                foreach (string raw in File.ReadAllLines(f))
+                {
+                    if (raw.StartsWith("key ", StringComparison.Ordinal)) wantKey = raw.Substring(4).Trim();
+                    else if (raw.StartsWith("off ", StringComparison.Ordinal))
+                        foreach (string w in raw.Substring(4).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) off.Add(int.Parse(w, CultureInfo.InvariantCulture));
+                }
+                if (wantKey != key) { Plugin.L.LogInfo("Winter Walk: " + CacheName + " is for other lists (" + wantKey + "; these are " + key + "): the dressing check runs"); return null; }
+                return off;
+            }
+            catch (Exception ex) { Plugin.L.LogWarning("Winter Walk: " + CacheName + " not read (" + ex.Message + "): the dressing check runs"); return null; }
+        }
+
+        static void WriteCache(List<int> off)
+        {
+            string f = Path.Combine(PluginDir, CacheName);
+            try
+            {
+                var sorted = new List<int>(off); sorted.Sort();
+                File.WriteAllText(f, "# Winter Walk: the copies of the island's dressing that its check takes away (they reach into the mine or a rail tunnel),\n"
+                    + "# by their place in WinterIsle.dressing. Written by the check; read instead of running it while the key matches.\n"
+                    + "key " + CacheKey() + "\noff " + string.Join(" ", sorted) + "\n");
+                Plugin.L.LogInfo("Winter Walk: wrote " + CacheName + " (" + sorted.Count + " copies off)");
+            }
+            catch (Exception ex) { Plugin.L.LogWarning("Winter Walk: " + CacheName + " not written: " + ex.Message); }
         }
 
         static float N(string s) => float.Parse(s, CultureInfo.InvariantCulture);
@@ -528,6 +602,7 @@ namespace WinterWalk
                 });
             }
             entries = list;
+            listHash = Fnv(bytes, 14695981039346656037UL);
             Plugin.L.LogInfo("Winter Walk: read " + list.Count + " placements from " + Path.GetFileName(file) + (bad > 0 ? " (" + bad + " left out: a place that is not a number)" : ""));
         }
 
@@ -699,9 +774,10 @@ namespace WinterWalk
                         if (overlay != null) Begin();
                     }
                 }
-                if (next >= 0) Step();
-                else if (wakeAt >= 0) Wake();
-                else if (checkAt >= 0) { if (Time.unscaledTime >= checkFrom) CheckStep(); }
+                int frameNow = Time.frameCount;
+                if (next >= 0) { Step(); Stepped(frameNow, "copying"); }
+                else if (wakeAt >= 0) { Wake(); Stepped(frameNow, "switching on"); }
+                else if (checkAt >= 0) { if (Time.unscaledTime >= checkFrom) { CheckStep(); Stepped(frameNow, "checking"); } else Stepped(frameNow, "all on, waiting for the check"); }
                 else if (culling) { Cull(); if (SmallShadows != smallShadowsApplied) ApplySmallShadows(SmallShadows); if (TestHide != testHidden) ApplyTestHide(); }
             }
             catch (Exception ex)
@@ -716,6 +792,17 @@ namespace WinterWalk
 
         // Copying or switching copies on (the debug log holds its counts back meanwhile)
         public static bool Busy;
+
+        // What the dresser did in a frame, for the debug log's start-up trace (the last two)
+        static string stepWhat = "", prevStepWhat = "";
+        static int stepFrame = -1, prevStepFrame = -1;
+        static void Stepped(int f, string what)
+        {
+            if (f == stepFrame) { stepWhat = what; return; }
+            prevStepWhat = stepWhat; prevStepFrame = stepFrame;
+            stepWhat = what; stepFrame = f;
+        }
+        internal static string StepIn(int f) => stepFrame == f ? stepWhat : prevStepFrame == f ? prevStepWhat : null;
 
         // The island's own snow material shows bare ground, sand and cliffs where the snow is thin; it borrows
         // the game's textures for them (its granite, heathland and dry sand)
@@ -807,8 +894,9 @@ namespace WinterWalk
             prototypes.transform.SetParent(holder.transform, false);
             protoRoot = prototypes.transform;
             next = 0; made = 0; missing = 0; wakeAt = -1;
-            placedEntry.Clear(); checkAt = -1;
-            cells.Clear(); cellAt.Clear(); copies.Clear(); small.Clear(); culling = false; Shown = 0; Made = 0; smallShadowsApplied = SmallShadows;
+            placedEntry.Clear(); checkAt = -1; removed = 0;
+            cachedOff = SkipCheck || (Plugin.DressingCheck != null && Plugin.DressingCheck.Value) ? null : ReadCache();
+            cells.Clear(); cellAt.Clear(); copies.Clear(); small.Clear(); culling = false; Culling = false; Shown = 0; Made = 0; smallShadowsApplied = SmallShadows;
             started = Time.realtimeSinceStartup;
             setupMs += MsSince(t0); copyMs = wakeMs = 0; copyFrames = wakeFrames = 0;
         }
@@ -816,12 +904,16 @@ namespace WinterWalk
         void Step()
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            float budget = Time.realtimeSinceStartup + 0.012f;      // about 12 ms of copying per frame
+            float budget = Time.realtimeSinceStartup + (StartFade.Holding ? 0.05f : 0.012f);      // about 12 ms of copying per frame (50 while the screen is held dark)
             while (next < entries.Count && Time.realtimeSinceStartup < budget)
             {
                 int before = made, index = next;
                 Copy(entries[next++]);
-                if (made > before) placedEntry.Add(index);
+                if (made > before)
+                {
+                    placedEntry.Add(index);
+                    if (cachedOff != null && cachedOff.Contains(index)) { copies[copies.Count - 1].gameObject.SetActive(false); removed++; }
+                }
             }
             copyMs += MsSince(t0); copyFrames++;
             if (next < entries.Count) return;

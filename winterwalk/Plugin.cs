@@ -29,6 +29,7 @@ namespace WinterWalk
         internal static ConfigEntry<float> HookRange, HookSpeed, HookBoost, HookVolume;
         internal static ConfigEntry<float> BlizzardMean;
         internal static ConfigEntry<bool> MonsterOn;
+        internal static ConfigEntry<bool> DressingCheck, StartFadeOn;
         internal const float RockSnowRaise = 0.2f;      // rocks keep more bare granite than the list's snow line says
 
         public override void Load()
@@ -43,6 +44,8 @@ namespace WinterWalk
             HookBoost = Config.Bind("Hookshot", "HookshotBoost", 0.35f, "The share of the pull's speed kept along a wall or slope when the pull ends there, 0 to 1: a boost to carry on with. (Letting go of the beam with jump or use in mid-pull always keeps all the speed.)");
             HookVolume = Config.Bind("Hookshot", "HookshotVolume", 1f, "How loud the hookshot is on this PC, 0 to 1. (It also follows the game's Master and Sound Effects sliders.)");
             MonsterVolume = Config.Bind("General", "MonsterSoundVolume", 1f, "How loud the monster's fire is on this PC, 0 to 1. (It also follows the game's Master and Sound Effects sliders.)");
+            DressingCheck = Config.Bind("Debug", "DressingCheck", false, "Check every copy of the island's dressing at the start of each walk, rather than reading the check's result from WinterIsle.dresscheck (for tests: the full check holds the dressing on at a low frame rate for some seconds).");
+            StartFadeOn = Config.Bind("General", "StartFade", true, "Keep the screen dark at the start of a walk until the puzzles are built and the Winter Isle is set up (at most 25 s), so the stutter of setting up is not seen.");
             Diag.Start(Config, "0.1.0");      // the debug log (Diag.cs), first, so it sees everything after
             Dresser.Prefetch();      // the island's lists, read on threads while the game loads
             Scatter.Prefetch();
@@ -51,7 +54,9 @@ namespace WinterWalk
             JoinVersion.Apply();      // a friend whose copy does not match is told which version the host has
             SnowTrails.ApplySaveHooks();      // the snow's tracks are saved with the game's saves (and deleted with them)
             Radios.Apply();           // the SDK's Intercom Mic copies the lookouts' fixed radio, which every lobby has
+            StartFade.Apply();        // the start of a walk is held dark until it is set up
             ClassInjector.RegisterTypeInIl2Cpp<DiagDriver>();
+            ClassInjector.RegisterTypeInIl2Cpp<StartFade>();
             ClassInjector.RegisterTypeInIl2Cpp<SkyDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<Dresser>();
             ClassInjector.RegisterTypeInIl2Cpp<Scatter>();
@@ -125,6 +130,7 @@ namespace WinterWalk
             go.AddComponent<SeatReach>();     // a seated player's own seat's click box off, so they can reach what is in front
             go.AddComponent<BoardReader>();   // a puzzle's name plate shows its rules to whoever looks at it and presses use
             go.AddComponent<Telescopes>();    // the puzzles' telescopes look wherever their user looks
+            go.AddComponent<StartFade>();     // the screen held dark at a walk's start until it is set up
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));
         }
     }
@@ -136,14 +142,21 @@ namespace WinterWalk
     {
         public static bool Off;      // live, for tests: every driver sets up when it is due
         static int frame = -1;
-        internal static bool Turn()
+        // who had the turn, and in which frame (the debug log's start-up trace names it): the last two
+        internal static string Who = "", PrevWho = "";
+        internal static int WhoFrame = -1, PrevWhoFrame = -1;
+        internal static bool Turn([System.Runtime.CompilerServices.CallerFilePath] string caller = "")
         {
             if (Off) return true;
             int f = Time.frameCount;
-            if (f == frame) return false;
+            // (while the start of a walk is held dark, every driver sets up when it is due: nobody sees the hitch, StartFade.cs)
+            if (f == frame && !StartFade.Holding) return false;
             frame = f;
+            PrevWho = Who; PrevWhoFrame = WhoFrame;
+            Who = System.IO.Path.GetFileNameWithoutExtension(caller); WhoFrame = f;
             return true;
         }
+        internal static string WhoIn(int f) => WhoFrame == f ? Who : PrevWhoFrame == f ? PrevWho : null;
     }
 
     public class SkyDriver : MonoBehaviour

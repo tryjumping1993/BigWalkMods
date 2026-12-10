@@ -362,7 +362,13 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
      the rock where nobody sees them: they were meant for the mouths. Not put right.)
   6. **The dressing.** The Dresser's check always runs: it switches off every rock whose box touches a tunnel's wall, every
      copy inside the bore (`MineDriver.InBore`), and at the end, while every copy is still switched on, every copy the
-     bore's rays meet (125 in all; `Dresser.removed`, `KeepTunnelRocks`). The first renderer's box alone missed three.
+     bore's rays meet (125 in all; `Dresser.removed`, `KeepTunnelRocks`). The first renderer's box alone missed three. **Its result is cached** (2026-12-09): it is the same
+     on every PC, so the check writes the copies it took away to `WinterIsle.dresscheck` beside the plugin, keyed by hashes
+     of `WinterIsle.dressing`, `.mineline` and `.railline`; with a matching file the dresser switches those copies off as it
+     makes them, wakes only the cells drawing by distance wants and skips the check (which held all 26,552 copies on for 5 s
+     at a low frame rate). **After an island build** the key no longer matches and the check runs at the next walk and
+     writes a new file: copy it from `profile\BepInEx\plugins\WinterWalk\` into `winterwalk\` (the plugin's build ships it)
+     and commit it. `[Debug] DressingCheck` runs the full check every walk.
   7. **The scatter, the drifts and the lights' stakes**, laid on ground that is then cut away: none over a cut, none
      within 2.2 m of the line's middle from 2 m under the track to its roof (`WinterIsleMine.InBore`; 127 scatter places).
   Also: the wall round a mouth stands 4 cm inside the tube's end (3 cm before it, the slit between them was a white
@@ -1317,6 +1323,23 @@ started from G: also cost 14.5 s of Defender's CPU, and 0.5 s from Z:, but the Z
 probably scanned then): whether Defender scans a friend's 330 MB of packs again after its updates is not known. The
 minute from G: cold is inferred (1.9 GB at G:'s measured 35 MB/s, and the 23:11 dev start of 2026-11-22 froze 42 s with
 its packs warm on Z:); no cold vanilla start from G: was run.
+
+**The start of a walk** (2026-12-09; the user: about 8 s "before the player can control the character without
+hitching"). The debug log traces every frame over 40 ms in a walk's first 40 s (`[start] +t s: ...`, with Winter Walk's
+part by driver, which driver had the set-up turn, what the dresser did; `DiagDriver.StartTrace`) and ends with "start-up
+settled N s after the walk began (M s after the puzzles' build frame ...)". Read it after any change to a driver's set-up.
+Before: the SDK's build frame (2.9 s, two seconds after the player appears), then twenty set-up frames of 30-120 ms
+(radios 225-280, dinosaurs, mine, plane, train, gondola, sleeper), then 5 s of every dressing copy drawn while waiting for
+the check: settled 8.6 s after the build, 31 frames over 40 ms. Now (`winterwalk\StartFade.cs`) the screen is held black
+from the player appearing until the SDK has logged its built puzzles, the dressing is drawn by distance and no frame has
+been over 40 ms for 1 s (25 s at most), fading out over 0.6 s; while it holds (`StartFade.Holding`) every driver sets up
+when due (`Setup.Turn` gives everyone the turn), the dresser copies 50 ms a frame, the radios look every 0.5 s. With the
+cached check: settled 2.1 s after the build, released 8.0 s after the walk began, nothing over 40 ms after it.
+`StartFade.State`, `TestHold` (hold again now); config `[General] StartFade`. The map's stamp (MapDriver: every material
+in the game, 8-47 ms) looks again every 60 s once stamped, not every 4 s; the radios' rescan (every object of every
+puzzle, 36 ms every 20 s) is skipped while every radio made still stands. Left: the SDK's build frame itself (WinterIsle
+0.8 s of it, about 0.8 s of that cooking its collision meshes; "Prebake Collision Meshes" in the packs, not tried) and
+the 0.9 s of the puzzles' own start-up after it; both are under the fade now. A joiner's start-up has not been traced.
 
 **The puzzle sleeper** (`winterwalk\PuzzleSleep.cs`, 2026-11-22): every one of the SDK's puzzle components runs an
 Update every frame wherever the players are, and through Il2CppInterop each call is dear: the 29 redesigned puzzles

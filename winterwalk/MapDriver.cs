@@ -62,6 +62,9 @@ namespace WinterWalk
                 }
                 if (Again && original != null) Draw();
                 Again = false;
+                // Going through every material in the game costs 8 to 47 ms (the start-up trace, 2026-12-09): every 4 s it was
+                // a hitch for the whole walk. Once the maps are stamped, look again only now and then (a map item copied later).
+                if (done > 0) nextLook = Time.unscaledTime + 60f;
                 State = done > 0 ? "stamped on " + done + " map material(s) at " + X + ", " + Y + " size " + W + " x " + H : "no map found yet";
             }
             catch (Exception e)
