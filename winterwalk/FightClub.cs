@@ -1134,7 +1134,7 @@ namespace WinterWalk
                 {
                     var aw = heard.awards[i];
                     string key = minute + ":" + i + ":" + aw.Key + ":" + aw.Value;
-                    if (!chimed.Add(key)) continue;
+                    if (!chimed.Add(key) || aw.Value == '-') continue;      // ('-': the wall and the trophies were all taken: nothing was given)
                     if (chimed.Count > 200) chimed.Clear();
                     PlayerCharacter pc = PlayerById(aw.Key);
                     Vector3 at = pc != null ? pc.transform.position : club.position;

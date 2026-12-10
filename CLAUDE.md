@@ -936,6 +936,12 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   save) and later streaks a golden trophy. Streaks last for the walk. Tests: `FightClub.Shift`, `TestBet` 0/1, `TestStreak` n,
   `TestPrize` 0/1/2 (host), `Upcoming`, `State`, `Last`, `Prizes`, `TestMeter`/`Meter`; `tools\record\fightclub.py bet [lose] |
   gourd | film` (presses the real button, moves the clock to the prize; films a minute at 24 fps of game time with sheets).
+  Tested alone on 2026-12-10 (`Z:\Temp\claude\BigWalkMods\fc\fc2.mp4`): a real press on each post, a tool sent beside the
+  player, the gourd's vice opened by a third right bet, 161 fps beside a fight. **The "BWM Test" save has the club won since
+  then**, so `fightclub.py gourd` there gives a trophy, not the gourd (not a fault). Prizes go back to the wall only once
+  nobody is within DiscGolf's 30 m for 30 s, so a crowd at the ring can empty it. **Every walk plays the same bouts in the
+  same order:** the minute count is the network clock's, which starts at 0 when a host starts. Not tested: two players betting,
+  a joiner's bet reaching the host, the rules board read with use at this site; the sounds were set by meter, not heard.
 - **The monster** (2026-12-07; the user: "a gigantic (~40m tall), Godzilla esque creature that roams the winter isle,
   breathing fire, lighting trees aflame, melting snow ... approach the island from the water on the far side of the
   mountain ... mostly confined to the lowlands. This monster can defeat dinosaurs and damage players similarly to other
