@@ -51,7 +51,9 @@ public sealed class PropHuntPuzzle : PuzzleDef
     // the doorway (local +z) faces the summit's middle
     public override float Yaw { get { Vector2 d = WinterIslePuzzle.Summit - Site; return Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg; } }
 
-    const float F = 0.25f, HW = 26f, HD = 25f, E = 20f, Ridge = 2.6f, WT = 0.3f, DoorHalf = 5f, DoorTop = 8f;
+    // (the floor's top is 0.75 m over the lobe's ground: the island's drifts, grass and a rock under the footprint, which
+    // the island planted round the first, smaller warehouse, stood through a floor 0.25 m up; what still would is covered)
+    const float F = 0.75f, HW = 26f, HD = 25f, E = 20f, Ridge = 2.6f, WT = 0.3f, DoorHalf = 5f, DoorTop = 8f;
     const float L1 = F + 5f, L2 = F + 10f, L3 = F + 15f;
     const float Grade = 0.36f;      // every stair: 20 degrees
     static readonly float Run = 5f / Grade;      // a stair's run for 5 m of rise (13.9 m)
@@ -88,7 +90,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         // (meshes of earlier builds that this one does not make again would stay in the folder: clear it)
         foreach (string guid in UnityEditor.AssetDatabase.FindAssets("t:Mesh", new[] { "Assets/Puzzles/PropHunt/Meshes" }))
             UnityEditor.AssetDatabase.DeleteAsset(UnityEditor.AssetDatabase.GUIDToAssetPath(guid));
-        cells.Clear(); roofs.Clear(); count.Clear(); geo.Clear(); lightNo = 0; decoys = 0;
+        cells.Clear(); roofs.Clear(); count.Clear(); geo.Clear(); decoyBoxes.Clear(); shelves.Clear(); lightNo = 0; decoys = 0;
         shell = new MeshBuilder(); solid = new MeshBuilder(); clear = new MeshBuilder(); plinth = new MeshBuilder();
         b.ClearGround(60f, 62f, 0f, 2f);
         b.DebugTeleport(0f, HD + 6f, F + 0.5f);
@@ -353,11 +355,11 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Kit.AddBox(plinth, new Vector3(0f, -12f, 0f), new Vector3(2f * HW + 0.9f, 12f + F - 0.12f, 2f * HD + 0.9f), S(0.62f, 0.6f, 0.57f));
         Solid(0f, -12f, 0f, 2f * HW + 0.9f, 12f + F, 2f * HD + 0.9f);
         // an apron before the doorway and the second dock, out to the summit (only where the ground is level: beyond 16 m
-        // either side it falls away), its last 2 m a ramp down to the snow
-        Kit.AddBox(plinth, new Vector3(0f, F - 8f, HD + 2.6f), new Vector3(32f, 8f - 0.03f, 4.4f), S(0.6f, 0.6f, 0.6f));
-        Solid(0f, F - 8f, HD + 2.6f, 32f, 8f - 0.03f, 4.4f);
-        Ramp(plinth, new Vector3(0f, F - 0.03f, HD + 4.8f), new Vector3(0f, -0.08f, HD + 6.8f), 32f, 3f, S(0.6f, 0.6f, 0.6f));
-        Ramp(solid, new Vector3(0f, F - 0.03f, HD + 4.8f), new Vector3(0f, -0.08f, HD + 6.8f), 32f, 3f, Color.white);
+        // either side it falls away), its last 3 m a ramp down to the snow
+        Kit.AddBox(plinth, new Vector3(0f, F - 8f, HD + 2.1f), new Vector3(32f, 8f - 0.03f, 3.4f), S(0.6f, 0.6f, 0.6f));
+        Solid(0f, F - 8f, HD + 2.1f, 32f, 8f - 0.03f, 3.4f);
+        Ramp(plinth, new Vector3(0f, F - 0.03f, HD + 3.8f), new Vector3(0f, -0.08f, HD + 6.8f), 32f, 3f, S(0.6f, 0.6f, 0.6f));
+        Ramp(solid, new Vector3(0f, F - 0.03f, HD + 3.8f), new Vector3(0f, -0.08f, HD + 6.8f), 32f, 3f, Color.white);
         // the floor, a slab a cell, with joints painted on a 6.5 x 6.25 m grid
         for (int i = 0; i < 8; i++)
             for (int j = 0; j < 8; j++)
@@ -850,6 +852,14 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Cage(7f, -24.6f, 7f, -19.8f, F, 3.4f, null);
         Cage(17f, -24.6f, 17f, -19.8f, F, 3.4f, null);
         for (float x = 8f; x < 16.5f; x += 2.4f) Shelving(x, -24.2f, F, 0f, 2.2f, M.In);
+        // (these two stand over island grass and a rock that would otherwise come through the floor)
+        Both(M.In, 25.35f, F, -9.5f, 0.8f, 1.9f, 2.4f, C(0.6f, 0.63f, 0.66f));
+        for (int i = 0; i < 3; i++) { Box(M.In, 24.94f, F + 0.3f + i * 0.55f, -9.5f, 0.02f, 0.45f, 2.2f, C(0.66f, 0.69f, 0.72f)); Box(M.In, 24.92f, F + 0.5f + i * 0.55f, -10.4f, 0.02f, 0.1f, 0.05f, Black); }
+        Box(M.In, 24.93f, F + 1.5f, -9.0f, 0.01f, 0.12f, 0.2f, Yellow);
+        Both(M.In, 21.8f, F, -16.3f, 1.9f, 1.25f, 1.4f, C(0.2f, 0.42f, 0.7f));
+        Box(M.In, 21.8f, F + 1.25f, -16.3f, 1.6f, 0.08f, 1.1f, C(0.25f, 0.27f, 0.3f));
+        Tube(Cell(M.In, new Vector3(21.8f, F + 0.6f, -16.3f)), new Vector3(20.84f, F + 0.65f, -16.3f), new Vector3(20.83f, F + 0.65f, -16.3f), 0.42f, C(0.15f, 0.15f, 0.16f), 16);
+        Tube(Cell(M.In, new Vector3(22.4f, F + 1.5f, -16.3f)), new Vector3(22.4f, F + 1.3f, -16.5f), new Vector3(22.4f, F + 1.3f, -16.1f), 0.25f, C(0.75f, 0.2f, 0.12f), 12);
         // electrical panels and conduit on the back wall
         for (float x = -12f; x < -3f; x += 1.1f) { Both(M.In, x, F + 0.4f, -HD + 0.45f, 0.9f, 1.9f, 0.35f, C(0.62f, 0.64f, 0.66f)); Box(M.In, x - 0.25f, F + 1.5f, -HD + 0.63f, 0.06f, 0.2f, 0.02f, Black); }
         for (float x = -12f; x < -3f; x += 1.1f) Box(M.In, x, F + 2.3f, -HD + 0.35f, 0.06f, wallTop - F - 2.4f, 0.06f, Galv);
@@ -875,7 +885,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         for (float z = -13.4f; z < 0f; z += 2.6f) Shelving(-25.4f, z, L1, 90f, 2.4f, M.In);
         // the back tier's archive shelving along the back wall
         for (float x = -24f; x < 22f; x += 2.6f) if (x < -1f || x > 3f) Shelving(x, -24.4f, L2, 0f, 2.2f, M.In);
-        Both(M.In, -19.2f, L1, -12.5f, 0.9f, 1.1f, 0.7f, C(0.85f, 0.85f, 0.83f));
+        Both(M.In, -24.9f, L1, 0.1f, 0.9f, 1.1f, 0.7f, C(0.85f, 0.85f, 0.83f));      // a copier
         Lamp(-21.5f, L2 - 0.9f, -7f, "cold 8.0 1.2");
     }
 
@@ -965,8 +975,15 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 Vector3 p = new Vector3(x, baseY, z) + q * new Vector3(sx * len / 2f, 0f, sz * 0.24f);
                 Box(m, p.x, p.y, p.z, 0.04f, 2.0f, 0.04f, C(0.25f, 0.27f, 0.3f), yaw);
             }
-        for (int i = 0; i < 4; i++) Box(m, x, baseY + 0.12f + i * 0.6f, z, len, 0.025f, 0.5f, C(0.6f, 0.62f, 0.64f), yaw);
-        Solid(x, baseY, z, len, 2.0f, 0.5f, yaw);
+        for (int i = 0; i < 4; i++) { Box(m, x, baseY + 0.12f + i * 0.6f, z, len, 0.025f, 0.5f, C(0.6f, 0.62f, 0.64f), yaw); Solid(x, baseY + 0.12f + i * 0.6f, z, len, 0.025f, 0.5f, yaw); }
+        // (posts and shelves only: one closed box round the unit hid the things on its shelves from both a hider's use and a
+        // seeker's guess, which stop at the first collider)
+        foreach (int sx in new[] { -1, 1 })
+            foreach (int sz in new[] { -1, 1 })
+            {
+                Vector3 pp = new Vector3(x, baseY, z) + q * new Vector3(sx * len / 2f, 0f, sz * 0.24f);
+                Solid(pp.x, pp.y, pp.z, 0.05f, 2.0f, 0.05f, yaw);
+            }
         shelves.Add((x, z, yaw, len, baseY));
     }
     readonly List<(float x, float z, float yaw, float len, float y)> shelves = new List<(float, float, float, float, float)>();
@@ -1221,6 +1238,34 @@ public sealed class PropHuntPuzzle : PuzzleDef
     sealed class KindGeo { public Vector3[] v; public Color[] c; public int[] t; public Bounds bounds; }
     readonly Dictionary<string, KindGeo> geo = new Dictionary<string, KindGeo>();
     readonly Dictionary<string, int> count = new Dictionary<string, int>();
+    readonly List<BoxCollider> decoyBoxes = new List<BoxCollider>();
+
+    // Every thing must be reachable by a ray: a hider's use and a seeker's guess both stop at the first collider they meet
+    // (a closed box round each shelving unit once hid every thing on its shelves). From 1.6 m out on four sides and from
+    // above, the first collider met (the railings' see-through walls left out) must be the thing itself on at least one.
+    int Unreachable(out string examples)
+    {
+        Physics.SyncTransforms();
+        int bad = 0; var names = new List<string>();
+        Quaternion turn = b.Root.transform.rotation;
+        var dirs = new[] { new Vector3(1.6f, 0.25f, 0f), new Vector3(-1.6f, 0.25f, 0f), new Vector3(0f, 0.25f, 1.6f), new Vector3(0f, 0.25f, -1.6f), new Vector3(0.3f, 2.5f, 0.2f) };
+        foreach (BoxCollider box in decoyBoxes)
+        {
+            Vector3 c = box.bounds.center;
+            bool seen = false;
+            foreach (Vector3 d in dirs)
+            {
+                Vector3 from = c + turn * d, dir = (c - from).normalized;
+                float best = 1e9f; Collider first = null;
+                foreach (RaycastHit h in Physics.RaycastAll(from, dir, (c - from).magnitude + 0.3f, ~0, QueryTriggerInteraction.Ignore))
+                    if (h.collider != null && !h.collider.name.StartsWith("Hunt Clear", System.StringComparison.Ordinal) && h.distance < best) { best = h.distance; first = h.collider; }
+                if (first == box) { seen = true; break; }
+            }
+            if (!seen) { bad++; if (names.Count < 15) names.Add(box.name); }
+        }
+        examples = string.Join(", ", names);
+        return bad;
+    }
 
     KindGeo Geo(string kind)
     {
@@ -1253,6 +1298,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         go.transform.rotation = b.Root.transform.rotation * Quaternion.Euler(0f, yaw, 0f);
         var box = go.AddComponent<BoxCollider>();
         box.center = g.bounds.center; box.size = g.bounds.size;
+        decoyBoxes.Add(box);
         decoys++;
     }
 
@@ -1358,7 +1404,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 if ((k == "Crate" || k == "Big Box") && Chance(0.45)) Decoy(k, x, F + (k == "Crate" ? 0.8f : 0.7f), z, Square());
             }
         // under the ramp, where it is high enough to get to
-        for (float z = -12.5f; z < 2f; z += R(1.0f, 1.8f)) Decoy(Pick(new[] { "Drum", "Barrel", "Bin", "Sacks", "Tyres", "Gas Bottle", "Ladder", "Bucket", "Jerry Can" }), R(21.5f, 24.8f), F, z, Square());
+        for (float z = -12.5f; z < 2f; z += R(1.0f, 1.8f)) Decoy(Pick(new[] { "Drum", "Barrel", "Bin", "Sacks", "Tyres", "Gas Bottle", "Ladder", "Bucket", "Jerry Can" }), R(21.4f, 24.1f), F, z, Square());
         // the side block's rooms: chairs round the table, a bin; the cage's floor; the lockers' bench
         foreach (var (x, z, yaw) in new[] { (-22.6f, 5.6f, 0f), (-20.4f, 5.6f, 0f), (-22.6f, 7.1f, 180f), (-20.4f, 7.1f, 180f) }) Decoy("Office Chair", x, F, z, yaw + R(-15f, 15f));
         Decoy("Bin", -18.2f, F, 3.6f, 90f); Decoy("Bucket", -24.6f, F, 4.2f, 0f);
@@ -1416,7 +1462,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
 
         // ---- presents round the big tree, extinguishers by the doors and the stairs, cones at the ramp's foot
         for (int i = 0; i < 7; i++) { float a = i * 0.9f + 0.3f; Decoy("Present", -7.5f + Mathf.Cos(a) * R(1.3f, 1.9f), F, 20f + Mathf.Sin(a) * R(1.3f, 1.9f), R(0f, 90f)); }
-        foreach (var (x, z) in new[] { (-6.1f, HD - 0.8f), (6.1f, HD - 0.8f), (-15.2f, 12.6f), (19.6f, 12.4f), (-2.6f, -HD + 0.9f), (HW - 0.9f, -9.2f) }) Decoy("Extinguisher", x, F, z, Square());
+        foreach (var (x, z) in new[] { (-6.1f, HD - 0.8f), (6.1f, HD - 0.8f), (-15.2f, 12.6f), (19.6f, 12.4f), (-2.6f, -HD + 0.9f), (HW - 0.9f, -6.6f) }) Decoy("Extinguisher", x, F, z, Square());
         foreach (float x in new[] { 21f, 22.4f, 23.8f, 25.2f }) Decoy("Cone", x, F, 14.9f, Square());
     }
 
@@ -1497,6 +1543,8 @@ public sealed class PropHuntPuzzle : PuzzleDef
         indoors.Transform.localScale = new Vector3(2f * HW - 0.3f, E + Ridge, 2f * HD - 0.3f);
         b.AddCustomScript(b.Empty("Prop Hunt Control", 0f, 0f, F, false), "PropHuntControl");
 
+        int unreachable = Unreachable(out string unreachableNames);
+        Debug.Log("[BWM] Prop Hunt: " + unreachable + " of " + decoys + " things no ray reaches" + (unreachable > 0 ? ": " + unreachableNames : ""));
         var kinds = new List<string>();
         foreach (var kv in count) kinds.Add(kv.Key + " " + kv.Value);
         Debug.Log("[BWM] Prop Hunt: " + decoys + " things in " + count.Count + " kinds (" + string.Join(", ", kinds) + "); " + pieces + " cell meshes, " + verts + " vertices (" + drawnOnly + " meshes only drawn); " + lightNo + " room lights");

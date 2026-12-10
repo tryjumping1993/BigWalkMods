@@ -1810,7 +1810,10 @@ These replace what the older notes above say of the same things.
   from 48 to 100 m out, about 52 m across): making the lobe bigger moved the ground across the mountain's whole south
   side, the ski face and five puzzles' sites (the slopes there are at the 58 degree limit, so a wider top widens the whole
   flank), or, with flats alone, left sheer square-edged cliffs, so the island was left alone and a dressed-stone plinth shows
-  where the ground falls at the back corners. Four levels: the floor (five double rows of 9.6 m racking, docks, packing, a
+  where the ground falls at the back corners. **The floor is 0.75 m over that ground** (`F`): the island planted its drifts,
+  grass and a rock round the first, smaller warehouse only, and through a floor 0.25 m up drifts stood 20 cm and grass 0.8 m
+  (`WinterIsle.dressing`, `.drifts` and `.scatter` beside the plugin say what lies where); an electrical cabinet and a
+  compressor stand over the two that still would. An apron with a 3 m ramp meets the summit's snow. Four levels: the floor (five double rows of 9.6 m racking, docks, packing, a
   conveyor, a forklift, the booth, a tree; bulk storage, a cage, a break room, lockers and a tool cage under the decks), L1 at
   5 m (the back mezzanine and the side block's first floor with a glazed office), L2 at 10 m (the back tier and the side
   block's top), L3 at 15 m (catwalks along the right wall and across over the racking, with a platform). The ways up: a
@@ -1820,7 +1823,11 @@ These replace what the older notes above say of the same things.
   twelve as before, then Cable Reel, Gas Bottle, Tyres, Toolbox, Bucket, Sacks, Jerry Can, Present, Filing Cabinet, Office
   Chair, Pallet Jack, Wrapped Pallet: the same list, in the same order, in `PropHuntPuzzle.Kinds` and Winter Walk's
   `PropHunt.Kinds`): each an empty "Hunt Prop <Kind> <n>" with a box collider, what you see of it merged with the others in
-  its cell; the kinds' models ("Hunt Kinds") are made from the same triangles, so a disguise looks like the rest. Inside,
+  its cell; the kinds' models ("Hunt Kinds") are made from the same triangles, so a disguise looks like the rest. **No
+  collider may enclose a thing**: a hider's use and a seeker's guess stop at the first collider, and one closed box round
+  each shelving unit hid every thing on its shelves (about 200) until shelves and posts became colliders of their own. The
+  build checks it ("N of M things no ray reaches": from four sides and from above, the first collider met must be the
+  thing on at least one ray; 0 of 1,146). Inside,
   everything is BWM/Picture lit as a room (`_Indoor` 1), in cells of about 13 x 12.5 x 5 m (each picks its own four lamps),
   without shadows, culled beyond about 580 m (`LODGroup`, one size for every cell); meshes are welded and only drawn
   (unreadable): 737k vertices, a 3.6 MB pack, 163 fps inside at Very High (this PC's ceiling). 57 room lights; **their
@@ -1845,7 +1852,8 @@ These replace what the older notes above say of the same things.
   `TestHider` k (a round with a dummy seeker, this PC's player hiding as kind k), `TestGuess`, `TestReset`, `State`, `Last`;
   `TestDummyY` puts a dummy on a deck (metres over the floor). Tested alone on 2026-12-10 in the new warehouse: dummies tagged
   on the floor from L1 through the railing, on L1 and on the catwalk's platform (the seeker won), a wrong guess at a cable
-  reel on the catwalk (a try gone), this PC's player dressed as an office chair on the catwalk still inside.
+  reel on the catwalk (a try gone), this PC's player dressed as an office chair on the catwalk still inside, a toolbox
+  copied off a cage shelf with the use ray and a box on a cage shelf guessed (a try gone).
   Tested alone on 2026-12-09: sign-up, the dark screen and booth, a dummy hider tagged (the seeker won), three misses (the
   hiders won), this PC's player dressed as a crate and walking (`shots\ph-hider*.png`, `wh-*.png`). Not tested: a real
   second player (their disguise on another PC, voices), the lamps seen lit, sitting through a full 60 s.
