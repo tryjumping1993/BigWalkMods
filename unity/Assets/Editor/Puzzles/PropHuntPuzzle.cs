@@ -657,7 +657,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         for (float z = -18f; z <= 18f; z += 9f) { ShellBox(0f, top + Ridge + 0.4f, z, 1.4f, 0.7f, 1.4f, trim); ShellBox(0f, top + Ridge + 1.1f, z, 1.7f, 0.12f, 1.7f, roofC); }
         // the canopy over the doorway and its ties, bollards before the docks and the doorway
         ShellBox(0f, F + DoorTop + 0.6f, HD + 1.9f, 2f * DoorHalf + 2.4f, 0.3f, 3.8f, canopy);
-        foreach (int s2 in new[] { -1, 1 }) Beam(shell, new Vector3(s2 * (DoorHalf + 0.8f), F + DoorTop + 0.85f, HD + 3.5f), new Vector3(s2 * (DoorHalf + 0.8f), F + DoorTop + 3.4f, HD + 0.2f), 0.08f, 0.08f, trim);
+        foreach (int s2 in new[] { -1, 1 }) Beam(shell, new Vector3(s2 * (DoorHalf + 0.8f), F + DoorTop + 0.85f, HD + 3.5f), new Vector3(s2 * (DoorHalf + 0.8f), F + DoorTop + 2.5f, HD + 0.2f), 0.08f, 0.08f, trim);
         foreach (float x in new[] { -21.4f, -18.6f, -13.4f, -10.6f, -DoorHalf - 0.5f, DoorHalf + 0.5f })
         {
             Frustum(shell, new Vector3(x, F, HD + 1.2f), 0.12f, 0.12f, 1.1f, S(0.95f, 0.78f, 0.08f), 10);
@@ -671,7 +671,18 @@ public sealed class PropHuntPuzzle : PuzzleDef
             Glow(x, y - 0.02f, HD + 0.35f, 0.4f, 0.03f, 0.3f, new Color(1f, 0.85f, 0.6f));
             b.Empty("Room Light Warehouse " + (lightNo++) + " Night FFD8A0 9.0 3.5", x, HD + 1.2f, y - 0.4f, false);      // (outside: not baked)
         }
-        IsleKit.PaintedWords(b, "Prop Hunt Board", "PropHunt", 0f, HD + 0.2f, 0f, 9f, F + DoorTop + 1.5f, 2.6f, false);
+        // the name board (2026-12-10, the user: "reposition the sign so that its higher up and easier to see with lights
+        // around its border"): 11 m wide, its foot 3 m over the canopy so it shows from the apron's foot and from the
+        // summit, on a dark framed backing that stands off the cladding, with warm marquee bulbs round its edge
+        const float signW = 11f, signH = 11f / 3.5f, signY = F + 11f;      // (the painting is 1400 x 400)
+        ShellBox(0f, signY - 0.32f, HD + 0.26f, signW + 0.64f, signH + 0.64f, 0.12f, S(0.13f, 0.13f, 0.14f));
+        ShellBox(0f, signY - 0.38f, HD + 0.27f, signW + 0.8f, 0.06f, 0.16f, S(0.75f, 0.6f, 0.25f));       // a gilt rail under it
+        IsleKit.PaintedWords(b, "Prop Hunt Board", "PropHunt", 0f, HD + 0.335f, 0f, signW, signY, signH, false);
+        {
+            float bx = signW / 2f + 0.16f, by0 = signY - 0.16f, by1 = signY + signH + 0.16f, bz = HD + 0.36f;
+            var border = new List<Vector3> { new Vector3(-bx, by0, bz), new Vector3(bx, by0, bz), new Vector3(bx, by1, bz), new Vector3(-bx, by1, bz), new Vector3(-bx, by0, bz) };
+            Kit.LightString(b, "Sign Lights", border, 0f, 0.24f, false, false, 407, new[] { new Color(1f, 0.82f, 0.52f) });
+        }
     }
 
     void Steelwork()
@@ -1639,15 +1650,142 @@ public sealed class PropHuntPuzzle : PuzzleDef
         var spiral = new List<Vector3>();
         for (int i = 0; i <= 28; i++) { float t = i / 28f, a = t * 6.283f * 3.5f, r = (1f - t) * 1.75f + 0.2f; spiral.Add(new Vector3(-7.5f + Mathf.Cos(a) * r, F + 0.9f + t * 4.6f, 20f + Mathf.Sin(a) * r)); }
         Kit.LightString(b, "Tree Lights", spiral, 0.02f, 0.3f, false, false, 406);
-        // a wreath on the gable
-        var wreath = shell;
-        for (int i = 0; i < 18; i++)
+        // the wreath over the sign (2026-12-10, the user: "update the wreath to look more realistic")
+        Wreath(new Vector3(0f, WreathY, HD + 0.47f), 1.8f);
+    }
+
+    // ---------------------------------------------------------------- the wreath
+    const float WreathY = F + 17.35f;      // its middle (the sign's lights' top is at F + 14.3, the eaves at F + 20)
+
+    // a quad seen from 'outward' (whichever way its corners run)
+    static void QuadOut(MeshBuilder mb, Vector3 c0, Vector3 c1, Vector3 c2, Vector3 c3, Vector3 outward, Color col)
+    {
+        if (Vector3.Dot(Vector3.Cross(c3 - c0, c1 - c0), outward) >= 0f) mb.Quad(c0, c1, c2, c3, col);
+        else mb.Quad(c0, c3, c2, c1, col);
+    }
+
+    // a ring of tube round 'c' in the wall's plane (x, y), facing +z: major radius R, the tube's radius r
+    static void Torus(MeshBuilder mb, Vector3 c, float R, float r, int segU, int segV, Color col)
+    {
+        Vector3 P(int i, int j)
         {
-            float a0 = i * 20f * Mathf.Deg2Rad, a1 = (i + 1) * 20f * Mathf.Deg2Rad;
-            Vector3 c0 = new Vector3(0f, F + DoorTop + 6.6f, HD + 0.3f);
-            Tube(wreath, c0 + new Vector3(Mathf.Cos(a0), Mathf.Sin(a0), 0f) * 1.2f, c0 + new Vector3(Mathf.Cos(a1), Mathf.Sin(a1), 0f) * 1.2f, 0.25f, Kit.Dry(new Color(0.08f, 0.32f, 0.14f).linear), 8);
+            float a = 2f * Mathf.PI * i / segU, t = 2f * Mathf.PI * j / segV;
+            var radial = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            return c + radial * (R + r * Mathf.Cos(t)) + Vector3.forward * (r * Mathf.Sin(t));
         }
-        Kit.AddBox(wreath, new Vector3(0f, F + DoorTop + 5.2f, HD + 0.55f), new Vector3(0.5f, 0.35f, 0.2f), Kit.Dry(new Color(0.8f, 0.1f, 0.1f).linear));
+        for (int i = 0; i < segU; i++)
+            for (int j = 0; j < segV; j++)
+            {
+                Vector3 p00 = P(i, j), p10 = P(i + 1, j), p11 = P(i + 1, j + 1), p01 = P(i, j + 1);
+                float a = 2f * Mathf.PI * (i + 0.5f) / segU;
+                Vector3 ringPoint = c + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * R;
+                QuadOut(mb, p00, p10, p11, p01, (p00 + p11) * 0.5f - ringPoint, col);
+            }
+    }
+
+    // a flat slab from 'a' along 'u' (len long), its broad faces square to 'v' (t thick, towards v), w0 wide at a and w1 at
+    // its far end: a ribbon's piece
+    static void Slab(MeshBuilder mb, Vector3 a, Vector3 u, Vector3 v, float len, float w0, float w1, float t, Color col)
+    {
+        u = u.normalized; v = (v - u * Vector3.Dot(v, u)).normalized;
+        Vector3 w = Vector3.Cross(u, v);
+        Vector3 P(float x, float y, float z) => a + u * x + v * y + w * z;
+        Vector3[] lo = { P(0f, 0f, -w0 / 2f), P(len, 0f, -w1 / 2f), P(len, 0f, w1 / 2f), P(0f, 0f, w0 / 2f) };
+        Vector3[] hi = { P(0f, t, -w0 / 2f), P(len, t, -w1 / 2f), P(len, t, w1 / 2f), P(0f, t, w0 / 2f) };
+        Vector3 mid = P(len / 2f, t / 2f, 0f);
+        for (int i = 0; i < 4; i++) QuadOut(mb, lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i], (lo[i] + hi[(i + 1) % 4]) * 0.5f - mid, col);
+        QuadOut(mb, hi[0], hi[1], hi[2], hi[3], v, col);
+        QuadOut(mb, lo[0], lo[1], lo[2], lo[3], -v, col);
+    }
+
+    // A fir wreath on the cladding, facing out: a dark core under some 1,500 needle sprays in five greens, all wired in
+    // leaning the same way round the ring as a real one is, the ones on its top dusted with snow (they take the shell's
+    // snow; the rest are dry); pine cones, holly berries, gold and red baubles, a velvet bow with two loops and two tails at
+    // its foot, warm lights wound through it (lit at night), and the hook and cord it hangs from
+    void Wreath(Vector3 c, float R)
+    {
+        MeshBuilder mb = shell;
+        var rnd = new System.Random(1225);
+        float Rf(float lo, float hi) => lo + (float)rnd.NextDouble() * (hi - lo);
+        Color Dry(float r, float g, float bl) => Kit.Dry(new Color(r, g, bl).linear);
+        Color[] greens = { Dry(0.06f, 0.22f, 0.1f), Dry(0.08f, 0.28f, 0.13f), Dry(0.11f, 0.31f, 0.19f), Dry(0.05f, 0.17f, 0.09f), Dry(0.15f, 0.34f, 0.15f) };
+        const float r = 0.33f;
+        Torus(mb, c, R, r * 0.72f, 56, 8, greens[3]);
+        // the sprigs: needle sprays tapering to their tips (two crossed blades), from round the front and sides of the tube
+        for (int i = 0; i < 1500; i++)
+        {
+            float a = Rf(0f, 2f * Mathf.PI), phi = Rf(-0.7f, Mathf.PI + 0.7f);      // round the ring; round the tube, outer edge over the front to the inner
+            var radial = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            var tangent = new Vector3(-Mathf.Sin(a), Mathf.Cos(a), 0f);
+            Vector3 n = radial * Mathf.Cos(phi) + Vector3.forward * Mathf.Sin(phi);
+            Vector3 p = c + radial * R + n * (r * Rf(0.45f, 0.75f));
+            Vector3 dir = (tangent * Rf(0.7f, 1.1f) + n * Rf(0.25f, 0.6f) + new Vector3(Rf(-0.25f, 0.25f), Rf(-0.25f, 0.25f), Rf(-0.15f, 0.15f))).normalized;
+            float len = Rf(0.2f, 0.34f);
+            bool top = radial.y > 0.55f && n.y > 0.35f;      // facing up on the ring's top: a little snow lies there
+            Color g = greens[rnd.Next(greens.Length)];
+            if (top && rnd.NextDouble() < 0.6) g = new Color(g.r, g.g, g.b, 1f);
+            Vector3 across = Vector3.Cross(dir, n).normalized;
+            Slab(mb, p, dir, n, len, 0.085f, 0.02f, 0.012f, g);
+            Slab(mb, p + dir * (len * 0.08f), dir, across, len * 0.85f, 0.06f, 0.015f, 0.01f, g);
+        }
+        // pine cones: a stack of scales narrowing to a tip, lying in the greenery
+        Color cone = Dry(0.36f, 0.22f, 0.11f), coneDark = Dry(0.22f, 0.13f, 0.07f);
+        for (int k = 0; k < 9; k++)
+        {
+            float a = (k * 40f + 13f + Rf(-8f, 8f)) * Mathf.Deg2Rad;
+            var radial = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            var tangent = new Vector3(-Mathf.Sin(a), Mathf.Cos(a), 0f);
+            Vector3 p = c + radial * (R + Rf(-0.12f, 0.12f)) + Vector3.forward * (r * 0.85f);
+            Vector3 d = (tangent * (k % 2 == 0 ? 1f : -1f) + radial * Rf(-0.4f, 0.4f)).normalized;
+            for (int s2 = 0; s2 < 5; s2++)
+                Kit.AddBall(mb, p + d * (s2 * 0.045f), 0.075f - s2 * 0.011f, s2 % 2 == 0 ? cone : coneDark);
+        }
+        // holly berries in threes, baubles
+        Color berry = Dry(0.72f, 0.04f, 0.05f);
+        for (int k = 0; k < 14; k++)
+        {
+            float a = (k * 25.7f + Rf(-6f, 6f)) * Mathf.Deg2Rad;
+            var radial = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            Vector3 p = c + radial * (R + Rf(-0.18f, 0.18f)) + Vector3.forward * (r * 0.95f);
+            for (int s2 = 0; s2 < 3; s2++) Kit.AddBall(mb, p + new Vector3(Mathf.Cos(s2 * 2.1f), Mathf.Sin(s2 * 2.1f), 0f) * 0.04f, 0.032f, berry);
+        }
+        Color[] baubles = { Dry(0.85f, 0.65f, 0.2f), Dry(0.62f, 0.05f, 0.07f), Dry(0.9f, 0.72f, 0.28f) };
+        for (int k = 0; k < 8; k++)
+        {
+            float a = (k * 45f + 30f) * Mathf.Deg2Rad;
+            if (Mathf.Sin(a) < -0.8f) continue;      // (not behind the bow)
+            var radial = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            Kit.AddBall(mb, c + radial * (R + Rf(-0.1f, 0.15f)) + Vector3.forward * (r * 0.8f), 0.075f, baubles[k % baubles.Length]);
+        }
+        // the bow at its foot: a knot, two loops (each a puffed ribbon, out and back), two tails with cut ends
+        Color velvet = Dry(0.56f, 0.03f, 0.05f), velvetDark = Dry(0.38f, 0.02f, 0.04f);
+        Vector3 knot = c + new Vector3(0f, -R, r + 0.04f);
+        foreach (int s2 in new[] { -1, 1 })
+        {
+            Vector3 out1 = new Vector3(s2 * 0.95f, 0.32f, 0.1f);
+            Slab(mb, knot + new Vector3(0f, 0.03f, 0.05f), out1, new Vector3(-0.15f * s2, 0.1f, 1f), 0.46f, 0.11f, 0.26f, 0.025f, velvet);      // the loop's front
+            Slab(mb, knot + new Vector3(0f, -0.03f, -0.02f), out1 + new Vector3(0f, 0.1f, -0.15f), new Vector3(0.1f * s2, -0.05f, 1f), 0.44f, 0.1f, 0.24f, 0.02f, velvetDark);      // its back
+            Slab(mb, knot + new Vector3(s2 * 0.38f, 0.12f, 0.02f), new Vector3(0f, 1f, 0f), new Vector3(s2, 0f, 0.4f), 0.2f, 0.24f, 0.24f, 0.02f, velvet);      // its far end
+            Vector3 tail = new Vector3(s2 * 0.42f, -1f, 0.18f);
+            Slab(mb, knot + new Vector3(s2 * 0.04f, -0.05f, 0.03f), tail, new Vector3(0f, 0.15f, 1f), 0.62f, 0.12f, 0.13f, 0.015f, velvet);
+            Vector3 tipBase = knot + new Vector3(s2 * 0.04f, -0.05f, 0.03f) + tail.normalized * 0.62f;
+            foreach (int c2 in new[] { -1, 1 })      // the swallow-tail cut
+                Slab(mb, tipBase + Vector3.Cross(tail.normalized, Vector3.forward) * (c2 * 0.033f), tail, new Vector3(0f, 0.15f, 1f), 0.08f, 0.06f, 0.012f, 0.015f, velvet);
+        }
+        Kit.AddBox(mb, knot + new Vector3(0f, -0.07f, 0.02f), new Vector3(0.15f, 0.15f, 0.1f), velvet);
+        // the cord and hook it hangs from
+        Beam(mb, c + new Vector3(0f, R + r * 0.6f, 0f), new Vector3(0f, F + E - 0.6f, HD + 0.25f), 0.025f, 0.025f, velvet);
+        Kit.AddBox(mb, new Vector3(0f, F + E - 0.7f, HD + 0.22f), new Vector3(0.08f, 0.12f, 0.08f), Dry(0.3f, 0.3f, 0.32f));
+        // warm lights wound through it
+        var wind = new List<Vector3>();
+        for (int k = 0; k <= 36; k++)
+        {
+            float a = 2f * Mathf.PI * k / 36f, t = a * 6f;      // round the ring six times round the tube
+            if (k == 36) { wind.Add(wind[0]); break; }
+            var radial = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            wind.Add(c + radial * (R + r * 0.9f * Mathf.Cos(t)) + Vector3.forward * (r * (0.55f + 0.45f * Mathf.Abs(Mathf.Sin(t)))));
+        }
+        Kit.LightString(b, "Wreath Lights", wind, 0f, 0.2f, false, false, 408, new[] { new Color(1f, 0.85f, 0.55f) });
     }
 
     // ---------------------------------------------------------------- the seeker's booth, its board, plate and lamps

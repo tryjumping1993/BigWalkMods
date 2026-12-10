@@ -1813,7 +1813,11 @@ These replace what the older notes above say of the same things.
   where the ground falls at the back corners. **The floor is 0.75 m over that ground** (`F`): the island planted its drifts,
   grass and a rock round the first, smaller warehouse only, and through a floor 0.25 m up drifts stood 20 cm and grass 0.8 m
   (`WinterIsle.dressing`, `.drifts` and `.scatter` beside the plugin say what lies where); an electrical cabinet and a
-  compressor stand over the two that still would. An apron with a 3 m ramp meets the summit's snow. (Its light strings changed
+  compressor stand over the two that still would. An apron with a 3 m ramp meets the summit's snow. Over the canopy the name board (11 m, its foot 3 m over the canopy so it shows from the
+  summit; on a dark framed backing, warm marquee bulbs round it) and over that a fir wreath 4.3 m across (`Wreath`: 1,500
+  tapered needle sprays over a torus core, cones, berries, baubles, a velvet bow with swallow-tail ends, warm lights wound
+  through it, snow only on its top's upward sprays: the shell's Snowy material snows on whatever faces up unless the colour
+  is `Kit.Dry`). (Its light strings changed
   with it: `Land\Strings\PropHunt.strings` is newer than the island's baked glow map, so the gable's and canopy's far-off
   pools are missing until the next WinterIsle build.) Four levels: the floor (four double rows of 9.6 m racking, docks, packing, a
   conveyor, a forklift, the booth, a tree, and where the middle row stood (2026-12-10, the user: "removing a set of shelves
