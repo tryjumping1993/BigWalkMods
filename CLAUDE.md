@@ -1440,7 +1440,7 @@ the user and friends, who must all have the same packs and SDK version.
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
   Winter Walk also patches `GameRefs.Light.ExactPath` (`SdkSpeedups.cs`, Circle lamps' place) with Harmony.
 - **Game folder:** `Z:\SteamLibrary\steamapps\common\Big Walk` (moved from G:'s Steam library on 2026-11-23: G: is a
-  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.10-e4d703e, updated in place by each release's own Install.cmd) is in it, so a plain
+  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.10-ace2188, updated in place by each release's own Install.cmd) is in it, so a plain
   Steam start runs that; `play`/`launch` still load the dev profile. Tools find the folder through Steam's library list
   (`Find-Game` in `tools\install\Install-Common.ps1`); `World.GameData` (the Unity side) names it.
 - **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
@@ -1813,7 +1813,9 @@ These replace what the older notes above say of the same things.
   where the ground falls at the back corners. **The floor is 0.75 m over that ground** (`F`): the island planted its drifts,
   grass and a rock round the first, smaller warehouse only, and through a floor 0.25 m up drifts stood 20 cm and grass 0.8 m
   (`WinterIsle.dressing`, `.drifts` and `.scatter` beside the plugin say what lies where); an electrical cabinet and a
-  compressor stand over the two that still would. An apron with a 3 m ramp meets the summit's snow. Four levels: the floor (five double rows of 9.6 m racking, docks, packing, a
+  compressor stand over the two that still would. An apron with a 3 m ramp meets the summit's snow. (Its light strings changed
+  with it: `Land\Strings\PropHunt.strings` is newer than the island's baked glow map, so the gable's and canopy's far-off
+  pools are missing until the next WinterIsle build.) Four levels: the floor (five double rows of 9.6 m racking, docks, packing, a
   conveyor, a forklift, the booth, a tree; bulk storage, a cage, a break room, lockers and a tool cage under the decks), L1 at
   5 m (the back mezzanine and the side block's first floor with a glazed office), L2 at 10 m (the back tier and the side
   block's top), L3 at 15 m (catwalks along the right wall and across over the racking, with a platform). The ways up: a
