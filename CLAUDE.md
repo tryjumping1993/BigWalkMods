@@ -1815,28 +1815,53 @@ These replace what the older notes above say of the same things.
   (`WinterIsle.dressing`, `.drifts` and `.scatter` beside the plugin say what lies where); an electrical cabinet and a
   compressor stand over the two that still would. An apron with a 3 m ramp meets the summit's snow. (Its light strings changed
   with it: `Land\Strings\PropHunt.strings` is newer than the island's baked glow map, so the gable's and canopy's far-off
-  pools are missing until the next WinterIsle build.) Four levels: the floor (five double rows of 9.6 m racking, docks, packing, a
-  conveyor, a forklift, the booth, a tree; bulk storage, a cage, a break room, lockers and a tool cage under the decks), L1 at
+  pools are missing until the next WinterIsle build.) Four levels: the floor (four double rows of 9.6 m racking, docks, packing, a
+  conveyor, a forklift, the booth, a tree, and where the middle row stood (2026-12-10, the user: "removing a set of shelves
+  and adding some more warehouse equipment/objects instead") the equipment bay: a charging bay with a reach truck and an order
+  picker at their chargers, a scissor lift raised under the catwalk's platform, a cardboard baler, a ride-on scrubber, a
+  rolling stair, staging lanes; bulk storage, a cage, a break room, lockers and a tool cage under the decks), L1 at
   5 m (the back mezzanine and the side block's first floor with a glazed office), L2 at 10 m (the back tier and the side
   block's top), L3 at 15 m (catwalks along the right wall and across over the racking, with a platform). The ways up: a
   ramp along the right wall (11 degrees) and four straight stairs at 20 degrees making a loop; a stair's steps are drawn
   only and players walk on a smooth hidden slope ("Warehouse Solid", collider only); every edge is railed, the railings'
-  colliders 1.7 m high ("Hunt Clear Rails", which the seeker's guess looks through). 1,146 things in 24 kinds (the first
-  twelve as before, then Cable Reel, Gas Bottle, Tyres, Toolbox, Bucket, Sacks, Jerry Can, Present, Filing Cabinet, Office
-  Chair, Pallet Jack, Wrapped Pallet: the same list, in the same order, in `PropHuntPuzzle.Kinds` and Winter Walk's
-  `PropHunt.Kinds`): each an empty "Hunt Prop <Kind> <n>" with a box collider, what you see of it merged with the others in
+  colliders 1.7 m high ("Hunt Clear Rails", which the seeker's guess looks through). About 1,010 things in 30 kinds (the
+  first twelve as before, then Cable Reel, Gas Bottle, Tyres, Toolbox, Bucket, Sacks, Jerry Can, Present, Filing Cabinet,
+  Office Chair, Pallet Jack, Wrapped Pallet, then IBC Tank, Roll Cage, Bale, Water Cooler, Floor Fan, Safety Barrier: the
+  same list, in the same order, in `PropHuntPuzzle.Kinds` and Winter Walk's `PropHunt.Kinds`, which may only grow at its
+  end): each an empty "Hunt Prop <Kind> <n>" with a box collider, what you see of it merged with the others in
   its cell; the kinds' models ("Hunt Kinds") are made from the same triangles, so a disguise looks like the rest. **No
   collider may enclose a thing**: a hider's use and a seeker's guess stop at the first collider, and one closed box round
   each shelving unit hid every thing on its shelves (about 200) until shelves and posts became colliders of their own. The
   build checks it ("N of M things no ray reaches": from four sides and from above, the first collider met must be the
-  thing on at least one ray; 0 of 1,146). Inside,
-  everything is BWM/Picture lit as a room (`_Indoor` 1), in cells of about 13 x 12.5 x 5 m (each picks its own four lamps),
-  without shadows, culled beyond about 580 m (`LODGroup`, one size for every cell); meshes are welded and only drawn
-  (unreadable): 737k vertices, a 3.6 MB pack, 163 fps inside at Very High (this PC's ceiling). 57 room lights; **their
-  powers were measured in the game**: four times today's turned everything within a few metres of a lamp white. Winter
+  thing on at least one ray; it names any it finds with its place); things set down in a cluster keep 1.25 m apart.
+  **The inside is realistic on purpose** (the user, 2026-12-10: "somewhat incongruous with the rest of the game's
+  textures, being detailed and realistic where possible", "some darker corners"). It is drawn with `BWM/Warehouse`
+  (`unity\Assets\Shaders\BwmWarehouse.shader`): a texture array of 24 layers (`tools\warehouse_art.py`: concrete floor,
+  liner sheet, painted steel, rack uprights with their slots, galvanising, grating, chequer plate, hazard stripes,
+  chipboard decking, rubber, plastic, cardboard, pine, stretch film, fabric, brushed metal, carpet, blockwork, GRP,
+  wrapping paper, a sheet of decals, sacking; 1024 px a layer, albedo with gloss in alpha and a normal map, BC7; the PNGs
+  are not committed and `bwm.ps1 build` paints them again when the script is newer), each face carrying its layer in its
+  second UV and its place in metres over the layer's size in its first, worked out in the shape's own frame
+  (`TBox`, `FaceQuad`, `Tube`, `Frustum`, `Ring`: so a thing's texture travels with it and a disguise matches); a plain
+  colour where a surface is passed is painted steel of that colour (`Sf`). Labels, signs and prints are quads of the decal
+  layer (`Decal`, `Pic`; names only: aisle letters, pictograms, barcode labels, "NORTH POLE LOGISTICS"). **Its light is
+  baked** (`BakeLight`, 4 s in the build): every lamp (`Lamp(..., kind, power, range)`: 1 a high-bay aimed down in a cone,
+  2 a tube under a deck or ceiling, 0 bare) lights a grid of points every 0.5 m over the inside where a ray reaches it past
+  the colliders (decks, racks' shelves and uprights, walls, things), as a real light falls off; a sixth of it blurred is
+  the fill, plus a faint floor everywhere (`Floor0`), and daylight from points on the roof lights, the light bands and the
+  doorway; points inside solids (a ray that takes back faces stops sooner than one that does not) take their neighbours'.
+  Two `Texture3D`s ("Warehouse Light A/B"); the shader looks them up at the pixel's world position 0.3 m off the surface,
+  so a disguise (a loose copy of a kind under "Prop Hunt Disguises") is lit exactly as the real things beside it (tested:
+  a dummy barrel in the darkest corner by day and at midnight). The lamps' real lights still exist for players: RoomLights
+  gives a marker with "baked" in its name a culling mask without our layer 10, so they light the game's own surfaces only;
+  a torch or the monster's fire still lights ours. Dark corners come from where the lamps are and where they are not (some
+  fittings are drawn out, `DeadLamp`), not from the light's level: the game's auto-exposure undoes any overall scaling
+  (`PropHunt.LightGain`, `FillGain`, `SkyGain` change it live for tests, and show it). Cells of about 13 x 12.5 x 5 m,
+  culled beyond about 580 m (`LODGroup`); meshes welded (UVs, layers and tangents kept) and only drawn: about 690k
+  vertices, a pack of about 44 MB (the arrays), 163 fps inside at Very High (this PC's ceiling). Winter
   Walk takes the game's fog away while the camera is inside (`PropHunt.Indoor`, Plugin.cs, as the cavern's `Cave`): the
-  hall's far end stood in a blue haze. **Screenshots with the companion's own camera (`shot` with cx..) show the floor near
-  the camera white in here**: judge from the player's camera. Walked with the game's input (`tools\perf\walk.ps1`): the ramp,
+  hall's far end stood in a blue haze. Judge it from the player's camera (the companion's `shot?file=x` with no camera, after a
+  teleport and a jump so the player stands; `Z:\Temp\claude\BigWalkMods\ph\view.py` does this from the room's frame). Walked with the game's input (`tools\perf\walk.ps1`): the ramp,
   all four stairs, both catwalks and the doorway from the summit, landing at each level's height. The seeker's booth with
   the board "SEEKER", the plate players press use on ("Seeker Plate", an empty whose scale is its box) and nine lamps
   ("Hunt Lamp k On/Off") are inside to the right of the doorway; "Indoors Warehouse" (the whole shell, to the ridge) stops

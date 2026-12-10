@@ -111,6 +111,25 @@ function Update-BwmPizzeriaArt {
     }
 }
 
+# The warehouse's texture array (tools/warehouse_art.py, Prop Hunt's inside): two 6144 x 4096 PNGs and their list, not
+# committed, painted again when the script is newer than they are
+function Update-BwmWarehouseArt {
+    $dir = Join-Path $Repo 'unity\Assets\Textures\Warehouse'
+    $script = Join-Path $Repo 'tools\warehouse_art.py'
+    if (-not (Test-Path $script)) { return }
+    $stale = $false
+    foreach ($f in @('WarehouseAlbedo.png', 'WarehouseNormals.png', 'WarehouseLayers.json')) {
+        $file = Join-Path $dir $f
+        if (-not (Test-Path $file) -or (Get-Item $file).LastWriteTimeUtc -lt (Get-Item $script).LastWriteTimeUtc) { $stale = $true }
+    }
+    if (-not $stale) { return }
+    $p = Start-Process -FilePath python -ArgumentList ('"' + $script + '"') -PassThru -NoNewWindow
+    $null = $p.Handle
+    Set-BwmAffinity $p
+    $p.WaitForExit()
+    if ($p.ExitCode -ne 0) { Write-Warning 'tools\warehouse_art.py failed; the warehouse cannot be built without it.' }
+}
+
 # The puzzles' how-to-play boards (tools/howto_art.py, from docs/puzzle-variety/howto.json) are small and committed;
 # they are painted again when the text or the painter is newer than they are
 function Update-BwmHowTo {
@@ -129,7 +148,7 @@ function Update-BwmHowTo {
 
 function Invoke-BwmUnity([string]$Method, [string[]]$Extra) {
     if (-not (Test-Path $Unity)) { Write-Output "Unity editor not found at $Unity"; return 2 }
-    if ($Method -like 'Build*') { Update-BwmSnowMaps; Update-BwmTreeMaps; Update-BwmStoneMaps; Update-BwmPizzeriaArt; Update-BwmHowTo }
+    if ($Method -like 'Build*') { Update-BwmSnowMaps; Update-BwmTreeMaps; Update-BwmStoneMaps; Update-BwmPizzeriaArt; Update-BwmWarehouseArt; Update-BwmHowTo }
     # (a build lane, BWM_LANE set, is its own copy of the project, so another editor on another copy is no conflict;
     # the check below still catches a second editor on this copy, by its project path in the command line)
     if ($env:BWM_LANE) {

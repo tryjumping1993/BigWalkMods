@@ -74,6 +74,9 @@ namespace WinterWalk
                 light.intensity = power * Intensity * (night ? WeatherDriver.Night : 1f);
                 ranges.Add(range); powers.Add(power); byNight.Add(night);
                 light.shadows = LightShadows.None;
+                // "baked": the pack has this lamp's light baked into its own surfaces (Prop Hunt's warehouse, BWM/Warehouse):
+                // the real light leaves our layer out (as IsleLamps' do) and lights only the game's own things, players first
+                if (n.Contains(" baked")) light.cullingMask = ~(1 << 10);
                 light.enabled = false;
                 lights.Add(light);
                 places.Add(t.position);

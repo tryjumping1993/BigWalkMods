@@ -59,25 +59,51 @@ public sealed class PropHuntPuzzle : PuzzleDef
     static readonly float Run = 5f / Grade;      // a stair's run for 5 m of rise (13.9 m)
     // (the order is the network's: Winter Walk's PropHunt.Kinds must be the same list)
     public static readonly string[] Kinds = { "Small Box", "Big Box", "Crate", "Drum", "Barrel", "Cone", "Pallets", "Extinguisher", "Bin", "Trolley", "Paint Tins", "Ladder",
-        "Cable Reel", "Gas Bottle", "Tyres", "Toolbox", "Bucket", "Sacks", "Jerry Can", "Present", "Filing Cabinet", "Office Chair", "Pallet Jack", "Wrapped Pallet" };
-    static readonly float[] RackRows = { -11f, -5f, 1f, 7f, 13f };
+        "Cable Reel", "Gas Bottle", "Tyres", "Toolbox", "Bucket", "Sacks", "Jerry Can", "Present", "Filing Cabinet", "Office Chair", "Pallet Jack", "Wrapped Pallet",
+        "IBC Tank", "Roll Cage", "Bale", "Water Cooler", "Floor Fan", "Safety Barrier" };
+    // (2026-12-10, the user: "clearing out some of the floor by removing a set of shelves and adding some more warehouse
+    // equipment/objects instead": the middle row went, and the equipment bay stands where it was)
+    static readonly float[] RackRows = { -11f, -5f, 7f, 13f };
     const float RackZ0 = -11.2f, Bay = 2.8f; const int Bays = 7;
     static readonly float[] RackLevels = { F, F + 2.3f, F + 4.5f, F + 6.7f, F + 8.9f };
+
+    // ---- the texture array's layers (tools/warehouse_art.py writes them in this order; the build checks its list)
+    const int LWhite = 0, LConcrete = 1, LConcreteWall = 2, LLiner = 3, LPaint = 4, LUpright = 5, LGalv = 6, LGrating = 7, LChecker = 8, LHazard = 9, LChip = 10, LRubber = 11,
+        LPlastic = 12, LCard = 13, LWood = 14, LFilm = 15, LFabric = 16, LBrushed = 17, LCarpet = 18, LBlock = 19, LGrp = 20, LPaper = 21, LDecal = 22, LSack = 23;
+    static readonly string[] LayerNames = { "white", "concrete_floor", "concrete_wall", "liner_sheet", "paint_steel", "rack_upright", "galvanised", "grating", "checker_plate",
+        "hazard_stripes", "chipboard_deck", "rubber", "plastic", "cardboard", "wood", "stretch_film", "fabric", "brushed_metal", "carpet_tile", "blockwork", "grp_panel",
+        "wrapping_paper", "decals", "sacking" };
+    // each layer's repeat in metres, whether its grain runs along a face's long edge, and the decals' places (from the JSON)
+    static Vector2[] tileM = new Vector2[24];
+    static bool[] grainL = new bool[24];
+    static readonly Dictionary<string, Vector4> decalRect = new Dictionary<string, Vector4>();
+
+    // A surface: a layer and its tint (a plain colour is painted steel of that colour)
+    struct Sf
+    {
+        public int layer; public Color tint;
+        public Sf(int layer, Color tint) { this.layer = layer; this.tint = tint; }
+        public static implicit operator Sf(Color c) => new Sf(LPaint, c);
+    }
 
     // colours as they should look (vertex colours are read as linear)
     static Color C(float r, float g, float b) => Kit.Dry(new Color(r, g, b).linear);      // indoors
     static Color S(float r, float g, float b) => new Color(r, g, b).linear;      // outdoors: takes snow where it faces up
     static Color Lin(float r, float g, float b) => Kit.Dry(new Color(r, g, b).linear);
-    static readonly Color Concrete = C(0.6f, 0.6f, 0.58f), ConcreteDark = C(0.4f, 0.4f, 0.39f), Lining = C(0.84f, 0.86f, 0.87f), Upstand = C(0.56f, 0.56f, 0.54f);
-    static readonly Color Steel = C(0.3f, 0.34f, 0.38f), SteelLight = C(0.62f, 0.65f, 0.68f), Galv = C(0.7f, 0.72f, 0.74f);
-    static readonly Color Upright = C(0.13f, 0.3f, 0.62f), RackBeam = C(0.96f, 0.46f, 0.08f), WireDeck = C(0.55f, 0.57f, 0.6f);
-    static readonly Color Yellow = C(0.98f, 0.78f, 0.08f), Black = C(0.07f, 0.07f, 0.08f), White = C(0.93f, 0.93f, 0.92f), Red = C(0.78f, 0.1f, 0.08f), Green = C(0.12f, 0.55f, 0.25f);
-    static readonly Color Grating = C(0.44f, 0.47f, 0.5f), Mezz = C(0.5f, 0.53f, 0.55f), WallPaint = C(0.88f, 0.86f, 0.8f), Wood = C(0.62f, 0.47f, 0.3f), BoothBlue = C(0.18f, 0.32f, 0.6f);
+    static Sf On(int layer, float k = 1f) => new Sf(layer, Kit.Dry(new Color(k, k, k)));      // a full-colour layer, k its brightness
+    static Sf On(int layer, float r, float g, float bl) => new Sf(layer, C(r, g, bl));        // a tinted layer
+    static readonly Sf Concrete = On(LConcrete), ConcreteDark = new Sf(LWhite, C(0.16f, 0.16f, 0.16f)), Lining = On(LLiner, 0.9f, 0.91f, 0.9f), Upstand = On(LConcreteWall);
+    static readonly Sf Steel = On(LPaint, 0.3f, 0.34f, 0.38f), SteelLight = On(LPaint, 0.62f, 0.65f, 0.68f), Galv = On(LGalv, 0.9f, 0.91f, 0.92f);
+    static readonly Sf Upright = On(LUpright, 0.13f, 0.3f, 0.62f), RackBeam = On(LPaint, 0.96f, 0.46f, 0.08f), WireDeck = On(LGrating, 0.78f, 0.8f, 0.82f);
+    static readonly Sf Yellow = On(LPaint, 0.98f, 0.78f, 0.08f), Black = On(LPaint, 0.08f, 0.08f, 0.09f), White = On(LWhite, 0.93f, 0.93f, 0.92f), Red = On(LPaint, 0.78f, 0.1f, 0.08f), Green = On(LPaint, 0.12f, 0.55f, 0.25f);
+    static readonly Sf Grating = On(LGrating, 0.72f, 0.74f, 0.76f), Mezz = On(LChip), WallPaint = On(LBlock, 0.9f, 0.88f, 0.82f), Wood = On(LWood), BoothBlue = On(LPaint, 0.18f, 0.32f, 0.6f);
+    static readonly Sf UprightPaint = On(LPaint, 0.13f, 0.3f, 0.62f), Hazard = On(LHazard), Checker = On(LChecker, 0.75f, 0.77f, 0.8f), Rubber = On(LRubber, 0.1f, 0.1f, 0.1f), FloorPaint = On(LWhite, 1f, 1f, 1f);
+    static readonly Sf Carpet = On(LCarpet, 0.34f, 0.38f, 0.47f), Brushed = On(LBrushed, 0.8f, 0.81f, 0.83f), Card = On(LCard), Film = On(LFilm, 0.86f, 0.89f, 0.92f), Grp = On(LGrp, 0.92f, 0.95f, 1f);
 
     enum M { In, Room, Things, Glow }
     PuzzleBuilder b;
     System.Random random;
-    Material matShell, matIn, matRoom, matThings, matGlow;
+    Material matShell, matIn, matGlow;
     readonly Dictionary<int, MeshBuilder> cells = new Dictionary<int, MeshBuilder>();
     MeshBuilder shell, solid, clear, plinth;
     readonly List<(float x0, float x1, float z0, float z1, float y)> roofs = new List<(float, float, float, float, float)>();
@@ -90,22 +116,20 @@ public sealed class PropHuntPuzzle : PuzzleDef
         // (meshes of earlier builds that this one does not make again would stay in the folder: clear it)
         foreach (string guid in UnityEditor.AssetDatabase.FindAssets("t:Mesh", new[] { "Assets/Puzzles/PropHunt/Meshes" }))
             UnityEditor.AssetDatabase.DeleteAsset(UnityEditor.AssetDatabase.GUIDToAssetPath(guid));
-        cells.Clear(); roofs.Clear(); count.Clear(); geo.Clear(); decoyBoxes.Clear(); shelves.Clear(); lightNo = 0; decoys = 0;
+        cells.Clear(); roofs.Clear(); count.Clear(); geo.Clear(); decoyBoxes.Clear(); shelves.Clear(); lamps.Clear(); lightNo = 0; decoys = 0;
         shell = new MeshBuilder(); solid = new MeshBuilder(); clear = new MeshBuilder(); plinth = new MeshBuilder();
         b.ClearGround(60f, 62f, 0f, 2f);
         b.DebugTeleport(0f, HD + 6f, F + 0.5f);
         matShell = IsleKit.Snowy(b);
-        Material Indoor(string name, Color room, float level) => b.ShaderMaterial("BWM/Picture", name, m =>
+        LoadLayers(out Texture2DArray albedo, out Texture2DArray normals);
+        matIn = b.ShaderMaterial("BWM/Warehouse", "Warehouse Inside", m =>
         {
-            m.SetFloat("_Indoor", 1f); m.SetColor("_RoomColor", room); m.SetFloat("_RoomLevel", level);
-            m.SetVector("_RoomDir", new Vector4(0.2f, 1f, 0.35f, 0f)); m.SetFloat("_Shine", 0.05f);
+            m.SetTexture("_Albedo", albedo); m.SetTexture("_Normals", normals);
+            m.SetFloat("_NormalStrength", 1f); m.SetFloat("_Shine", 1f);
         });
-        matIn = Indoor("Warehouse Inside", new Color(0.98f, 0.97f, 0.95f), 0.58f);
-        matRoom = Indoor("Warehouse Rooms", new Color(1f, 0.88f, 0.72f), 0.66f);
-        matThings = Indoor("Hunt Things", new Color(0.98f, 0.97f, 0.95f), 0.58f);
         matGlow = b.ShaderMaterial("BWM/FairyLight", "Hunt Lamp Glow", m => { m.SetFloat("_Twinkle", 0.02f); m.SetFloat("_Glow", 2.6f); m.SetFloat("_Speed", 1f); });
 
-        // the decks first, so what stands under them is shaded
+        // the decks (the daylight's bake asks what is under them)
         roofs.Add((-HW, HW, -HD, -14f, L1)); roofs.Add((-HW, -17f, -14f, 10f, L1));
         roofs.Add((-HW, HW, -HD, -18f, L2)); roofs.Add((-HW, -17f, -18f, 10f, L2));
 
@@ -117,6 +141,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Ways();
         Rooms();
         FrontZone();
+        EquipmentBay();
         Services();
         Lamps();
         Christmas();
@@ -136,123 +161,266 @@ public sealed class PropHuntPuzzle : PuzzleDef
         return mb;
     }
 
-    // a little darker under a deck (the room's light comes from above)
-    Color Dim(Color c, Vector3 at)
-    {
-        foreach (var r in roofs)
-            if (at.x > r.x0 && at.x < r.x1 && at.z > r.z0 && at.z < r.z1 && at.y < r.y - 0.5f) return new Color(c.r * 0.78f, c.g * 0.78f, c.b * 0.8f, c.a);
-        return c;
-    }
-
-    void Box(M m, float x, float y, float z, float sx, float sy, float sz, Color c, float yaw = 0f)
+    void Box(M m, float x, float y, float z, float sx, float sy, float sz, Sf s, float yaw = 0f)
     {
         var foot = new Vector3(x, y, z);
-        Kit.AddBox(Cell(m, foot), foot, new Vector3(sx, sy, sz), m == M.Things || m == M.Glow ? c : Dim(c, foot + Vector3.up * (sy * 0.5f)), yaw);
+        TBox(Cell(m, foot), foot, new Vector3(sx, sy, sz), s, yaw);
     }
     void Solid(float x, float y, float z, float sx, float sy, float sz, float yaw = 0f) => Kit.AddBox(solid, new Vector3(x, y, z), new Vector3(sx, sy, sz), Color.white, yaw);
-    void Both(M m, float x, float y, float z, float sx, float sy, float sz, Color c, float yaw = 0f) { Box(m, x, y, z, sx, sy, sz, c, yaw); Solid(x, y, z, sx, sy, sz, yaw); }
+    void Both(M m, float x, float y, float z, float sx, float sy, float sz, Sf s, float yaw = 0f) { Box(m, x, y, z, sx, sy, sz, s, yaw); Solid(x, y, z, sx, sy, sz, yaw); }
     void ShellBox(float x, float y, float z, float sx, float sy, float sz, Color c, float yaw = 0f) => Kit.AddBox(shell, new Vector3(x, y, z), new Vector3(sx, sy, sz), c, yaw);
     void Glow(float x, float y, float z, float sx, float sy, float sz, Color c, float yaw = 0f) => Kit.AddGlow(Cell(M.Glow, new Vector3(x, y, z)), new Vector3(x, y, z), new Vector3(sx, sy, sz), yaw, c, (float)random.NextDouble() * 6f);
-    void Line(M m, Vector3 a, Vector3 c0, float w, float d, Color c) => Beam(Cell(m, (a + c0) * 0.5f), a, c0, w, d, m == M.Things ? c : Dim(c, (a + c0) * 0.5f));
+    void Line(M m, Vector3 a, Vector3 c0, float w, float d, Sf s) => Beam(Cell(m, (a + c0) * 0.5f), a, c0, w, d, s);
+    // a label, a sign, a print: one of the decal layer's pictures on a w x h quad centred at c, its right and up along
+    // 'right' and 'upv', seen from cross(upv, right)
+    void Decal(M m, Vector3 c, Vector3 right, Vector3 upv, float w, float h, string name) => Pic(Cell(m, c), c, right, upv, w, h, name);
 
-    // A mesh from a builder with its corners shared where position, normal, colour and texture place agree: the builder
-    // gives every triangle its own three, which for flat faces is a third more than they need.
+    // ---------------------------------------------------------------- textured building blocks
+    // Every face carries its layer (the second UV) and its place in the layer (the first UV, in repeats: metres over the
+    // layer's size), worked out in the shape's own frame, so a thing's texture goes where the thing goes and a hider's
+    // disguise (the same triangles) matches the real ones.
+
+    static Vector2 UV(int layer, float u, float v) { Vector2 t = tileM[layer]; return new Vector2(u / t.x, v / t.y); }
+
+    // A box (AddBox's shape and faces): u along each side's bottom edge (as seen from outside: not mirrored) and v up;
+    // a layer with grain turns it so u runs along the face's longer edge
+    static void TBox(MeshBuilder mb, Vector3 foot, Vector3 size, Sf s, float yaw = 0f)
+    {
+        Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+        float hx = size.x / 2f, hz = size.z / 2f, h = size.y;
+        int L = s.layer; bool g = grainL[L]; Color c = s.tint;
+        mb.Tag = L;
+        var lo = new[] { new Vector2(-hx, -hz), new Vector2(hx, -hz), new Vector2(hx, hz), new Vector2(-hx, hz) };
+        Vector3 P(Vector2 p, float y) => foot + q * new Vector3(p.x, y, p.y);
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2 a = lo[i], bq = lo[(i + 1) % 4], e = (bq - a).normalized;
+            float ua = Vector2.Dot(a, e), ub = Vector2.Dot(bq, e), len = Mathf.Abs(ub - ua);
+            bool swap = g && h > len;
+            Vector2 W(float along, float up) => swap ? UV(L, up, along) : UV(L, along, up);
+            mb.QuadUV(P(a, 0f), P(bq, 0f), P(bq, h), P(a, h), W(ua, 0f), W(ub, 0f), W(ub, h), W(ua, h), c, c, c, c);
+        }
+        bool swapTop = g && size.z > size.x;
+        Vector2 T(Vector2 p) => swapTop ? UV(L, p.y, p.x) : UV(L, p.x, p.y);
+        mb.QuadUV(P(lo[0], h), P(lo[1], h), P(lo[2], h), P(lo[3], h), T(lo[0]), T(lo[1]), T(lo[2]), T(lo[3]), c, c, c, c);
+        mb.QuadUV(P(lo[0], 0f), P(lo[3], 0f), P(lo[2], 0f), P(lo[1], 0f), T(lo[0]), T(lo[3]), T(lo[2]), T(lo[1]), c, c, c, c);
+    }
+
+    // a flat face's place in a layer: u along its longest edge, v across, both from 'origin' (shared by the shape's faces)
+    static void FaceQuad(MeshBuilder mb, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 origin, Sf s)
+    {
+        Vector3 n = Vector3.Cross(p1 - p0, p3 - p0);
+        if (n.sqrMagnitude < 1e-12f) n = Vector3.Cross(p2 - p1, p0 - p1);
+        n.Normalize();
+        Vector3 e = p1 - p0, e2 = p2 - p1, e3 = p3 - p2, e4 = p0 - p3;
+        Vector3 best = e;
+        foreach (Vector3 x in new[] { e2, e3, e4 }) if (x.sqrMagnitude > best.sqrMagnitude) best = x;
+        Vector3 u = (best - n * Vector3.Dot(best, n)).normalized, v = Vector3.Cross(n, u);
+        int L = s.layer; mb.Tag = L;
+        Vector2 W(Vector3 p) => UV(L, Vector3.Dot(p - origin, u), Vector3.Dot(p - origin, v));
+        mb.QuadUV(p0, p1, p2, p3, W(p0), W(p1), W(p2), W(p3), s.tint, s.tint, s.tint, s.tint);
+    }
+    static void FaceTri(MeshBuilder mb, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 origin, Vector3 uAxis, Vector3 vAxis, Sf s)
+    {
+        int L = s.layer; mb.Tag = L;
+        Vector2 W(Vector3 p) => UV(L, Vector3.Dot(p - origin, uAxis), Vector3.Dot(p - origin, vAxis));
+        mb.TriUV(p0, p1, p2, W(p0), W(p1), W(p2), s.tint);
+    }
+
+    // a picture of the decal layer on a quad (as Decal)
+    static void Pic(MeshBuilder mb, Vector3 c, Vector3 right, Vector3 upv, float w, float h, string name)
+    {
+        if (!decalRect.TryGetValue(name, out Vector4 r)) throw new System.Exception("The warehouse's decals have no " + name);
+        Vector3 hr = right.normalized * (w * 0.5f), hu = upv.normalized * (h * 0.5f);
+        Color col = Kit.Dry(Color.white);
+        mb.Tag = LDecal;
+        mb.QuadUV(c - hr - hu, c + hr - hu, c + hr + hu, c - hr + hu, new Vector2(r.x, r.y), new Vector2(r.z, r.y), new Vector2(r.z, r.w), new Vector2(r.x, r.w), col, col, col, col);
+    }
+
+    // A mesh from a builder with its corners shared where position, normal, colour, layer and texture place agree: the
+    // builder gives every triangle its own three, which for flat faces is a third more than they need. Tangents for the
+    // normal maps are worked out after.
     static Mesh Welded(MeshBuilder mb)
     {
         Mesh m = mb.ToMesh();
-        Vector3[] v = m.vertices, n = m.normals; Color[] c = m.colors; Vector2[] uv = m.uv; int[] t = m.triangles;
-        var map = new Dictionary<(int, int, int, int, int, int, int, int, int, int, int), int>();
-        var nv = new List<Vector3>(); var nn = new List<Vector3>(); var nc = new List<Color>(); var nu = new List<Vector2>();
+        Vector3[] v = m.vertices, n = m.normals; Color[] c = m.colors; Vector2[] uv = m.uv, tag = m.uv2; int[] t = m.triangles;
+        bool tags = tag != null && tag.Length == v.Length;
+        var map = new Dictionary<(int, int, int, int, int, int, int, int, int, int, int, int), int>();
+        var nv = new List<Vector3>(); var nn = new List<Vector3>(); var nc = new List<Color>(); var nu = new List<Vector2>(); var nt = new List<Vector2>();
         var remap = new int[v.Length];
         for (int i = 0; i < v.Length; i++)
         {
+            int layer = tags ? Mathf.RoundToInt(tag[i].x) : 0;
             var key = (Mathf.RoundToInt(v[i].x * 2000f), Mathf.RoundToInt(v[i].y * 2000f), Mathf.RoundToInt(v[i].z * 2000f), Mathf.RoundToInt(n[i].x * 500f), Mathf.RoundToInt(n[i].y * 500f), Mathf.RoundToInt(n[i].z * 500f),
-                Mathf.RoundToInt(c[i].r * 1000f), Mathf.RoundToInt(c[i].g * 1000f), Mathf.RoundToInt(c[i].b * 1000f), Mathf.RoundToInt(uv[i].x * 100f), Mathf.RoundToInt(uv[i].y * 100f));
-            if (!map.TryGetValue(key, out int j)) { j = nv.Count; map[key] = j; nv.Add(v[i]); nn.Add(n[i]); nc.Add(c[i]); nu.Add(uv[i]); }
+                Mathf.RoundToInt(c[i].r * 1000f) * 1024 + layer, Mathf.RoundToInt(c[i].g * 1000f), Mathf.RoundToInt(c[i].b * 1000f), Mathf.RoundToInt(uv[i].x * 8192f), Mathf.RoundToInt(uv[i].y * 8192f), Mathf.RoundToInt(c[i].a * 100f));
+            if (!map.TryGetValue(key, out int j)) { j = nv.Count; map[key] = j; nv.Add(v[i]); nn.Add(n[i]); nc.Add(c[i]); nu.Add(uv[i]); nt.Add(new Vector2(layer, 0f)); }
             remap[i] = j;
         }
         for (int i = 0; i < t.Length; i++) t[i] = remap[t[i]];
         m.Clear();
         m.indexFormat = nv.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
-        m.SetVertices(nv); m.SetNormals(nn); m.SetColors(nc); m.SetUVs(0, nu); m.SetTriangles(t, 0);
+        m.SetVertices(nv); m.SetNormals(nn); m.SetColors(nc); m.SetUVs(0, nu); m.SetUVs(1, nt); m.SetTriangles(t, 0);
+        m.RecalculateTangents();
         m.RecalculateBounds();
         return m;
     }
 
     // an upright band round something round (its outside only: a hoop, a label)
-    static void Band(MeshBuilder mb, Vector3 foot, float r, float h, Color c, int seg = 12) => Frustum(mb, foot, r, r, h, c, seg, false, false);
+    static void Band(MeshBuilder mb, Vector3 foot, float r, float h, Sf s, int seg = 12) => Frustum(mb, foot, r, r, h, s, seg, false, false);
 
     // a six-faced solid from its four lower and four upper corners, in AddBox's order (so its faces wind the same way)
-    static void Hexa(MeshBuilder mb, Vector3[] lo, Vector3[] hi, Color c)
+    static void Hexa(MeshBuilder mb, Vector3[] lo, Vector3[] hi, Sf s)
     {
-        for (int i = 0; i < 4; i++) mb.Quad(lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i], c);
-        mb.Tri(hi[0], hi[3], hi[2], c); mb.Tri(hi[0], hi[2], hi[1], c);
-        mb.Tri(lo[0], lo[1], lo[2], c); mb.Tri(lo[0], lo[2], lo[3], c);
+        Vector3 o = lo[0];
+        for (int i = 0; i < 4; i++) FaceQuad(mb, lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i], o, s);
+        FaceQuad(mb, hi[0], hi[1], hi[2], hi[3], o, s);
+        FaceQuad(mb, lo[0], lo[3], lo[2], lo[1], o, s);
     }
 
     // a bar from a to b, w across and d deep (its middle on the line)
-    static void Beam(MeshBuilder mb, Vector3 a, Vector3 b, float w, float d, Color c)
+    static void Beam(MeshBuilder mb, Vector3 a, Vector3 b, float w, float d, Sf s)
     {
         Vector3 dir = (b - a).normalized;
         Vector3 side = Vector3.Cross(Vector3.up, dir);
         if (side.sqrMagnitude < 1e-6f) side = Vector3.right; else side.Normalize();
         Vector3 up = Vector3.Cross(dir, side);
-        Vector3 s = side * (w * 0.5f), u = up * (d * 0.5f);
-        Hexa(mb, new[] { a - s - u, a + s - u, b + s - u, b - s - u }, new[] { a - s + u, a + s + u, b + s + u, b - s + u }, c);
+        Vector3 sd = side * (w * 0.5f), u = up * (d * 0.5f);
+        Hexa(mb, new[] { a - sd - u, a + sd - u, b + sd - u, b - sd - u }, new[] { a - sd + u, a + sd + u, b + sd + u, b - sd + u }, s);
     }
 
     // a sloping slab: its top from a to b (the middle of each end), w wide, t thick
-    static void Ramp(MeshBuilder mb, Vector3 a, Vector3 b, float w, float t, Color c)
+    static void Ramp(MeshBuilder mb, Vector3 a, Vector3 b, float w, float t, Sf s)
     {
         Vector3 flat = b - a; flat.y = 0f;
-        Vector3 s = Vector3.Cross(Vector3.up, flat.normalized) * (w * 0.5f), dn = Vector3.down * t;
-        Hexa(mb, new[] { a - s + dn, a + s + dn, b + s + dn, b - s + dn }, new[] { a - s, a + s, b + s, b - s }, c);
+        Vector3 sd = Vector3.Cross(Vector3.up, flat.normalized) * (w * 0.5f), dn = Vector3.down * t;
+        Hexa(mb, new[] { a - sd + dn, a + sd + dn, b + sd + dn, b - sd + dn }, new[] { a - sd, a + sd, b + sd, b - sd }, s);
     }
 
-    // a round bar from a to b
-    static void Tube(MeshBuilder mb, Vector3 a, Vector3 b, float r, Color c, int seg = 10, bool caps = true)
+    // a round bar from a to b: u round it, v along it
+    static void Tube(MeshBuilder mb, Vector3 a, Vector3 b, float r, Sf s, int seg = 10, bool caps = true)
     {
-        Vector3 d = (b - a).normalized;
+        Vector3 d = (b - a).normalized; float len = (b - a).magnitude;
         Vector3 x = Vector3.Cross(d, Mathf.Abs(d.y) < 0.9f ? Vector3.up : Vector3.right).normalized, y = Vector3.Cross(d, x);
+        int L = s.layer; Color c = s.tint;
         for (int i = 0; i < seg; i++)
         {
             float a0 = 2f * Mathf.PI * i / seg, a1 = 2f * Mathf.PI * (i + 1) / seg;
             Vector3 r0 = (x * Mathf.Cos(a0) + y * Mathf.Sin(a0)) * r, r1 = (x * Mathf.Cos(a1) + y * Mathf.Sin(a1)) * r;
-            mb.Quad(a + r0, b + r0, b + r1, a + r1, c);
-            if (caps) { mb.Tri(b, b + r0, b + r1, c); mb.Tri(a, a + r1, a + r0, c); }
+            mb.Tag = L;
+            mb.QuadUV(a + r0, b + r0, b + r1, a + r1, UV(L, a0 * r, 0f), UV(L, a0 * r, len), UV(L, a1 * r, len), UV(L, a1 * r, 0f), c, c, c, c);
+            if (caps) { FaceTri(mb, b, b + r0, b + r1, b, x, y, s); FaceTri(mb, a, a + r1, a + r0, a, x, y, s); }
         }
     }
 
-    // an upright round thing narrowing from r0 at its foot to r1 at h
-    static void Frustum(MeshBuilder mb, Vector3 foot, float r0, float r1, float h, Color c, int seg = 16, bool top = true, bool bottom = false)
+    // an upright round thing narrowing from r0 at its foot to r1 at h: u round it, v up
+    static void Frustum(MeshBuilder mb, Vector3 foot, float r0, float r1, float h, Sf s, int seg = 16, bool top = true, bool bottom = false)
     {
         Vector3 up = foot + Vector3.up * h;
+        int L = s.layer; Color c = s.tint; float rm = (r0 + r1) * 0.5f;
         for (int i = 0; i < seg; i++)
         {
             float a0 = 2f * Mathf.PI * i / seg, a1 = 2f * Mathf.PI * (i + 1) / seg;
             var u0 = new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)); var u1 = new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
-            mb.Quad(foot + u0 * r0, foot + u1 * r0, up + u1 * r1, up + u0 * r1, c);
-            if (top) mb.Tri(up, up + u1 * r1, up + u0 * r1, c);
-            if (bottom) mb.Tri(foot, foot + u0 * r0, foot + u1 * r0, c);
+            mb.Tag = L;
+            mb.QuadUV(foot + u0 * r0, foot + u1 * r0, up + u1 * r1, up + u0 * r1, UV(L, a0 * rm, 0f), UV(L, a1 * rm, 0f), UV(L, a1 * rm, h), UV(L, a0 * rm, h), c, c, c, c);
+            if (top) FaceTri(mb, up, up + u1 * r1, up + u0 * r1, up, Vector3.right, Vector3.forward, s);
+            if (bottom) FaceTri(mb, foot, foot + u0 * r0, foot + u1 * r0, foot, Vector3.right, Vector3.forward, s);
         }
     }
+    // a round slab (Kit.AddDisc's shape, textured)
+    static void Disc(MeshBuilder mb, Vector3 foot, float r, float h, Sf s, int seg = 24) => Frustum(mb, foot, r, r, h, s, seg, true, false);
 
     // an upright ring (a tyre, a hoop): outer radius ro, inner ri
-    static void Ring(MeshBuilder mb, Vector3 foot, float ro, float ri, float h, Color c, int seg = 18)
+    static void Ring(MeshBuilder mb, Vector3 foot, float ro, float ri, float h, Sf s, int seg = 18)
     {
         Vector3 up = foot + Vector3.up * h;
+        int L = s.layer; Color c = s.tint;
+        Vector3 X = Vector3.right, Z = Vector3.forward;
         for (int i = 0; i < seg; i++)
         {
             float a0 = 2f * Mathf.PI * i / seg, a1 = 2f * Mathf.PI * (i + 1) / seg;
             var u0 = new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)); var u1 = new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
-            mb.Quad(foot + u0 * ro, foot + u1 * ro, up + u1 * ro, up + u0 * ro, c);
-            mb.Quad(foot + u1 * ri, foot + u0 * ri, up + u0 * ri, up + u1 * ri, c);
-            mb.Tri(up + u0 * ri, up + u1 * ro, up + u0 * ro, c); mb.Tri(up + u0 * ri, up + u1 * ri, up + u1 * ro, c);
-            mb.Tri(foot + u0 * ri, foot + u0 * ro, foot + u1 * ro, c); mb.Tri(foot + u0 * ri, foot + u1 * ro, foot + u1 * ri, c);
+            mb.Tag = L;
+            mb.QuadUV(foot + u0 * ro, foot + u1 * ro, up + u1 * ro, up + u0 * ro, UV(L, a0 * ro, 0f), UV(L, a1 * ro, 0f), UV(L, a1 * ro, h), UV(L, a0 * ro, h), c, c, c, c);
+            mb.QuadUV(foot + u1 * ri, foot + u0 * ri, up + u0 * ri, up + u1 * ri, UV(L, a1 * ri, 0f), UV(L, a0 * ri, 0f), UV(L, a0 * ri, h), UV(L, a1 * ri, h), c, c, c, c);
+            FaceTri(mb, up + u0 * ri, up + u1 * ro, up + u0 * ro, up, X, Z, s); FaceTri(mb, up + u0 * ri, up + u1 * ri, up + u1 * ro, up, X, Z, s);
+            FaceTri(mb, foot + u0 * ri, foot + u0 * ro, foot + u1 * ro, foot, X, Z, s); FaceTri(mb, foot + u0 * ri, foot + u1 * ro, foot + u1 * ri, foot, X, Z, s);
         }
     }
 
-    void Paint(float x0, float z0, float x1, float z1, float w, Color c, float lift = 0.006f)
+    // ---------------------------------------------------------------- the texture array, from tools/warehouse_art.py
+    static float Num(string s) => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+    void LoadLayers(out Texture2DArray albedo, out Texture2DArray normals)
+    {
+        const string dir = "Assets/Textures/Warehouse/";
+        string json = System.IO.Path.Combine(Application.dataPath, "Textures/Warehouse/WarehouseLayers.json");
+        if (!System.IO.File.Exists(json)) throw new System.Exception("No warehouse textures in " + dir + ": run tools\\warehouse_art.py");
+        string text = System.IO.File.ReadAllText(json);
+        // the bracketed (or braced) value after a key, brackets balanced
+        string After(string key, char open, char close)
+        {
+            int at = text.IndexOf("\"" + key + "\"");
+            if (at < 0) throw new System.Exception("WarehouseLayers.json has no " + key);
+            int s = text.IndexOf(open, at), depth = 0;
+            for (int i = s; i < text.Length; i++)
+            {
+                if (text[i] == open) depth++;
+                else if (text[i] == close && --depth == 0) return text.Substring(s + 1, i - s - 1);
+            }
+            throw new System.Exception("WarehouseLayers.json's " + key + " is not closed");
+        }
+        var names = new List<string>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(After("names", '[', ']'), "\"([^\"]*)\"")) names.Add(m.Groups[1].Value);
+        if (names.Count != LayerNames.Length) throw new System.Exception("WarehouseLayers.json has " + names.Count + " layers, not " + LayerNames.Length);
+        for (int i = 0; i < names.Count; i++) if (names[i] != LayerNames[i]) throw new System.Exception("WarehouseLayers.json's layer " + i + " is " + names[i] + ", not " + LayerNames[i]);
+        string num = "\\s*([-+0-9.eE]+)\\s*";
+        int k = 0;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(After("metres", '[', ']'), "\\[" + num + "," + num + "\\]"))
+            if (k < 24) tileM[k++] = new Vector2(Mathf.Max(0.01f, Num(m.Groups[1].Value)), Mathf.Max(0.01f, Num(m.Groups[2].Value)));
+        if (k != 24) throw new System.Exception("WarehouseLayers.json has " + k + " sizes");
+        k = 0;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(After("grain", '[', ']'), "(true|false)")) if (k < 24) grainL[k++] = m.Value == "true";
+        decalRect.Clear();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(After("decals", '{', '}'), "\"([^\"]+)\"\\s*:\\s*\\[" + num + "," + num + "," + num + "," + num + "\\]"))
+            decalRect[m.Groups[1].Value] = new Vector4(Num(m.Groups[2].Value), Num(m.Groups[3].Value), Num(m.Groups[4].Value), Num(m.Groups[5].Value));
+        int columns = Mathf.RoundToInt(Num(System.Text.RegularExpressions.Regex.Match(text, "\"columns\"" + "\\s*:" + num).Groups[1].Value));
+        int rows = Mathf.RoundToInt(Num(System.Text.RegularExpressions.Regex.Match(text, "\"rows\"" + "\\s*:" + num).Groups[1].Value));
+        albedo = ImportArray(dir + "WarehouseAlbedo.png", columns, rows, true);
+        normals = ImportArray(dir + "WarehouseNormals.png", columns, rows, false);
+    }
+
+    // a grid of layers imported as a texture array (Unity slices it left to right, top to bottom), mipmapped, anisotropic
+    static Texture2DArray ImportArray(string path, int columns, int rows, bool srgb)
+    {
+        var imp = UnityEditor.AssetImporter.GetAtPath(path) as UnityEditor.TextureImporter;
+        if (imp == null) { UnityEditor.AssetDatabase.ImportAsset(path); imp = UnityEditor.AssetImporter.GetAtPath(path) as UnityEditor.TextureImporter; }
+        if (imp == null) throw new System.Exception("No " + path + ": run tools\\warehouse_art.py");
+        var st = new UnityEditor.TextureImporterSettings();
+        imp.ReadTextureSettings(st);
+        bool change = st.textureShape != UnityEditor.TextureImporterShape.Texture2DArray || st.flipbookColumns != columns || st.flipbookRows != rows || st.sRGBTexture != srgb
+            || st.textureType != UnityEditor.TextureImporterType.Default || st.alphaIsTransparency || !st.mipmapEnabled || st.aniso != 8 || st.wrapMode != TextureWrapMode.Repeat || st.filterMode != FilterMode.Trilinear;
+        var pc = imp.GetPlatformTextureSettings("Standalone");
+        if (!pc.overridden || pc.format != UnityEditor.TextureImporterFormat.BC7 || pc.maxTextureSize < 8192 || imp.npotScale != UnityEditor.TextureImporterNPOTScale.None) change = true;
+        if (change)
+        {
+            st.textureType = UnityEditor.TextureImporterType.Default;
+            st.textureShape = UnityEditor.TextureImporterShape.Texture2DArray;
+            st.flipbookColumns = columns; st.flipbookRows = rows;
+            st.sRGBTexture = srgb; st.alphaIsTransparency = false; st.alphaSource = UnityEditor.TextureImporterAlphaSource.FromInput;
+            st.mipmapEnabled = true; st.aniso = 8; st.wrapMode = TextureWrapMode.Repeat; st.filterMode = FilterMode.Trilinear;
+            imp.SetTextureSettings(st);
+            imp.maxTextureSize = 8192;
+            imp.npotScale = UnityEditor.TextureImporterNPOTScale.None;      // (the grid is 6144 wide: scaled, every layer would be resampled)
+            pc.overridden = true; pc.format = UnityEditor.TextureImporterFormat.BC7; pc.maxTextureSize = 8192;
+            imp.SetPlatformTextureSettings(pc);
+            imp.SaveAndReimport();
+        }
+        var tex = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2DArray>(path);
+        if (tex == null) throw new System.Exception(path + " did not import as a texture array");
+        return tex;
+    }
+
+    void Paint(float x0, float z0, float x1, float z1, float w, Sf c, float lift = 0.006f)
     {
         float len = Mathf.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
         int n = Mathf.Max(1, Mathf.CeilToInt(len / 6f));
@@ -331,7 +499,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
     }
 
     // a steel deck: one slab a cell, joists under it, and the slab walked on
-    void Deck(float x0, float x1, float z0, float z1, float y, Color c, bool joists = true)
+    void Deck(float x0, float x1, float z0, float z1, float y, Sf c, bool joists = true)
     {
         for (float x = x0; x < x1 - 0.01f; x += 6.5f)
             for (float z = z0; z < z1 - 0.01f; z += 6.25f)
@@ -341,11 +509,26 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 if (!joists) continue;
                 for (float jx = x + 0.75f; jx < xe; jx += 1.5f) Box(M.In, jx, y - 0.4f, (z + ze) / 2f, 0.1f, 0.26f, ze - z - 0.05f, Steel);
             }
-        Solid((x0 + x1) / 2f, y - 0.3f, (z0 + z1) / 2f, x1 - x0, 0.3f, z1 - z0);
+        Solid((x0 + x1) / 2f, y - 0.2f, (z0 + z1) / 2f, x1 - x0, 0.2f, z1 - z0);      // (0.2: the light's grid has a point 0.25 under every deck)
     }
 
-    // (powers measured in the game, 2026-12-10: four times these made everything within a few metres of a lamp white)
-    void Lamp(float x, float y, float z, string what) => b.Empty("Room Light Warehouse " + (lightNo++) + " " + what, x, z, y, false);
+    // A lamp inside: its light is baked into the volume (BakeLight: 'kind' 0 bare, all round; 1 a high-bay, down from its
+    // reflector; 2 a tube under a deck or a ceiling, mostly down; 'power' and 'range' are the bake's), and a marker for
+    // RoomLights ('what': colour, range, intensity) whose real light, "baked", lights players and not our surfaces
+    // (its powers measured in the game, 2026-12-10: four times these made everything within a few metres of a lamp white)
+    struct BakeLamp { public Vector3 at; public Color colour; public float power, range; public int kind; }
+    readonly List<BakeLamp> lamps = new List<BakeLamp>();
+    void Lamp(float x, float y, float z, string what, int kind, float power, float range)
+    {
+        b.Empty("Room Light Warehouse " + (lightNo++) + " baked " + what, x, z, y, false);
+        Color col = new Color(1f, 0.78f, 0.5f);
+        if (what.StartsWith("cold")) col = new Color(0.88f, 0.93f, 1f);
+        else if (what.Length >= 6 && int.TryParse(what.Substring(0, 6), System.Globalization.NumberStyles.HexNumber, null, out int hex))
+            col = new Color(((hex >> 16) & 255) / 255f, ((hex >> 8) & 255) / 255f, (hex & 255) / 255f);
+        lamps.Add(new BakeLamp { at = new Vector3(x, y, z), colour = col.linear, power = power, range = range, kind = kind });
+    }
+    // a fitting whose lamp is out (a dark patch): drawn, not lit
+    void DeadLamp() { lightNo++; }
 
     // ---------------------------------------------------------------- the ground, the shell
 
@@ -383,8 +566,11 @@ public sealed class PropHuntPuzzle : PuzzleDef
             Paint(dx - 1.7f, 12.2f, dx - 1.7f, HD - 0.5f, 0.08f, White, 0.007f); Paint(dx + 1.7f, 12.2f, dx + 1.7f, HD - 0.5f, 0.08f, White, 0.007f);
             Paint(dx - 1.7f, 12.2f, dx + 1.7f, 12.2f, 0.08f, White, 0.007f);
         }
-        Box(M.In, 23f, F, 13.4f, 5f, 0.005f, 2.6f, Black);
-        for (float x = 20.8f; x < 25.6f; x += 0.7f) Box(M.In, x, F, 13.4f, 0.22f, 0.007f, 2.9f, Yellow, 35f);
+        Box(M.In, 23f, F, 13.4f, 5f, 0.006f, 2.6f, Hazard);
+        // the equipment bay's outline, and its charging bay's (where the middle row of racking stood)
+        Paint(-3.4f, -11.6f, 5.4f, -11.6f, 0.1f, Yellow, 0.007f); Paint(-3.4f, 9.2f, 5.4f, 9.2f, 0.1f, Yellow, 0.007f);
+        Paint(-3.4f, -11.6f, -3.4f, 9.2f, 0.1f, Yellow, 0.007f); Paint(5.4f, -11.6f, 5.4f, 9.2f, 0.1f, Yellow, 0.007f);
+        Box(M.In, 1f, F, 7.9f, 8.6f, 0.005f, 2.4f, new Sf(LPaint, C(0.22f, 0.5f, 0.3f)));      // the charging bay's green floor
     }
 
     void Outside()
@@ -483,7 +669,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
             float y = x == 0f ? F + DoorTop + 0.45f : F + 5.3f;
             ShellBox(x, y, HD + 0.3f, 0.5f, 0.18f, 0.45f, S(0.2f, 0.2f, 0.22f));
             Glow(x, y - 0.02f, HD + 0.35f, 0.4f, 0.03f, 0.3f, new Color(1f, 0.85f, 0.6f));
-            Lamp(x, y - 0.4f, HD + 1.2f, "Night FFD8A0 9.0 3.5");
+            b.Empty("Room Light Warehouse " + (lightNo++) + " Night FFD8A0 9.0 3.5", x, HD + 1.2f, y - 0.4f, false);      // (outside: not baked)
         }
         IsleKit.PaintedWords(b, "Prop Hunt Board", "PropHunt", 0f, HD + 0.2f, 0f, 9f, F + DoorTop + 1.5f, 2.6f, false);
     }
@@ -539,7 +725,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 for (int s = 0; s < 3; s++)
                 {
                     Vector3 qa = Vector3.Lerp(pa, pb, s / 3f), qb = Vector3.Lerp(pa, pb, (s + 1f) / 3f);
-                    Ramp(Cell(M.In, (qa + qb) / 2f), qa, qb, 1.3f, 0.02f, C(0.95f, 0.97f, 1f));
+                    Ramp(Cell(M.In, (qa + qb) / 2f), qa, qb, 1.3f, 0.02f, Grp);
                 }
             }
         // the walls' lining (light panels over a concrete upstand), and the gables' inside
@@ -550,8 +736,8 @@ public sealed class PropHuntPuzzle : PuzzleDef
             {
                 float x = sx * (HW - 0.2f);
                 Box(M.In, x, F, z, 0.04f, 1.2f, 6.25f, Upstand);
-                for (float y = F + 1.2f; y < top - 0.01f; y += 5f) Box(M.In, x, y, z, 0.03f, Mathf.Min(5f, top - y), 6.24f, y > F + 15f && y < F + 18.3f ? C(0.92f, 0.96f, 0.98f) : Lining);
-                Box(M.In, x - sx * 0.02f, F + 15.6f, z, 0.02f, 2.6f, 6.2f, C(0.95f, 0.98f, 1f));      // the band of light panels
+                for (float y = F + 1.2f; y < top - 0.01f; y += 5f) Box(M.In, x, y, z, 0.03f, Mathf.Min(5f, top - y), 6.24f, Lining);
+                Box(M.In, x - sx * 0.02f, F + 15.6f, z, 0.02f, 2.6f, 6.2f, Grp);      // the band of light panels
             }
         }
         var fronts = new[] { (-21.8f, -18.2f, 4.6f), (-13.8f, -10.2f, 4.6f), (-DoorHalf, DoorHalf, DoorTop) };
@@ -588,7 +774,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
     }
 
     // a panel of a wall's lining from x0 to x1 and y0 to y1, less the openings (from, to, head over the floor)
-    void LinePanel(float x0, float x1, float y0, float y1, float z, Color col, (float o0, float o1, float oh)[] ops)
+    void LinePanel(float x0, float x1, float y0, float y1, float z, Sf col, (float o0, float o1, float oh)[] ops)
     {
         float at = x0;
         foreach (var op in ops)
@@ -621,8 +807,10 @@ public sealed class PropHuntPuzzle : PuzzleDef
                         Box(M.In, x, F, z, 0.2f, 0.02f, 0.16f, Upright);
                         Solid(x, F, z, 0.09f, 9.6f, 0.08f);
                     }
-                    for (float y = F + 0.3f; y < F + 9.3f; y += 1.8f) Line(M.In, new Vector3(xf, y, z), new Vector3(xb, y + 1.8f, z), 0.03f, 0.03f, Upright);
-                    foreach (float y in new[] { F + 0.3f, F + 9.3f }) Line(M.In, new Vector3(xf, y, z), new Vector3(xb, y, z), 0.03f, 0.03f, Upright);
+                    for (float y = F + 0.3f; y < F + 9.3f; y += 1.8f) Line(M.In, new Vector3(xf, y, z), new Vector3(xb, y + 1.8f, z), 0.03f, 0.03f, UprightPaint);
+                    foreach (float y in new[] { F + 0.3f, F + 9.3f }) Line(M.In, new Vector3(xf, y, z), new Vector3(xb, y, z), 0.03f, 0.03f, UprightPaint);
+                    foreach (float x in new[] { xf, xb })      // the base plate's anchor bolts
+                        foreach (int s2 in new[] { -1, 1 }) Disc(Cell(M.In, new Vector3(x, F, z)), new Vector3(x + s2 * 0.07f, F + 0.02f, z), 0.012f, 0.025f, Galv, 6);
                 }
                 for (int li = 1; li < RackLevels.Length; li++)
                 {
@@ -632,7 +820,9 @@ public sealed class PropHuntPuzzle : PuzzleDef
                         float zc = RackZ0 + (k + 0.5f) * Bay;
                         foreach (float x in new[] { xf, xb }) Box(M.In, x, y - 0.13f, zc, 0.06f, 0.13f, Bay - 0.08f, RackBeam);
                         Box(M.In, xm, y - 0.03f, zc, 0.98f, 0.03f, Bay - 0.1f, WireDeck);
-                        Box(M.In, xf + side * 0.04f, y - 0.11f, zc - 0.7f, 0.01f, 0.08f, 0.16f, White);      // a location label
+                        Decal(M.In, new Vector3(xf + side * 0.032f, y - 0.065f, zc - 0.7f), new Vector3(0f, 0f, side), Vector3.up, 0.16f, 0.08f, "location_label");
+                        foreach (float x in new[] { xf, xb }) foreach (int e in new[] { -1, 1 })      // the beam's end connectors
+                            Box(M.In, x, y - 0.17f, zc + e * (Bay / 2f - 0.07f), 0.075f, 0.21f, 0.06f, RackBeam);
                     }
                     Solid(xm, y - 0.13f, (RackZ0 + z1) / 2f, 1.1f, 0.13f, z1 - RackZ0);
                 }
@@ -640,20 +830,25 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 for (int k = 0; k < Bays; k++) Tote(xm, RackLevels[4], RackZ0 + (k + 0.5f) * Bay);
             }
             // row spacers and the guards at both ends
-            for (int k = 0; k <= Bays; k++) for (float y = F + 2f; y < F + 9f; y += 3f) Box(M.In, x0, y, RackZ0 + k * Bay, 0.24f, 0.04f, 0.04f, Upright);
+            for (int k = 0; k <= Bays; k++) for (float y = F + 2f; y < F + 9f; y += 3f) Box(M.In, x0, y, RackZ0 + k * Bay, 0.24f, 0.04f, 0.04f, UprightPaint);
+            int row = System.Array.IndexOf(RackRows, x0);
             foreach (float z in new[] { RackZ0 - 0.3f, z1 + 0.3f })
             {
-                Both(M.In, x0, F, z, 2.5f, 0.4f, 0.16f, Yellow);
-                for (float x = x0 - 1.1f; x < x0 + 1.2f; x += 0.55f) Box(M.In, x, F + 0.1f, z + (z > 0f ? 0.081f : -0.081f), 0.25f, 0.2f, 0.004f, Black);
-                Box(M.In, x0, F + 9.75f, z, 2.3f, 0.7f, 0.05f, new[] { Red, Green, BoothBlue, Yellow, C(0.55f, 0.2f, 0.6f) }[System.Array.IndexOf(RackRows, x0)]);      // the aisle's colour, high up
+                Both(M.In, x0, F, z, 2.5f, 0.4f, 0.16f, Hazard);      // the end guard
+                foreach (int s2 in new[] { -1, 1 }) Box(M.In, x0 + s2 * 1.15f, F, z, 0.12f, 0.42f, 0.2f, Yellow);
+                // the aisle's board high up: its letter on both faces
+                Box(M.In, x0, F + 9.75f, z, 2.3f, 0.7f, 0.05f, new[] { Red, Green, BoothBlue, Yellow }[row]);
+                string letter = new[] { "aisle_a", "aisle_b", "aisle_c", "aisle_d" }[row];
+                Decal(M.In, new Vector3(x0, F + 10.1f, z - 0.027f), Vector3.right, Vector3.up, 0.66f, 0.66f, letter);
+                Decal(M.In, new Vector3(x0, F + 10.1f, z + 0.027f), Vector3.left, Vector3.up, 0.66f, 0.66f, letter);
             }
         }
     }
 
     void Tote(float x, float y, float z)
     {
-        Box(M.In, x, y, z, 0.98f, 0.13f, 1.18f, C(0.3f, 0.3f, 0.32f));
-        Box(M.In, x, y + 0.13f, z, 0.9f, 0.95f, 1.1f, C(0.9f, 0.91f, 0.86f));
+        Box(M.In, x, y, z, 0.98f, 0.13f, 1.18f, On(LPlastic, 0.3f, 0.3f, 0.32f));
+        Box(M.In, x, y + 0.13f, z, 0.9f, 0.95f, 1.1f, On(LPlastic, 0.9f, 0.91f, 0.86f));
         foreach (int sx in new[] { -1, 1 })
             foreach (int sz in new[] { -1, 1 }) Box(M.In, x + sx * 0.47f, y + 0.13f, z + sz * 0.57f, 0.03f, 1.0f, 0.03f, Galv);
         foreach (float h in new[] { 0.45f, 0.8f, 1.12f })
@@ -661,7 +856,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
             foreach (int sx in new[] { -1, 1 }) Box(M.In, x + sx * 0.47f, y + h, z, 0.025f, 0.025f, 1.16f, Galv);
             foreach (int sz in new[] { -1, 1 }) Box(M.In, x, y + h, z + sz * 0.57f, 0.96f, 0.025f, 0.025f, Galv);
         }
-        Box(M.In, x, y + 1.08f, z, 0.24f, 0.05f, 0.24f, C(0.2f, 0.4f, 0.75f));
+        Box(M.In, x, y + 1.08f, z, 0.24f, 0.05f, 0.24f, On(LPlastic, 0.2f, 0.4f, 0.75f));
     }
 
     // ---------------------------------------------------------------- mezzanines, ramp, stairs, catwalks
@@ -707,7 +902,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Box(M.In, x, y0, z, 0.3f, y1 - y0, 0.3f, SteelLight);
         Box(M.In, x, y0, z, 0.5f, 0.03f, 0.5f, Steel);
         Solid(x, y0, z, 0.3f, y1 - y0, 0.3f);
-        if (y0 < F + 0.1f) for (int i = 0; i < 4; i++) Box(M.In, x, y0 + i * 0.3f, z, 0.34f, 0.15f, 0.34f, i % 2 == 0 ? Yellow : Black);
+        if (y0 < F + 0.1f) Box(M.In, x, y0, z, 0.34f, 1.2f, 0.34f, Hazard);      // its guard's wrap
     }
 
     void Ways()
@@ -810,42 +1005,44 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Cage(-25.8f, -14f, -17.5f, -14f, F, 3.4f, null);
 
         // the break room (x -25.8..-17.5, z 3..10)
-        Box(M.Room, -21.6f, F, 6.5f, 8.2f, 0.01f, 6.9f, C(0.72f, 0.66f, 0.56f));
-        Both(M.Room, -21.5f, F, 6.3f, 2.4f, 0.74f, 1.0f, C(0.85f, 0.83f, 0.78f));
+        Box(M.Room, -21.6f, F, 6.5f, 8.2f, 0.01f, 6.9f, On(LPlastic, 0.72f, 0.66f, 0.56f));
+        Both(M.Room, -21.5f, F, 6.3f, 2.4f, 0.74f, 1.0f, On(LPlastic, 0.85f, 0.83f, 0.78f));
         foreach (float x in new[] { -22.4f, -20.6f }) Box(M.Room, x, F, 6.3f, 0.06f, 0.72f, 0.06f, Steel);
-        Both(M.Room, -25.35f, F, 6.5f, 0.6f, 0.92f, 4.2f, C(0.55f, 0.42f, 0.3f));      // the counter
-        Box(M.Room, -25.35f, F + 0.92f, 6.5f, 0.64f, 0.04f, 4.24f, C(0.82f, 0.8f, 0.76f));
-        Box(M.Room, -25.4f, F + 0.95f, 5.4f, 0.4f, 0.3f, 0.5f, C(0.85f, 0.85f, 0.85f));      // the microwave
+        Both(M.Room, -25.35f, F, 6.5f, 0.6f, 0.92f, 4.2f, On(LWood, 0.8f));      // the counter
+        Box(M.Room, -25.35f, F + 0.92f, 6.5f, 0.64f, 0.04f, 4.24f, On(LPlastic, 0.82f, 0.8f, 0.76f));
+        Box(M.Room, -25.4f, F + 0.95f, 5.4f, 0.4f, 0.3f, 0.5f, Brushed);      // the microwave
         Box(M.Room, -25.4f, F + 0.95f, 7.2f, 0.2f, 0.25f, 0.18f, C(0.15f, 0.15f, 0.15f));      // a kettle
-        Box(M.Room, -25.6f, F + 1.5f, 6.5f, 0.3f, 0.7f, 4.2f, C(0.6f, 0.46f, 0.32f));        // cupboards
-        Both(M.Room, -25.35f, F, 3.6f, 0.7f, 1.85f, 0.7f, C(0.88f, 0.88f, 0.9f));      // the fridge
+        Box(M.Room, -25.6f, F + 1.5f, 6.5f, 0.3f, 0.7f, 4.2f, On(LWood, 0.85f));        // cupboards
+        Both(M.Room, -25.35f, F, 3.6f, 0.7f, 1.85f, 0.7f, On(LBrushed, 0.88f, 0.88f, 0.9f));      // the fridge
         foreach (float x in new[] { -19.3f, -18.3f })
         {
             Both(M.Room, x, F, 9.4f, 0.9f, 1.85f, 0.8f, x < -19f ? C(0.75f, 0.12f, 0.12f) : C(0.15f, 0.3f, 0.65f));      // vending machines
             Glow(x - 0.1f, F + 0.9f, 9.0f - 0.01f, 0.5f, 0.75f, 0.02f, new Color(0.9f, 0.95f, 1f));
         }
-        Both(M.Room, -24.5f, F, 9.6f, 0.35f, 1.0f, 0.35f, C(0.9f, 0.9f, 0.92f));
-        Tube(Cell(M.Room, new Vector3(-24.5f, F + 1.2f, 9.6f)), new Vector3(-24.5f, F + 1.0f, 9.6f), new Vector3(-24.5f, F + 1.45f, 9.6f), 0.13f, C(0.55f, 0.75f, 0.95f), 12);
-        Box(M.Room, -21.5f, F + 1.3f, 3.08f, 2.2f, 1.1f, 0.04f, C(0.62f, 0.45f, 0.28f));      // the notice board
-        for (int i = 0; i < 9; i++) Box(M.Room, -22.4f + (i % 3) * 0.75f, F + 1.45f + (i / 3) * 0.32f, 3.11f, 0.28f, 0.22f, 0.01f, new[] { White, C(1f, 0.95f, 0.6f), C(0.75f, 0.9f, 1f) }[i % 3]);
+        Both(M.Room, -24.5f, F, 9.6f, 0.35f, 1.0f, 0.35f, On(LPlastic, 0.9f, 0.9f, 0.92f));
+        Tube(Cell(M.Room, new Vector3(-24.5f, F + 1.2f, 9.6f)), new Vector3(-24.5f, F + 1.0f, 9.6f), new Vector3(-24.5f, F + 1.45f, 9.6f), 0.13f, On(LPlastic, 0.55f, 0.75f, 0.95f), 12);
+        Box(M.Room, -21.5f, F + 1.3f, 3.08f, 2.2f, 1.1f, 0.04f, On(LCard, 0.8f));      // the notice board (cork)
+        for (int i = 0; i < 9; i++) Decal(M.Room, new Vector3(-22.4f + (i % 3) * 0.75f, F + 1.56f + (i / 3) * 0.32f, 3.105f), Vector3.left, Vector3.up, 0.24f, i % 3 == 1 ? 0.24f : 0.17f, new[] { "pallet_label", "warning", "shipping_label" }[i % 3]);
+        Decal(M.Room, new Vector3(-19.2f, F + 1.75f, 3.07f), Vector3.left, Vector3.up, 0.3f, 0.3f, "first_aid");
+        Both(M.Room, -19.2f, F + 1.2f, 3.13f, 0.32f, 0.24f, 0.12f, new Sf(LPlastic, C(0.15f, 0.55f, 0.25f)));      // its box
         Tube(Cell(M.Room, new Vector3(-17.6f, F + 3.2f, 7f)), new Vector3(-17.58f, F + 3.2f, 7f), new Vector3(-17.62f, F + 3.2f, 7f), 0.22f, White, 16);      // a clock
         Glow(-21.6f, wallTop - 0.08f, 6.5f, 1.2f, 0.04f, 0.6f, new Color(1f, 0.92f, 0.8f));
-        Lamp(-21.6f, wallTop - 0.5f, 6.5f, "FFD8A8 6.5 1.1");
+        Lamp(-21.6f, wallTop - 0.5f, 6.5f, "FFD8A8 6.5 1.1", 2, 16f, 9f);
 
         // the lockers (z -5..3): lockers along the back wall and the cross wall, a bench
         for (float z = -4.6f; z < 2.6f; z += 0.42f) Locker(-25.5f, z, 90f);
         for (float x = -24.6f; x < -18.4f; x += 0.42f) Locker(x, 2.6f, 180f);
         Both(M.Room, -21.5f, F, -1f, 3f, 0.45f, 0.4f, Wood);
         Glow(-21.6f, wallTop - 0.08f, -1f, 1.2f, 0.04f, 0.4f, new Color(0.95f, 0.97f, 1f));
-        Lamp(-21.6f, wallTop - 0.5f, -1f, "cold 6.5 1.0");
+        Lamp(-21.6f, wallTop - 0.5f, -1f, "cold 6.5 1.0", 2, 11f, 9f);
 
         // the tool cage (z -14..-5): shelving, a bench with a vice, a pegboard
         foreach (float z in new[] { -12.7f, -10.3f, -7.9f }) Shelving(-25.4f, z, F, 90f, 2.2f, M.In);
         Both(M.In, -20.5f, F, -13.5f, 3f, 0.9f, 0.8f, Wood);
         Box(M.In, -19.6f, F + 0.9f, -13.5f, 0.2f, 0.2f, 0.25f, Steel);
-        Box(M.In, -20.5f, F + 1.2f, -13.92f, 2.8f, 1.2f, 0.03f, C(0.7f, 0.58f, 0.4f));
+        Box(M.In, -20.5f, F + 1.2f, -13.92f, 2.8f, 1.2f, 0.03f, On(LCard, 0.95f));      // the pegboard (hardboard)
         for (int i = 0; i < 12; i++) Box(M.In, -21.7f + (i % 6) * 0.45f, F + 1.4f + (i / 6) * 0.5f, -13.89f, 0.05f, 0.3f, 0.03f, i % 3 == 0 ? Red : Steel);
-        Lamp(-21.5f, wallTop - 0.5f, -9.5f, "cold 7.0 1.0");
+        Lamp(-21.5f, wallTop - 0.5f, -9.5f, "cold 7.0 1.0", 2, 9f, 9f);
 
         // under the back mezzanine: a cage of valuables
         Cage(7f, -19.8f, 17f, -19.8f, F, 3.4f, (11.5f, 12.7f));
@@ -869,24 +1066,24 @@ public sealed class PropHuntPuzzle : PuzzleDef
         RoomWall(-19.5f, 1f, -19.5f, 9.9f, L1, ow, (1.6f, 2.8f, 0f, 2.3f), (3.4f, 9.5f, 1.0f, 3.1f));
         RoomWall(-25.8f, 9.9f, -19.5f, 9.9f, L1, ow, (-25f, -20.2f, 1.0f, 3.1f));
         RoomWall(-25.8f, 1f, -19.5f, 1f, L1, ow, null);
-        Box(M.Room, -22.65f, L1, 5.45f, 6.3f, 0.01f, 8.9f, C(0.32f, 0.36f, 0.45f));      // carpet
+        Box(M.Room, -22.65f, L1, 5.45f, 6.3f, 0.01f, 8.9f, Carpet);      // carpet
         foreach (float z in new[] { 3.2f, 5.6f, 8f })
         {
-            Both(M.Room, -22.2f, L1, z, 0.8f, 0.74f, 1.6f, C(0.78f, 0.7f, 0.55f));
+            Both(M.Room, -22.2f, L1, z, 0.8f, 0.74f, 1.6f, On(LPlastic, 0.78f, 0.7f, 0.55f));
             Box(M.Room, -22.45f, L1 + 0.74f, z, 0.04f, 0.36f, 0.55f, C(0.1f, 0.1f, 0.12f));      // a screen
             Glow(-22.42f, L1 + 0.8f, z, 0.005f, 0.27f, 0.48f, new Color(0.55f, 0.75f, 1f));
             Box(M.Room, -22.0f, L1 + 0.74f, z, 0.15f, 0.02f, 0.45f, C(0.2f, 0.2f, 0.22f));
         }
         Box(M.Room, -25.75f, L1 + 1.0f, 5.5f, 0.03f, 1.2f, 2.4f, White);      // a whiteboard
         Box(M.Room, -25.72f, L1 + 1.6f, 5.0f, 0.01f, 0.05f, 0.9f, C(0.2f, 0.4f, 0.85f));
-        foreach (float px in new[] { -24.2f, -21f }) { Frustum(Cell(M.Room, new Vector3(px, L1, 1.5f)), new Vector3(px, L1, 1.5f), 0.2f, 0.25f, 0.45f, C(0.6f, 0.35f, 0.2f), 12); for (int i = 0; i < 6; i++) Box(M.Room, px + Mathf.Cos(i) * 0.15f, L1 + 0.45f, 1.5f + Mathf.Sin(i) * 0.15f, 0.12f, 0.6f + (i % 3) * 0.2f, 0.12f, C(0.15f, 0.45f, 0.2f), i * 30f); }
-        foreach (float z in new[] { 3.5f, 7.5f }) { Glow(-22.65f, L2 - 0.5f, z, 1.4f, 0.04f, 0.7f, new Color(1f, 0.94f, 0.82f)); Lamp(-22.65f, L2 - 0.9f, z, "FFD8A8 7.0 1.1"); }
+        foreach (float px in new[] { -24.2f, -21f }) { Frustum(Cell(M.Room, new Vector3(px, L1, 1.5f)), new Vector3(px, L1, 1.5f), 0.2f, 0.25f, 0.45f, On(LPlastic, 0.6f, 0.35f, 0.2f), 12); for (int i = 0; i < 6; i++) Box(M.Room, px + Mathf.Cos(i) * 0.15f, L1 + 0.45f, 1.5f + Mathf.Sin(i) * 0.15f, 0.12f, 0.6f + (i % 3) * 0.2f, 0.12f, C(0.15f, 0.45f, 0.2f), i * 30f); }
+        foreach (float z in new[] { 3.5f, 7.5f }) { Glow(-22.65f, L2 - 0.5f, z, 1.4f, 0.04f, 0.7f, new Color(1f, 0.94f, 0.82f)); Lamp(-22.65f, L2 - 0.9f, z, "FFD8A8 7.0 1.1", 2, 15f, 10f); }
         // the open part of the first floor: archive shelving and a copier
         for (float z = -13.4f; z < 0f; z += 2.6f) Shelving(-25.4f, z, L1, 90f, 2.4f, M.In);
         // the back tier's archive shelving along the back wall
         for (float x = -24f; x < 22f; x += 2.6f) if (x < -1f || x > 3f) Shelving(x, -24.4f, L2, 0f, 2.2f, M.In);
-        Both(M.In, -24.9f, L1, 0.1f, 0.9f, 1.1f, 0.7f, C(0.85f, 0.85f, 0.83f));      // a copier
-        Lamp(-21.5f, L2 - 0.9f, -7f, "cold 8.0 1.2");
+        Both(M.In, -24.9f, L1, 0.1f, 0.9f, 1.1f, 0.7f, On(LPlastic, 0.85f, 0.85f, 0.83f));      // a copier
+        Lamp(-21.5f, L2 - 0.9f, -7f, "cold 8.0 1.2", 2, 10f, 10f);
     }
 
     // a wall from (x0, z0) to (x1, z1) on the floor at y, h high, 0.12 thick, with openings (along the wall: from, to, sill, head)
@@ -928,7 +1125,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
     {
         bool alongZ = Mathf.Abs(z1 - z0) > Mathf.Abs(x1 - x0);
         float s0 = Mathf.Min(alongZ ? z0 : x0, alongZ ? z1 : x1), s1 = Mathf.Max(alongZ ? z0 : x0, alongZ ? z1 : x1);
-        Color wire = C(0.55f, 0.58f, 0.6f), post = C(0.25f, 0.4f, 0.3f);
+        Sf wire = Galv, post = On(LPaint, 0.25f, 0.4f, 0.3f);
         for (float t = s0; t <= s1 + 0.01f; t += 0.2f)
         {
             if (door.HasValue && t > door.Value.a && t < door.Value.c) continue;
@@ -960,8 +1157,8 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Both(M.Room, x, F, z, 0.4f, 1.85f, 0.48f, body, yaw);
         Quaternion q = Quaternion.Euler(0f, yaw, 0f);
         Vector3 front = q * new Vector3(0f, 0f, 0.245f);
-        for (int i = 0; i < 3; i++) Kit.AddBox(Cell(M.Room, at), at + front + Vector3.up * (1.45f + i * 0.06f), new Vector3(0.24f, 0.015f, 0.01f), C(0.2f, 0.28f, 0.4f), yaw);
-        Kit.AddBox(Cell(M.Room, at), at + front + q * new Vector3(0.14f, 0f, 0f) + Vector3.up * 1.0f, new Vector3(0.03f, 0.12f, 0.02f), Steel, yaw);
+        for (int i = 0; i < 3; i++) TBox(Cell(M.Room, at), at + front + Vector3.up * (1.45f + i * 0.06f), new Vector3(0.24f, 0.015f, 0.01f), C(0.2f, 0.28f, 0.4f), yaw);
+        TBox(Cell(M.Room, at), at + front + q * new Vector3(0.14f, 0f, 0f) + Vector3.up * 1.0f, new Vector3(0.03f, 0.12f, 0.02f), Steel, yaw);
     }
 
     // a steel shelving unit on the floor at baseY (2 m high, 0.5 deep, 'len' long, four shelves) facing yaw: Things puts
@@ -993,18 +1190,26 @@ public sealed class PropHuntPuzzle : PuzzleDef
     void FrontZone()
     {
         // the doorway: the shutter's drum and guides, striped jambs
-        Both(M.In, 0f, F + DoorTop + 0.1f, HD - 0.7f, 2f * DoorHalf + 0.8f, 0.85f, 0.85f, C(0.66f, 0.69f, 0.72f));
+        Both(M.In, 0f, F + DoorTop + 0.1f, HD - 0.7f, 2f * DoorHalf + 0.8f, 0.85f, 0.85f, Galv);
         foreach (int s in new[] { -1, 1 })
         {
             Box(M.In, s * (DoorHalf + 0.1f), F, HD - 0.4f, 0.16f, DoorTop, 0.2f, Steel);
-            for (int i = 0; i < 6; i++) Box(M.In, s * (DoorHalf + 0.3f), F + i * 0.25f, HD - 0.32f, 0.22f, 0.25f, 0.22f, i % 2 == 0 ? Yellow : Black);
+            Box(M.In, s * (DoorHalf + 0.3f), F, HD - 0.32f, 0.22f, 1.5f, 0.22f, Hazard);      // the jamb's guard
         }
         // the docks: levellers in the floor, a control box and lights beside each shutter
         foreach (float dx in new[] { -20f, -12f })
         {
-            Box(M.In, dx, F, HD - 1.6f, 2.4f, 0.02f, 2.7f, SteelLight);
-            Box(M.In, dx, F, HD - 2.96f, 2.4f, 0.025f, 0.08f, Yellow);
-            Both(M.In, dx + 2.25f, F + 1f, HD - 0.4f, 0.4f, 0.55f, 0.25f, C(0.62f, 0.64f, 0.66f));
+            // the shutter's inside: galvanised slats, the bottom rail, its guides (outside it is the shell's)
+            Box(M.In, dx, F, HD - 0.15f, 3.6f, 4.6f, 0.02f, Galv);
+            for (float y = F + 0.25f; y < F + 4.5f; y += 0.25f) Box(M.In, dx, y, HD - 0.165f, 3.58f, 0.025f, 0.012f, On(LGalv, 0.7f, 0.72f, 0.74f));
+            Box(M.In, dx, F, HD - 0.17f, 3.6f, 0.12f, 0.025f, Rubber);
+            foreach (int s2 in new[] { -1, 1 }) Box(M.In, dx + s2 * 1.83f, F, HD - 0.16f, 0.08f, 4.7f, 0.025f, Steel);
+            Box(M.In, dx, F + 4.6f, HD - 0.35f, 3.9f, 0.5f, 0.45f, Galv);      // its drum's box
+            Box(M.In, dx, F, HD - 1.6f, 2.4f, 0.02f, 2.7f, Checker);      // the leveller
+            Box(M.In, dx, F, HD - 2.96f, 2.4f, 0.025f, 0.08f, Hazard);
+            Both(M.In, dx + 2.25f, F + 1f, HD - 0.4f, 0.4f, 0.55f, 0.25f, On(LPaint, 0.62f, 0.64f, 0.66f));
+            Decal(M.In, new Vector3(dx + 2.25f, F + 1.42f, HD - 0.53f), Vector3.left, Vector3.up, 0.12f, 0.12f, "warning");
+            foreach (int s2 in new[] { -1, 1 }) Both(M.In, dx + s2 * 1.55f, F, HD - 0.3f, 0.32f, 1.0f, 0.22f, Rubber);      // the bumpers
             foreach (float y in new[] { 1.4f, 1.2f }) Glow(dx + 2.15f, F + y, HD - 0.53f, 0.07f, 0.07f, 0.01f, y > 1.3f ? new Color(1f, 0.15f, 0.1f) : new Color(0.2f, 1f, 0.3f));
             Box(M.In, dx - 2.3f, F + 2.4f, HD - 0.4f, 0.35f, 0.7f, 0.2f, Black);
             Glow(dx - 2.3f, F + 2.8f, HD - 0.51f, 0.16f, 0.16f, 0.01f, new Color(1f, 0.15f, 0.1f));
@@ -1013,12 +1218,12 @@ public sealed class PropHuntPuzzle : PuzzleDef
         // packing: two benches with screens and rolls, a roller conveyor
         foreach (float x in new[] { 7.5f, 12f })
         {
-            Both(M.In, x, F, 13.4f, 2.6f, 0.9f, 1.0f, C(0.7f, 0.58f, 0.4f));
+            Both(M.In, x, F, 13.4f, 2.6f, 0.9f, 1.0f, Wood);
             foreach (int s in new[] { -1, 1 }) Box(M.In, x + s * 1.2f, F + 0.9f, 13.0f, 0.05f, 1.2f, 0.05f, Steel);
             Box(M.In, x, F + 2.05f, 13.0f, 2.6f, 0.05f, 0.4f, Steel);
             Box(M.In, x - 0.6f, F + 0.9f, 13.2f, 0.45f, 0.32f, 0.04f, Black);
             Glow(x - 0.6f, F + 0.95f, 13.23f, 0.38f, 0.22f, 0.005f, new Color(0.5f, 0.8f, 1f));
-            Tube(Cell(M.In, new Vector3(x + 0.5f, F + 2.2f, 13f)), new Vector3(x - 0.3f, F + 2.3f, 13.0f), new Vector3(x + 1.0f, F + 2.3f, 13.0f), 0.12f, C(0.85f, 0.75f, 0.55f), 12);
+            Tube(Cell(M.In, new Vector3(x + 0.5f, F + 2.2f, 13f)), new Vector3(x - 0.3f, F + 2.3f, 13.0f), new Vector3(x + 1.0f, F + 2.3f, 13.0f), 0.12f, Card, 12);
             Box(M.In, x + 0.7f, F + 0.9f, 13.6f, 0.3f, 0.12f, 0.12f, C(0.3f, 0.3f, 0.32f));
         }
         for (float x = 3f; x < 17f; x += 2.8f)
@@ -1032,22 +1237,25 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Forklift(9f, 20.5f, 205f);
         // a pallet wrapper: turntable, mast, a roll of film
         Both(M.In, 14.2f, F, 21.6f, 1.7f, 0.1f, 1.7f, Steel);
-        Frustum(Cell(M.In, new Vector3(14.2f, F, 21.6f)), new Vector3(14.2f, F + 0.1f, 21.6f), 0.8f, 0.8f, 0.04f, C(0.3f, 0.3f, 0.32f), 20);
-        Both(M.In, 15.4f, F, 22.6f, 0.3f, 2.6f, 0.3f, C(0.9f, 0.4f, 0.1f));
-        Tube(Cell(M.In, new Vector3(15.2f, F + 1.2f, 22.4f)), new Vector3(15.15f, F + 0.9f, 22.4f), new Vector3(15.15f, F + 1.5f, 22.4f), 0.07f, C(0.85f, 0.9f, 0.95f), 10);
+        Frustum(Cell(M.In, new Vector3(14.2f, F, 21.6f)), new Vector3(14.2f, F + 0.1f, 21.6f), 0.8f, 0.8f, 0.04f, Checker, 20);
+        Both(M.In, 15.4f, F, 22.6f, 0.3f, 2.6f, 0.3f, On(LPaint, 0.9f, 0.4f, 0.1f));
+        Tube(Cell(M.In, new Vector3(15.2f, F + 1.2f, 22.4f)), new Vector3(15.15f, F + 0.9f, 22.4f), new Vector3(15.15f, F + 1.5f, 22.4f), 0.07f, Film, 10);
     }
 
     void Forklift(float x, float z, float yaw)
     {
         Quaternion q = Quaternion.Euler(0f, yaw, 0f);
         Vector3 o = new Vector3(x, F, z);
-        Color body = C(0.95f, 0.72f, 0.08f), dark = C(0.12f, 0.12f, 0.13f), mast = C(0.25f, 0.26f, 0.28f);
+        Sf body = On(LPaint, 0.95f, 0.72f, 0.08f), dark = On(LPaint, 0.12f, 0.12f, 0.13f), mast = On(LPaint, 0.25f, 0.26f, 0.28f), tyre = Rubber;
         MeshBuilder mb = Cell(M.In, o);
-        void P(float lx, float ly, float lz, float sx, float sy, float sz, Color c) => Kit.AddBox(mb, o + q * new Vector3(lx, ly, lz), new Vector3(sx, sy, sz), c, yaw);
+        void P(float lx, float ly, float lz, float sx, float sy, float sz, Sf c) => TBox(mb, o + q * new Vector3(lx, ly, lz), new Vector3(sx, sy, sz), c, yaw);
         P(0f, 0.25f, 0f, 1.1f, 0.75f, 2.0f, body);
         P(0f, 0.25f, -1.05f, 1.1f, 0.85f, 0.45f, mast);      // the counterweight
-        P(0f, 1.0f, -0.2f, 0.5f, 0.12f, 0.5f, dark);        // the seat
-        P(0f, 1.12f, -0.42f, 0.5f, 0.5f, 0.1f, dark);
+        P(0f, 1.0f, -0.2f, 0.5f, 0.12f, 0.5f, tyre);        // the seat
+        P(0f, 1.12f, -0.42f, 0.5f, 0.5f, 0.1f, tyre);
+        P(0f, 0.3f, -1.285f, 1.0f, 0.5f, 0.02f, Hazard);    // the counterweight's stripes
+        foreach (int s in new[] { -1, 1 }) Pic(mb, o + q * new Vector3(s * 0.553f, 0.75f, 0.4f), q * new Vector3(0f, 0f, s), Vector3.up, 0.26f, 0.26f, "warning");
+        Glow(o.x + (q * Vector3.forward).x * -0.6f, F + 2.28f, o.z + (q * Vector3.forward).z * -0.6f, 0.12f, 0.1f, 0.12f, new Color(1f, 0.55f, 0.1f));      // the beacon
         foreach (int s in new[] { -1, 1 })
         {
             P(s * 0.5f, 1.0f, 0.6f, 0.06f, 1.2f, 0.06f, dark);       // the guard's posts
@@ -1056,13 +1264,219 @@ public sealed class PropHuntPuzzle : PuzzleDef
             P(s * 0.25f, 0.08f, 1.7f, 0.12f, 0.05f, 1.1f, mast);     // a fork
             P(s * 0.25f, 0.08f, 1.22f, 0.12f, 0.8f, 0.05f, mast);
             Vector3 w = o + q * new Vector3(s * 0.62f, 0.32f, 0.7f), w2 = o + q * new Vector3(s * 0.45f, 0.26f, -0.75f);
-            Tube(mb, w, w + q * new Vector3(s * 0.22f, 0f, 0f), 0.32f, dark, 14);
-            Tube(mb, w2, w2 + q * new Vector3(s * 0.18f, 0f, 0f), 0.26f, dark, 14);
+            Tube(mb, w, w + q * new Vector3(s * 0.22f, 0f, 0f), 0.32f, tyre, 14);
+            Tube(mb, w + q * new Vector3(s * 0.005f, 0f, 0f), w + q * new Vector3(s * 0.225f, 0f, 0f), 0.16f, Steel, 10);      // the hubs
+            Tube(mb, w2, w2 + q * new Vector3(s * 0.18f, 0f, 0f), 0.26f, tyre, 14);
         }
         P(0f, 2.2f, -0.08f, 1.06f, 0.06f, 1.45f, dark);      // the guard's roof
         P(0f, 0.95f, 1.15f, 0.82f, 0.2f, 0.12f, mast);
         P(0f, 1.15f, 0.42f, 0.06f, 0.4f, 0.06f, dark);       // the steering column
         Kit.AddBox(solid, o + q * new Vector3(0f, 0f, 0.1f), new Vector3(1.4f, 2.25f, 2.6f), Color.white, yaw);
+    }
+
+    // ---------------------------------------------------------------- the equipment bay (where the middle row stood)
+    // x -3.4..5.4, z -11.6..9.2 under the catwalk's platform: the charging bay with a reach truck and an order picker at
+    // their chargers, a scissor lift raised under the platform, a cardboard baler, a ride-on scrubber, a rolling stair by
+    // the racks; Things() stages pallets, tanks and cages in its front lanes and bales by the baler
+
+    void EquipmentBay()
+    {
+        // the chargers: a steel frame along the bay's back, three chargers on it, their cables down to the trucks
+        float cz = 8.95f;
+        foreach (float x in new[] { -2.6f, 1f, 4.6f }) { Both(M.In, x, F, cz, 0.08f, 1.9f, 0.08f, Steel); Box(M.In, x, F, cz, 0.22f, 0.02f, 0.22f, Steel); }
+        Box(M.In, 1f, F + 1.0f, cz, 7.3f, 0.06f, 0.4f, Galv);
+        Box(M.In, 1f, F + 1.9f, cz, 7.3f, 0.08f, 0.08f, Steel);
+        foreach (float x in new[] { -1.5f, 1f, 3.4f })
+        {
+            Both(M.In, x, F + 1.06f, cz, 0.6f, 0.75f, 0.36f, On(LPaint, 0.22f, 0.26f, 0.32f));
+            Box(M.In, x, F + 1.06f + 0.75f, cz, 0.62f, 0.03f, 0.38f, On(LPaint, 0.15f, 0.15f, 0.16f));
+            Decal(M.In, new Vector3(x - 0.12f, F + 1.5f, cz - 0.181f), Vector3.right, Vector3.up, 0.2f, 0.2f, "warning");
+            Glow(x + 0.17f, F + 1.62f, cz - 0.185f, 0.05f, 0.05f, 0.01f, new Color(0.2f, 1f, 0.3f));
+            Glow(x + 0.17f, F + 1.52f, cz - 0.185f, 0.05f, 0.05f, 0.01f, new Color(1f, 0.6f, 0.1f));
+            // the cable, in a sag to the floor and along it
+            var cab = Cell(M.In, new Vector3(x, F + 0.6f, cz - 0.6f));
+            Vector3 c0 = new Vector3(x + 0.2f, F + 1.06f, cz - 0.1f), c1 = new Vector3(x + 0.25f, F + 0.35f, cz - 0.35f), c2 = new Vector3(x + 0.3f, F + 0.03f, cz - 0.9f), c3 = new Vector3(x + 0.1f, F + 0.03f, cz - 1.5f);
+            Tube(cab, c0, c1, 0.018f, Rubber, 6); Tube(cab, c1, c2, 0.018f, Rubber, 6); Tube(cab, c2, c3, 0.018f, Rubber, 6);
+        }
+        ReachTruck(-1.5f, 7.1f, 180f);
+        OrderPicker(3.4f, 7.2f, 180f);
+        ScissorLift(1f, 1.1f, 90f);
+        Baler(-1.6f, -5.1f, 90f);
+        Scrubber(4.1f, -3.4f, 20f);
+        RollingStair(-1.75f, 4.0f, -90f);
+        // the staging lanes' marks and their numbers on the floor
+        foreach (float x in new[] { -2.4f, 0.2f, 2.8f, 5.4f }) Paint(x, -11.6f, x, -7.6f, 0.08f, White, 0.008f);
+        Paint(-2.4f, -7.6f, 5.4f, -7.6f, 0.08f, White, 0.008f);
+        int lane = 0;
+        foreach (float x in new[] { -1.1f, 1.5f, 4.1f }) Decal(M.In, new Vector3(x, F + 0.009f, -7.95f), Vector3.right, Vector3.forward, 0.32f, 0.16f, lane++ % 2 == 0 ? "location_label" : "pallet_label");
+    }
+
+    void ReachTruck(float x, float z, float yaw)
+    {
+        Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 o = new Vector3(x, F, z);
+        MeshBuilder mb = Cell(M.In, o);
+        Sf body = On(LPaint, 0.92f, 0.42f, 0.1f), dark = On(LPaint, 0.13f, 0.13f, 0.14f), mast = On(LPaint, 0.22f, 0.23f, 0.25f);
+        void P(float lx, float ly, float lz, float sx, float sy, float sz, Sf c) => TBox(mb, o + q * new Vector3(lx, ly, lz), new Vector3(sx, sy, sz), c, yaw);
+        P(0f, 0.12f, -0.5f, 1.25f, 1.15f, 1.1f, body);              // the chassis and battery
+        P(0f, 1.27f, -0.5f, 1.25f, 0.05f, 1.1f, dark);
+        P(0.3f, 0.12f, 0.15f, 0.65f, 1.0f, 0.3f, body);              // the cab's side
+        P(-0.32f, 0.35f, 0.05f, 0.5f, 0.06f, 0.5f, Checker);         // the floor plate the driver stands on
+        P(-0.32f, 1.05f, -0.15f, 0.4f, 0.12f, 0.35f, Rubber);         // the hip pad
+        P(0.15f, 1.12f, 0.12f, 0.35f, 0.18f, 0.25f, dark);            // the controls
+        foreach (int s in new[] { -1, 1 })
+        {
+            P(s * 0.58f, 0.1f, -0.95f, 0.06f, 2.15f, 0.06f, dark);   // the overhead guard's posts
+            P(s * 0.58f, 0.1f, 0.25f, 0.06f, 2.15f, 0.06f, dark);
+            P(s * 0.48f, 0.03f, 0.95f, 0.16f, 0.16f, 1.25f, body);   // the outriggers
+            P(s * 0.38f, 0.2f, 0.5f, 0.12f, 3.4f, 0.14f, mast);     // the mast
+            P(s * 0.22f, 0.45f, 1.05f, 0.1f, 0.045f, 1.0f, mast);   // the forks, lifted a little
+            P(s * 0.22f, 0.45f, 0.58f, 0.1f, 0.7f, 0.045f, mast);
+            Vector3 lw = o + q * new Vector3(s * 0.48f, 0.08f, 1.45f);
+            Tube(mb, lw - q * new Vector3(0.06f, 0f, 0f), lw + q * new Vector3(0.06f, 0f, 0f), 0.08f, Rubber, 10);
+        }
+        P(0f, 2.25f, -0.35f, 1.2f, 0.06f, 1.3f, dark);                // the overhead guard
+        P(0f, 0.95f, 0.55f, 0.85f, 0.15f, 0.1f, mast);
+        P(0f, 3.4f, 0.5f, 0.88f, 0.12f, 0.16f, mast);
+        Vector3 dw = o + q * new Vector3(0f, 0.17f, -0.85f);
+        Tube(mb, dw - q * new Vector3(0.1f, 0f, 0f), dw + q * new Vector3(0.1f, 0f, 0f), 0.17f, Rubber, 12);
+        P(0f, 0.45f, -1.056f, 1.1f, 0.4f, 0.01f, Hazard);
+        foreach (int s in new[] { -1, 1 }) Pic(mb, o + q * new Vector3(s * 0.627f, 0.85f, -0.5f), q * new Vector3(0f, 0f, s), Vector3.up, 0.22f, 0.22f, "warning");
+        Kit.AddBox(solid, o + q * new Vector3(0f, 0f, -0.2f), new Vector3(1.35f, 2.3f, 1.8f), Color.white, yaw);
+        Kit.AddBox(solid, o + q * new Vector3(0f, 0f, 1.0f), new Vector3(1.15f, 0.5f, 1.0f), Color.white, yaw);
+    }
+
+    void OrderPicker(float x, float z, float yaw)
+    {
+        Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 o = new Vector3(x, F, z);
+        MeshBuilder mb = Cell(M.In, o);
+        Sf body = On(LPaint, 0.16f, 0.36f, 0.68f), dark = On(LPaint, 0.13f, 0.13f, 0.14f), mast = On(LPaint, 0.75f, 0.77f, 0.8f);
+        void P(float lx, float ly, float lz, float sx, float sy, float sz, Sf c) => TBox(mb, o + q * new Vector3(lx, ly, lz), new Vector3(sx, sy, sz), c, yaw);
+        P(0f, 0.1f, -0.55f, 1.0f, 1.0f, 0.9f, body);                  // the base and battery
+        foreach (int s in new[] { -1, 1 })
+        {
+            P(s * 0.3f, 0.1f, -0.05f, 0.12f, 4.2f, 0.12f, mast);     // the mast
+            P(s * 0.38f, 0.03f, 0.6f, 0.14f, 0.13f, 1.1f, body);     // the outriggers
+            P(s * 0.47f, 1.6f, 0.35f, 0.04f, 1.0f, 0.04f, Yellow);   // the platform's cage
+            P(s * 0.47f, 2.55f, 0.35f, 0.04f, 0.04f, 0.75f, Yellow);
+        }
+        P(0f, 1.5f, 0.35f, 0.98f, 0.1f, 0.8f, Checker);               // the operator's platform, raised
+        P(0f, 1.6f, 0.75f, 0.98f, 1.0f, 0.04f, Yellow);
+        P(0f, 2.55f, 0.75f, 0.98f, 0.04f, 0.04f, Yellow);
+        P(0f, 2.1f, 0.05f, 0.5f, 0.3f, 0.2f, dark);                    // the controls
+        P(0f, 4.3f, -0.05f, 0.7f, 0.1f, 0.14f, mast);
+        P(0f, 3.3f, 0.35f, 1.0f, 0.05f, 0.85f, dark);                  // the overhead guard
+        Kit.AddBox(solid, o + q * new Vector3(0f, 0f, 0f), new Vector3(1.1f, 2.6f, 2.0f), Color.white, yaw);
+    }
+
+    void ScissorLift(float x, float z, float yaw)
+    {
+        Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 o = new Vector3(x, F, z);
+        MeshBuilder mb = Cell(M.In, o);
+        Sf body = On(LPaint, 0.95f, 0.5f, 0.08f), arm = On(LPaint, 0.15f, 0.15f, 0.16f);
+        void P(float lx, float ly, float lz, float sx, float sy, float sz, Sf c) => TBox(mb, o + q * new Vector3(lx, ly, lz), new Vector3(sx, sy, sz), c, yaw);
+        const float top = 3.2f;
+        P(0f, 0.12f, 0f, 1.15f, 0.36f, 2.3f, body);                    // the chassis
+        P(0f, 0.48f, 0.85f, 0.6f, 0.2f, 0.5f, arm);                   // the controls' box
+        foreach (int sx in new[] { -1, 1 })
+            foreach (int sz in new[] { -1, 1 })
+            {
+                Vector3 w = o + q * new Vector3(sx * 0.52f, 0.15f, sz * 0.78f);
+                Tube(mb, w - q * new Vector3(0.07f, 0f, 0f), w + q * new Vector3(0.07f, 0f, 0f), 0.15f, Rubber, 12);
+            }
+        // the scissor: four stages of crossed arms each side
+        float y0 = 0.5f, step = (top - y0) / 4f;
+        foreach (int sx in new[] { -1, 1 })
+            for (int k = 0; k < 4; k++)
+            {
+                float ya = y0 + k * step, yb = ya + step;
+                Beam(mb, o + q * new Vector3(sx * 0.48f, ya, -0.95f), o + q * new Vector3(sx * 0.48f, yb, 0.95f), 0.06f, 0.1f, arm);
+                Beam(mb, o + q * new Vector3(sx * 0.42f, ya, 0.95f), o + q * new Vector3(sx * 0.42f, yb, -0.95f), 0.06f, 0.1f, arm);
+            }
+        P(0f, top, 0f, 1.2f, 0.12f, 2.4f, Checker);                    // the platform
+        foreach (int sx in new[] { -1, 1 })
+        {
+            P(sx * 0.57f, top + 0.12f, 0f, 0.04f, 1.0f, 0.04f, Yellow);
+            P(sx * 0.57f, top + 1.1f, 0f, 0.04f, 0.04f, 2.36f, Yellow);
+            P(sx * 0.57f, top + 0.6f, 0f, 0.03f, 0.03f, 2.36f, Yellow);
+            P(0f, top + 1.1f, sx * 1.17f, 1.14f, 0.04f, 0.04f, Yellow);
+            P(0f, top + 0.6f, sx * 1.17f, 1.14f, 0.03f, 0.03f, Yellow);
+            foreach (int sz in new[] { -1, 1 }) P(sx * 0.57f, top + 0.12f, sz * 1.17f, 0.045f, 1.0f, 0.045f, Yellow);
+            P(0f, top + 0.12f, sx * 1.17f, 1.14f, 0.12f, 0.015f, Yellow);   // toe boards
+            P(sx * 0.57f, top + 0.12f, 0f, 0.015f, 0.12f, 2.34f, Yellow);
+        }
+        foreach (int s in new[] { -1, 1 }) Pic(mb, o + q * new Vector3(s * 0.578f, 0.3f, 0.3f), q * new Vector3(0f, 0f, s), Vector3.up, 0.24f, 0.24f, "warning");
+        Kit.AddBox(solid, o, new Vector3(1.2f, top + 0.12f, 2.4f), Color.white, yaw);
+    }
+
+    void Baler(float x, float z, float yaw)
+    {
+        Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 o = new Vector3(x, F, z);
+        MeshBuilder mb = Cell(M.In, o);
+        Sf body = On(LPaint, 0.2f, 0.42f, 0.3f), dark = On(LPaint, 0.12f, 0.12f, 0.13f);
+        void P(float lx, float ly, float lz, float sx, float sy, float sz, Sf c) => TBox(mb, o + q * new Vector3(lx, ly, lz), new Vector3(sx, sy, sz), c, yaw);
+        P(0f, 0f, 0f, 1.7f, 2.6f, 1.2f, body);                          // the chamber
+        P(0f, 0f, 0.6f, 1.6f, 0.08f, 0.05f, Hazard);
+        P(0f, 0.15f, 0.62f, 1.5f, 1.3f, 0.04f, On(LPaint, 0.25f, 0.5f, 0.36f));      // the lower door
+        P(0f, 1.6f, 0.62f, 1.5f, 0.85f, 0.04f, On(LPaint, 0.25f, 0.5f, 0.36f));      // the loading gate, its grille
+        for (int i = 0; i < 6; i++) P(-0.6f + i * 0.24f, 1.7f, 0.645f, 0.05f, 0.65f, 0.01f, dark);
+        foreach (int s in new[] { -1, 1 }) { P(s * 0.84f, 0f, 0.2f, 0.12f, 3.4f, 0.14f, body); }      // the ram's frame
+        P(0f, 3.3f, 0.2f, 1.82f, 0.25f, 0.3f, body);
+        Tube(mb, o + q * new Vector3(0f, 2.6f, 0.2f), o + q * new Vector3(0f, 3.3f, 0.2f), 0.11f, Brushed, 12);      // the ram
+        P(0.6f, 1.1f, 0.66f, 0.3f, 0.4f, 0.12f, On(LPaint, 0.62f, 0.64f, 0.66f));     // its control box
+        Glow(o.x + (q * new Vector3(0.53f, 1.38f, 0.725f)).x, F + 1.38f, o.z + (q * new Vector3(0.53f, 1.38f, 0.725f)).z, 0.05f, 0.05f, 0.01f, new Color(0.2f, 1f, 0.3f), yaw);
+        Glow(o.x + (q * new Vector3(0.67f, 1.38f, 0.725f)).x, F + 1.38f, o.z + (q * new Vector3(0.67f, 1.38f, 0.725f)).z, 0.05f, 0.05f, 0.01f, new Color(1f, 0.15f, 0.1f), yaw);
+        Pic(mb, o + q * new Vector3(-0.3f, 0.85f, 0.645f), q * new Vector3(1f, 0f, 0f), Vector3.up, 0.42f, 0.42f, "recycle");
+        Pic(mb, o + q * new Vector3(0.6f, 1.75f, 0.645f), q * new Vector3(1f, 0f, 0f), Vector3.up, 0.18f, 0.18f, "warning");
+        Kit.AddBox(solid, o + q * new Vector3(0f, 0f, 0.05f), new Vector3(1.95f, 3.55f, 1.35f), Color.white, yaw);
+    }
+
+    void Scrubber(float x, float z, float yaw)
+    {
+        Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 o = new Vector3(x, F, z);
+        MeshBuilder mb = Cell(M.In, o);
+        Sf body = On(LPlastic, 0.95f, 0.78f, 0.12f), grey = On(LPlastic, 0.3f, 0.31f, 0.33f);
+        void P(float lx, float ly, float lz, float sx, float sy, float sz, Sf c) => TBox(mb, o + q * new Vector3(lx, ly, lz), new Vector3(sx, sy, sz), c, yaw);
+        P(0f, 0.12f, 0f, 0.85f, 0.75f, 1.35f, body);                   // the tanks
+        P(0f, 0.04f, 0.55f, 0.95f, 0.14f, 0.45f, grey);                // the brush deck
+        P(0f, 0.02f, -0.76f, 0.9f, 0.08f, 0.12f, Rubber);              // the squeegee
+        P(0f, 0.87f, -0.25f, 0.45f, 0.1f, 0.45f, Rubber);              // the seat
+        P(0f, 0.97f, -0.45f, 0.45f, 0.4f, 0.08f, Rubber);
+        P(0f, 0.87f, 0.45f, 0.18f, 0.35f, 0.12f, grey);                // the steering column
+        Ring(mb, o + q * new Vector3(0f, 1.24f, 0.4f), 0.18f, 0.15f, 0.03f, Rubber, 14);
+        Disc(mb, o + q * new Vector3(0.25f, 0.87f, 0.25f), 0.07f, 0.04f, grey, 10);      // the tank's cap
+        foreach (int s in new[] { -1, 1 })
+        {
+            Vector3 w = o + q * new Vector3(s * 0.43f, 0.15f, -0.45f);
+            Tube(mb, w - q * new Vector3(0.05f, 0f, 0f), w + q * new Vector3(0.05f, 0f, 0f), 0.15f, Rubber, 12);
+        }
+        Kit.AddBox(solid, o, new Vector3(0.95f, 1.2f, 1.6f), Color.white, yaw);
+    }
+
+    // a rolling platform stair (8 treads to a platform at 2 m), parked by the racks
+    void RollingStair(float x, float z, float yaw)
+    {
+        Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 o = new Vector3(x, F, z);
+        MeshBuilder mb = Cell(M.In, o);
+        void P(float lx, float ly, float lz, float sx, float sy, float sz, Sf c) => TBox(mb, o + q * new Vector3(lx, ly, lz), new Vector3(sx, sy, sz), c, yaw);
+        for (int k = 1; k <= 8; k++) P(0f, k * 0.25f - 0.03f, -0.9f + k * 0.2f, 0.7f, 0.03f, 0.24f, Grating);
+        P(0f, 1.97f, 1.0f, 0.7f, 0.05f, 0.6f, Grating);
+        foreach (int s in new[] { -1, 1 })
+        {
+            Beam(mb, o + q * new Vector3(s * 0.37f, 0.05f, -0.9f), o + q * new Vector3(s * 0.37f, 2.0f, 0.7f), 0.04f, 0.12f, Yellow);
+            Beam(mb, o + q * new Vector3(s * 0.37f, 1.0f, -0.9f), o + q * new Vector3(s * 0.37f, 2.95f, 0.7f), 0.035f, 0.035f, Yellow);      // its handrail
+            P(s * 0.37f, 0f, 1.25f, 0.05f, 3.0f, 0.05f, Yellow);
+            P(s * 0.37f, 0f, 0.75f, 0.05f, 2.0f, 0.05f, Yellow);
+            P(s * 0.37f, 2.95f, 1.0f, 0.04f, 0.04f, 0.5f, Yellow);
+            foreach (float zz in new[] { -0.85f, 1.2f }) { Vector3 w = o + q * new Vector3(s * 0.37f, 0.06f, zz); Tube(mb, w - q * new Vector3(0.025f, 0f, 0f), w + q * new Vector3(0.025f, 0f, 0f), 0.06f, Rubber, 10); }
+        }
+        P(0f, 2.95f, 1.27f, 0.74f, 0.04f, 0.04f, Yellow);
+        Kit.AddBox(solid, o + q * new Vector3(0f, 0f, 0.2f), new Vector3(0.85f, 2.0f, 2.3f), Color.white, yaw);
     }
 
     // ---------------------------------------------------------------- services: sprinklers, ducts, trays, fans
@@ -1115,7 +1529,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
             for (int i = 0; i < 6; i++)
             {
                 float a = i * 60f + 15f, ar = a * Mathf.Deg2Rad;
-                Box(M.In, fx + Mathf.Sin(ar) * 2.2f, y, fz + Mathf.Cos(ar) * 2.2f, 0.26f, 0.03f, 3.7f, C(0.85f, 0.86f, 0.88f), a);
+                Box(M.In, fx + Mathf.Sin(ar) * 2.2f, y, fz + Mathf.Cos(ar) * 2.2f, 0.26f, 0.03f, 3.7f, Brushed, a);
                 Box(M.In, fx + Mathf.Sin(ar) * 4.05f, y - 0.02f, fz + Mathf.Cos(ar) * 4.05f, 0.27f, 0.07f, 0.06f, C(0.95f, 0.75f, 0.1f), a);
             }
         }
@@ -1127,8 +1541,14 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 Tube(Cell(M.In, new Vector3(x, F + 1.5f, z)), new Vector3(x, F + 1.5f, z - 0.1f), new Vector3(x, F + 1.5f, z + 0.1f), 0.35f, Red, 16);
                 Tube(Cell(M.In, new Vector3(x, F + 1.5f, z)), new Vector3(x, F + 1.5f, z - 0.12f), new Vector3(x, F + 1.5f, z + 0.12f), 0.15f, C(0.9f, 0.85f, 0.2f), 12);
             }
-        Glow(-1f, F + 2.6f, -HD + 0.42f, 0.7f, 0.25f, 0.04f, new Color(0.2f, 1f, 0.35f));
-        Glow(HW - 0.42f, F + 2.6f, -8f, 0.04f, 0.25f, 0.7f, new Color(0.2f, 1f, 0.35f));
+        Glow(-1f, F + 2.6f, -HD + 0.42f, 0.74f, 0.29f, 0.04f, new Color(0.2f, 1f, 0.35f));
+        Glow(HW - 0.42f, F + 2.6f, -8f, 0.04f, 0.29f, 0.74f, new Color(0.2f, 1f, 0.35f));
+        Decal(M.In, new Vector3(-1f, F + 2.745f, -HD + 0.445f), Vector3.left, Vector3.up, 0.66f, 0.24f, "exit_sign");
+        Decal(M.In, new Vector3(HW - 0.445f, F + 2.745f, -8f), Vector3.back, Vector3.up, 0.66f, 0.24f, "exit_sign");
+        // the extinguishers' signs on the walls over them
+        foreach (float x in new[] { -6.1f, 6.1f }) Decal(M.In, new Vector3(x, F + 1.9f, HD - 0.22f), Vector3.right, Vector3.up, 0.25f, 0.25f, "extinguisher_sign");
+        Decal(M.In, new Vector3(-2.6f, F + 1.9f, -HD + 0.22f), Vector3.left, Vector3.up, 0.25f, 0.25f, "extinguisher_sign");
+        Decal(M.In, new Vector3(HW - 0.22f, F + 1.9f, -6.6f), Vector3.back, Vector3.up, 0.25f, 0.25f, "extinguisher_sign");
         Box(M.In, HW - 0.3f, F, -8f, 0.1f, 2.3f, 1.4f, C(0.15f, 0.5f, 0.25f));      // the side fire door (inside)
         Box(M.In, -1f, F, -HD + 0.3f, 1.4f, 2.3f, 0.1f, C(0.15f, 0.5f, 0.25f));
         foreach (float z in new[] { -15f, 0f, 15f }) foreach (int sx in new[] { -1, 1 }) Box(M.In, sx * (HW - 0.5f), F + 12f, z, 0.5f, 0.7f, 1.4f, C(0.85f, 0.45f, 0.12f));
@@ -1138,28 +1558,57 @@ public sealed class PropHuntPuzzle : PuzzleDef
 
     void Lamps()
     {
-        // high-bays over the aisles and the front, hung at 13 m
-        var bays = new List<(float x, float z)>();
-        foreach (float x in new[] { -8f, -2f, 4f, 10f }) foreach (float z in new[] { -9f, -4f, 6f }) bays.Add((x, z));
-        foreach (float x in new[] { -14.3f, 16.4f }) foreach (float z in new[] { -6f, 4f }) bays.Add((x, z));
-        foreach (float x in new[] { -12f, 0f, 12f }) foreach (float z in new[] { 14.5f, 21f }) bays.Add((x, z));
+        // (2026-12-10, the user: "lighting should also be enhanced as well so there are some darker corners of the
+        // warehouse": fewer lamps than before, some fittings out, and the light baked with its shadows)
         float top = F + E;
-        foreach (var (x, z) in bays)
+        // high-bays over the aisles, the equipment bay and the front, hung at 13 m; (x, z, lit)
+        var bays = new List<(float x, float z, bool lit)>
+        {
+            (-8f, -9f, true), (-8f, -1.5f, true), (-8f, 6f, true), (10f, -9f, true), (10f, -1.5f, true), (10f, 6f, false),
+            (-1f, -8f, true), (3f, -8f, true), (1f, -1.5f, true), (-1f, 5f, true), (3f, 5f, false),
+            (-14.3f, -8f, true), (-14.3f, 4f, false), (16.4f, -5f, true), (16.4f, 5f, true),
+            (-12f, 15f, true), (0f, 15f, true), (12f, 15f, true), (-12f, 21.5f, false), (0f, 21.5f, true), (12f, 21.5f, true),
+        };
+        foreach (var (x, z, lit) in bays)
         {
             float y = F + 13f, yTop = top + Ridge * (1f - Mathf.Abs(x) / HW) - 0.4f;
             Box(M.In, x, y + 0.35f, z, 0.03f, yTop - y - 0.35f, 0.03f, Steel);
-            Frustum(Cell(M.In, new Vector3(x, y, z)), new Vector3(x, y, z), 0.45f, 0.14f, 0.38f, SteelLight, 16, true, false);
+            Frustum(Cell(M.In, new Vector3(x, y, z)), new Vector3(x, y, z), 0.45f, 0.14f, 0.38f, Brushed, 16, true, false);
+            Box(M.In, x, y + 0.38f, z, 0.32f, 0.22f, 0.32f, On(LPaint, 0.3f, 0.32f, 0.35f));      // the driver's box
+            if (!lit) { Box(M.In, x, y - 0.005f, z, 0.6f, 0.01f, 0.6f, On(LGrp, 0.5f, 0.52f, 0.55f)); DeadLamp(); continue; }
             Glow(x, y + 0.01f, z, 0.62f, 0.03f, 0.62f, new Color(1f, 0.98f, 0.92f));
-            Lamp(x, y - 0.4f, z, "cold 19.0 8.5");
+            Lamp(x, y - 0.4f, z, "cold 19.0 8.5", 1, 95f, 26f);
         }
-        // tubes under the decks
-        foreach (float x in new[] { -20f, -12f, -4f, 4f, 12f, 20f }) { Glow(x, L1 - 0.6f, -19.6f + 2.6f, 1.4f, 0.05f, 0.12f, new Color(0.95f, 0.98f, 1f)); Lamp(x, L1 - 0.9f, -17f, "cold 9.0 1.5"); }
-        foreach (float x in new[] { -18f, -6f, 6f, 18f }) { Glow(x, L2 - 0.6f, -21.5f, 1.4f, 0.05f, 0.12f, new Color(0.95f, 0.98f, 1f)); Lamp(x, L2 - 0.9f, -21.5f, "cold 8.5 1.2"); }
-        foreach (float x in new[] { -10f, 4f, 18f }) Lamp(x, F + 14f, -16f, "cold 13.0 3.5");
-        foreach (float x in new[] { -18f, -4f, 10f, 22f }) Lamp(x, L2 + 5f, -21.5f, "cold 10.0 2.0");
-        foreach (float z in new[] { -10f, 3f }) Lamp(-21.5f, L2 + 5f, z, "cold 10.0 2.0");
-        foreach (var (x, z) in new[] { (24.4f, 6f), (24.4f, -3f), (10f, 0.9f), (-8f, 0.9f), (-19f, 0.9f) }) Lamp(x, L3 + 3.2f, z, "cold 7.5 1.1");
-        Lamp(-21.5f, L1 + 3f, -14f + 5f, "cold 7.0 1.0");
+        // tubes under the decks (some out: the back corners are dark)
+        foreach (var (x, lit) in new[] { (-20f, false), (-12f, true), (-4f, true), (4f, true), (12f, false), (20f, false) })
+        {
+            Box(M.In, x, L1 - 0.56f, -17f, 1.5f, 0.07f, 0.16f, On(LPaint, 0.85f, 0.86f, 0.87f));
+            if (!lit) { DeadLamp(); continue; }
+            Glow(x, L1 - 0.6f, -17f, 1.4f, 0.05f, 0.12f, new Color(0.95f, 0.98f, 1f));
+            Lamp(x, L1 - 0.9f, -17f, "cold 9.0 1.5", 2, 9f, 11f);
+        }
+        foreach (var (x, lit) in new[] { (-18f, false), (-6f, true), (6f, false), (18f, true) })
+        {
+            Box(M.In, x, L2 - 0.56f, -21.5f, 1.5f, 0.07f, 0.16f, On(LPaint, 0.85f, 0.86f, 0.87f));
+            if (!lit) { DeadLamp(); continue; }
+            Glow(x, L2 - 0.6f, -21.5f, 1.4f, 0.05f, 0.12f, new Color(0.95f, 0.98f, 1f));
+            Lamp(x, L2 - 0.9f, -21.5f, "cold 8.5 1.2", 2, 8f, 11f);
+        }
+        // the back tier and the side block's top, from lamps on the rafters
+        foreach (var (x, z) in new[] { (-4f, -21.5f), (16f, -21.5f), (-21.5f, -4f) })
+        {
+            Box(M.In, x, L2 + 4.6f, z, 0.5f, 0.2f, 0.5f, Brushed);
+            Glow(x, L2 + 4.59f, z, 0.4f, 0.02f, 0.4f, new Color(1f, 0.98f, 0.92f));
+            Lamp(x, L2 + 4.2f, z, "cold 10.0 2.0", 1, 16f, 16f);
+        }
+        // small lamps over the catwalks
+        foreach (var (x, z) in new[] { (24.4f, 4f), (10f, 0.9f), (-8f, 0.9f), (-16f, 0.9f) })
+        {
+            Box(M.In, x, L3 + 3.3f, z, 0.25f, 0.14f, 0.25f, Brushed);
+            Glow(x, L3 + 3.29f, z, 0.2f, 0.02f, 0.2f, new Color(1f, 0.96f, 0.88f));
+            Lamp(x, L3 + 3.0f, z, "cold 7.5 1.1", 1, 7f, 10f);
+        }
+        Lamp(-21.5f, L1 + 3f, -9f, "cold 7.0 1.0", 2, 8f, 10f);
     }
 
     // ---------------------------------------------------------------- Christmas
@@ -1175,7 +1624,8 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Kit.LightString(b, "Catwalk Lights", new List<Vector3> { new Vector3(-19.8f, L3 + 1.15f, 1.85f), new Vector3(-2f, L3 + 1.15f, 1.85f) }, 0.35f, 0.55f, false, false, 405);
         // the tree by the docks, dressed, a star on top, lights round it
         var tree = Cell(M.In, new Vector3(-7.5f, F + 1f, 20f));
-        Frustum(tree, new Vector3(-7.5f, F, 20f), 0.55f, 0.5f, 0.5f, C(0.55f, 0.15f, 0.12f), 14);
+        Frustum(tree, new Vector3(-7.5f, F, 20f), 0.55f, 0.5f, 0.5f, On(LPlastic, 0.55f, 0.15f, 0.12f), 14);
+        tree.Tag = LWhite;
         Kit.AddPine(tree, new Vector3(-7.5f, F + 0.4f, 20f), 5.4f, 77);
         var balls = new System.Random(5);
         Color[] orn = { C(0.9f, 0.1f, 0.1f), C(0.95f, 0.8f, 0.2f), C(0.2f, 0.4f, 0.9f), C(0.95f, 0.95f, 0.95f) };
@@ -1184,6 +1634,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
             float t = (float)balls.NextDouble(), a = (float)balls.NextDouble() * 6.283f, h = 0.9f + t * 4.4f, r = (1f - t) * 1.6f + 0.15f;
             Tube(tree, new Vector3(-7.5f + Mathf.Cos(a) * r, F + h, 20f + Mathf.Sin(a) * r), new Vector3(-7.5f + Mathf.Cos(a) * r, F + h + 0.12f, 20f + Mathf.Sin(a) * r), 0.06f, orn[i % orn.Length], 8);
         }
+        tree.Tag = LWhite;
         Kit.AddStar(tree, new Vector3(-7.5f, F + 6.05f, 20f), 0.38f, 0.1f, C(1f, 0.85f, 0.25f));
         var spiral = new List<Vector3>();
         for (int i = 0; i <= 28; i++) { float t = i / 28f, a = t * 6.283f * 3.5f, r = (1f - t) * 1.75f + 0.2f; spiral.Add(new Vector3(-7.5f + Mathf.Cos(a) * r, F + 0.9f + t * 4.6f, 20f + Mathf.Sin(a) * r)); }
@@ -1212,7 +1663,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Both(M.In, bx - bw / 2f, F + 2.2f, bz, 0.15f, bh - 2.2f, bd, BoothBlue);
         Both(M.In, bx, F + bh, bz, bw + 0.2f, 0.12f, bd + 0.2f, BoothBlue);
         Box(M.In, bx + 0.6f, F, bz, 0.5f, 0.45f, 1.6f, Wood);      // a bench to wait on
-        Lamp(bx + 0.5f, F + 2.6f, bz, "FFD8A8 3.5 0.4");
+        Lamp(bx + 0.5f, F + 2.6f, bz, "FFD8A8 3.5 0.4", 0, 2.5f, 5f);
         b.Empty("Seeker Booth Inside", bx + 0.6f, bz, F + 0.1f, false);
         IsleKit.PaintedWords(b, "Seeker Board", "Seeker", bx, bz - bd / 2f - 0.09f, 180f, 2.2f, F + 1.2f, 0.72f, false, 0f, true);
         Piece plate = b.Empty("Seeker Plate", bx, bz - bd / 2f - 0.1f, F + 1.56f, false);
@@ -1235,7 +1686,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
 
     // ---------------------------------------------------------------- the things
 
-    sealed class KindGeo { public Vector3[] v; public Color[] c; public int[] t; public Bounds bounds; }
+    sealed class KindGeo { public Vector3[] v; public Color[] c; public Vector2[] uv, tag; public int[] t; public Bounds bounds; }
     readonly Dictionary<string, KindGeo> geo = new Dictionary<string, KindGeo>();
     readonly Dictionary<string, int> count = new Dictionary<string, int>();
     readonly List<BoxCollider> decoyBoxes = new List<BoxCollider>();
@@ -1261,7 +1712,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
                     if (h.collider != null && !h.collider.name.StartsWith("Hunt Clear", System.StringComparison.Ordinal) && h.distance < best) { best = h.distance; first = h.collider; }
                 if (first == box) { seen = true; break; }
             }
-            if (!seen) { bad++; if (names.Count < 15) names.Add(box.name); }
+            if (!seen) { bad++; if (names.Count < 15) { Vector3 at = b.Root.transform.InverseTransformPoint(c); names.Add(box.name + " (" + at.x.ToString("0.0") + ", " + at.y.ToString("0.0") + ", " + at.z.ToString("0.0") + ")"); } }
         }
         examples = string.Join(", ", names);
         return bad;
@@ -1273,7 +1724,9 @@ public sealed class PropHuntPuzzle : PuzzleDef
         var mb = new MeshBuilder();
         KindMesh(mb, kind);
         Mesh m = mb.ToMesh();
-        g = new KindGeo { v = m.vertices, c = m.colors, t = m.triangles, bounds = m.bounds };
+        Vector2[] tags = m.uv2;
+        if (tags == null || tags.Length != m.vertexCount) tags = new Vector2[m.vertexCount];
+        g = new KindGeo { v = m.vertices, c = m.colors, uv = m.uv, tag = tags, t = m.triangles, bounds = m.bounds };
         Object.DestroyImmediate(m);
         return geo[kind] = g;
     }
@@ -1283,7 +1736,11 @@ public sealed class PropHuntPuzzle : PuzzleDef
     {
         Quaternion q = Quaternion.Euler(0f, yaw, 0f);
         for (int i = 0; i + 2 < g.t.Length; i += 3)
-            mb.Tri(at + q * g.v[g.t[i]], at + q * g.v[g.t[i + 1]], at + q * g.v[g.t[i + 2]], g.c[g.t[i]]);
+        {
+            int a = g.t[i], b1 = g.t[i + 1], c2 = g.t[i + 2];
+            mb.Tag = Mathf.RoundToInt(g.tag[a].x);
+            mb.TriUV(at + q * g.v[a], at + q * g.v[b1], at + q * g.v[c2], g.uv[a], g.uv[b1], g.uv[c2], g.c[a]);
+        }
     }
 
     void Decoy(string kind, float x, float y, float z, float yaw)
@@ -1309,7 +1766,8 @@ public sealed class PropHuntPuzzle : PuzzleDef
 
     static readonly string[] Small = { "Small Box", "Small Box", "Paint Tins", "Toolbox", "Bucket", "Jerry Can", "Gas Bottle", "Present", "Tyres", "Drum", "Barrel", "Small Box" };
     static readonly string[] Middle = { "Big Box", "Crate", "Sacks", "Cable Reel", "Drum", "Barrel", "Tyres", "Present", "Big Box" };
-    static readonly string[] Floor = { "Barrel", "Drum", "Cone", "Pallets", "Extinguisher", "Bin", "Trolley", "Ladder", "Crate", "Big Box", "Small Box", "Paint Tins", "Cable Reel", "Gas Bottle", "Tyres", "Bucket", "Sacks", "Jerry Can", "Pallet Jack", "Wrapped Pallet" };
+    static readonly string[] Floor = { "Barrel", "Drum", "Cone", "Pallets", "Extinguisher", "Bin", "Trolley", "Ladder", "Crate", "Big Box", "Small Box", "Paint Tins", "Cable Reel", "Gas Bottle", "Tyres", "Bucket", "Sacks", "Jerry Can", "Pallet Jack", "Wrapped Pallet",
+        "IBC Tank", "Roll Cage", "Bale", "Floor Fan", "Safety Barrier", "Water Cooler" };
 
     // a rack bay's level: one of a few loads, along z (the bay is 2.8 long, 1 deep)
     void BayLoad(float xm, float y, float zc)
@@ -1317,6 +1775,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         double r = random.NextDouble();
         if (r < 0.12) { Decoy("Wrapped Pallet", xm, y, zc - 0.68f, 90f + R(-2f, 2f)); if (Chance(0.8)) Decoy("Wrapped Pallet", xm, y, zc + 0.68f, 90f + R(-2f, 2f)); }
         else if (r < 0.24) { string k = Chance(0.5) ? "Crate" : "Pallets"; Decoy(k, xm, y, zc - 0.7f, k == "Pallets" ? 90f : Square()); if (Chance(0.75)) Decoy(k, xm, y, zc + 0.7f, k == "Pallets" ? 90f : Square()); }
+        else if (r < 0.3) { Decoy("IBC Tank", xm, y, zc - 0.68f, 90f + R(-2f, 2f)); if (Chance(0.6)) Decoy(Chance(0.5) ? "IBC Tank" : "Bale", xm, y, zc + 0.68f, 90f + R(-2f, 2f)); }
         else if (r < 0.68)
         {
             foreach (float dz in new[] { -0.9f, 0f, 0.9f })
@@ -1385,12 +1844,50 @@ public sealed class PropHuntPuzzle : PuzzleDef
             Decoy(Pick(new[] { "Bin", "Drum", "Barrel", "Gas Bottle", "Extinguisher", "Cone", "Pallets", "Tyres", "Cable Reel", "Sacks", "Pallet Jack" }), x, F, HD - 1.1f, Square());
         }
         // the open floor's clusters before the racks
-        foreach (var (cx, cz) in new[] { (-9f, 11.8f), (-0.5f, 10.3f), (16f, 9.5f), (17.5f, -4f), (17.6f, 4f), (-14.4f, -12.8f), (5f, 11.4f) })
+        foreach (var (cx, cz) in new[] { (-9f, 11.8f), (-0.5f, 10.3f), (16f, 9.5f), (17.5f, -4f), (17.6f, 4f), (5f, 11.4f) })
         {
             int many = random.Next(3, 7);
             string main = Pick(Floor);
-            for (int i = 0; i < many; i++) Decoy(Chance(0.6) ? main : Pick(Floor), cx + R(-1.2f, 1.2f), F, cz + R(-0.8f, 0.8f), Square());
+            var placed = new List<Vector2>();
+            for (int i = 0; i < many; i++)
+            {
+                string k = Chance(0.6) ? main : Pick(Floor);
+                // (apart from the others, or one could stand inside another and never be found)
+                for (int tries = 0; tries < 8; tries++)
+                {
+                    var at = new Vector2(cx + R(-1.4f, 1.4f), cz + R(-0.9f, 0.9f));
+                    bool clear = true;
+                    foreach (Vector2 o in placed) if ((o - at).magnitude < 1.25f) clear = false;
+                    if (!clear) continue;
+                    placed.Add(at);
+                    Decoy(k, at.x, F, at.y, Square());
+                    break;
+                }
+            }
         }
+        // the equipment bay: its staging lanes, bales by the baler, barriers round the scissor lift, a fan by the chargers
+        foreach (float x in new[] { -1.1f, 1.5f, 4.1f })
+            foreach (float z in new[] { -10.6f, -8.85f })
+            {
+                if (Chance(0.15)) continue;
+                string k = Pick(new[] { "IBC Tank", "Wrapped Pallet", "Roll Cage", "Pallets", "Bale", "IBC Tank", "Wrapped Pallet" });
+                Decoy(k, x + R(-0.08f, 0.08f), F, z, k == "Roll Cage" ? Square() : R(-3f, 3f));
+            }
+        Decoy("Bale", 0.9f, F, -5.7f, 90f + R(-3f, 3f)); Decoy("Bale", 0.9f, F, -4.6f, 90f + R(-3f, 3f)); Decoy("Bale", 0.9f, F + 0.8f, -5.15f, 90f + R(-4f, 4f));
+        Decoy("Bale", 2.2f, F, -5.4f, R(-4f, 4f));
+        foreach (var (x, z, yaw) in new[] { (-0.95f, 1.1f, 90f), (3.0f, 1.1f, 90f), (1f, -0.25f, 0f), (1f, 2.45f, 0f) }) Decoy("Safety Barrier", x, F, z, yaw + R(-4f, 4f));
+        Decoy("Floor Fan", 5.0f, F, 6.1f, 200f); Decoy("Floor Fan", -2.9f, F, -1.5f, 80f);
+        Decoy("Water Cooler", -15.2f, F, 6.2f, 90f); Decoy("Water Cooler", 19.2f, F, 10.4f, -90f); Decoy("Water Cooler", 3f, L1, -15.2f, 180f);
+        // on the scissor lift's platform, on the chargers' shelf between the chargers, along the bay's edges, by the baler
+        foreach (var (x, z) in new[] { (0.3f, 0.9f), (1.4f, 1.3f), (1.9f, 0.8f) }) Decoy(Pick(new[] { "Toolbox", "Paint Tins", "Bucket", "Jerry Can", "Small Box" }), x, F + 3.32f, z, Square());
+        foreach (float x in new[] { -0.25f, 2.2f, 4.3f }) Decoy(Pick(new[] { "Toolbox", "Jerry Can", "Bucket", "Small Box" }), x, F + 1.06f, 8.95f, Square());
+        foreach (float z in new[] { -6.2f, -1.6f, -0.4f, 2.6f, 3.6f }) Decoy(Pick(new[] { "Drum", "Barrel", "Gas Bottle", "Bin", "Jerry Can", "Cone", "Bucket" }), 4.95f, F, z + R(-0.1f, 0.1f), Square());
+        foreach (float z in new[] { -2.7f, -0.4f, 0.6f }) Decoy(Pick(new[] { "Bin", "Cone", "Gas Bottle", "Drum", "Sacks", "Tyres" }), -2.85f, F, z + R(-0.1f, 0.1f), Square());
+        foreach (float x in new[] { -1.3f, -0.4f, 0.5f }) Decoy("Big Box", x, F, -3.5f + R(-0.1f, 0.1f), Square());
+        Decoy("Small Box", -0.4f, F + 0.7f, -3.5f, Square()); Decoy("Roll Cage", 2.8f, F, -6.6f, 90f); Decoy("Roll Cage", 3.7f, F, -6.6f, 90f);
+        // more by the docks' outer edge and along the left wall's racks, and two cages at the ramp's foot
+        foreach (float z in new[] { 13.6f, 15.0f, 16.4f, 17.8f }) Decoy(Pick(new[] { "Roll Cage", "IBC Tank", "Wrapped Pallet", "Bale", "Pallets" }), -16.4f + R(-0.1f, 0.1f), F, z, R(-3f, 3f));
+        Decoy("Roll Cage", 19.4f, F, 13.0f, 90f); Decoy("Roll Cage", 19.4f, F, 14.0f, 90f);
         // under the back mezzanine: bulk storage in rows (not in the cage, before the panels or under the stair)
         for (float x = -24.5f; x < 19f; x += 1.3f)
             foreach (float z in new[] { -23.6f, -22.2f, -16.2f })
@@ -1432,6 +1929,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         for (float z = 2.2f; z < 9.5f; z += 0.55f) if (z < 4.2f || z > 6.8f) Decoy("Filing Cabinet", -25.45f, L1, z, 90f);
         Decoy("Bin", -20f, L1, 9.3f, 0f); Decoy("Office Chair", -24f, L1, 3.6f, 30f);
         var otree = Cell(M.Room, new Vector3(-20.3f, L1 + 1f, 8.9f));
+        otree.Tag = LWhite;
         Kit.AddPine(otree, new Vector3(-20.3f, L1 + 0.25f, 8.9f), 1.8f, 31);
         Frustum(otree, new Vector3(-20.3f, L1, 8.9f), 0.22f, 0.2f, 0.3f, C(0.55f, 0.15f, 0.12f), 10);
         Decoy("Present", -20.9f, L1, 8.3f, 20f); Decoy("Present", -19.9f, L1, 8.2f, -10f);
@@ -1470,13 +1968,29 @@ public sealed class PropHuntPuzzle : PuzzleDef
 
     void Finish()
     {
-        // the cells' meshes (indoors: no shadows; the shell casts them), the shell, the colliders
+        // the colliders first: the light's bake casts its shadows against them
+        Piece sp = b.MeshPiece("Warehouse Solid", Welded(solid), matIn, true); sp.Go.GetComponent<MeshRenderer>().enabled = false;
+        Piece cp = b.MeshPiece("Hunt Clear Rails", Welded(clear), matIn, true); cp.Go.GetComponent<MeshRenderer>().enabled = false;
+        var clearCollider = cp.Go.GetComponent<Collider>();
+        if (clearCollider != null) clearCollider.enabled = false;      // (see-through: casts no shadow)
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        BakeLight(out Texture3D lightA, out Texture3D lightB, out Vector3 vMin, out Vector3 vSize);
+        if (clearCollider != null) clearCollider.enabled = true;
+        Transform rootT = b.Root.transform;
+        matIn.SetTexture("_LightA", lightA); matIn.SetTexture("_LightB", lightB);
+        matIn.SetVector("_VolOrigin", rootT.position); matIn.SetVector("_VolAxisX", rootT.right); matIn.SetVector("_VolAxisZ", rootT.forward);
+        matIn.SetVector("_VolMin", vMin); matIn.SetVector("_VolSize", vSize);
+        matIn.SetFloat("_LightMax", LightMax); matIn.SetFloat("_SkyMax", SkyMax); matIn.SetFloat("_SkyLevel", 0.6f);
+        UnityEditor.EditorUtility.SetDirty(matIn);
+        double bakeSeconds = watch.Elapsed.TotalSeconds;
+
+        // the cells' meshes (indoors: no shadows; the shell casts them), the shell
         int pieces = 0, verts = 0;
         foreach (var kv in cells)
         {
             if (kv.Value.VertexCount == 0) continue;
             M m = (M)(kv.Key / 64);
-            Material mat = m == M.In ? matIn : m == M.Room ? matRoom : m == M.Things ? matThings : matGlow;
+            Material mat = m == M.Glow ? matGlow : matIn;
             Mesh cellMesh = Welded(kv.Value);
             verts += cellMesh.vertexCount;
             Piece p = b.MeshPiece("Warehouse " + m + " " + (kv.Key % 64), cellMesh, mat, false);
@@ -1494,8 +2008,6 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Mesh shellMesh = Welded(shell);
         verts += shellMesh.vertexCount;
         b.MeshPiece("Warehouse Shell", shellMesh, matShell, false);
-        Piece sp = b.MeshPiece("Warehouse Solid", Welded(solid), matIn, true); sp.Go.GetComponent<MeshRenderer>().enabled = false;
-        Piece cp = b.MeshPiece("Hunt Clear Rails", Welded(clear), matIn, true); cp.Go.GetComponent<MeshRenderer>().enabled = false;
 
         // the kinds' models (one each, switched off), drawn as the merged things are
         var kindRoot = new GameObject("Hunt Kinds");
@@ -1509,7 +2021,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
             proto.transform.SetParent(kindRoot.transform, false);
             proto.AddComponent<MeshFilter>().sharedMesh = mesh;
             var pr = proto.AddComponent<MeshRenderer>();
-            pr.sharedMaterial = matThings; pr.shadowCastingMode = ShadowCastingMode.Off;
+            pr.sharedMaterial = matIn; pr.shadowCastingMode = ShadowCastingMode.Off;
         }
         kindRoot.SetActive(false);
 
@@ -1547,18 +2059,276 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Debug.Log("[BWM] Prop Hunt: " + unreachable + " of " + decoys + " things no ray reaches" + (unreachable > 0 ? ": " + unreachableNames : ""));
         var kinds = new List<string>();
         foreach (var kv in count) kinds.Add(kv.Key + " " + kv.Value);
-        Debug.Log("[BWM] Prop Hunt: " + decoys + " things in " + count.Count + " kinds (" + string.Join(", ", kinds) + "); " + pieces + " cell meshes, " + verts + " vertices (" + drawnOnly + " meshes only drawn); " + lightNo + " room lights");
+        Debug.Log("[BWM] Prop Hunt: " + decoys + " things in " + count.Count + " kinds (" + string.Join(", ", kinds) + "); " + pieces + " cell meshes, " + verts + " vertices (" + drawnOnly + " meshes only drawn); " + lightNo + " room lights (" + lamps.Count + " lit), their light baked in " + bakeSeconds.ToString("0.0") + " s: " + bakeNote);
+    }
+
+    // ---------------------------------------------------------------- the light, baked into a volume
+    // A grid of points every Vox metres over the inside. Each lamp lights every point it can see (a ray to it against the
+    // warehouse's colliders: decks, racks' uprights and shelves, walls, things), as a real light falls off (power over the
+    // distance squared, eased to nothing at its range), its fitting aiming it (a high-bay down in a cone, a tube mostly
+    // down). A soft fill follows (the direct light blurred over some metres, a sixth of it: what the floor and walls would
+    // bounce; and a faint light everywhere),
+    // then how much daylight reaches each point from the roof lights, the walls' light bands and the doorway (every other
+    // point, shared). Points inside something solid (rays from them meet a face from behind) take their neighbours' light.
+    // Stored: A rgb the light (square-rooted, over LightMax), A a the daylight (square-rooted, over SkyMax); B rgb the way
+    // most of it comes from (root space), B a how much of it comes from that way. BWM/Warehouse reads them.
+    const float Vox = 0.5f, LightMax = 4f, SkyMax = 4f, FillShare = 0.16f, Floor0 = 0.025f;
+    string bakeNote = "";
+
+    void BakeLight(out Texture3D texA, out Texture3D texB, out Vector3 vMin, out Vector3 vSize)
+    {
+        vMin = new Vector3(-HW, F - 0.5f, -HD);
+        int nx = Mathf.CeilToInt(2f * HW / Vox), ny = Mathf.CeilToInt((E + Ridge + 0.6f) / Vox), nz = Mathf.CeilToInt(2f * HD / Vox);
+        vSize = new Vector3(nx * Vox, ny * Vox, nz * Vox);
+        int n = nx * ny * nz;
+        Transform root = b.Root.transform;
+        Physics.SyncTransforms();
+        var local = new Vector3[n]; var world = new Vector3[n];
+        for (int k = 0; k < nz; k++) for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++)
+        {
+            int id = i + nx * (j + ny * k);
+            local[id] = vMin + new Vector3((i + 0.5f) * Vox, (j + 0.5f) * Vox, (k + 0.5f) * Vox);
+            world[id] = root.TransformPoint(local[id]);
+        }
+        long rays = 0;
+        // rays in batches, on worker threads; 'hit' says whether each met something (and how far, and from which side)
+        void Cast(List<Vector3> from, List<Vector3> dir, List<float> len, bool backfaces, bool[] hit, float[] dist, bool[] behind)
+        {
+            int m = from.Count; rays += m;
+            if (m == 0) return;
+            const int Chunk = 262144;
+            var qp = new QueryParameters(~0, false, QueryTriggerInteraction.Ignore, backfaces);
+            var cmds = new Unity.Collections.NativeArray<RaycastCommand>(Mathf.Min(m, Chunk), Unity.Collections.Allocator.TempJob);
+            var res = new Unity.Collections.NativeArray<RaycastHit>(Mathf.Min(m, Chunk), Unity.Collections.Allocator.TempJob);
+            for (int s0 = 0; s0 < m; s0 += Chunk)
+            {
+                int cnt = Mathf.Min(Chunk, m - s0);
+                for (int r = 0; r < cmds.Length; r++)
+                    cmds[r] = r < cnt ? new RaycastCommand(from[s0 + r], dir[s0 + r], qp, len[s0 + r]) : new RaycastCommand(Vector3.zero, Vector3.up, qp, 0f);
+                RaycastCommand.ScheduleBatch(cmds, res, 64, 1).Complete();
+                for (int r = 0; r < cnt; r++)
+                {
+                    RaycastHit h = res[r];
+                    bool any = h.collider != null;
+                    hit[s0 + r] = any;
+                    if (dist != null) dist[s0 + r] = any ? h.distance : len[s0 + r];
+                    if (behind != null) behind[s0 + r] = any && Vector3.Dot(h.normal, dir[s0 + r]) > 0f;
+                }
+            }
+            cmds.Dispose(); res.Dispose();
+        }
+
+        // 1. which points are inside something
+        var valid = new bool[n];
+        {
+            var dirs = new[] { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+            var from = new List<Vector3>(n * 6); var dir = new List<Vector3>(n * 6); var len = new List<float>(n * 6);
+            for (int id = 0; id < n; id++) foreach (Vector3 d in dirs) { from.Add(world[id]); dir.Add(root.TransformDirection(d)); len.Add(Vox * 0.9f); }
+            // (a face met from behind: a ray that takes back faces stops sooner than one that does not)
+            var hitT = new bool[from.Count]; var distT = new float[from.Count]; var hitF = new bool[from.Count]; var distF = new float[from.Count];
+            Cast(from, dir, len, true, hitT, distT, null);
+            Cast(from, dir, len, false, hitF, distF, null);
+            for (int id = 0; id < n; id++)
+            {
+                int inside = 0;
+                for (int d = 0; d < 6; d++) { int r = id * 6 + d; if (hitT[r] && (!hitF[r] || distF[r] > distT[r] + 0.002f)) inside++; }
+                valid[id] = inside == 0;
+            }
+        }
+
+        // 2. the lamps
+        var light = new Vector3[n]; var way = new Vector3[n]; var amount = new float[n];
+        foreach (BakeLamp lp in lamps)
+        {
+            Vector3 lw = root.TransformPoint(lp.at);
+            var ids = new List<int>(); var from = new List<Vector3>(); var dir = new List<Vector3>(); var len = new List<float>(); var power = new List<float>();
+            for (int id = 0; id < n; id++)
+            {
+                if (!valid[id]) continue;
+                Vector3 d = local[id] - lp.at;
+                float d2 = d.sqrMagnitude;
+                if (d2 > lp.range * lp.range) continue;
+                float dl = Mathf.Sqrt(d2);
+                Vector3 l = dl > 1e-4f ? d / dl : Vector3.down;      // from the lamp to the point
+                // (a high-bay's reflector throws its light down in a cone: little reaches far across the floor or the walls)
+                float down = Mathf.Max(0f, -l.y);
+                float aim = lp.kind == 1 ? 0.03f + 0.97f * down * down * Mathf.Sqrt(down) : lp.kind == 2 ? 0.15f + 0.85f * down : 1f;
+                float fade = Mathf.Clamp01(1f - (d2 * d2) / (lp.range * lp.range * lp.range * lp.range));
+                float e = lp.power * aim / Mathf.Max(d2, 0.36f) * fade * fade;
+                if (e < 0.004f) continue;
+                ids.Add(id); power.Add(e);
+                Vector3 toLamp = (lw - world[id]);
+                float tl = toLamp.magnitude;
+                from.Add(world[id]); dir.Add(toLamp / Mathf.Max(tl, 1e-4f)); len.Add(Mathf.Max(0f, tl - 0.35f));
+            }
+            var hit = new bool[ids.Count];
+            Cast(from, dir, len, false, hit, null, null);
+            for (int r = 0; r < ids.Count; r++)
+            {
+                if (hit[r]) continue;
+                int id = ids[r]; float e = power[r];
+                light[id] += new Vector3(lp.colour.r, lp.colour.g, lp.colour.b) * e;
+                way[id] += (lp.at - local[id]).normalized * e;
+                amount[id] += e;
+            }
+        }
+
+        // 3. the fill: the direct light blurred (only over points that are not inside things), a third of it
+        var fill = new Vector3[n]; var wsum = new float[n];
+        for (int id = 0; id < n; id++) if (valid[id]) { fill[id] = light[id]; wsum[id] = 1f; }
+        int[] size = { nx, ny, nz };
+        for (int pass = 0; pass < 3; pass++)
+            for (int axis = 0; axis < 3; axis++)
+            {
+                const int rad = 5;
+                var f2 = new Vector3[n]; var w2 = new float[n];
+                int stride = axis == 0 ? 1 : axis == 1 ? nx : nx * ny, len = size[axis];
+                for (int id = 0; id < n; id++)
+                {
+                    int c = axis == 0 ? id % nx : axis == 1 ? (id / nx) % ny : id / (nx * ny);
+                    Vector3 acc = Vector3.zero; float wa = 0f;
+                    for (int o = -rad; o <= rad; o++)
+                    {
+                        int cc = c + o;
+                        if (cc < 0 || cc >= len) continue;
+                        int j2 = id + o * stride;
+                        acc += fill[j2]; wa += wsum[j2];
+                    }
+                    f2[id] = acc; w2[id] = wa;
+                }
+                // (normalised: the sums stand for averages weighted by the valid points within reach)
+                for (int id = 0; id < n; id++) { float k = 1f / (2 * rad + 1); fill[id] = f2[id] * k; wsum[id] = w2[id] * k; }
+            }
+        // (and a faint light everywhere, so even the darkest corner shows shapes: a hider there is hard to see, not invisible)
+        for (int id = 0; id < n; id++) fill[id] = (wsum[id] > 1e-4f ? fill[id] / wsum[id] * FillShare : Vector3.zero) + new Vector3(Floor0, Floor0, Floor0 * 1.08f);
+
+        // 4. daylight, every other point: from points on the roof lights, the light bands and the doorway
+        var sky = new float[n];
+        {
+            float top = F + E;
+            var src = new List<(Vector3 at, Vector3 normal, float weight)>();
+            foreach (int sx in new[] { -1, 1 })
+                foreach (float z in new[] { -18.75f, -6.25f, 6.25f, 18.75f })
+                    for (float x = 5.8f; x < 21f; x += 3.6f)
+                        src.Add((new Vector3(sx * x, top + Ridge * (1f - x / HW) - 0.12f, z), Vector3.down, 3.0f * 3.6f * 1.3f));
+            foreach (int sx in new[] { -1, 1 })
+                for (float z = -HD + 3.125f; z < HD; z += 6.25f)
+                    src.Add((new Vector3(sx * (HW - 0.3f), F + 16.9f, z), new Vector3(-sx, 0f, 0f), 0.6f * 6.25f * 2.6f));
+            for (int a = 0; a < 3; a++) for (int c = 0; c < 3; c++)
+                src.Add((new Vector3(-DoorHalf + (a + 0.5f) * 2f * DoorHalf / 3f, F + (c + 0.5f) * DoorTop / 3f, HD - 0.1f), Vector3.back, 0.5f * (2f * DoorHalf * DoorTop) / 9f));
+            var ids = new List<int>(); var wts = new List<float>(); var from = new List<Vector3>(); var dir = new List<Vector3>(); var len = new List<float>();
+            for (int k = 0; k < nz; k += 2) for (int j = 0; j < ny; j += 2) for (int i = 0; i < nx; i += 2)
+            {
+                int id = i + nx * (j + ny * k);
+                if (!valid[id]) continue;
+                foreach (var sr in src)
+                {
+                    Vector3 d = local[id] - sr.at; float d2 = Mathf.Max(d.sqrMagnitude, 1f), dl = Mathf.Sqrt(d2);
+                    float cos = Vector3.Dot(sr.normal, d / dl);
+                    if (cos <= 0f) continue;
+                    float e = sr.weight * cos / d2;
+                    if (e < 0.002f) continue;
+                    Vector3 sw = root.TransformPoint(sr.at), to = sw - world[id];
+                    float tl = to.magnitude;
+                    ids.Add(id); wts.Add(e); from.Add(world[id]); dir.Add(to / tl); len.Add(Mathf.Max(0f, tl - 0.3f));
+                }
+            }
+            var hit = new bool[ids.Count];
+            Cast(from, dir, len, false, hit, null, null);
+            var coarse = new float[n];
+            for (int r = 0; r < ids.Count; r++) if (!hit[r]) coarse[ids[r]] += wts[r];
+            // spread to the points between (each takes its nearest computed neighbours' mean)
+            for (int k = 0; k < nz; k++) for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++)
+            {
+                int id = i + nx * (j + ny * k);
+                float acc = 0f; int cnt = 0;
+                for (int dk = 0; dk <= (k % 2); dk++) for (int dj = 0; dj <= (j % 2); dj++) for (int di = 0; di <= (i % 2); di++)
+                {
+                    int ii = i - (i % 2) + 2 * di, jj = j - (j % 2) + 2 * dj, kk = k - (k % 2) + 2 * dk;
+                    if (ii >= nx || jj >= ny || kk >= nz) continue;
+                    int c2 = ii + nx * (jj + ny * kk);
+                    if (!valid[c2]) continue;
+                    acc += coarse[c2]; cnt++;
+                }
+                sky[id] = cnt > 0 ? acc / cnt : 0f;
+            }
+        }
+
+        // 5. points inside things take the mean of their neighbours that are not, outwards until all are filled
+        var known = (bool[])valid.Clone();
+        for (int round = 0; round < 40; round++)
+        {
+            var add = new List<int>();
+            for (int id = 0; id < n; id++)
+            {
+                if (known[id]) continue;
+                int i = id % nx, j = (id / nx) % ny, k = id / (nx * ny);
+                Vector3 L = Vector3.zero, Wv = Vector3.zero, Fl = Vector3.zero; float A = 0f, S2 = 0f; int c = 0;
+                foreach (var (di, dj, dk) in new[] { (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1) })
+                {
+                    int ii = i + di, jj = j + dj, kk = k + dk;
+                    if (ii < 0 || jj < 0 || kk < 0 || ii >= nx || jj >= ny || kk >= nz) continue;
+                    int o = ii + nx * (jj + ny * kk);
+                    if (!known[o]) continue;
+                    L += light[o]; Wv += way[o]; Fl += fill[o]; A += amount[o]; S2 += sky[o]; c++;
+                }
+                if (c == 0) continue;
+                light[id] = L / c; way[id] = Wv / c; fill[id] = Fl / c; amount[id] = A / c; sky[id] = S2 / c;
+                add.Add(id);
+            }
+            if (add.Count == 0) break;
+            foreach (int id in add) known[id] = true;
+        }
+
+        // 6. into the two textures
+        var a8 = new Color32[n]; var b8 = new Color32[n];
+        int insides = 0; float brightest = 0f, mean = 0f; int lit = 0;
+        for (int id = 0; id < n; id++)
+        {
+            if (!valid[id]) insides++;
+            Vector3 L = light[id] + fill[id];
+            float fillLum = (fill[id].x + fill[id].y + fill[id].z) / 3f;
+            float total = amount[id] + fillLum;
+            Vector3 w = way[id];
+            float from = total > 1e-5f ? Mathf.Clamp01(w.magnitude / total) : 0f;
+            Vector3 d = w.sqrMagnitude > 1e-10f ? w.normalized : Vector3.up;
+            byte E8(float v, float max) => (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Sqrt(Mathf.Clamp01(v / max)) * 255f), 0, 255);
+            a8[id] = new Color32(E8(L.x, LightMax), E8(L.y, LightMax), E8(L.z, LightMax), E8(sky[id], SkyMax));
+            b8[id] = new Color32((byte)Mathf.RoundToInt((d.x * 0.5f + 0.5f) * 255f), (byte)Mathf.RoundToInt((d.y * 0.5f + 0.5f) * 255f), (byte)Mathf.RoundToInt((d.z * 0.5f + 0.5f) * 255f), (byte)Mathf.RoundToInt(from * 255f));
+            if (valid[id]) { float lum = (L.x + L.y + L.z) / 3f; brightest = Mathf.Max(brightest, lum); mean += lum; lit++; }
+        }
+        Texture3D Make(string name, Color32[] px)
+        {
+            var t = new Texture3D(nx, ny, nz, TextureFormat.RGBA32, false) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            t.SetPixels32(px);
+            t.Apply(false, false);
+            string path = "Assets/Puzzles/PropHunt/" + name + ".asset";
+            if (UnityEditor.AssetDatabase.LoadAssetAtPath<Object>(path) != null) UnityEditor.AssetDatabase.DeleteAsset(path);
+            UnityEditor.AssetDatabase.CreateAsset(t, path);
+            return t;
+        }
+        texA = Make("Warehouse Light A", a8);
+        texB = Make("Warehouse Light B", b8);
+        bakeNote = nx + " x " + ny + " x " + nz + " points (" + insides + " inside things), " + (rays / 1000000.0).ToString("0.0") + " M rays, light mean " + (mean / Mathf.Max(1, lit)).ToString("0.00") + ", brightest " + brightest.ToString("0.0");
     }
 
     // ---------------------------------------------------------------- the kinds' models, each with its foot at the origin
 
-    static void B(MeshBuilder mb, float x, float y, float z, float sx, float sy, float sz, Color c, float yaw = 0f) => Kit.AddBox(mb, new Vector3(x, y, z), new Vector3(sx, sy, sz), c, yaw);
+    static void B(MeshBuilder mb, float x, float y, float z, float sx, float sy, float sz, Sf c, float yaw = 0f) => TBox(mb, new Vector3(x, y, z), new Vector3(sx, sy, sz), c, yaw);
 
     static void KindMesh(MeshBuilder mb, string kind)
     {
-        Color card = Lin(0.66f, 0.5f, 0.32f), cardDark = Lin(0.52f, 0.39f, 0.24f), tape = Lin(0.82f, 0.7f, 0.48f), label = Lin(0.93f, 0.93f, 0.9f), ink = Lin(0.1f, 0.1f, 0.1f);
-        Color wood = Lin(0.62f, 0.47f, 0.3f), woodDark = Lin(0.4f, 0.29f, 0.18f), woodLight = Lin(0.74f, 0.6f, 0.4f);
-        Color steel = Lin(0.62f, 0.64f, 0.67f), dark = Lin(0.15f, 0.15f, 0.16f), rubber = Lin(0.07f, 0.07f, 0.07f), red = Lin(0.78f, 0.1f, 0.07f), redDark = Lin(0.52f, 0.07f, 0.05f);
+        Sf card = On(LCard), cardDark = On(LCard, 0.78f), tape = new Sf(LFilm, Lin(0.78f, 0.6f, 0.36f)), label = On(LWhite, 0.93f, 0.93f, 0.9f), ink = On(LWhite, 0.1f, 0.1f, 0.1f);
+        Sf wood = On(LWood), woodDark = On(LWood, 0.66f), woodLight = On(LWood, 1.08f);
+        Sf steel = Brushed, dark = On(LPaint, 0.15f, 0.15f, 0.16f), rubber = Rubber, red = On(LPaint, 0.78f, 0.1f, 0.07f), redDark = On(LPaint, 0.52f, 0.07f, 0.05f);
+        Sf galv = On(LGalv, 0.9f, 0.91f, 0.92f), whitePlastic = On(LPlastic, 0.93f, 0.93f, 0.9f);
+        // a picture on a face: n is the face's outward normal (one of the box's axes), c its middle
+        void P(Vector3 c, Vector3 n, float w, float h, string name)
+        {
+            Vector3 up = Mathf.Abs(n.y) > 0.9f ? Vector3.forward : Vector3.up;
+            Vector3 right = Vector3.Cross(n, up);      // so that cross(up, right) is n: seen from outside, not mirrored
+            Pic(mb, c + n * 0.002f, right, up, w, h, name);
+        }
         switch (kind)
         {
             case "Small Box":
@@ -1566,17 +2336,19 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 B(mb, 0f, 0.4f, 0f, 0.085f, 0.004f, 0.505f, tape);
                 foreach (int s in new[] { -1, 1 }) B(mb, 0f, 0.27f, s * 0.2515f, 0.085f, 0.13f, 0.004f, tape);
                 B(mb, 0f, 0.399f, 0f, 0.505f, 0.003f, 0.006f, cardDark);
-                B(mb, 0.2515f, 0.11f, 0.06f, 0.004f, 0.14f, 0.2f, label);
-                for (int i = 0; i < 5; i++) B(mb, 0.2535f, 0.13f, 0.0f + i * 0.025f, 0.002f, 0.05f, 0.008f + (i % 2) * 0.006f, ink);
+                P(new Vector3(0.25f, 0.15f, 0.06f), Vector3.right, 0.2f, 0.14f, "shipping_label");
+                P(new Vector3(0f, 0.17f, 0.25f), Vector3.forward, 0.26f, 0.13f, "brand_stamp");
+                P(new Vector3(-0.25f, 0.2f, -0.1f), Vector3.left, 0.12f, 0.12f, "this_way_up");
                 break;
             case "Big Box":
                 B(mb, 0f, 0f, 0f, 0.9f, 0.7f, 0.7f, card);
                 foreach (float x in new[] { -0.25f, 0.25f }) { B(mb, x, 0.7f, 0f, 0.09f, 0.004f, 0.705f, tape); foreach (int s in new[] { -1, 1 }) B(mb, x, 0.55f, s * 0.3515f, 0.09f, 0.15f, 0.004f, tape); }
                 B(mb, 0f, 0.699f, 0f, 0.905f, 0.003f, 0.006f, cardDark);
-                B(mb, -0.4515f, 0.42f, 0f, 0.004f, 0.16f, 0.16f, red);
-                B(mb, 0.4515f, 0.15f, 0.1f, 0.004f, 0.18f, 0.26f, label);
-                for (int i = 0; i < 6; i++) B(mb, 0.4535f, 0.18f, 0.02f + i * 0.03f, 0.002f, 0.07f, 0.01f + (i % 3) * 0.005f, ink);
-                foreach (int s in new[] { -1, 1 }) B(mb, s * 0.4515f, 0.55f, 0f, 0.004f, 0.05f, 0.2f, cardDark);      // hand holes
+                foreach (int s in new[] { -1, 1 }) B(mb, s * 0.4515f, 0.55f, 0f, 0.004f, 0.05f, 0.2f, ink);      // hand holes
+                P(new Vector3(0.45f, 0.26f, 0.12f), Vector3.right, 0.22f, 0.16f, "shipping_label");
+                P(new Vector3(-0.45f, 0.3f, 0f), Vector3.left, 0.2f, 0.2f, "fragile");
+                P(new Vector3(0f, 0.3f, 0.35f), Vector3.forward, 0.5f, 0.25f, "brand_stamp");
+                P(new Vector3(0.2f, 0.33f, -0.35f), Vector3.back, 0.14f, 0.14f, "this_way_up");
                 break;
             case "Crate":
                 B(mb, 0f, 0f, 0f, 0.95f, 0.78f, 0.95f, woodDark);
@@ -1589,35 +2361,36 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 }) B(mb, sx * 0.485f, 0f, sz * 0.485f, 0.07f, 0.8f, 0.07f, woodDark);
                 for (int i = 0; i < 5; i++) B(mb, 0f, 0.78f, -0.4f + i * 0.2f, 1.0f, 0.03f, 0.18f, wood);
                 foreach (int s in new[] { -1, 1 }) B(mb, s * 0.3f, 0.81f, 0f, 0.08f, 0.02f, 0.98f, woodDark);
-                B(mb, 0f, 0.4f, 0.506f, 0.3f, 0.2f, 0.004f, Lin(0.25f, 0.2f, 0.15f));      // a stencilled mark
+                P(new Vector3(0f, 0.43f, 0.505f), Vector3.forward, 0.2f, 0.2f, "this_way_up");
+                P(new Vector3(0.505f, 0.45f, 0f), Vector3.right, 0.24f, 0.18f, "pallet_label");
                 break;
             case "Drum":
             {
-                Color blue = Lin(0.14f, 0.34f, 0.74f), blueDark = Lin(0.1f, 0.25f, 0.56f);
-                Kit.AddDisc(mb, Vector3.zero, 0.29f, 0.88f, blue, 14);
-                foreach (float y in new[] { 0.28f, 0.58f }) Band(mb, new Vector3(0f, y, 0f), 0.3f, 0.035f, blueDark, 14);
-                Ring(mb, new Vector3(0f, 0.86f, 0f), 0.296f, 0.25f, 0.035f, blueDark, 14);
-                Kit.AddDisc(mb, new Vector3(0.14f, 0.88f, 0f), 0.045f, 0.025f, Lin(0.9f, 0.9f, 0.9f), 10);
-                Kit.AddDisc(mb, new Vector3(-0.14f, 0.88f, 0.06f), 0.035f, 0.02f, Lin(0.9f, 0.9f, 0.9f), 10);
+                Sf blue = On(LPlastic, 0.14f, 0.34f, 0.74f), blueDark = On(LPlastic, 0.1f, 0.25f, 0.56f);
+                Disc(mb, Vector3.zero, 0.29f, 0.88f, blue, 16);
+                foreach (float y in new[] { 0.28f, 0.58f }) Band(mb, new Vector3(0f, y, 0f), 0.3f, 0.035f, blueDark, 16);
+                Ring(mb, new Vector3(0f, 0.86f, 0f), 0.296f, 0.25f, 0.035f, blueDark, 16);
+                Disc(mb, new Vector3(0.14f, 0.88f, 0f), 0.045f, 0.025f, whitePlastic, 10);
+                Disc(mb, new Vector3(-0.14f, 0.88f, 0.06f), 0.035f, 0.02f, whitePlastic, 10);
+                Pic(mb, new Vector3(0.297f, 0.44f, 0f), Vector3.forward, Vector3.up, 0.15f, 0.15f, "warning");
                 break;
             }
             case "Barrel":
-                Kit.AddDisc(mb, Vector3.zero, 0.29f, 0.9f, red, 14);
-                foreach (float y in new[] { 0.28f, 0.6f }) Band(mb, new Vector3(0f, y, 0f), 0.302f, 0.04f, redDark, 14);
-                Ring(mb, new Vector3(0f, 0.875f, 0f), 0.297f, 0.26f, 0.03f, redDark, 14);
-                Band(mb, new Vector3(0f, 0f, 0f), 0.296f, 0.03f, redDark, 14);
-                B(mb, 0.286f, 0.36f, 0f, 0.012f, 0.2f, 0.16f, label);
-                B(mb, 0.29f, 0.42f, 0f, 0.006f, 0.08f, 0.08f, Lin(0.95f, 0.6f, 0.1f), 45f);
-                Kit.AddDisc(mb, new Vector3(0.15f, 0.9f, 0f), 0.04f, 0.02f, steel, 10);
+                Disc(mb, Vector3.zero, 0.29f, 0.9f, red, 16);
+                foreach (float y in new[] { 0.28f, 0.6f }) Band(mb, new Vector3(0f, y, 0f), 0.302f, 0.04f, redDark, 16);
+                Ring(mb, new Vector3(0f, 0.875f, 0f), 0.297f, 0.26f, 0.03f, redDark, 16);
+                Band(mb, new Vector3(0f, 0f, 0f), 0.296f, 0.03f, redDark, 16);
+                Pic(mb, new Vector3(0.297f, 0.44f, 0f), Vector3.forward, Vector3.up, 0.2f, 0.2f, "flammable");
+                Disc(mb, new Vector3(0.15f, 0.9f, 0f), 0.04f, 0.02f, steel, 10);
                 break;
             case "Cone":
             {
-                Color orange = Lin(1f, 0.42f, 0.05f);
-                B(mb, 0f, 0f, 0f, 0.42f, 0.035f, 0.42f, dark);
-                B(mb, 0f, 0.035f, 0f, 0.34f, 0.02f, 0.34f, dark);
-                Frustum(mb, new Vector3(0f, 0.05f, 0f), 0.16f, 0.035f, 0.66f, orange, 12);
-                Band(mb, new Vector3(0f, 0.3f, 0f), 0.116f, 0.08f, label, 12);
-                Band(mb, new Vector3(0f, 0.45f, 0f), 0.088f, 0.06f, label, 12);
+                Sf orange = On(LPlastic, 1f, 0.42f, 0.05f), band = On(LPlastic, 0.95f, 0.95f, 0.93f);
+                B(mb, 0f, 0f, 0f, 0.42f, 0.035f, 0.42f, rubber);
+                B(mb, 0f, 0.035f, 0f, 0.34f, 0.02f, 0.34f, rubber);
+                Frustum(mb, new Vector3(0f, 0.05f, 0f), 0.16f, 0.035f, 0.66f, orange, 14);
+                Band(mb, new Vector3(0f, 0.3f, 0f), 0.116f, 0.08f, band, 14);
+                Band(mb, new Vector3(0f, 0.45f, 0f), 0.088f, 0.06f, band, 14);
                 break;
             }
             case "Pallets":
@@ -1631,29 +2404,30 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 }
                 break;
             case "Extinguisher":
-                Kit.AddDisc(mb, Vector3.zero, 0.085f, 0.52f, red, 10);
-                Frustum(mb, new Vector3(0f, 0.52f, 0f), 0.085f, 0.03f, 0.05f, red, 10);
+                Disc(mb, Vector3.zero, 0.085f, 0.52f, red, 12);
+                Frustum(mb, new Vector3(0f, 0.52f, 0f), 0.085f, 0.03f, 0.05f, red, 12);
                 B(mb, 0f, 0.565f, 0f, 0.05f, 0.06f, 0.05f, steel);
                 B(mb, 0.035f, 0.6f, 0f, 0.12f, 0.012f, 0.03f, dark);
                 B(mb, 0.045f, 0.635f, 0f, 0.13f, 0.012f, 0.03f, dark);
                 B(mb, -0.02f, 0.595f, 0.03f, 0.03f, 0.03f, 0.008f, label);
-                Beam(mb, new Vector3(0.03f, 0.59f, 0f), new Vector3(0.095f, 0.2f, 0f), 0.022f, 0.022f, dark);
+                Beam(mb, new Vector3(0.03f, 0.59f, 0f), new Vector3(0.095f, 0.2f, 0f), 0.022f, 0.022f, rubber);
                 B(mb, 0.095f, 0.12f, 0f, 0.03f, 0.09f, 0.03f, dark);
-                B(mb, 0f, 0.2f, 0.084f, 0.1f, 0.16f, 0.006f, label);
+                Pic(mb, new Vector3(0f, 0.28f, 0.087f), Vector3.left, Vector3.up, 0.1f, 0.14f, "pallet_label");
                 break;
             case "Bin":
             {
-                Color green = Lin(0.12f, 0.4f, 0.18f), greenDark = Lin(0.09f, 0.3f, 0.13f);
+                Sf green = On(LPlastic, 0.12f, 0.4f, 0.18f), greenDark = On(LPlastic, 0.09f, 0.3f, 0.13f);
                 Hexa(mb, new[] { new Vector3(-0.26f, 0.06f, -0.31f), new Vector3(0.26f, 0.06f, -0.31f), new Vector3(0.26f, 0.06f, 0.31f), new Vector3(-0.26f, 0.06f, 0.31f) },
                          new[] { new Vector3(-0.3f, 1.0f, -0.36f), new Vector3(0.3f, 1.0f, -0.36f), new Vector3(0.3f, 1.0f, 0.36f), new Vector3(-0.3f, 1.0f, 0.36f) }, green);
                 B(mb, 0f, 1.0f, -0.01f, 0.64f, 0.05f, 0.79f, greenDark);
                 B(mb, 0f, 1.05f, 0.36f, 0.3f, 0.025f, 0.04f, greenDark);
                 B(mb, 0f, 0.97f, -0.405f, 0.6f, 0.06f, 0.07f, greenDark);
                 Tube(mb, new Vector3(-0.27f, 0.95f, -0.43f), new Vector3(0.27f, 0.95f, -0.43f), 0.02f, dark, 8);
-                foreach (int s in new[] { -1, 1 }) Tube(mb, new Vector3(s * 0.27f, 0.1f, -0.3f), new Vector3(s * 0.33f, 0.1f, -0.3f), 0.1f, rubber, 12);
+                foreach (int s in new[] { -1, 1 }) { Tube(mb, new Vector3(s * 0.27f, 0.1f, -0.3f), new Vector3(s * 0.33f, 0.1f, -0.3f), 0.1f, rubber, 12); Tube(mb, new Vector3(s * 0.27f, 0.1f, -0.3f), new Vector3(s * 0.335f, 0.1f, -0.3f), 0.045f, dark, 8); }
                 Tube(mb, new Vector3(-0.27f, 0.1f, -0.3f), new Vector3(0.27f, 0.1f, -0.3f), 0.015f, dark, 6);
                 B(mb, 0f, 0f, 0.24f, 0.4f, 0.06f, 0.08f, greenDark);
-                B(mb, 0f, 0.55f, 0.338f, 0.22f, 0.22f, 0.004f, label);
+                // the sticker on its front (the face leans: a little off it)
+                Pic(mb, new Vector3(0f, 0.58f, 0.343f), Vector3.left, new Vector3(0f, 1f, 0.05f), 0.22f, 0.22f, "recycle");
                 break;
             }
             case "Trolley":
@@ -1665,7 +2439,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
                     B(mb, s * 0.27f, 1.24f, -0.16f, 0.08f, 0.045f, 0.045f, rubber);
                 }
                 foreach (float y in new[] { 0.4f, 0.75f, 1.1f }) B(mb, 0f, y, -0.07f - y * 0.08f, 0.42f, 0.03f, 0.03f, dark);
-                B(mb, 0f, 0.03f, 0.08f, 0.44f, 0.02f, 0.28f, steel);
+                B(mb, 0f, 0.03f, 0.08f, 0.44f, 0.02f, 0.28f, Checker);
                 B(mb, 0f, 1.25f, -0.16f, 0.5f, 0.03f, 0.03f, dark);
                 Tube(mb, new Vector3(-0.25f, 0.11f, -0.12f), new Vector3(0.25f, 0.11f, -0.12f), 0.015f, dark, 6);
                 break;
@@ -1673,9 +2447,9 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 for (int i = 0; i < 3; i++)
                 {
                     float y = i * 0.19f;
-                    Kit.AddDisc(mb, new Vector3(0f, y, 0f), 0.14f, 0.18f, steel, 12);
-                    Band(mb, new Vector3(0f, y + 0.035f, 0f), 0.142f, 0.1f, new[] { Lin(0.8f, 0.15f, 0.12f), Lin(0.15f, 0.35f, 0.8f), Lin(0.92f, 0.88f, 0.75f) }[i], 12);
-                    Ring(mb, new Vector3(0f, y + 0.175f, 0f), 0.141f, 0.115f, 0.012f, Lin(0.45f, 0.46f, 0.48f), 12);
+                    Disc(mb, new Vector3(0f, y, 0f), 0.14f, 0.18f, steel, 14);
+                    Band(mb, new Vector3(0f, y + 0.035f, 0f), 0.142f, 0.1f, new[] { On(LPaint, 0.8f, 0.15f, 0.12f), On(LPaint, 0.15f, 0.35f, 0.8f), On(LPaint, 0.92f, 0.88f, 0.75f) }[i], 14);
+                    Ring(mb, new Vector3(0f, y + 0.175f, 0f), 0.141f, 0.115f, 0.012f, On(LBrushed, 0.45f, 0.46f, 0.48f), 14);
                     Beam(mb, new Vector3(-0.138f, y + 0.16f, 0f), new Vector3(-0.06f, y + 0.205f, 0f), 0.008f, 0.008f, dark);
                     Beam(mb, new Vector3(-0.06f, y + 0.205f, 0f), new Vector3(0.06f, y + 0.205f, 0f), 0.008f, 0.008f, dark);
                     Beam(mb, new Vector3(0.06f, y + 0.205f, 0f), new Vector3(0.138f, y + 0.16f, 0f), 0.008f, 0.008f, dark);
@@ -1683,7 +2457,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 break;
             case "Ladder":
             {
-                Color alu = Lin(0.76f, 0.77f, 0.79f);
+                Sf alu = On(LBrushed, 0.86f, 0.87f, 0.89f);
                 foreach (int s in new[] { -1, 1 })
                 {
                     Beam(mb, new Vector3(s * 0.25f, 0f, 0.26f), new Vector3(s * 0.21f, 1.7f, 0.05f), 0.06f, 0.03f, alu);
@@ -1692,41 +2466,42 @@ public sealed class PropHuntPuzzle : PuzzleDef
                     B(mb, s * 0.25f, 0f, 0.26f, 0.07f, 0.03f, 0.05f, rubber);
                     B(mb, s * 0.23f, 0f, -0.36f, 0.06f, 0.03f, 0.05f, rubber);
                 }
-                foreach (float h in new[] { 0.35f, 0.7f, 1.05f, 1.4f }) B(mb, 0f, h, 0.26f - 0.21f * h / 1.7f, 0.44f, 0.03f, 0.13f, alu);
-                B(mb, 0f, 1.7f, 0.02f, 0.52f, 0.08f, 0.28f, Lin(0.85f, 0.2f, 0.1f));
+                foreach (float h in new[] { 0.35f, 0.7f, 1.05f, 1.4f }) B(mb, 0f, h, 0.26f - 0.21f * h / 1.7f, 0.44f, 0.03f, 0.13f, Checker);
+                B(mb, 0f, 1.7f, 0.02f, 0.52f, 0.08f, 0.28f, On(LPlastic, 0.85f, 0.2f, 0.1f));
                 break;
             }
             case "Cable Reel":
                 foreach (int s in new[] { -1, 1 })
                 {
-                    Tube(mb, new Vector3(s * 0.26f, 0.5f, 0f), new Vector3(s * 0.3f, 0.5f, 0f), 0.5f, woodLight, 14);
-                    for (int i = 0; i < 6; i++) { float a = i * 60f * Mathf.Deg2Rad; B(mb, s * 0.305f, 0.5f + Mathf.Sin(a) * 0.3f, Mathf.Cos(a) * 0.3f, 0.012f, 0.03f, 0.03f, steel); }
-                    B(mb, s * 0.305f, 0.44f, 0f, 0.01f, 0.12f, 0.12f, dark);
+                    Tube(mb, new Vector3(s * 0.26f, 0.5f, 0f), new Vector3(s * 0.3f, 0.5f, 0f), 0.5f, woodLight, 16);
+                    for (int i = 0; i < 6; i++) { float a = i * 60f * Mathf.Deg2Rad; B(mb, s * 0.305f, 0.5f + Mathf.Sin(a) * 0.3f, Mathf.Cos(a) * 0.3f, 0.012f, 0.03f, 0.03f, galv); }
+                    B(mb, s * 0.305f, 0.44f, 0f, 0.01f, 0.12f, 0.12f, galv);
                     B(mb, s * 0.305f, 0.01f, 0f, 0.012f, 0.98f, 0.06f, woodDark);
                 }
-                Tube(mb, new Vector3(-0.26f, 0.5f, 0f), new Vector3(0.26f, 0.5f, 0f), 0.36f, Lin(0.12f, 0.12f, 0.13f), 14, false);
-                for (float x = -0.18f; x < 0.2f; x += 0.12f) Tube(mb, new Vector3(x - 0.008f, 0.5f, 0f), new Vector3(x + 0.008f, 0.5f, 0f), 0.364f, Lin(0.2f, 0.2f, 0.21f), 14, false);
+                Tube(mb, new Vector3(-0.26f, 0.5f, 0f), new Vector3(0.26f, 0.5f, 0f), 0.36f, rubber, 16, false);
+                for (float x = -0.18f; x < 0.2f; x += 0.12f) Tube(mb, new Vector3(x - 0.008f, 0.5f, 0f), new Vector3(x + 0.008f, 0.5f, 0f), 0.364f, On(LRubber, 0.16f, 0.16f, 0.17f), 16, false);
                 break;
             case "Gas Bottle":
             {
-                Color green = Lin(0.18f, 0.45f, 0.3f);
-                Kit.AddDisc(mb, Vector3.zero, 0.13f, 1.0f, green, 12);
-                Frustum(mb, new Vector3(0f, 1.0f, 0f), 0.13f, 0.05f, 0.1f, green, 12);
-                Kit.AddDisc(mb, new Vector3(0f, 1.1f, 0f), 0.035f, 0.06f, steel, 10);
-                B(mb, 0f, 1.15f, 0f, 0.05f, 0.06f, 0.05f, Lin(0.75f, 0.6f, 0.25f));
+                Sf green = On(LPaint, 0.18f, 0.45f, 0.3f);
+                Disc(mb, Vector3.zero, 0.13f, 1.0f, green, 14);
+                Frustum(mb, new Vector3(0f, 1.0f, 0f), 0.13f, 0.05f, 0.1f, green, 14);
+                Disc(mb, new Vector3(0f, 1.1f, 0f), 0.035f, 0.06f, steel, 10);
+                B(mb, 0f, 1.15f, 0f, 0.05f, 0.06f, 0.05f, On(LBrushed, 0.85f, 0.65f, 0.3f));
                 Ring(mb, new Vector3(0f, 1.1f, 0f), 0.085f, 0.07f, 0.12f, dark, 12);
-                Band(mb, new Vector3(0f, 0f, 0f), 0.134f, 0.05f, dark, 12);
-                Band(mb, new Vector3(0f, 0.72f, 0f), 0.133f, 0.14f, label, 12);
-                Band(mb, new Vector3(0f, 0.92f, 0f), 0.132f, 0.06f, dark, 12);
+                Band(mb, new Vector3(0f, 0f, 0f), 0.134f, 0.05f, dark, 14);
+                Band(mb, new Vector3(0f, 0.92f, 0f), 0.132f, 0.06f, dark, 14);
+                Pic(mb, new Vector3(0.134f, 0.74f, 0f), Vector3.forward, Vector3.up, 0.12f, 0.12f, "flammable");
+                Pic(mb, new Vector3(-0.134f, 0.74f, 0f), Vector3.back, Vector3.up, 0.09f, 0.12f, "pallet_label");
                 break;
             }
             case "Tyres":
                 for (int i = 0; i < 3; i++)
                 {
                     float y = i * 0.22f;
-                    Ring(mb, new Vector3(0f, y, 0f), 0.34f, 0.2f, 0.21f, rubber, 14);
-                    Band(mb, new Vector3(0f, y + 0.075f, 0f), 0.343f, 0.06f, Lin(0.12f, 0.12f, 0.12f), 14);
-                    Ring(mb, new Vector3(0f, y + 0.03f, 0f), 0.199f, 0.17f, 0.15f, steel, 14);
+                    Ring(mb, new Vector3(0f, y, 0f), 0.34f, 0.2f, 0.21f, rubber, 16);
+                    Band(mb, new Vector3(0f, y + 0.075f, 0f), 0.343f, 0.06f, On(LRubber, 0.14f, 0.14f, 0.14f), 16);
+                    Ring(mb, new Vector3(0f, y + 0.03f, 0f), 0.199f, 0.17f, 0.15f, On(LPaint, 0.6f, 0.62f, 0.64f), 16);
                 }
                 break;
             case "Toolbox":
@@ -1734,37 +2509,38 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 B(mb, 0f, 0.18f, 0f, 0.53f, 0.06f, 0.25f, redDark);
                 B(mb, 0f, 0.178f, 0f, 0.535f, 0.006f, 0.255f, dark);
                 foreach (int s in new[] { -1, 1 }) { B(mb, s * 0.15f, 0.14f, 0.122f, 0.04f, 0.06f, 0.012f, steel); B(mb, s * 0.11f, 0.24f, 0f, 0.02f, 0.04f, 0.02f, dark); }
-                B(mb, 0f, 0.275f, 0f, 0.24f, 0.025f, 0.03f, dark);
+                B(mb, 0f, 0.275f, 0f, 0.24f, 0.025f, 0.03f, rubber);
                 break;
             case "Bucket":
             {
-                Color yellow = Lin(0.95f, 0.75f, 0.1f);
-                Frustum(mb, Vector3.zero, 0.13f, 0.16f, 0.3f, yellow, 12, true, true);
-                Kit.AddDisc(mb, new Vector3(0f, 0.3f, 0f), 0.15f, 0.002f, Lin(0.25f, 0.28f, 0.3f), 12);
-                Ring(mb, new Vector3(0f, 0.28f, 0f), 0.166f, 0.15f, 0.025f, Lin(0.8f, 0.6f, 0.08f), 12);
-                Beam(mb, new Vector3(-0.162f, 0.27f, 0f), new Vector3(-0.08f, 0.39f, 0f), 0.01f, 0.01f, dark);
+                Sf yellow = On(LPlastic, 0.95f, 0.75f, 0.1f);
+                Frustum(mb, Vector3.zero, 0.13f, 0.16f, 0.3f, yellow, 14, true, true);
+                Disc(mb, new Vector3(0f, 0.3f, 0f), 0.15f, 0.002f, On(LPaint, 0.25f, 0.28f, 0.3f), 14);
+                Ring(mb, new Vector3(0f, 0.28f, 0f), 0.166f, 0.15f, 0.025f, On(LPlastic, 0.8f, 0.6f, 0.08f), 14);
+                Beam(mb, new Vector3(-0.162f, 0.27f, 0f), new Vector3(-0.08f, 0.39f, 0f), 0.01f, 0.01f, steel);
                 Beam(mb, new Vector3(-0.08f, 0.39f, 0f), new Vector3(0.08f, 0.39f, 0f), 0.025f, 0.025f, dark);
-                Beam(mb, new Vector3(0.08f, 0.39f, 0f), new Vector3(0.162f, 0.27f, 0f), 0.01f, 0.01f, dark);
+                Beam(mb, new Vector3(0.08f, 0.39f, 0f), new Vector3(0.162f, 0.27f, 0f), 0.01f, 0.01f, steel);
                 break;
             }
             case "Sacks":
             {
-                Color sack = Lin(0.78f, 0.7f, 0.52f), seam = Lin(0.6f, 0.53f, 0.38f), stripe = Lin(0.7f, 0.15f, 0.12f);
+                Sf sack = On(LSack, 0.86f, 0.8f, 0.66f), seam = On(LSack, 0.66f, 0.6f, 0.48f), stripe = On(LPlastic, 0.7f, 0.15f, 0.12f);
                 void Sack(float x, float y, float z, float yaw)
                 {
                     Quaternion q = Quaternion.Euler(0f, yaw, 0f);
                     Vector3 o = new Vector3(x, y, z);
-                    Kit.AddBox(mb, o, new Vector3(0.72f, 0.14f, 0.44f), sack, yaw);
-                    Kit.AddBox(mb, o + Vector3.up * 0.14f, new Vector3(0.64f, 0.035f, 0.36f), sack, yaw);
-                    foreach (int s in new[] { -1, 1 }) Kit.AddBox(mb, o + q * new Vector3(s * 0.362f, 0.02f, 0f), new Vector3(0.012f, 0.1f, 0.4f), seam, yaw);
-                    Kit.AddBox(mb, o + Vector3.up * 0.175f, new Vector3(0.1f, 0.003f, 0.3f), stripe, yaw);
+                    TBox(mb, o, new Vector3(0.72f, 0.14f, 0.44f), sack, yaw);
+                    TBox(mb, o + Vector3.up * 0.14f, new Vector3(0.64f, 0.035f, 0.36f), sack, yaw);
+                    foreach (int s in new[] { -1, 1 }) TBox(mb, o + q * new Vector3(s * 0.362f, 0.02f, 0f), new Vector3(0.012f, 0.1f, 0.4f), seam, yaw);
+                    TBox(mb, o + Vector3.up * 0.175f, new Vector3(0.1f, 0.003f, 0.3f), stripe, yaw);
                 }
                 Sack(0f, 0f, -0.23f, 0f); Sack(0f, 0f, 0.23f, 0f); Sack(0f, 0.175f, 0f, 90f);
+                Pic(mb, new Vector3(0f, 0.3525f, 0.17f), Vector3.right, Vector3.forward, 0.24f, 0.12f, "brand_stamp");
                 break;
             }
             case "Jerry Can":
             {
-                Color can = Lin(0.72f, 0.12f, 0.08f), canDark = Lin(0.5f, 0.08f, 0.05f);
+                Sf can = On(LPaint, 0.72f, 0.12f, 0.08f), canDark = On(LPaint, 0.5f, 0.08f, 0.05f);
                 B(mb, 0f, 0f, 0f, 0.17f, 0.46f, 0.35f, can);
                 foreach (int s in new[] { -1, 1 })
                 {
@@ -1779,7 +2555,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
             }
             case "Present":
             {
-                Color paper = Lin(0.76f, 0.1f, 0.12f), gold = Lin(0.95f, 0.78f, 0.3f);
+                Sf paper = On(LPaper), gold = new Sf(LBrushed, Lin(0.95f, 0.75f, 0.3f));
                 B(mb, 0f, 0f, 0f, 0.6f, 0.5f, 0.6f, paper);
                 B(mb, 0f, 0f, 0f, 0.08f, 0.505f, 0.605f, gold);
                 B(mb, 0f, 0f, 0f, 0.605f, 0.505f, 0.08f, gold);
@@ -1793,14 +2569,14 @@ public sealed class PropHuntPuzzle : PuzzleDef
             }
             case "Filing Cabinet":
             {
-                Color grey = Lin(0.6f, 0.62f, 0.64f), front = Lin(0.68f, 0.7f, 0.72f);
+                Sf grey = On(LPaint, 0.6f, 0.62f, 0.64f), front = On(LPaint, 0.68f, 0.7f, 0.72f);
                 B(mb, 0f, 0f, 0f, 0.47f, 1.32f, 0.62f, grey);
                 B(mb, 0f, 0f, 0f, 0.47f, 0.04f, 0.6f, dark);
                 for (int i = 0; i < 4; i++)
                 {
                     float y = 0.05f + i * 0.315f;
                     B(mb, 0f, y, 0.311f, 0.43f, 0.29f, 0.014f, front);
-                    B(mb, 0f, y + 0.19f, 0.322f, 0.14f, 0.025f, 0.02f, dark);
+                    B(mb, 0f, y + 0.19f, 0.322f, 0.14f, 0.025f, 0.02f, steel);
                     B(mb, 0f, y + 0.24f, 0.32f, 0.08f, 0.03f, 0.006f, label);
                 }
                 B(mb, 0f, 1.32f, 0f, 0.48f, 0.01f, 0.63f, grey);
@@ -1808,55 +2584,153 @@ public sealed class PropHuntPuzzle : PuzzleDef
             }
             case "Office Chair":
             {
-                Color fabric = Lin(0.16f, 0.26f, 0.5f), fabricLight = Lin(0.2f, 0.32f, 0.6f);
+                Sf fabric = On(LFabric, 0.16f, 0.26f, 0.5f), fabricLight = On(LFabric, 0.2f, 0.32f, 0.6f), base1 = On(LPlastic, 0.12f, 0.12f, 0.13f);
                 for (int i = 0; i < 5; i++)
                 {
                     float a = i * 72f * Mathf.Deg2Rad;
                     var d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
-                    Beam(mb, new Vector3(0f, 0.1f, 0f), d * 0.32f + Vector3.up * 0.075f, 0.05f, 0.04f, dark);
-                    Kit.AddDisc(mb, d * 0.32f, 0.03f, 0.055f, rubber, 8);
+                    Beam(mb, new Vector3(0f, 0.1f, 0f), d * 0.32f + Vector3.up * 0.075f, 0.05f, 0.04f, base1);
+                    Disc(mb, d * 0.32f, 0.03f, 0.055f, rubber, 8);
                 }
-                Kit.AddDisc(mb, new Vector3(0f, 0.08f, 0f), 0.05f, 0.05f, dark, 10);
-                Kit.AddDisc(mb, new Vector3(0f, 0.1f, 0f), 0.026f, 0.32f, steel, 10);
-                B(mb, 0f, 0.41f, 0f, 0.22f, 0.05f, 0.22f, dark);
+                Disc(mb, new Vector3(0f, 0.08f, 0f), 0.05f, 0.05f, base1, 10);
+                Disc(mb, new Vector3(0f, 0.1f, 0f), 0.026f, 0.32f, steel, 10);
+                B(mb, 0f, 0.41f, 0f, 0.22f, 0.05f, 0.22f, base1);
                 B(mb, 0f, 0.46f, 0f, 0.48f, 0.08f, 0.46f, fabric);
                 B(mb, 0f, 0.54f, 0.01f, 0.44f, 0.03f, 0.42f, fabricLight);
                 B(mb, 0f, 0.62f, -0.22f, 0.44f, 0.52f, 0.06f, fabric);
                 B(mb, 0f, 0.65f, -0.19f, 0.38f, 0.44f, 0.02f, fabricLight);
-                Beam(mb, new Vector3(0f, 0.46f, -0.12f), new Vector3(0f, 0.66f, -0.25f), 0.05f, 0.03f, dark);
-                foreach (int s in new[] { -1, 1 }) { B(mb, s * 0.25f, 0.47f, 0f, 0.03f, 0.18f, 0.04f, dark); B(mb, s * 0.25f, 0.65f, 0.02f, 0.06f, 0.025f, 0.24f, dark); }
+                Beam(mb, new Vector3(0f, 0.46f, -0.12f), new Vector3(0f, 0.66f, -0.25f), 0.05f, 0.03f, base1);
+                foreach (int s in new[] { -1, 1 }) { B(mb, s * 0.25f, 0.47f, 0f, 0.03f, 0.18f, 0.04f, base1); B(mb, s * 0.25f, 0.65f, 0.02f, 0.06f, 0.025f, 0.24f, base1); }
                 break;
             }
             case "Pallet Jack":
             {
-                Color jack = Lin(0.85f, 0.22f, 0.08f);
+                Sf jack = On(LPaint, 0.85f, 0.22f, 0.08f);
                 foreach (int s in new[] { -1, 1 })
                 {
                     B(mb, s * 0.27f, 0.03f, 0.15f, 0.16f, 0.06f, 1.15f, jack);
-                    B(mb, s * 0.27f, 0f, 0.66f, 0.08f, 0.05f, 0.1f, dark);
+                    B(mb, s * 0.27f, 0f, 0.66f, 0.08f, 0.05f, 0.1f, On(LPlastic, 0.2f, 0.2f, 0.22f));
                     Tube(mb, new Vector3(s * 0.13f, 0.08f, -0.5f), new Vector3(s * 0.06f, 0.08f, -0.5f), 0.08f, rubber, 12);
                 }
                 B(mb, 0f, 0.03f, -0.48f, 0.7f, 0.12f, 0.2f, jack);
-                Kit.AddDisc(mb, new Vector3(0f, 0.15f, -0.5f), 0.07f, 0.25f, steel, 12);
+                Disc(mb, new Vector3(0f, 0.15f, -0.5f), 0.07f, 0.25f, steel, 12);
                 B(mb, 0f, 0.4f, -0.5f, 0.12f, 0.08f, 0.12f, jack);
                 Beam(mb, new Vector3(0f, 0.45f, -0.5f), new Vector3(0f, 1.15f, -0.75f), 0.05f, 0.05f, jack);
-                B(mb, 0f, 1.15f, -0.77f, 0.32f, 0.04f, 0.04f, dark);
+                B(mb, 0f, 1.15f, -0.77f, 0.32f, 0.04f, 0.04f, rubber);
                 foreach (int s in new[] { -1, 1 }) B(mb, s * 0.15f, 1.05f, -0.74f, 0.03f, 0.13f, 0.03f, dark);
                 break;
             }
             case "Wrapped Pallet":
             {
-                Color wrap = Lin(0.78f, 0.82f, 0.86f), seam = Lin(0.66f, 0.7f, 0.74f);
+                Sf wrap = Film, seam = new Sf(LFilm, Lin(0.7f, 0.74f, 0.78f));
                 foreach (float z in new[] { -0.45f, 0f, 0.45f }) B(mb, 0f, 0f, z, 1.2f, 0.022f, 0.1f, wood);
                 foreach (float x in new[] { -0.55f, 0f, 0.55f }) foreach (float z in new[] { -0.45f, 0f, 0.45f }) B(mb, x, 0.022f, z, 0.12f, 0.078f, 0.1f, woodDark);
                 for (int i = 0; i < 7; i++) B(mb, -0.55f + i * 0.1833f, 0.1f, 0f, 0.1f, 0.044f, 1.0f, woodLight);
                 B(mb, 0f, 0.144f, 0f, 1.16f, 1.0f, 0.98f, wrap);
                 foreach (float y in new[] { 0.47f, 0.8f }) B(mb, 0f, 0.144f + y - 0.15f, 0f, 1.166f, 0.012f, 0.986f, seam);
-                foreach (float x in new[] { -0.2f, 0.2f }) B(mb, x, 0.144f, 0f, 0.012f, 1.0f, 0.986f, seam);
-                B(mb, 0f, 0.144f, 0f, 1.166f, 1.0f, 0.012f, seam);
                 B(mb, 0f, 1.144f, 0f, 1.18f, 0.02f, 1.0f, card);
                 foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 }) B(mb, sx * 0.58f, 0.144f, sz * 0.49f, 0.05f, 1.0f, 0.05f, cardDark);
-                B(mb, 0.585f, 0.65f, 0.2f, 0.004f, 0.2f, 0.14f, label);
+                P(new Vector3(0.583f, 0.7f, 0.18f), Vector3.right, 0.21f, 0.15f, "pallet_label");
+                P(new Vector3(0f, 0.66f, 0.49f), Vector3.forward, 0.21f, 0.15f, "shipping_label");
+                break;
+            }
+            case "IBC Tank":
+            {
+                // a 1000 litre tank: a milky plastic bottle in a galvanised cage on a steel pallet
+                Sf tank = On(LPlastic, 0.9f, 0.9f, 0.85f);
+                B(mb, 0f, 0f, 0f, 1.2f, 0.06f, 1.0f, galv);
+                foreach (float x in new[] { -0.55f, 0f, 0.55f }) B(mb, x, 0.06f, 0f, 0.1f, 0.08f, 1.0f, galv);
+                B(mb, 0f, 0.14f, 0f, 1.2f, 0.03f, 1.0f, galv);
+                B(mb, 0f, 0.17f, 0f, 1.08f, 0.94f, 0.9f, tank);
+                Disc(mb, new Vector3(0f, 1.11f, 0f), 0.15f, 0.04f, On(LPlastic, 0.2f, 0.2f, 0.22f), 14);
+                foreach (int s in new[] { -1, 1 })
+                {
+                    for (float t = -0.5f; t <= 0.51f; t += 0.2f) { B(mb, t, 0.17f, s * 0.47f, 0.025f, 0.99f, 0.025f, galv); B(mb, s * 0.57f, 0.17f, t * 0.86f, 0.025f, 0.99f, 0.025f, galv); }
+                    foreach (float y in new[] { 0.45f, 0.8f, 1.15f }) { B(mb, 0f, y, s * 0.47f, 1.16f, 0.025f, 0.025f, galv); B(mb, s * 0.57f, y, 0f, 0.025f, 0.025f, 0.96f, galv); }
+                }
+                B(mb, 0f, 0.2f, 0.46f, 0.16f, 0.1f, 0.1f, dark);      // the outlet valve
+                Tube(mb, new Vector3(0f, 0.25f, 0.5f), new Vector3(0f, 0.25f, 0.6f), 0.04f, dark, 10);
+                P(new Vector3(0.541f, 0.6f, 0.1f), Vector3.right, 0.2f, 0.2f, "warning");
+                break;
+            }
+            case "Roll Cage":
+            {
+                // a wheeled cage of wire mesh, its front a gate
+                B(mb, 0f, 0.11f, 0f, 0.8f, 0.05f, 0.7f, galv);
+                foreach (int sx in new[] { -1, 1 })
+                    foreach (int sz in new[] { -1, 1 })
+                    {
+                        Vector3 w = new Vector3(sx * 0.33f, 0.055f, sz * 0.28f);
+                        Tube(mb, w - new Vector3(0.015f, 0f, 0f), w + new Vector3(0.015f, 0f, 0f), 0.055f, rubber, 8);
+                        B(mb, sx * 0.39f, 0.16f, sz * 0.34f, 0.025f, 1.64f, 0.025f, galv);
+                    }
+                foreach (int s in new[] { -1, 1 })
+                {
+                    for (float t = -0.24f; t < 0.25f; t += 0.08f) B(mb, s * 0.39f, 0.16f, t, 0.012f, 1.62f, 0.012f, galv);      // the sides
+                    foreach (float y in new[] { 0.6f, 1.1f, 1.79f }) B(mb, s * 0.39f, y, 0f, 0.02f, 0.02f, 0.7f, galv);
+                }
+                for (float t = -0.3f; t < 0.31f; t += 0.1f) B(mb, t, 0.16f, -0.34f, 0.012f, 1.62f, 0.012f, galv);      // the back
+                foreach (float y in new[] { 0.6f, 1.1f, 1.79f }) B(mb, 0f, y, -0.34f, 0.8f, 0.02f, 0.02f, galv);
+                for (float t = -0.3f; t < 0.31f; t += 0.15f) B(mb, t, 0.2f, 0.345f, 0.012f, 1.5f, 0.012f, galv);      // the gate
+                foreach (float y in new[] { 0.2f, 0.95f, 1.7f }) B(mb, 0f, y, 0.345f, 0.76f, 0.02f, 0.02f, galv);
+                B(mb, 0f, 1.12f, 0.36f, 0.3f, 0.05f, 0.02f, On(LPlastic, 0.95f, 0.75f, 0.1f));      // its strap
+                break;
+            }
+            case "Bale":
+            {
+                // cardboard pressed into a block and strapped: the layers show on its sides
+                for (int i = 0; i < 8; i++) B(mb, 0f, i * 0.1f, 0f, 1.1f - (i % 3) * 0.008f, 0.1f, 0.75f - (i % 2) * 0.01f, On(LCard, 0.72f + (i * 37 % 5) * 0.06f));
+                foreach (float x in new[] { -0.35f, 0f, 0.35f })
+                {
+                    B(mb, x, 0.8f, 0f, 0.025f, 0.004f, 0.77f, ink);
+                    foreach (int s in new[] { -1, 1 }) B(mb, x, 0f, s * 0.381f, 0.025f, 0.804f, 0.004f, ink);
+                }
+                P(new Vector3(0.552f, 0.45f, 0.1f), Vector3.right, 0.22f, 0.11f, "brand_stamp");
+                break;
+            }
+            case "Water Cooler":
+            {
+                B(mb, 0f, 0f, 0f, 0.33f, 0.98f, 0.33f, whitePlastic);
+                B(mb, 0f, 0.98f, 0f, 0.31f, 0.06f, 0.31f, On(LPlastic, 0.78f, 0.79f, 0.8f));
+                Disc(mb, new Vector3(0f, 1.04f, 0f), 0.135f, 0.32f, On(LPlastic, 0.45f, 0.65f, 0.9f), 16);      // the bottle
+                Frustum(mb, new Vector3(0f, 1.36f, 0f), 0.135f, 0.05f, 0.08f, On(LPlastic, 0.45f, 0.65f, 0.9f), 16);
+                B(mb, 0f, 0.62f, 0.17f, 0.2f, 0.18f, 0.02f, dark);              // the alcove's back and its taps
+                foreach (int s in new[] { -1, 1 }) B(mb, s * 0.05f, 0.72f, 0.19f, 0.03f, 0.05f, 0.03f, s < 0 ? On(LPlastic, 0.2f, 0.4f, 0.9f) : red);
+                B(mb, 0f, 0.6f, 0.2f, 0.18f, 0.02f, 0.06f, On(LPlastic, 0.3f, 0.3f, 0.32f));
+                break;
+            }
+            case "Floor Fan":
+            {
+                // a drum fan in its frame on wheels
+                Sf body = On(LPaint, 0.22f, 0.24f, 0.27f);
+                Vector3 c = new Vector3(0f, 0.48f, 0f);
+                Tube(mb, c - new Vector3(0f, 0f, 0.1f), c + new Vector3(0f, 0f, 0.1f), 0.33f, body, 20, false);
+                Tube(mb, c + new Vector3(0f, 0f, 0.095f), c - new Vector3(0f, 0f, 0.095f), 0.31f, body, 20, false);      // (its inside, facing in)
+                Tube(mb, c - new Vector3(0f, 0f, 0.09f), c - new Vector3(0f, 0f, 0.08f), 0.31f, body, 20, true);       // the motor's plate
+                for (int i = 0; i < 6; i++) { float a = i * 30f * Mathf.Deg2Rad; foreach (int s in new[] { -1, 1 }) Beam(mb, c + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * 0.31f + Vector3.forward * s * 0.1f, c - new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * 0.31f + Vector3.forward * s * 0.1f, 0.006f, 0.006f, steel); }
+                for (int i = 0; i < 3; i++) { float a = (i * 120f + 15f) * Mathf.Deg2Rad; Beam(mb, c, c + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * 0.27f, 0.01f, 0.12f, On(LPaint, 0.55f, 0.57f, 0.6f)); }
+                Disc(mb, c - new Vector3(0f, 0.05f, 0f), 0.06f, 0.1f, body, 12);
+                foreach (int s in new[] { -1, 1 })
+                {
+                    Beam(mb, new Vector3(s * 0.36f, 0.08f, 0f), new Vector3(s * 0.36f, 0.48f, 0f), 0.04f, 0.04f, steel);
+                    B(mb, s * 0.36f, 0.04f, 0f, 0.06f, 0.04f, 0.4f, steel);
+                    foreach (int sz in new[] { -1, 1 }) Tube(mb, new Vector3(s * 0.36f - 0.012f, 0.04f, sz * 0.17f), new Vector3(s * 0.36f + 0.012f, 0.04f, sz * 0.17f), 0.04f, rubber, 8);
+                }
+                Beam(mb, new Vector3(-0.36f, 0.08f, 0f), new Vector3(0.36f, 0.08f, 0f), 0.03f, 0.03f, steel);
+                break;
+            }
+            case "Safety Barrier":
+            {
+                // a folding barrier: red and white boards on A-frame legs
+                Sf redP = On(LPlastic, 0.82f, 0.12f, 0.1f), whiteP = On(LPlastic, 0.95f, 0.95f, 0.93f), legs = On(LPlastic, 0.95f, 0.78f, 0.1f);
+                foreach (float y in new[] { 0.35f, 0.82f })
+                    for (int i = 0; i < 6; i++) B(mb, -0.5f + i * 0.2f, y, 0f, 0.2f, 0.15f, 0.03f, i % 2 == 0 ? redP : whiteP);
+                foreach (int s in new[] { -1, 1 })
+                {
+                    Beam(mb, new Vector3(s * 0.62f, 0f, -0.25f), new Vector3(s * 0.62f, 1.0f, 0f), 0.045f, 0.03f, legs);
+                    Beam(mb, new Vector3(s * 0.62f, 0f, 0.25f), new Vector3(s * 0.62f, 1.0f, 0f), 0.045f, 0.03f, legs);
+                    B(mb, s * 0.62f, 0f, 0f, 0.06f, 0.03f, 0.58f, rubber);
+                }
                 break;
             }
         }

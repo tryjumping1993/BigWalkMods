@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Warehouse Inside
-  m_Shader: {fileID: 4800000, guid: 13cbb7be01697de4bad1109a6b7a37b2, type: 3}
+  m_Shader: {fileID: 4800000, guid: 78e664d5f20bc0246a292e872fbe6d53, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -23,30 +23,36 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
-    - _MainTex:
-        m_Texture: {fileID: 0}
+    - _Albedo:
+        m_Texture: {fileID: 18700000, guid: 79a75faf00ad6b24a820110e7ca95ac5, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
-    - _NormalMap:
-        m_Texture: {fileID: 0}
+    - _LightA:
+        m_Texture: {fileID: 11700000, guid: 3cfa481d60a47d34b9837dbdf1aee537, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LightB:
+        m_Texture: {fileID: 11700000, guid: a9a0b3530a0116d47b179bdd65437fd1, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Normals:
+        m_Texture: {fileID: 18700000, guid: 9fc454f052b82844f870d2fde286b533, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _AlphaMode: 0
-    - _Cull: 2
-    - _DstBlend: 0
-    - _Gloss: 0.9
-    - _Indoor: 1
+    - _Bias: 0.3
+    - _LightMax: 4
     - _NormalStrength: 1
-    - _RoomLevel: 0.58
-    - _Shine: 0.05
-    - _SrcBlend: 1
-    - _ZWrite: 1
+    - _Shine: 1
+    - _SkyLevel: 0.6
+    - _SkyMax: 4
     m_Colors:
-    - _RoomColor: {r: 0.98, g: 0.97, b: 0.95, a: 1}
-    - _RoomDir: {r: 0.2, g: 1, b: 0.35, a: 0}
-    - _ShadeColor: {r: 0.5, g: 0.6, b: 0.85, a: 1}
-    - _Tint: {r: 1, g: 1, b: 1, a: 1}
+    - _SkyColor: {r: 0.85, g: 0.92, b: 1, a: 1}
+    - _VolAxisX: {r: 0.8660254, g: 0, b: 0.50000006, a: 0}
+    - _VolAxisZ: {r: -0.50000006, g: 0, b: 0.8660254, a: 0}
+    - _VolMin: {r: -26, g: 0.25, b: -25, a: 0}
+    - _VolOrigin: {r: -1762.5, g: 600.5, b: -1554.9519, a: 0}
+    - _VolSize: {r: 52, g: 23.5, b: 50, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

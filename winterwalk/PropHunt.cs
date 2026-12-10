@@ -41,11 +41,15 @@ namespace WinterWalk
         // how far this PC's camera is inside the warehouse (0..1, eased): the game's fog is taken away by it (Plugin.cs, as in
         // the Crystal Cavern), or the hall's far end, 50 m off, stood in a blue haze as if outdoors
         public static float Indoor;
+        // the warehouse's baked light, live (BWM/Warehouse: the lamps', the fill's and the daylight's strengths; 1 as built)
+        public static float LightGain = 1f, FillGain = 1f, SkyGain = 1f;
+        float shownGain = -1f, shownFill = -1f, shownSky = -1f;
         const uint DummyBase = 4000000000u;
 
         // (the pack's PropHuntPuzzle.Kinds, in the same order: the index goes over the network)
         static readonly string[] Kinds = { "Small Box", "Big Box", "Crate", "Drum", "Barrel", "Cone", "Pallets", "Extinguisher", "Bin", "Trolley", "Paint Tins", "Ladder",
-            "Cable Reel", "Gas Bottle", "Tyres", "Toolbox", "Bucket", "Sacks", "Jerry Can", "Present", "Filing Cabinet", "Office Chair", "Pallet Jack", "Wrapped Pallet" };
+            "Cable Reel", "Gas Bottle", "Tyres", "Toolbox", "Bucket", "Sacks", "Jerry Can", "Present", "Filing Cabinet", "Office Chair", "Pallet Jack", "Wrapped Pallet",
+            "IBC Tank", "Roll Cage", "Bale", "Water Cooler", "Floor Fan", "Safety Barrier" };
 
         // ---- the round ----
         sealed class Round
@@ -194,6 +198,11 @@ namespace WinterWalk
                 Camera view = Camera.main;
                 float inside = view != null && Inside(view.transform.position) ? 1f : 0f;
                 Indoor = inside > Indoor ? Math.Min(inside, Indoor + Time.unscaledDeltaTime * 1.5f) : Math.Max(inside, Indoor - Time.unscaledDeltaTime * 1.5f);
+                if (LightGain != shownGain || FillGain != shownFill || SkyGain != shownSky)
+                {
+                    shownGain = LightGain; shownFill = FillGain; shownSky = SkyGain;
+                    Shader.SetGlobalFloat("_BwmHuntGain", Math.Max(0.001f, LightGain)); Shader.SetGlobalFloat("_BwmHuntFill", Math.Max(0.001f, FillGain)); Shader.SetGlobalFloat("_BwmHuntSky", Math.Max(0.001f, SkyGain));
+                }
                 State = Describe(clock);
             }
             catch (Exception e) { State = "stopped: " + e.GetType().Name + ": " + e.Message; Warn(State + "\n" + e.StackTrace); }

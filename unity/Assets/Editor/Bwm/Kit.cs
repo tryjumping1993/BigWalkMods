@@ -1504,6 +1504,18 @@ namespace Bwm
             tris.Add(v); tris.Add(v + 3); tris.Add(v + 2);
         }
 
+        // A textured triangle (flat-shaded, one colour)
+        public void TriUV(Vector3 a, Vector3 b, Vector3 c, Vector2 ua, Vector2 ub, Vector2 uc, Color color)
+        {
+            int v = verts.Count;
+            verts.Add(a); verts.Add(b); verts.Add(c);
+            colors.Add(color); colors.Add(color); colors.Add(color);
+            uvs.Add(ua); uvs.Add(ub); uvs.Add(uc);
+            normals.Add(Vector3.zero); normals.Add(Vector3.zero); normals.Add(Vector3.zero);
+            Tagged(3);
+            tris.Add(v); tris.Add(v + 1); tris.Add(v + 2);
+        }
+
         // A triangle with its own colour at each corner (a grass blade dark at its root and pale at its tip)
         public void TriColors(Vector3 a, Vector3 b, Vector3 c, Color ca, Color cb, Color cc)
         {
