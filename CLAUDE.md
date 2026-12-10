@@ -1563,7 +1563,7 @@ fix (needs a second hosting in one game session and five gourds), anything with 
   three, 6,591 other ones of four; 6,753 together), so numbers inside a puzzle slipped between PCs. Winter Walk now
   ships `winterwalk\WinterIsle.tickets` (copied beside the plugin by its build), the union for one game build, and a
   postfix in `SdkSpeedups.cs` gives the SDK that list instead (`SdkSpeedups.Tickets` says what it did; with another
-  game build it is not used and the log warns). **After a game update run `tools	ickets.ps1`** (hosts at 2, 3 and 4
+  game build it is not used and the log warns). **After a game update run `tools\tickets.ps1`** (hosts at 2, 3 and 4
   players, four minutes, game closed) and release. The SDK's summary line ("network ids 1000-X, N skipped") still
   differs between lobby sizes, since other parts get built; in one lobby it must be the same on every PC.
 - **Blind Sculptor showed no commission**, for the host too: its tiles were twelve pictures of the "Peg" set, which has
