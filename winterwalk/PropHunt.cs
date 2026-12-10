@@ -27,7 +27,7 @@ namespace WinterWalk
     // while seeking: a disguise's box, else a warehouse thing's collider; nothing in reach costs nothing).
     // A hider who leaves the warehouse or the walk is out (counted found); the seeker leaving ends it for the hiders.
     // Tests: TestSeek (this PC's player signs up, alone allowed while TestSolo), TestDummyKind k (the host adds a dummy hider
-    // of kind k at TestDummyX/Z: then tag or miss it), TestHider k (this PC's player dressed as kind k through the others'
+    // of kind k at TestDummyX/Z, TestDummyY metres over the floor: then tag or miss it), TestHider k (this PC's player dressed as kind k through the others'
     // path), TestGuess (the seeker's use now), State, Last.
     public class PropHunt : MonoBehaviour
     {
@@ -36,11 +36,16 @@ namespace WinterWalk
         public static float HideSeconds = 60f, OverSeconds = 15f, DisguiseReach = 2.5f, GuessReach = 8f, PlateReach = 3f, SnapAfter = 0.6f;
         public static bool Off, TestSolo, TestSeek, TestGuess, TestReset;      // TestReset: the host drops the round (back to idle)
         public static int TestDummyKind = -1, TestHider = -1;
-        public static float TestDummyX, TestDummyZ;
+        public static float TestDummyX, TestDummyZ, TestDummyY;      // (Y: over the warehouse's floor, for a dummy on a deck)
         public static string State = "not loaded", Last = "";
+        // how far this PC's camera is inside the warehouse (0..1, eased): the game's fog is taken away by it (Plugin.cs, as in
+        // the Crystal Cavern), or the hall's far end, 50 m off, stood in a blue haze as if outdoors
+        public static float Indoor;
         const uint DummyBase = 4000000000u;
 
-        static readonly string[] Kinds = { "Small Box", "Big Box", "Crate", "Drum", "Barrel", "Cone", "Pallets", "Extinguisher", "Bin", "Trolley", "Paint Tins", "Ladder" };
+        // (the pack's PropHuntPuzzle.Kinds, in the same order: the index goes over the network)
+        static readonly string[] Kinds = { "Small Box", "Big Box", "Crate", "Drum", "Barrel", "Cone", "Pallets", "Extinguisher", "Bin", "Trolley", "Paint Tins", "Ladder",
+            "Cable Reel", "Gas Bottle", "Tyres", "Toolbox", "Bucket", "Sacks", "Jerry Can", "Present", "Filing Cabinet", "Office Chair", "Pallet Jack", "Wrapped Pallet" };
 
         // ---- the round ----
         sealed class Round
@@ -48,7 +53,7 @@ namespace WinterWalk
             public int phase; public double t0; public uint seeker; public int tries, total, winner;
             public List<uint> players = new List<uint>(), found = new List<uint>();
             public Dictionary<uint, int> disguise = new Dictionary<uint, int>();
-            public Dictionary<uint, Vector2> dummyAt = new Dictionary<uint, Vector2>();
+            public Dictionary<uint, Vector3> dummyAt = new Dictionary<uint, Vector3>();      // x, height over the floor, z
         }
         Round round = new Round();
         string published = ""; int seenVersion = -1;
@@ -60,7 +65,8 @@ namespace WinterWalk
             sb.Append(string.Join(",", r.players)).Append('|').Append(string.Join(",", r.found)).Append('|');
             var parts = new List<string>();
             foreach (var kv in r.disguise)
-                parts.Add(kv.Key + ":" + kv.Value + (r.dummyAt.TryGetValue(kv.Key, out Vector2 at) ? ":" + at.x.ToString("0.00", CultureInfo.InvariantCulture) + ":" + at.y.ToString("0.00", CultureInfo.InvariantCulture) : ""));
+                parts.Add(kv.Key + ":" + kv.Value + (r.dummyAt.TryGetValue(kv.Key, out Vector3 at) ? ":" + at.x.ToString("0.00", CultureInfo.InvariantCulture) + ":" + at.z.ToString("0.00", CultureInfo.InvariantCulture)
+                    + (at.y != 0f ? ":" + at.y.ToString("0.00", CultureInfo.InvariantCulture) : "") : ""));
             parts.Sort(StringComparer.Ordinal);
             sb.Append(string.Join(";", parts)).Append('|').Append(r.winner);
             return sb.ToString();
@@ -82,7 +88,7 @@ namespace WinterWalk
                 string[] w = s.Split(':');
                 uint id = uint.Parse(w[0], inv);
                 r.disguise[id] = int.Parse(w[1], inv);
-                if (w.Length >= 4) r.dummyAt[id] = new Vector2(float.Parse(w[2], inv), float.Parse(w[3], inv));
+                if (w.Length >= 4) r.dummyAt[id] = new Vector3(float.Parse(w[2], inv), w.Length >= 5 ? float.Parse(w[4], inv) : 0f, float.Parse(w[3], inv));
             }
             r.winner = int.Parse(f[9], inv);
             return true;
@@ -165,7 +171,7 @@ namespace WinterWalk
                 if (Off) { State = "off"; return; }
                 PlayerCharacter me = null;
                 try { var id = Mirror.NetworkClient.localPlayer; me = id != null ? id.GetComponent<PlayerCharacter>() : null; } catch (Exception) { }
-                if (me == null) { packRoot = null; round = new Round(); published = ""; seenVersion = -1; ClearDressed(); State = "not in a walk"; return; }
+                if (me == null) { packRoot = null; round = new Round(); published = ""; seenVersion = -1; ClearDressed(); Indoor = 0f; State = "not in a walk"; return; }
                 float now = Time.unscaledTime;
                 if (packRoot == null)
                 {
@@ -185,6 +191,9 @@ namespace WinterWalk
                 Local(me, clock, now);
                 Dress(now);
                 Lamps();
+                Camera view = Camera.main;
+                float inside = view != null && Inside(view.transform.position) ? 1f : 0f;
+                Indoor = inside > Indoor ? Math.Min(inside, Indoor + Time.unscaledDeltaTime * 1.5f) : Math.Max(inside, Indoor - Time.unscaledDeltaTime * 1.5f);
                 State = Describe(clock);
             }
             catch (Exception e) { State = "stopped: " + e.GetType().Name + ": " + e.Message; Warn(State + "\n" + e.StackTrace); }
@@ -215,9 +224,9 @@ namespace WinterWalk
             if (TestDummyKind >= 0 && r.phase == 1)
             {
                 uint id = DummyBase + (uint)r.dummyAt.Count + 1;
-                r.players.Add(id); r.disguise[id] = Math.Min(Kinds.Length - 1, TestDummyKind); r.dummyAt[id] = new Vector2(TestDummyX, TestDummyZ);
+                r.players.Add(id); r.disguise[id] = Math.Min(Kinds.Length - 1, TestDummyKind); r.dummyAt[id] = new Vector3(TestDummyX, TestDummyY, TestDummyZ);
                 r.total = r.players.Count + 1; r.tries = r.total;
-                Last = "test: a dummy " + Kinds[r.disguise[id]] + " at " + TestDummyX.ToString("0.0") + ", " + TestDummyZ.ToString("0.0");
+                Last = "test: a dummy " + Kinds[r.disguise[id]] + " at " + TestDummyX.ToString("0.0") + ", " + TestDummyZ.ToString("0.0") + (TestDummyY != 0f ? ", " + TestDummyY.ToString("0.0") + " m up" : "");
                 TestDummyKind = -1;
             }
             if (r.phase == 1 && clock - r.t0 >= HideSeconds) { r.phase = 2; r.t0 = clock; Event("the seeker is let out: " + (r.players.Count - 1) + " hiders, " + r.tries + " tries"); }
@@ -321,12 +330,12 @@ namespace WinterWalk
             PlayerCharacter s = PlayerById(seeker);
             if (s == null) return false;
             Vector3 at;
-            if (round.dummyAt.TryGetValue(hider, out Vector2 d)) at = DummyWorld(d);
+            if (round.dummyAt.TryGetValue(hider, out Vector3 d)) at = DummyWorld(d);
             else { PlayerCharacter h = PlayerById(hider); if (h == null) return false; at = h.transform.position; }
             return (s.transform.position - at).magnitude <= GuessReach + 2f;
         }
 
-        Vector3 DummyWorld(Vector2 local) => indoors.TransformPoint(new Vector3(local.x / indoors.localScale.x, -0.5f, local.y / indoors.localScale.z));
+        Vector3 DummyWorld(Vector3 local) => indoors.TransformPoint(new Vector3(local.x / indoors.localScale.x, -0.5f + local.y / indoors.localScale.y, local.z / indoors.localScale.z));
 
         void Event(string what) { Last = what; Diag.Event("prop hunt: " + what); }
 
@@ -397,6 +406,7 @@ namespace WinterWalk
             foreach (RaycastHit hit in Physics.RaycastAll(eye, dir, best, ~0, QueryTriggerInteraction.Ignore))
             {
                 if (hit.collider == null || hit.distance >= best) continue;
+                if (hit.collider.name.StartsWith("Hunt Clear", StringComparison.Ordinal)) continue;      // (the railings' tall walls, which the eye sees past)
                 if (KindOf(hit.collider.name) >= 0) { best = hit.distance; who = 0; what = hit.collider.name; }
                 else if (hit.rigidbody == null) { best = hit.distance; who = 0; what = null; }      // (a wall or shelf in the way: nothing)
             }
@@ -495,7 +505,7 @@ namespace WinterWalk
                 Vector3 foot; float want;
                 if (d.pc == null)
                 {
-                    foot = round.dummyAt.TryGetValue(kv.Key, out Vector2 at) ? DummyWorld(at) : d.copy.transform.position;
+                    foot = round.dummyAt.TryGetValue(kv.Key, out Vector3 at) ? DummyWorld(at) : d.copy.transform.position;
                     want = yawRoom;
                     d.copy.transform.SetPositionAndRotation(foot, Quaternion.Euler(0f, want, 0f));
                     continue;

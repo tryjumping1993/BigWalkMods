@@ -1804,10 +1804,33 @@ These replace what the older notes above say of the same things.
   summit's third lobe** (`WinterIslePuzzle.PropHuntSpot`, 72 m from the summit at 300 degrees, `PropHuntReach` 30 m) is in
   the mountain's top function and is one of the island's own flats at the summit's level (600.5 m): **the island levels
   no scenery pack's site** (`Cli` leaves `PuzzleType` 2 out of `OtherSites`), so the first build stood the warehouse 50 m
-  down the cliff. The warehouse: 44 x 30 m, 11 m to the eaves, its doorway facing the summit, five aisles of racking,
-  an office, packing tables, 226 decoys in 12 kinds ("Hunt Prop <Kind> <n>", box colliders; models under the switched-off
-  "Hunt Kinds"), the seeker's booth inside to the right of the doorway with its board "SEEKER", the plate players press use
-  on ("Seeker Plate", an empty whose scale is its box) and nine lamps ("Hunt Lamp k On/Off"); "Indoors Warehouse" stops
+  down the cliff. **The warehouse** (rebuilt 2026-12-10; the user: "much larger, much denser, highly detailed ... The
+  ceiling should be higher, there should be some verticality"): 52 x 50 m, 20 m to the eaves, its middle 75 m out
+  (`PropHuntPuzzle.Out`), its doorway facing the summit. It stands on the lobe's ground as the island already had it (level
+  from 48 to 100 m out, about 52 m across): making the lobe bigger moved the ground across the mountain's whole south
+  side, the ski face and five puzzles' sites (the slopes there are at the 58 degree limit, so a wider top widens the whole
+  flank), or, with flats alone, left sheer square-edged cliffs, so the island was left alone and a dressed-stone plinth shows
+  where the ground falls at the back corners. Four levels: the floor (five double rows of 9.6 m racking, docks, packing, a
+  conveyor, a forklift, the booth, a tree; bulk storage, a cage, a break room, lockers and a tool cage under the decks), L1 at
+  5 m (the back mezzanine and the side block's first floor with a glazed office), L2 at 10 m (the back tier and the side
+  block's top), L3 at 15 m (catwalks along the right wall and across over the racking, with a platform). The ways up: a
+  ramp along the right wall (11 degrees) and four straight stairs at 20 degrees making a loop; a stair's steps are drawn
+  only and players walk on a smooth hidden slope ("Warehouse Solid", collider only); every edge is railed, the railings'
+  colliders 1.7 m high ("Hunt Clear Rails", which the seeker's guess looks through). 1,146 things in 24 kinds (the first
+  twelve as before, then Cable Reel, Gas Bottle, Tyres, Toolbox, Bucket, Sacks, Jerry Can, Present, Filing Cabinet, Office
+  Chair, Pallet Jack, Wrapped Pallet: the same list, in the same order, in `PropHuntPuzzle.Kinds` and Winter Walk's
+  `PropHunt.Kinds`): each an empty "Hunt Prop <Kind> <n>" with a box collider, what you see of it merged with the others in
+  its cell; the kinds' models ("Hunt Kinds") are made from the same triangles, so a disguise looks like the rest. Inside,
+  everything is BWM/Picture lit as a room (`_Indoor` 1), in cells of about 13 x 12.5 x 5 m (each picks its own four lamps),
+  without shadows, culled beyond about 580 m (`LODGroup`, one size for every cell); meshes are welded and only drawn
+  (unreadable): 737k vertices, a 3.6 MB pack, 163 fps inside at Very High (this PC's ceiling). 57 room lights; **their
+  powers were measured in the game**: four times today's turned everything within a few metres of a lamp white. Winter
+  Walk takes the game's fog away while the camera is inside (`PropHunt.Indoor`, Plugin.cs, as the cavern's `Cave`): the
+  hall's far end stood in a blue haze. **Screenshots with the companion's own camera (`shot` with cx..) show the floor near
+  the camera white in here**: judge from the player's camera. Walked with the game's input (`tools\perf\walk.ps1`): the ramp,
+  all four stairs, both catwalks and the doorway from the summit, landing at each level's height. The seeker's booth with
+  the board "SEEKER", the plate players press use on ("Seeker Plate", an empty whose scale is its box) and nine lamps
+  ("Hunt Lamp k On/Off") are inside to the right of the doorway; "Indoors Warehouse" (the whole shell, to the ridge) stops
   the snowfall and is the round's "inside". Vertex colours are written `.linear` (cardboard came out grey). **The round**
   (the host decides; "P1|phase|t0|seeker|tries|total|players|found|disguises|winner" through PropHuntControl, checked by
   OrdersCheck): use on the plate inside the warehouse signs up (every other player inside then hides; tries = players + 1,
@@ -1819,7 +1842,10 @@ These replace what the older notes above say of the same things.
   wins; no tries: the hiders win; the plate again: the seeker gives up; a hider leaving the warehouse is out, the seeker
   leaving ends it for the hiders; over for `OverSeconds` 15 (lamps all lit for the seeker, dark for the hiders). Tests
   (host alone): `TestSolo`, `TestSeek`, `TestDummyKind` k with `TestDummyX`/`Z` (a dummy hider in the room's frame),
-  `TestHider` k (a round with a dummy seeker, this PC's player hiding as kind k), `TestGuess`, `TestReset`, `State`, `Last`.
+  `TestHider` k (a round with a dummy seeker, this PC's player hiding as kind k), `TestGuess`, `TestReset`, `State`, `Last`;
+  `TestDummyY` puts a dummy on a deck (metres over the floor). Tested alone on 2026-12-10 in the new warehouse: dummies tagged
+  on the floor from L1 through the railing, on L1 and on the catwalk's platform (the seeker won), a wrong guess at a cable
+  reel on the catwalk (a try gone), this PC's player dressed as an office chair on the catwalk still inside.
   Tested alone on 2026-12-09: sign-up, the dark screen and booth, a dummy hider tagged (the seeker won), three misses (the
   hiders won), this PC's player dressed as a crate and walking (`shots\ph-hider*.png`, `wh-*.png`). Not tested: a real
   second player (their disguise on another PC, voices), the lamps seen lit, sitting through a full 60 s.

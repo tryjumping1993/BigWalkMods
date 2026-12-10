@@ -312,9 +312,10 @@ namespace WinterWalk
                 IsleFauna.Tick(weight, p, Time.unscaledTime);        // the game's animal calls on the isle
                 // the island's weather (WeatherDriver): mist and cloud by the hour, and blizzards
                 float mist = WeatherDriver.Mist, cloud = WeatherDriver.Cloud, gloom = WeatherDriver.Gloom, storm = WeatherDriver.Blizzard;
-                // In the Crystal Cavern (CrystalDriver.Cave, 0..1) there is no mist and little of the sky's light
-                float cave = CrystalDriver.Cave;
-                float signature = weight + mist * 0.37f + cloud * 0.11f + storm * 1.7f + cave * 2.3f;
+                // In the Crystal Cavern (CrystalDriver.Cave, 0..1) there is no mist and little of the sky's light; in the prop hunt
+                // warehouse (PropHunt.Indoor) no mist
+                float cave = CrystalDriver.Cave, indoor = PropHunt.Indoor;
+                float signature = weight + mist * 0.37f + cloud * 0.11f + storm * 1.7f + cave * 2.3f + indoor * 1.9f;
                 if (Mathf.Abs(signature - lastWeight) < 0.002f) return;      // nothing to change: leave the sky alone
                 lastWeight = signature;
                 float SunStrength = Mathf.Lerp(SunBright, 0.3f, gloom);
@@ -327,7 +328,7 @@ namespace WinterWalk
                 env.Lighting.Settings.directLightIntensityModifier = Mathf.Lerp(sun0, SunStrength, weight);
                 env.Lighting.Settings.ambientIntensityModifier = Mathf.Lerp(skyLight0, SkyLight, weight) * (1f - 0.8f * cave);
                 env.Lighting.Settings.shadowIntensity = Mathf.Lerp(shadow0, ShadowStrength, weight);
-                env.Fog.Settings.fogDensity = Mathf.Lerp(fog0, FogDensity, weight) * (1f - cave);
+                env.Fog.Settings.fogDensity = Mathf.Lerp(fog0, FogDensity, weight) * (1f - Mathf.Max(cave, indoor));
                 env.Fog.Settings.fogColorMod = Color.Lerp(fogTint0, FogTint, weight);
                 // The thin cloud layer: where the game has it off, switch it on and fade it in by its density
                 if (env.FlatClouds != null && !flatClouds0)
