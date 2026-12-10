@@ -50,13 +50,13 @@ public class CountDeal : MonoBehaviour
         if (!PuzzleSDK.IsHost || !Resolve() || sdk.IsWon) return;
         int n = lamps.Count;
         int lo = Mathf.Clamp(least, 0, n), hi = Mathf.Clamp(most, lo, n);
-        int want = UnityEngine.Random.Range(lo, hi + 1);
+        int want = BwmRandom.Range(lo, hi + 1);
         // a random order of the lamps; the first 'want' are lit
         int[] order = new int[n];
         for (int i = 0; i < n; i++) order[i] = i;
         for (int i = n - 1; i > 0; i--)
         {
-            int j = UnityEngine.Random.Range(0, i + 1);
+            int j = BwmRandom.Range(0, i + 1);
             int t = order[i]; order[i] = order[j]; order[j] = t;
         }
         for (int i = 0; i < n; i++)

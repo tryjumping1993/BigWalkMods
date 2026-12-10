@@ -87,8 +87,8 @@ public class Seek : MonoBehaviour
     {
         held = 0f;
         if (spots.Count == 0) { target = -1; return; }
-        int pick = UnityEngine.Random.Range(0, spots.Count);
-        if (spots.Count > 1 && pick == target) pick = (pick + 1 + UnityEngine.Random.Range(0, spots.Count - 1)) % spots.Count;
+        int pick = BwmRandom.Range(0, spots.Count);
+        if (spots.Count > 1 && pick == target) pick = (pick + 1 + BwmRandom.Range(0, spots.Count - 1)) % spots.Count;
         target = pick;
         if (lamps[target] != null) lamps[target].TurnOn();
         Debug.Log("[Seek] " + name + ": spot '" + spots[target].name + "' is lit");

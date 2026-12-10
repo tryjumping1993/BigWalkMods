@@ -81,7 +81,7 @@ public class ConsoleShuffle : MonoBehaviour
         for (int i = 0; i < slots.Count; i++) pick.Add(i);
         for (int i = pick.Count - 1; i > 0; i--)       // Fisher-Yates
         {
-            int j = UnityEngine.Random.Range(0, i + 1);
+            int j = BwmRandom.Range(0, i + 1);
             int keep = pick[i]; pick[i] = pick[j]; pick[j] = keep;
         }
         var text = new System.Text.StringBuilder();

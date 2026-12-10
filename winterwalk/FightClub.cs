@@ -4,7 +4,8 @@
 // betting more intuitive with actual rewards i.e. items, and if a player wins three times in a row, they get a gourd!").
 //
 // A fight every minute of the network clock, the same on every PC with nothing sent: who fights how is made from the
-// minute's number (Make). Red Horn (three-horned) and Blue Plates (plated, a spiked tail) each get a form of one to five
+// minute's number and the walk's seed (Make; Session.cs: the host picks a seed as each walk starts, or every walk would
+// play the same bouts in the same order, the clock starting from 0). Red Horn (three-horned) and Blue Plates (plated, a spiked tail) each get a form of one to five
 // (shown on the scoreboard while bets are open: the better form wins more often). 0-30 s bets are open (green lamps, the
 // clock lamps going out, the fighters snorting and pawing in their corners), 30 s the bell, they walk out, and from 32 s
 // they fight: exchanges of a few seconds, each a circling for position and one attack (Red: a charge, a gore, a horn lock
@@ -52,7 +53,7 @@ namespace WinterWalk
         sealed class Cue { public float t, x, y, z, level; public string sound; public int dust, sparks; }
         sealed class Bout
         {
-            public long minute; public int winner; public readonly int[] form = new int[2];
+            public long minute; public uint seed; public int winner; public readonly int[] form = new int[2];
             public readonly List<Seg>[] track = { new List<Seg>(), new List<Seg>() };
             public readonly List<Hit> hits = new List<Hit>();
             public readonly List<Cue> cues = new List<Cue>();
@@ -80,16 +81,17 @@ namespace WinterWalk
         static Bout cached, cachedPrev;
         static Bout Get(long minute)
         {
-            if (cached != null && cached.minute == minute) return cached;
-            if (cachedPrev != null && cachedPrev.minute == minute) return cachedPrev;
+            uint seed = Session.Seed;
+            if (cached != null && cached.minute == minute && cached.seed == seed) return cached;
+            if (cachedPrev != null && cachedPrev.minute == minute && cachedPrev.seed == seed) return cachedPrev;
             cachedPrev = cached; cached = Make(minute);
             return cached;
         }
 
         static Bout Make(long minute)
         {
-            var b = new Bout { minute = minute };
-            var r = new Rng(minute);
+            var b = new Bout { minute = minute, seed = Session.Seed };
+            var r = new Rng(minute ^ ((long)Session.Mix(77) << 32));      // (the walk's seed: the clock's minutes start from 0 every walk)
             b.form[0] = 1 + r.I(5); b.form[1] = 1 + r.I(5);
             float pRed = (b.form[0] + 1f) / (b.form[0] + b.form[1] + 2f);
             b.winner = r.F() < pRed ? 0 : 1;
@@ -1123,7 +1125,7 @@ namespace WinterWalk
                 if (c.t <= lastP || c.t > p) continue;
                 Vector3 at = club.TransformPoint(new Vector3(c.x, c.y, c.z));
                 if (c.sound != null) Sound(c.sound, at, c.level, c.sound == "Bellow" || c.sound == "Snort" ? (b.track[0].Count % 2 == 0 ? 1f : 0.92f) * (c.x < 0f ? 1f : 1.12f) : 1f);
-                if (c.sparks + c.dust > 0) Burst(at, c.sparks, c.dust, (uint)(minute * 131 + (long)(c.t * 100f)));
+                if (c.sparks + c.dust > 0) Burst(at, c.sparks, c.dust, (uint)(minute * 131 + (long)(c.t * 100f)) ^ Session.Seed);
             }
             lastP = p;
             Fly(Time.deltaTime);

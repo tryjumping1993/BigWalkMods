@@ -63,6 +63,7 @@ namespace WinterWalk
             public Vector2 pos, shown; public float heading, phase, ground;
             public float annoyed; public uint loudest; public float loudestAmount;
             public readonly Dictionary<int, Vector3> waypoints = new Dictionary<int, Vector3>();
+            public int seedGeneration = -1;    // the walk's seed the waypoints were made with (Session.Generation)
             public float nextGround;
             public readonly List<(Transform part, Bounds bounds)> boltTargets = new List<(Transform, Bounds)>();
         }
@@ -176,11 +177,12 @@ namespace WinterWalk
 
         Vector3 Waypoint(Dino d, int index, int k)
         {
+            if (d.seedGeneration != Session.Generation) { d.waypoints.Clear(); d.seedGeneration = Session.Generation; }
             if (d.waypoints.TryGetValue(k, out Vector3 w)) return w;
             Vector2 at = d.home;
             for (int attempt = 0; attempt < 4; attempt++)
             {
-                uint h = Hash(index * 1000 + attempt, k);
+                uint h = Hash(index * 1000 + attempt + Session.Mix(index), k);      // (the walk's seed: other walks, other wanderings)
                 float a = (h & 0xFFFF) / 65535f * Mathf.PI * 2f, r = d.radius * Mathf.Sqrt(((h >> 16) & 0xFFFF) / 65535f);
                 Vector2 p = d.home + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
                 if (GroundAt(p, d.ground, out float gy) && gy > 1.5f && Mathf.Abs(gy - d.ground) < 25f && LandTo(p, d.home, d.ground)) { at = p; break; }
@@ -194,7 +196,7 @@ namespace WinterWalk
         // where a calm dinosaur is at time t: walking from one waypoint to the next, then grazing, a segment at a time
         Vector2 Wander(Dino d, int index, double t, out bool moving, out Vector2 dir)
         {
-            double s = t / Segment + index * 0.37;
+            double s = t / Segment + index * 0.37 + (Session.Mix(index + 50) & 1023) / 1024.0;
             int k = (int)Math.Floor(s);
             float f = (float)(s - k) * Segment;
             Vector3 a3 = Waypoint(d, index, k), b3 = Waypoint(d, index, k + 1);

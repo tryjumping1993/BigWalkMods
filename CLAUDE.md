@@ -669,7 +669,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   piers, a snowy roof, garlands, lights, wreaths and lanterns. `ShorePoint` still guards the coast and picks the
   landing. The world index (`world\world-index.tsv`) lists the walkway's pieces (`Walkway-IntroExit`).
 - **Weather and the fog veil:** `winterwalk\WeatherDriver.cs` works out mist and cloud from the hour and blizzards
-  from the network clock (Poisson, mean `BlizzardMeanMinutes` of real play, default 90; a game day is only 15 real
+  from the network clock and the walk's seed (Poisson, mean `BlizzardMeanMinutes` of real play, default 90; a game day is only 15 real
   minutes); `SkyDriver` blends them into the sky, and a blizzard switches on the pack's "Blizzard Snowfall".
   `game 'set?path=WinterWalk.WeatherDriver.ForceBlizzard&value=1'` holds one (-1 lets go). The island's pack rings
   itself with `BWM/Veil` ribbons (clear near the camera) and hangs `BWM/VeilGlow` blooms over its lit places. The
@@ -900,7 +900,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   settling with time) a dinosaur chases the noisiest player at 95 % of the game's sprint speed (`tunings.forwardSprintSpeed`,
   3.5 m/s). The caught player's own PC drops everything (hand and pockets) and wakes them at the last tower they came near
   (The Tree's, the mine's, airport's, train's or summit's button post); flying, skiing fast, jetpacking or a ghost is out
-  of reach. Calm walks come from the network clock (nothing sent); chases are the host's orders. Tests: `DinoDriver.TestNoise`
+  of reach. Calm walks come from the network clock and the walk's seed (nothing sent); chases are the host's orders. Tests: `DinoDriver.TestNoise`
   (noise a second), `Peaceful`, `State`, `Last`, `LastReport`, `ChaseSpeed`. Sitting is not
   counted as out of reach: the game reports a teleported test player as sitting.
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
@@ -939,9 +939,25 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   Tested alone on 2026-12-10 (`Z:\Temp\claude\BigWalkMods\fc\fc2.mp4`): a real press on each post, a tool sent beside the
   player, the gourd's vice opened by a third right bet, 161 fps beside a fight. **The "BWM Test" save has the club won since
   then**, so `fightclub.py gourd` there gives a trophy, not the gourd (not a fault). Prizes go back to the wall only once
-  nobody is within DiscGolf's 30 m for 30 s, so a crowd at the ring can empty it. **Every walk plays the same bouts in the
-  same order:** the minute count is the network clock's, which starts at 0 when a host starts. Not tested: two players betting,
-  a joiner's bet reaching the host, the rules board read with use at this site; the sounds were set by meter, not heard.
+  nobody is within DiscGolf's 30 m for 30 s, so a crowd at the ring can empty it. The bouts mix in the walk's seed (below):
+  without it every walk played the same bouts in the same order, the network clock starting at 0 with each host. Not tested:
+  two players betting, a joiner's bet reaching the host, the rules board read with use at this site; the sounds were set by
+  meter, not heard.
+- **The walk's seed** (`winterwalk\Session.cs`, 2026-12-10; the user: "update it so that all random effects are reseeded
+  whenever a host starts a new session"). What every PC works out alike from the network clock, with nothing sent, repeated
+  every walk, since that clock starts at 0 with each host: the fight club's bouts, the dinosaurs' calm walks (waypoints and
+  each one's phase), the blizzards. The host now picks a seed once the walk's packs are built (The Tree pack's link,
+  `SharedIds.cs` in PuzzleScripts: a "session seed" SyncedString and a `Generation` that counts up each time the pack is built,
+  so a second walk in one game run gets a new seed) and publishes it; joiners hear it with the puzzles' state during their
+  start-up fade (with 0 until then; `Session.Generation` counts up on any change and caches made with the old seed are
+  dropped). Drivers mix it in with `Session.Mix(salt)`. Effects one PC decides alone already used unseeded randomness (the
+  monster's and Mothra's plans, the crystal cavern's order, visual flicker); the puzzles' deals now use `BwmRandom` (seeded
+  from a GUID and the clock at each game start) instead of `UnityEngine.Random`, whose seed is the game's; the hookshot beam's
+  flicker lost its fixed seed (2026). Spatial hashes stay fixed (which bough lets go first, the spray's pulses, a track's
+  unevenness): they belong to places, not to a walk. Tested on 2026-12-10 over three game starts: three seeds, minute 0's
+  bout different each time, two dinosaurs 20 to 50 m apart at the same clock time, the count, lights-out and seek puzzles
+  dealing through `BwmRandom`. Not tested: a joiner receiving the seed (it rides the same synced values as the tower gates).
+  Tests: `Session.State`, `Seed`, `TestReseed` (host).
 - **The monster** (2026-12-07; the user: "a gigantic (~40m tall), Godzilla esque creature that roams the winter isle,
   breathing fire, lighting trees aflame, melting snow ... approach the island from the water on the far side of the
   mountain ... mostly confined to the lowlands. This monster can defeat dinosaurs and damage players similarly to other
@@ -1092,7 +1108,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     `SaveManager.WriteCurrentSaveData`) and when the walk ends, written on a worker and swapped in (`.prev` kept, read
     when the newest will not). Deleting the game's save deletes it. A changed piece of ground drops only its blocks; a
     file that names another save is refused. The weather's clock is the network clock plus `SnowClimate.WeatherOffset`,
-    so a storm resumes. `tools\snow\savefixture.py show|cut|moved|other|restore` makes the broken copies the recovery
+    so the snowpack's weather resumes (since 2026-12-10 the storms themselves are drawn again each walk from the walk's
+    seed, `Session.cs`, so a storm blowing as a walk ends does not carry over). `tools\snow\savefixture.py show|cut|moved|other|restore` makes the broken copies the recovery
     tests need (game closed); `tools\snow\persisttest.py make|check <label>|away` notes points along a walk and a ski
     line and compares them after leaving the island, a pack reload and a restart.
   - **Friends** (same file): a joiner whose host's lobby says `bcwsnow` 1 (JoinVersion) says hello on message 0xB5A1
@@ -1213,7 +1230,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
 - Custom runtime code goes in `unity\Assets\PuzzleScripts\` (assembly `WinterWalkScripts`); add a class to a
   piece with `b.AddCustomScript(piece, "ClassName")` and set its `[SerializeField]` fields with `Sdk.Set`. The
   SDK exports the folder as `WinterWalkScripts.dll` beside the packs, and the game loads it as a plugin.
-  `SnowfallFollow.cs` is the working example. A changed script needs a game restart (`game quit`, then
+  `SnowfallFollow.cs` is the working example. Deal random numbers with `BwmRandom.Range`, not `UnityEngine.Random`
+  (the game owns that one's seed). A changed script needs a game restart (`game quit`, then
   `play`), not a reload. Only the host should change shared state (the SDK's `Synced*` variables). No enum-typed
   `const` and no enum-typed default parameter in these scripts: the SDK's DLL writer cannot resolve the enum and
   silently leaves `WinterWalkScripts.dll` out of the export ("Could not write WinterWalkScripts.dll" in the build

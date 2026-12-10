@@ -83,7 +83,7 @@ public class Differ : MonoBehaviour
         for (int i = 0; i < images; i++) deck[i] = i + 1;
         for (int i = images - 1; i > 0; i--)
         {
-            int j = UnityEngine.Random.Range(0, i + 1);
+            int j = BwmRandom.Range(0, i + 1);
             int t = deck[i]; deck[i] = deck[j]; deck[j] = t;
         }
         // the places that differ
@@ -91,7 +91,7 @@ public class Differ : MonoBehaviour
         for (int i = 0; i < places; i++) { order[i] = i; differs[i] = false; marked[i] = false; }
         for (int i = places - 1; i > 0; i--)
         {
-            int j = UnityEngine.Random.Range(0, i + 1);
+            int j = BwmRandom.Range(0, i + 1);
             int t = order[i]; order[i] = order[j]; order[j] = t;
         }
         for (int i = 0; i < differ && i < places; i++) differs[order[i]] = true;
@@ -103,7 +103,7 @@ public class Differ : MonoBehaviour
             if (differs[i])
             {
                 // any other picture of the set (it may be one that stands elsewhere in the list)
-                other = 1 + UnityEngine.Random.Range(0, images - 1);
+                other = 1 + BwmRandom.Range(0, images - 1);
                 if (other >= picture) other++;
             }
             a.SetImage(i + 1, set, picture);

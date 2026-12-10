@@ -49,10 +49,11 @@ namespace WinterWalk
             float chance = Mathf.Clamp01(Slot / mean);      // each minute's chance of a blizzard beginning: Poisson arrivals, to the minute
             long now = (long)Math.Floor(time / Slot);
             float strength = 0f;
+            int salt = Session.Mix(11);      // (the walk's seed: each walk its own storms; a storm blowing when the last walk ended does not carry over)
             for (long slot = now - 12; slot <= now; slot++)      // none lasts longer than eleven minutes
             {
-                if (slot < 1 || Hash(slot, 1) >= chance) continue;
-                float began = slot * Slot, lasts = Mathf.Lerp(360f, 660f, Hash(slot, 2));
+                if (slot < 1 || Hash(slot, 1 + salt) >= chance) continue;
+                float began = slot * Slot, lasts = Mathf.Lerp(360f, 660f, Hash(slot, 2 + salt));
                 float into = (float)(time - began);
                 if (into < 0f || into > lasts) continue;
                 strength = Mathf.Max(strength, Smooth(into / 60f) * Smooth((lasts - into) / 120f));

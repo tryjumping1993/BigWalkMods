@@ -51,7 +51,7 @@ namespace WinterWalk
         internal static HookshotDriver Instance;
 
         const int Points = 20;
-        static readonly System.Random Rng = new System.Random(2026);
+        static readonly System.Random Rng = new System.Random();      // (it was seeded 2026: the same flicker every game start)
 
         // what rays may hit: everything but the layers the player and ghosts are on (as Unstuck)
         static readonly int Mask = ~((1 << 11) | (1 << 15));

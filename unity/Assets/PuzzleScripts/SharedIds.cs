@@ -10,6 +10,9 @@
 //  - "shared ids detail": one puzzle's list on request ("D1|<puzzle>|<part>/<parts>|<key>:<id>,...")
 //  - "shared ids ask": what a joiner asks the host ("need <puzzle>", "clash <id> <key>", "resend")
 //  - "unlocks": what the towers have opened, by the host's count (Winter Walk's Unlocks.cs)
+//  - "session seed": the walk's own random seed, which the host picks when it starts a walk (Winter Walk's Session.cs), so
+//    what every PC works out alike from the network clock (the fight club's bouts, the dinosaurs' walks, the blizzards)
+//    is new each walk instead of the same from the clock's zero
 // Winter Walk reaches the statics by reflection (another assembly). This runs inside the game (IL2CPP): plain C# only.
 using System.Collections.Generic;
 using BigPuzzleSDK;
@@ -22,9 +25,13 @@ public class SharedIds : MonoBehaviour
     private readonly SyncedEvent<string> ask = new SyncedEvent<string>("shared ids ask");
     // the host's mask of what the towers have unlocked (Winter Walk's Unlocks.cs): every PC goes by the host's
     private readonly SyncedString unlocks = new SyncedString("unlocks");
+    private readonly SyncedString session = new SyncedString("session seed");
 
     public static string Unlocks = "";
     public static int UnlocksVersion;
+    public static string Session = "";
+    public static int SessionVersion;
+    public static int Generation;      // one more each time the pack is built (each walk): the walk's seed is picked again
     public static string Summary = "";
     public static int SummaryVersion;
     public static readonly Queue<string> Details = new Queue<string>();     // joiner: every detail as it arrives
@@ -34,6 +41,9 @@ public class SharedIds : MonoBehaviour
     void Awake()
     {
         live = this;
+        Generation++;
+        Session = ""; SessionVersion++;
+        session.Changed += OnSession;
         summary.Changed += OnSummary;
         detail.Changed += OnDetail;
         ask.FiredFromClient += OnAsk;
@@ -49,6 +59,15 @@ public class SharedIds : MonoBehaviour
     }
 
     void OnUnlocks(string text) { Unlocks = text ?? ""; UnlocksVersion++; }
+    void OnSession(string text) { Session = text ?? ""; SessionVersion++; }
+
+    public static void PublishSession(string text)
+    {
+        if (live == null || !PuzzleSDK.IsHost) return;
+        live.session.Set(text);
+        Session = text;
+        SessionVersion++;
+    }
 
     public static void PublishUnlocks(string text)
     {

@@ -35,7 +35,7 @@ public class LightsOut : MonoBehaviour
         do
         {
             for (int i = 0; i < count; i++) lit[i] = true;
-            for (int i = 0; i < count; i++) if (UnityEngine.Random.Range(0, 2) == 1) Flip(i);
+            for (int i = 0; i < count; i++) if (BwmRandom.Range(0, 2) == 1) Flip(i);
             tries++;
         } while (Lit() > count - 3 && tries < 50);      // at least three lamps dark to begin with
         running = true;

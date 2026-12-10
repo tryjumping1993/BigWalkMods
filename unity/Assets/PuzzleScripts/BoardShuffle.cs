@@ -97,7 +97,7 @@ public class BoardShuffle : MonoBehaviour
             var places = new List<int>(board.keys);
             for (int j = places.Count - 1; j > 0; j--)
             {
-                int r = UnityEngine.Random.Range(0, j + 1);
+                int r = BwmRandom.Range(0, j + 1);
                 int tmp = places[j]; places[j] = places[r]; places[r] = tmp;
             }
             if (!first) text.Append(';');

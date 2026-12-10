@@ -77,8 +77,8 @@ public class Echo : MonoBehaviour
         int before = -1;
         for (int i = 0; i < length; i++)
         {
-            int pick = UnityEngine.Random.Range(0, count);
-            if (count > 1 && pick == before) pick = (pick + 1 + UnityEngine.Random.Range(0, count - 1)) % count;
+            int pick = BwmRandom.Range(0, count);
+            if (count > 1 && pick == before) pick = (pick + 1 + BwmRandom.Range(0, count - 1)) % count;
             sequence[i] = pick;
             before = pick;
         }

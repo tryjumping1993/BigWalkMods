@@ -61,6 +61,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<StartFade>();
             ClassInjector.RegisterTypeInIl2Cpp<SharedIds>();
             ClassInjector.RegisterTypeInIl2Cpp<Unlocks>();
+            ClassInjector.RegisterTypeInIl2Cpp<Session>();
             ClassInjector.RegisterTypeInIl2Cpp<PropHunt>();
             ClassInjector.RegisterTypeInIl2Cpp<SkyDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<Dresser>();
@@ -136,6 +137,7 @@ namespace WinterWalk
             go.AddComponent<BoardReader>();   // a puzzle's name plate shows its rules to whoever looks at it and presses use
             go.AddComponent<Telescopes>();    // the puzzles' telescopes look wherever their user looks
             go.AddComponent<SharedIds>();
+            go.AddComponent<Session>();      // the walk's own random seed, picked by the host as each walk starts
             go.AddComponent<PropHunt>();     // prop hunt in the summit's warehouse
             go.AddComponent<Unlocks>();      // what the towers have unlocked: planes, lifts, gear, mantrips, trains, jetpacks     // every puzzle part's network id checked against the host's
             go.AddComponent<StartFade>();     // the screen held dark at a walk's start until it is set up

@@ -43,7 +43,7 @@ public class Guess : MonoBehaviour
         for (int i = 0; i < images; i++) deck[i] = i + 1;
         for (int i = images - 1; i > 0; i--)
         {
-            int j = UnityEngine.Random.Range(0, i + 1);
+            int j = BwmRandom.Range(0, i + 1);
             int t = deck[i]; deck[i] = deck[j]; deck[j] = t;
         }
         answer = new int[slots];
