@@ -434,7 +434,7 @@ namespace WinterWalk
             if (rooms.Count == 0 && Time.unscaledTime >= nextRoomLook)
             {
                 nextRoomLook = Time.unscaledTime + 5f;
-                foreach (string roomName in new[] { "Indoors Pizzeria", "Indoors Crystal Cavern", "Indoors Crystal Passage", "Indoors Crystal Descent" })
+                foreach (string roomName in new[] { "Indoors Pizzeria", "Indoors Crystal Cavern", "Indoors Crystal Passage", "Indoors Crystal Descent", "Indoors Warehouse" })
                 {
                     GameObject room = GameObject.Find(roomName);
                     if (room != null) rooms.Add(room.transform);

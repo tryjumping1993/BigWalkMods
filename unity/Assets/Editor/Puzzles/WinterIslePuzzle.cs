@@ -74,6 +74,12 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // level ground reaches round it (its pad is 37 x 32 m)
     public static Vector2 SummitShotSpot => Summit + new Vector2(Mathf.Cos(85f * Mathf.Deg2Rad), Mathf.Sin(85f * Mathf.Deg2Rad)) * 40f;
     public const float SummitShotReach = 26f;
+    // The prop hunt warehouse's place (PropHuntPuzzle; the user, 2026-12-09: "expand the top of the mountain" for "a large
+    // warehouse at the summit"): a third lobe of the summit's plateau, 72 m out at 300 degrees (south-south-east of the
+    // summit, clear of the ski face, the gondola's top, Summit Shot, the airstrip's deck and the pizzeria's terrace), at the
+    // summit's level, reaching 30 m round its middle (the warehouse is 44 x 30 m)
+    public static Vector2 PropHuntSpot => Summit + new Vector2(Mathf.Cos(300f * Mathf.Deg2Rad), Mathf.Sin(300f * Mathf.Deg2Rad)) * 72f;
+    public const float PropHuntReach = 30f;
     public const float SummitLiftReach = 27f;      // the summit lift's top station, from the summit
     // The gondola: from a station just west of the plaza straight up to the summit's eastern edge
     static Vector2 GondolaDir => (Summit - Plaza).normalized;
@@ -354,7 +360,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         float crestDrop = 26f * (alongCrest / 90f) * (alongCrest / 90f) + 9f * Mathf.Abs(Mathf.Sin(alongCrest * 0.07f + 1.1f)) * Smooth(Mathf.Abs(alongCrest) / 30f);
         // (the top is also the summit's plateau: its disc and Summit Shot's lobe, so the plateau is the mountain's own top and
         // not ground raised onto a cone: 2026-11-29)
-        float dTop = Mathf.Min(dqc.magnitude - SummitFlat, Mathf.Min((q - Peak).magnitude - SummitRadius, (q - SummitShotSpot).magnitude - SummitShotReach));
+        float dTop = Mathf.Min(dqc.magnitude - SummitFlat, Mathf.Min((q - Peak).magnitude - SummitRadius, Mathf.Min((q - SummitShotSpot).magnitude - SummitShotReach, (q - PropHuntSpot).magnitude - PropHuntReach)));
         float d = Mathf.Max(0f, dTop), radius = MountainRadius(p);
         float t = Mathf.Clamp01(1f - d / radius);
         float h = (PeakHeight - crestDrop) * Mathf.Pow(t, 1.45f);
@@ -1639,6 +1645,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         if (!rail) Debug.LogWarning("[BWM] Winter Isle: no railway (unity/Land/WinterIsle.rail: run tools\\railroute.py)");
         var sites = new List<Vector2>();
         var flats = new List<(Vector2 at, float radius, float blend)> { (Plaza, PlazaRadius, 16f), (Summit, SummitRadius, 14f), (GondolaBottom, 10f, 9f) };
+        flats.Add((PropHuntSpot, PropHuntReach, 14f));      // the warehouse's lobe (PropHuntPuzzle is a scenery pack, which the island does not level as a site), at the summit's level
         var flatPad = new Dictionary<int, float>();      // flat -> the top of its puzzle's pad over the flat's level (PuzzleBuilder.PadTops)
         // the mine's portals: where each tunnel's line meets the mountainside, with a level apron outside
         {
@@ -1719,7 +1726,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         var level = new float[flats.Count];
         for (int f = 0; f < flats.Count; f++) level[f] = Mathf.Round(height[Cell_(flats[f].at)] * 2f) / 2f;
         // a flat whose middle is on the summit's (Summit Shot, the pizzeria, disc golf, the Lookouts' post) is the summit's level
-        for (int f = 2; f < flats.Count; f++) if ((flats[f].at - Summit).magnitude < SummitRadius) level[f] = level[1];
+        for (int f = 2; f < flats.Count; f++) if ((flats[f].at - Summit).magnitude < SummitRadius || (flats[f].at - PropHuntSpot).magnitude < PropHuntReach) level[f] = level[1];      // (and the warehouse's lobe)
         for (int k = 0; k < count; k++)
         {
             if (!(height[k] > 0f)) continue;
@@ -2236,6 +2243,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         var structures = new List<(Vector2 at, float radius)>();      // cabins and the like: the dressing keeps off them
         // the gondola's stations, the summit, and a corridor under the cable, kept clear of trees and rocks
         structures.Add((Summit, SummitRadius + 1f));
+        structures.Add((PropHuntSpot, PropHuntReach + 1f));      // (no trees or rocks in the warehouse)
         structures.Add((GondolaBottom, 14f));
         // Radio Silence's posts in and beside the gorge: kept clear of trees, rocks and scatter but never levelled (its
         // spec forbids levelling the gorge, so they are not ExtraSites)

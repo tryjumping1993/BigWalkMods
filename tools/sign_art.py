@@ -31,7 +31,10 @@ SIGNS = {
     "FightClub": (1400, 400, RED, "DINO FIGHT CLUB"),
     "BetRed": (1024, 330, RED, "RED HORN"),
     "BetBlue": (1024, 330, BLUE, "BLUE PLATES"),
-    "Crossbows": (1024, 300, GREEN, "LIGHT GUNS"),      # (the board's file keeps its name: the rack was crossbows until 2026-12-08)
+    "Crossbows": (1024, 300, GREEN, "LIGHT GUNS"),
+    # the summit's warehouse (PropHuntPuzzle, 2026-12-09)
+    "PropHunt": (1400, 400, RED, "PROP HUNT"),
+    "Seeker": (1024, 330, BLUE, "SEEKER"),      # (the board's file keeps its name: the rack was crossbows until 2026-12-08)
 }
 BOLD = ["segoeuib.ttf", "arialbd.ttf", "verdanab.ttf"]
 

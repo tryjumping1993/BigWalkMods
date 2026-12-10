@@ -1796,6 +1796,34 @@ These replace what the older notes above say of the same things.
   the jetpacks' present empty locked, a jetpack in it unlocked (`shots\lock-jet-*.png`). Not tested: real gourds filling a
   tower to the unlock, a joiner reading the host's mask.
 
+- **Prop hunt** (`unity\Assets\Editor\Puzzles\PropHuntPuzzle.cs`, a scenery pack; `winterwalk\PropHunt.cs`;
+  `unity\Assets\PuzzleScripts\PropHuntControl.cs`; the user, 2026-12-09: "one player signs up as the seeker (and is blinded
+  for 60s) while the other players assume the appearance of common warehouse objects ... in a large warehouse at the
+  summit. The hunter gets n + 1 tries to guess, where n is the number of players. If he fails, hiders win"; they chose
+  hiders who move as their object and line up when still, a disguise copied from the object looked at, no clock). **The
+  summit's third lobe** (`WinterIslePuzzle.PropHuntSpot`, 72 m from the summit at 300 degrees, `PropHuntReach` 30 m) is in
+  the mountain's top function and is one of the island's own flats at the summit's level (600.5 m): **the island levels
+  no scenery pack's site** (`Cli` leaves `PuzzleType` 2 out of `OtherSites`), so the first build stood the warehouse 50 m
+  down the cliff. The warehouse: 44 x 30 m, 11 m to the eaves, its doorway facing the summit, five aisles of racking,
+  an office, packing tables, 226 decoys in 12 kinds ("Hunt Prop <Kind> <n>", box colliders; models under the switched-off
+  "Hunt Kinds"), the seeker's booth inside to the right of the doorway with its board "SEEKER", the plate players press use
+  on ("Seeker Plate", an empty whose scale is its box) and nine lamps ("Hunt Lamp k On/Off"); "Indoors Warehouse" stops
+  the snowfall and is the round's "inside". Vertex colours are written `.linear` (cardboard came out grey). **The round**
+  (the host decides; "P1|phase|t0|seeker|tries|total|players|found|disguises|winner" through PropHuntControl, checked by
+  OrdersCheck): use on the plate inside the warehouse signs up (every other player inside then hides; tries = players + 1,
+  the seeker counted); hiding `HideSeconds` 60: the seeker's own PC holds its screen dark and keeps its player in the
+  booth; a hider presses use on a warehouse thing within `DisguiseReach` 2.5 m and every PC hides their model (renderers
+  under their PlayerCharacter, kept off) and draws a copy of that kind at their feet, turning the way they walk and bobbing,
+  snapping square to the room after `SnapAfter` 0.6 s still; seeking: the seeker's use within `GuessReach` 8 m tests the
+  disguises' boxes, then decoys' colliders (a wall in the way: nothing): a hider found, or a try gone; all found: the seeker
+  wins; no tries: the hiders win; the plate again: the seeker gives up; a hider leaving the warehouse is out, the seeker
+  leaving ends it for the hiders; over for `OverSeconds` 15 (lamps all lit for the seeker, dark for the hiders). Tests
+  (host alone): `TestSolo`, `TestSeek`, `TestDummyKind` k with `TestDummyX`/`Z` (a dummy hider in the room's frame),
+  `TestHider` k (a round with a dummy seeker, this PC's player hiding as kind k), `TestGuess`, `TestReset`, `State`, `Last`.
+  Tested alone on 2026-12-09: sign-up, the dark screen and booth, a dummy hider tagged (the seeker won), three misses (the
+  hiders won), this PC's player dressed as a crate and walking (`shots\ph-hider*.png`, `wh-*.png`). Not tested: a real
+  second player (their disguise on another PC, voices), the lamps seen lit, sitting through a full 60 s.
+
 ## Known open problems
 
 - **Snow in two station mouths** (seams L6, 2026-11-29): at -1454, -841 and -850, -925 the ground stands 0.2 to 0.4 m
