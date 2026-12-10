@@ -248,7 +248,7 @@ public sealed partial class DinosaursPuzzle
             piece.Transform.localPosition = Vector3.zero;
         }
         {
-            // the fire's sounds (toolsiresound.py), each on a source Winter Walk copies and plays (FireSound.cs, which sets
+            // the fire's sounds (tools\firesound.py), each on a source Winter Walk copies and plays (FireSound.cs, which sets
             // the copies' distances itself: the SDK's checks fail a pack's sound that carries over 500 m)
             void Sound(string name, string file, bool loop, float min, float max, int priority)
             {

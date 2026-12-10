@@ -27,10 +27,11 @@ SIGNS = {
     "ToWinterIsle": (1024, 400, RED, "THE WINTER ISLE"),
     "SkiStand": (1024, 300, RED, "SKIS AND SNOWBOARDS"),
     "DiscGolf": (1024, 480, GREEN, "SUMMIT DISC GOLF"),
-    # the mine hall's fight club (DinosaursPuzzle.FightClub, release S)
+    # the mine hall's fight club (FightClubPuzzle; the Dinosaurs pack's until 2026-12-10)
     "FightClub": (1400, 400, RED, "DINO FIGHT CLUB"),
     "BetRed": (1024, 330, RED, "RED HORN"),
     "BetBlue": (1024, 330, BLUE, "BLUE PLATES"),
+    "FightPrizes": (1024, 330, RED, "PRIZES"),
     "Crossbows": (1024, 300, GREEN, "LIGHT GUNS"),
     # the summit's warehouse (PropHuntPuzzle, 2026-12-09)
     "PropHunt": (1400, 400, RED, "PROP HUNT"),

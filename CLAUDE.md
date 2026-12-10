@@ -903,23 +903,39 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   of reach. Calm walks come from the network clock (nothing sent); chases are the host's orders. Tests: `DinoDriver.TestNoise`
   (noise a second), `Peaceful`, `State`, `Last`, `LastReport`, `ChaseSpeed`. Sitting is not
   counted as out of reach: the game reports a teleported test player as sitting.
-- **The Dino Fight Club** (release S; the user, 2026-11-29: "at the large area of the mine, add a 'dinosaur fight club'
-  where players can bet on which dinosaur will win in combat. If a player guesses correctly, they are rewarded with an
-  item. The fights happen every 60s regardless of player interaction"). Built by the Dinosaurs pack
-  (`DinosaursPuzzle.FightClub`) in the mine's hall, on the bearing from the hall's middle furthest from where the line
-  comes in (read from `WinterIsle.mineline`: **build WinterIsle before Dinosaurs**): a fenced ring of sand 5.5 m across
-  at 19.5 m from the middle, Red Horn (three-horned, red cloth and scarf) and Blue Plates (plated, blue) in their
-  corners, a red and a blue pad 28 degrees either side with painted boards (`tools\sign_art.py`: FightClub, BetRed,
-  BetBlue; `IsleKit.PaintedWords(..., indoor: true)`), lamps, and a cabinet of eight golden dinosaur trophies ("Fight
-  Trophy n", custom items). `winterwalk\FightClub.cs` runs every minute from the network clock, the same on every PC
-  with nothing sent: bets open 0-40 s (green lamps), three charges from 42 s, the loser knocked over at 50 s and up at 58,
-  the winner's lamp lit from 50 s; who wins is a hash of the minute's number (`FightClub.Winner`). The host counts who
-  stands on each pad (`PadReach` 2.3 m) as betting closes and at 52 s sends a trophy from the cabinet to the winner's pad
-  for each of them (`PuzzleItem.SendTo`); DiscGolf's rest-return takes trophies left lying back to the cabinet. Tests:
-  `FightClub.Shift` (seconds added to the clock), `State`, `Last`, `Trophies`; `tools\record\fightclub.py [lose]`
-  (stands the test player on the coming minute's winner's pad, or the loser's, moves the clock, shoots the fight into
-  `shots\fight-*.png`). Tested alone on 2026-11-29: a bet on the winner got a trophy on its pad, a bet on the loser
-  none; the charges, the knock-down and the lamps look right (`shots\fight-sheet.jpg`). Not tested: two players betting.
+- **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
+  actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
+  other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if
+  a player wins three times in a row, they get a gourd!"; it is an easter egg, kept out of the trailer). **A puzzle pack of its
+  own** (`FightClubPuzzle.cs`, `Underground`, `FixedHeight` the hall's floor; it was part of the Dinosaurs pack until then), so
+  that it holds a gourd: one more summit plinth (the summit shows 11 on the test save), which moves the hookshot's half-summit
+  and the jetpacks' every-tower gates by one. In the mine's hall on the bearing furthest from where the line comes in (read
+  from `WinterIsle.mineline`: **build WinterIsle before FightClub**); the root is the arena's middle (19.8 m from the hall's),
+  turned so local +z looks at the hall's middle and +x runs from Red's end to Blue's. An oval ring 24 x 9.6 m (it was 11 m
+  round), Red Horn (three-horned) and Blue Plates (plated, spiked tail) at 1.2 times their old size; a bet post beyond each end
+  (a podium with a big button, the name board, four pips, a gold lamp, a prize tray); the scoreboard behind the ring (life bars
+  and numbers, each fighter's form as one to five pips, twelve clock lamps for the betting time, three gold streak lamps, the
+  green and red lamps); the prize wall (13 of the game's tools, "Fight Club Gear n", and six golden "Fight Trophy n"); the start
+  corner with the gourd's vice and the rules board (`howto.json`, read on use: no words in the world). The build fails if
+  anything comes within 14.2 m of the hall's middle below 3.2 m (the mantrips' ring is at 12 m) or through the hall's wall.
+  `winterwalk\FightClub.cs` runs a fight every minute of the network clock, the same on every PC with nothing sent: the whole
+  bout is made from the minute's number (`Make`: forms, the winner weighted by them, then exchanges of a circling for position
+  and one attack each: Red charges, gores or locks horns and shoves; Blue swipes its tail side-on, spins its tail round or
+  butts; each hits, is blocked or dodged, a hit throws the other back (against the fence too) or now and then knocks it down;
+  the winner's last blow knocks the loser out by about 52 s). Bets 0-30 s, the bell, the walk out 30-32, the fight, the
+  victory and three bells, at 55.5 s the loser gets up and both walk home by 60. Each fighter's pose is segments (position,
+  yaw, a kind of move with its own head, tail, leg, roll and rear) blended over 0.18 s; life bars over them turned to the
+  camera, a number jumps off every hit (seven-segment digits from the pack, copied), sparks and sand fly, sounds
+  (`tools\fightsound.py`: bell, thud, clash, whoosh, bellow, snort, chime, fanfare; levels `FightClub.BellLevel` etc.).
+  **Betting:** use on a button while bets are open (the camera's ray against "Fight Bet Red/Blue" within `BetReach` 3.2 m;
+  the other button changes the bet); the PC tells the host through the pack's `FightClubControl` ("bet <netId> <minute>
+  <side>"), the host publishes "C1|minute|red|blue|streaks|awards|won" (OrdersCheck reads it back), every PC lights the pips,
+  its own player's ring and streak lamps. At 54 s every backer of the winner gets a tool (or a trophy if none is left) sent to
+  their feet (within `NearPrize` 45 m, else the post's tray) with a chime; three right in a row (a wrong bet ends a streak,
+  sitting out does not) wins the puzzle with a fanfare (the gourd's vice opens; `FightClubControl.Award`, the first time in a
+  save) and later streaks a golden trophy. Streaks last for the walk. Tests: `FightClub.Shift`, `TestBet` 0/1, `TestStreak` n,
+  `TestPrize` 0/1/2 (host), `Upcoming`, `State`, `Last`, `Prizes`, `TestMeter`/`Meter`; `tools\record\fightclub.py bet [lose] |
+  gourd | film` (presses the real button, moves the clock to the prize; films a minute at 24 fps of game time with sheets).
 - **The monster** (2026-12-07; the user: "a gigantic (~40m tall), Godzilla esque creature that roams the winter isle,
   breathing fire, lighting trees aflame, melting snow ... approach the island from the water on the far side of the
   mountain ... mostly confined to the lowlands. This monster can defeat dinosaurs and damage players similarly to other
@@ -1787,7 +1803,7 @@ These replace what the older notes above say of the same things.
   bridge stays open). Mine tower complete: the mantrips run (until then they stand where they were built; from 2026-11-24
   they ran whatever the towers held). Train tower complete: trains. The summit's shown plinths half full: the hookshot.
   Every shown plinth of every tower full: jetpacks. A tower is complete when every plinth of it shown in this walk holds a
-  gourd (`Towers.Filled`; the summit shows what is left after the other four's twenty: 10 on the test save). Every PC
+  gourd (`Towers.Filled`; the summit shows what is left after the other four's twenty: 11 on the test save since the Fight Club became a puzzle on 2026-12-10, 10 before). Every PC
   counts once a second; the host publishes the mask ("U1|mask|counts") through The Tree pack's SharedIds link ("unlocks")
   and every PC goes by the host's once heard. Locked gear (items "Skis n", "Snowboard n", "Jetpack n", "Hookshot n") has
   its renderers and colliders off and its body kinematic on every PC; SkiDriver, JetpackDriver (firing) and HookshotDriver
