@@ -168,7 +168,7 @@ namespace WinterWalk
                     nextLook = now + 5f;
                     if (!Find()) return;
                 }
-                double clock = Mirror.NetworkTime.time + Shift;
+                double clock = Mirror.NetworkTime.time + Shift + DinoDriver.ClockOffset;      // (the film clock: DinoDriver.TestClockRate)
                 long minute = (long)Math.Floor(clock / Minute);
                 float p = (float)(clock - minute * (double)Minute), t = (float)(clock % 1000.0);
                 int winner = Winner(minute);

@@ -584,8 +584,9 @@ namespace WinterWalk
 
         float nextState;
 
-        // For filming (tools\record\monster.py): the dinosaurs' and the monster's clock runs at this share of real time while
-        // it is not 1 (the host alone: a slowed clock is behind the network's for the rest of the session).
+        // For filming (tools\record\monster.py, tools\trailer\cut.py): the dinosaurs', the monsters', the trains', the
+        // gondola's and lift's, the mantrips' and the fight club's clock runs at this share of real time while it is not 1
+        // (the host alone: a slowed clock is behind the network's for the rest of the session).
         public static float TestClockRate = 1f;
         internal static double ClockOffset;
         static double clockLast;

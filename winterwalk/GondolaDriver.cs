@@ -228,7 +228,7 @@ namespace WinterWalk
                     }
                     return;
                 }
-                double now = Mirror.NetworkTime.time;
+                double now = Mirror.NetworkTime.time + DinoDriver.ClockOffset;      // (the film clock: DinoDriver.TestClockRate)
                 for (int i = 0; i < cabins.Count; i++)
                 {
                     if (cabins[i] == null) { lineRoot = null; return; }

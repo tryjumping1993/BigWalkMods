@@ -528,7 +528,7 @@ namespace WinterWalk
                     if (!Find()) return;
                 }
                 BindRail();
-                double now = Mirror.NetworkTime.time;
+                double now = Mirror.NetworkTime.time + DinoDriver.ClockOffset;      // (the film clock: DinoDriver.TestClockRate)
                 bool host = IsHost;
                 if (Time.unscaledTime >= nextOpenCheck) { nextOpenCheck = Time.unscaledTime + 0.25f; Open = ForceOpen || Unlocks.Trains; }
                 if (host)

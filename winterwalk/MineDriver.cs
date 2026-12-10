@@ -612,7 +612,7 @@ namespace WinterWalk
                 }
                 // The mantrips run once the mine tower is complete, and stand where they are until then (the user,
                 // 2026-12-09: no traversal until its tower is unlocked; from 2026-11-24 they had run whatever the towers held)
-                double now = Clock(Mirror.NetworkTime.time);
+                double now = Clock(Mirror.NetworkTime.time + DinoDriver.ClockOffset);      // (the film clock: DinoDriver.TestClockRate)
                 bool place = Open || !placedOnce;
                 placedOnce = true;
                 parked = false;
