@@ -25,6 +25,7 @@ namespace WinterWalk
 
         // The SDK's line once it has built the puzzles (a host's, or a joiner's from the host's list), from BepInEx's log
         static volatile bool built;
+        internal static volatile int Builds;      // how many times the SDK has built the puzzles this game start (SharedIds rescans after each)
         sealed class Listener : ILogListener
         {
             public LogLevel LogLevelFilter => LogLevel.Info | LogLevel.Message | LogLevel.Warning;
@@ -35,7 +36,7 @@ namespace WinterWalk
                     if (e.Source == null || e.Source.SourceName != "Big Puzzle SDK" || e.Data == null) return;
                     string s = e.Data.ToString();
                     if (!s.StartsWith("[Puzzle] ", StringComparison.Ordinal)) return;
-                    if (s.Contains(" puzzle(s) loaded") || s.Contains(" of the host's ") || s.StartsWith("[Puzzle] No .puzzlepack", StringComparison.Ordinal)) built = true;
+                    if (s.Contains(" puzzle(s) loaded") || s.Contains(" of the host's ") || s.StartsWith("[Puzzle] No .puzzlepack", StringComparison.Ordinal)) { built = true; Builds++; }
                 }
                 catch (Exception) { }
             }

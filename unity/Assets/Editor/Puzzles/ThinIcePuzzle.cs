@@ -161,7 +161,9 @@ public sealed class ThinIcePuzzle : PuzzleDef
         putOut.Transform.rotation = b.Root.transform.rotation * Quaternion.Euler(0f, -90f, 0f);      // facing west, away from the pond
         Component watch = b.AddCustomScript(b.Empty("Blind Watch", 0f, 0f, 0f, false), "BlindWatch");
         Sdk.Set(watch, "boxMin", new Vector3(-6.5f, 0.5f, -2.5f));      // the basin x -6.5..6.5, z -2.5..10.5 and the jetty to z 12.9,
-        Sdk.Set(watch, "boxMax", new Vector3(6.5f, 31f, 12.9f));        // from 0.5 m (someone in a pit rides at about 0.8) up
+        Sdk.Set(watch, "boxMax", new Vector3(6.5f, 3.1f + 1.4f, 12.9f));      // from 0.5 m (someone in a pit rides at about 0.8) to just over a
+                                                                              // player standing on the jetty (3.1 + 0.75); until 2026-12-09 it ran
+                                                                              // to 31 m and put out anyone flying over the pond
         Sdk.Set(watch, "putOut", putOut.Transform);
         Sdk.Add(watch, "gates", gate.Transform);
         Sdk.Set(watch, "gateSkip", 1.2f);
@@ -169,6 +171,24 @@ public sealed class ThinIcePuzzle : PuzzleDef
         Sdk.Set(watch, "interval", 0.25f);
         Sdk.Set(watch, "dropHeld", true);
         Sdk.Set(watch, "onlyWhileRunning", false);
+
+        // ---- a fall into a hole puts the crosser back on the entry landing, facing the ice (the user, 2026-12-09) ----
+        Piece landing = b.Empty("Landing Return", -4.4f, -3.9f, Deck + 0.1f, false);
+        landing.Transform.rotation = b.Root.transform.rotation;      // facing north, at the turnstile
+        foreach (Vector2Int h in Holes)
+        {
+            Component pit = b.AddCustomScript(b.Empty("Hole Watch " + h.x + "-" + h.y, 0f, 0f, 0f, false), "BlindWatch");
+            float cx = CellX(h.x), cz = CellZ(h.y);
+            Sdk.Set(pit, "boxMin", new Vector3(cx - 1.1f, 0.2f, cz - 1.1f));      // a player in the pit rides at about 0.8
+            Sdk.Set(pit, "boxMax", new Vector3(cx + 1.1f, Bed - 0.1f, cz + 1.1f));     // (on the floes, at 2.35)
+            Sdk.Set(pit, "putOut", landing.Transform);
+            Sdk.Set(pit, "gateSkip", 0f);
+            Sdk.Set(pit, "cooldown", 2f);
+            Sdk.Set(pit, "interval", 0.25f);
+            Sdk.Set(pit, "dropHeld", false);
+            Sdk.Set(pit, "requireSighted", false);
+            Sdk.Set(pit, "onlyWhileRunning", false);
+        }
 
         // ---- decoration ----
         Kit.LightRing(b, "Site Lights", 0f, 1.5f, 36f, 32f, 2.6f, true, 211);

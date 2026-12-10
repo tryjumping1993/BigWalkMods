@@ -309,6 +309,7 @@ namespace WinterWalk
                 t.Cars[c].position = (back + front) * 0.5f;
                 if (heading.sqrMagnitude > 1e-6f) t.Cars[c].rotation = Quaternion.LookRotation(reversed ? -heading.normalized : heading.normalized, Vector3.up);
             }
+            PhysicsSync.Moved();      // (the coaches' radios and throttles where they are drawn)
         }
 
         // ---- the host's decisions ----

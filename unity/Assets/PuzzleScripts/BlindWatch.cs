@@ -40,6 +40,9 @@ public class BlindWatch : MonoBehaviour
     // Only guard while this puzzle is running (false: always, the usual choice: nobody sighted may arrange things
     // while the puzzle is off either).
     [SerializeField] private bool onlyWhileRunning = false;
+    // Put out only players without a blindfold (the guard); false: everyone in the box (Thin Ice's holes: a fall puts the
+    // crosser back on the landing).
+    [SerializeField] private bool requireSighted = true;
 
     private readonly Dictionary<string, float> lastPut = new Dictionary<string, float>();
     private readonly HashSet<string> hatsSeen = new HashSet<string>();
@@ -69,14 +72,14 @@ public class BlindWatch : MonoBehaviour
             if (local.x < boxMin.x || local.x > boxMax.x || local.y < boxMin.y || local.y > boxMax.y || local.z < boxMin.z || local.z > boxMax.z) continue;
             string hat = p.hat;
             if (hat != null && hatsSeen.Add(hat)) Debug.Log("[BlindWatch] " + name + ": hat=" + hat);
-            if (Has(hat)) continue;
+            if (requireSighted && Has(hat)) continue;
             if (NearGate(world)) continue;
             string id = p.id ?? "";
             if (lastPut.TryGetValue(id, out float last) && now - last < cooldown) continue;
             if (dropHeld)
             {
                 string held = p.held;
-                if (held != null && !Has(held)) p.DropItem();
+                if (held != null && !Has(held) && requireSighted) p.DropItem();
             }
             p.Teleport(putOut.position, putOut.rotation);
             lastPut[id] = now;

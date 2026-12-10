@@ -73,12 +73,32 @@ namespace WinterWalk
             try
             {
                 string game = UnityEngine.Application.version;
+                // The SDK counts three of the game's five kinds of ticketed object; seats' poses and moving platforms carry ids
+                // too (two of our radios clashed with them, Radios.GameTickets), so the dump (tools	ickets.ps1, which makes
+                // the shipped list) takes them as well. The numbering itself goes by the shipped list alone, the same on
+                // every PC.
+                var extra = new HashSet<ushort>();
+                if (__result != null)
+                    foreach (Il2CppSystem.Type type in new[] { Il2CppInterop.Runtime.Il2CppType.Of<PlayerPose>(), Il2CppInterop.Runtime.Il2CppType.Of<StickyPlatform>() })
+                        foreach (UnityEngine.Object o in UnityEngine.Resources.FindObjectsOfTypeAll(type))
+                        {
+                            try
+                            {
+                                UnityEngine.Component c = o.TryCast<UnityEngine.Component>();
+                                if (c == null) continue;
+                                string root = c.transform.root.name;
+                                if (root == "PuzzleLoadHolder" || root == "Radio Copies") continue;
+                                var ticketed = o.TryCast<LobbyNetworking.ITicketed>();
+                                if (ticketed != null && !__result.Contains(ticketed.ticket)) extra.Add(ticketed.ticket);
+                            }
+                            catch (Exception) { }
+                        }
                 // (Steam starts the game, so no environment variable reaches it: a file beside the plugin asks instead)
                 string ask = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "tickets-dump.txt");
                 string dump = System.IO.File.Exists(ask) ? System.IO.File.ReadAllText(ask).Trim() : null;
                 if (!string.IsNullOrEmpty(dump) && __result != null)
                 {
-                    var ids = new List<ushort>(__result); ids.Sort();
+                    var ids = new List<ushort>(__result); ids.AddRange(extra); ids.Sort();
                     var lines = new List<string> { "game " + game };
                     foreach (ushort id in ids) lines.Add(id.ToString());
                     System.IO.File.WriteAllLines(dump, lines);
@@ -93,6 +113,9 @@ namespace WinterWalk
                 }
                 int here = __result.Count, strange = 0;
                 foreach (ushort id in __result) if (!shipped.Contains(id)) strange++;
+                int extraMissing = 0;
+                foreach (ushort id in extra) if (!shipped.Contains(id)) extraMissing++;
+                if (extraMissing > 0) Plugin.L.LogWarning("Winter Walk: " + extraMissing + " of the game's seat and platform ids here are not in WinterIsle.tickets (made before it counted them: run tools\tickets.ps1); SharedIds catches a clash with one");
                 __result = new HashSet<ushort>(shipped);
                 Tickets = "the SDK passes over the list's " + shipped.Count + " ids (this PC has " + here + " loaded, " + strange + " of them not in the list)";
                 if (strange > 0) Plugin.L.LogWarning("Winter Walk: " + Tickets + ": the list is incomplete, and a puzzle part numbered with one of those will not sync on this PC");

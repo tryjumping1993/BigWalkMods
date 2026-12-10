@@ -835,7 +835,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   reports the pose ten times a second through the pack's `PlaneControl` script (`unity\Assets\PuzzleScripts\`, a
   `SyncedEvent` to the host, at most 30 a second a player); the host publishes every plane's pose as one `SyncedString`
   and flies the planes nobody flies (one left in the air comes down; one away from its stand with nobody within 30 m
-  for 30 s goes back). Other PCs move their copy towards the last pose heard, carried on at its speed. A moving plane
+  for 15 min goes back). Other PCs move their copy towards the last pose heard, carried on at its speed. A moving plane
   has no collider (one moved every frame shoves players); rays from its nose and wingtips stop it on what it would
   hit; a plane in the sea floats. Planes' seats are left out of the puzzle sleeper (it caches where each part was).
   Tests: `PlaneDriver.ForceOpen`, `TestBoard` / `TestBack` (sit in the nearest plane), `TestThrottle`, `TestYaw` (a
@@ -1717,6 +1717,67 @@ These replace what the older notes above say of the same things.
   before three "there is already and contact modification for binoculars" warnings, so likely someone using binoculars),
   two "SNAPSHOT: jump pressed but no jump" (20:21, 20:23), six "did not find matching peg tile data for group: NoPropGroup".
   None reproduces in the test sessions since. **Copy a walk's log out of `WinterWalk-logs` the same night** if you want to read it later (forty are kept now, not twelve).
+
+## From the players' walk of 2026-12-09 (this PC a joiner): fixed, tested alone, NOT yet played by a group
+
+These replace what the older notes above say of the same things.
+- **Shared network ids are checked, not assumed** (`winterwalk\SharedIds.cs`, the link `unity\Assets\PuzzleScripts\SharedIds.cs`
+  on The Tree pack; the user: "generalize the shared state system so that bugs like this do not happen as a rule", after
+  Light the Tree's lamps lit for the host alone). After each build every PC lists every ticketed component (PeckSwitch,
+  TrackedPeckState, PlayerPose, StickyPlatform, PropHome) under each puzzle's root (not the radios, which Radios puts right
+  itself), named by path (with an ordinal among same-named siblings), kind and ordinal; the host publishes a count and a
+  hash by puzzle; a joiner whose hash differs asks for that puzzle's list, moves its parts to the host's ids (re-registered
+  in the TicketOffice) and asks the host to send the puzzles' state again (`JoinFlood.AskResend`); a puzzle with parts on
+  one PC only is settled after one exchange. A game object arriving with an id one of ours holds (a Harmony prefix on
+  `TicketOffice.AddTicket`), or already sharing one at the scan, keeps it and ours moves (on the host to a free id from
+  63000, on a joiner by telling the host). Config `[General] SharedIds`. Tests: `SharedIds.TestSelf` k (k parts moved to
+  wrong ids, then put right through the joiner's path from the host's own lists: 12 of 12 moved back), `TestDump` (every
+  part to `Z:\Temp\claude\BigWalkMods\ids-dump.txt`), `TestShift`, `State`, `Last`. What it found: **the SDK's list of
+  the game's ids counts three of the five ticketed kinds** (not seats' poses and moving platforms), so `WinterIsle.tickets`
+  lacked 192 ids, 17 in the puzzles' range; the joiner's "Duplicate ticket 2583" that night was one of them. The list is
+  now made with all five (`SdkSpeedups`' dump; `tools\tickets.ps1` run again: 6,945 ids). And Hold the Star's gourd box kept
+  the game's spawn gourd box's id (1478): the SDK copies some game objects without new ids; the check moves such parts.
+  Light the Tree's real cause was not proven (both PCs ran the same version; within one lobby size the numbering agrees).
+- **Orders texts are read back before they are sent** (`winterwalk\OrdersCheck.cs`): the monster's and Mothra's (decoded with
+  the joiners' reader, encoded again, compared). Mothra's reader wanted 20 fields where her writer wrote 19, so no joiner
+  ever saw her. Other channels (dinosaurs, trains, planes, the mine's hold, bolts and hooks) are not checked yet.
+- **The monster and Mothra hunt whoever they can see** within `DinoDriver.MonsterSees` 150 m (rays from his head, her body;
+  players, carried things and triggers do not hide anyone; ground, cabins and rock do), for `MonsterProvoked` 40 s after
+  they lose sight; a calm walk or flight turns for the player at once; while hunting he breathes fire every 5-10 s (9-22
+  calm) and she throws her scales every 6-12 s (12-25). A player just caught is spared for `SpareSeconds` 45 (they wake at
+  a tower on the lowland he roams). Tested: he saw the test player at 105 m and came on, drawing breath.
+- **Planes** go back to their stand after `PlaneDriver.RestSeconds` 900 s with nobody within 30 m (it was 30 s).
+- **Thin Ice:** the blindfold guard's box stops at 4.5 m over the root (a player on the jetty); it ran to 31 m and put out
+  fliers. Five `BlindWatch` boxes in the pits (`requireSighted` false) put anyone who falls in back on the entry landing
+  ("Landing Return"); a sighted player in a pit is put out by the guard first. North and south of the pond nobody is put out.
+- **Discs** (`DiscGolf.cs`, from 62 real throws in that walk's log): the game lets a thrown thing go 30 to 46 degrees up; a
+  disc now leaves at that angle less `ArcOff` 28 (held to -8..22), at the game's speed times `Power` 1.1 (was 1.5); a let-go
+  slower than `MinThrow` 4 m/s, more than `ThrowCone` 70 degrees off the thrower's facing, or steeply down is a drop: no
+  flight, at most `KnockMax` 3 m/s. On the snow a disc is damped `SnowDamping` 4 a second (a kick: a metre or two). In the
+  first `Grace` 0.3 s a bump that is not the ground is not a landing. Air: CL 0.15 + 1.5 a, CD 0.05 + 1.6 (a + 0.05)2,
+  stalling past 0.35 rad; worked out offline (`20 m/s at 5-10 deg: 55 m; 26 m/s: 90 m`); 12 m/s in the game: 16 m.
+- **Skiing** (`SkiDriver.cs`): the skis turn towards the look at `SkiTurn` 3.1 rad/s (a board `BoardTurn` 2.4) and at most
+  `SquareMax` 95 degrees from the way the rider runs; each step the edges take away up to `Grip` 14 m/s2 (a board 11) of
+  the speed across the skis (in line: a carve keeping speed; across: a skid, a hockey stop); friction `Mu` 0.05 (board
+  0.06, loose snow 0.09) times the weight, air `AirK` 0.004 v2, a cap of 40 m/s; the worn model shows the skis, not the path.
+  `SkiDriver.Speeds` reads slope, speed, the pull across and the skid. At 9 m/s2 a rider at 27 m/s could not hold the runs.
+  Tested: 20-28 m/s down the face's steep top carving at about 1.1 g. The rec.py ski start (-1427.5, -1414.9) is off the
+  sheet since the summit moved; a point well inside it: -1610, -1460.
+- **Jetpack:** taken off by holding drop `JetpackDriver.TakeOffHold` 1 s with empty hands (a tap took it off; drop is the
+  right mouse button). Not tested whether the host's accidental drops were ours or the game's. A jetpack in the belt's
+  slot leaves the backpack group meanwhile (`OtherGear.Groups`): a joiner's game warned "backpack has no child home" every
+  frame, 199,000 times that walk. The debug log writes a line its first 100 times a minute, then counts it.
+- **Radios in moving vehicles** (`winterwalk\PhysicsSync.cs`, `Radios.cs`): the mantrips, trains and lift cabins are moved by
+  their transforms, so their colliders lagged a physics step (`Physics.SyncTransforms` after placing them now), and a seated
+  rider's view trails a moving vehicle (0.9 m at 20 m/s), so a look down at the radio passed under its switch; vehicle radios
+  have a second click box reaching down and back towards the seats. Tested at 16-20 m/s: the reach finds Mantrip 1's radio
+  and holding use sends.
+- **Animal sounds** (`winterwalk\IsleFauna.cs`): the base game's own scatter calls (`AmbiencePlayer.SoundData`, 69 by biome:
+  `IsleFauna.TestList`) by a table: woods (woodland chirp, quiet, sing, magpie, kookaburra), shore (gulls), open (heath,
+  marsh), high (quiet magpie, heath); no crickets or frogs; at night only the quiet calls at `NightRate` 0.3; by how much of
+  each ground lies round the listener (`SnowClimate`), thinned in a blizzard, none indoors or underground, only well onto the
+  isle. Played through the game's `AudioRandomContainer.Play` (its buses and sliders) 15-60 m round the camera (the game's
+  containers reach 0 m: its positions are baked). Not heard by anyone.
 
 ## Known open problems
 

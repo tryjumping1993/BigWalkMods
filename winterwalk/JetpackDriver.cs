@@ -84,11 +84,13 @@ namespace WinterWalk
         // (PlayerMisc.EmptyPocket: it falls behind the player). With a backpack already on the back it stays in the hand.
         public static bool OnBack;              // this player's jetpack is in a pocket, not the hand (for tests)
         public static bool TestPockets;         // log this player's pockets and what the game says of a jetpack in each
-        public static bool TestTakeOff;         // as if drop were pressed with empty hands
+        public static bool TestTakeOff;         // as if drop were held with empty hands
+        static float testDropUntil;
         public static string BackState = "";
         float lastHandFull = -9f, nextBackTry, missingSince = -1f;
         int backTries;
-        bool wasDrop;
+        bool wasDrop, tookOff; float dropSince;
+        public static float TakeOffHold = 1f;   // seconds drop is held with empty hands to take the jetpack off
         // No daze: the game sits a player down for 2.75 s after a fall of more than 4 m below where they last stood
         // (PlayerFaller: fallDistance 4, sitPauseDuration 2.75), and they drop what they hold. Nearly every landing
         // from a flight is such a fall: in the walk of 2026-11-29 each one sat the flier down and threw the jetpack out
@@ -226,7 +228,8 @@ namespace WinterWalk
 
         bool DropHeld()
         {
-            if (TestTakeOff) { TestTakeOff = false; return true; }
+            if (TestTakeOff) { if (testDropUntil < Time.unscaledTime) testDropUntil = Time.unscaledTime + TakeOffHold + 0.2f; TestTakeOff = false; }
+            if (Time.unscaledTime < testDropUntil) return true;
             try
             {
                 if (dropAction == -2)
@@ -287,10 +290,15 @@ namespace WinterWalk
         // not take the jetpack off as well): the back pocket is emptied
         void TakeOff(PlayerCharacter pc, bool handFull, float now)
         {
+            // (held for TakeOffHold seconds, not a tap: drop is the right mouse button, pressed for other things; the
+            // host's players took theirs off by accident, 2026-12-09)
             bool drop = DropHeld();
-            bool pressed = drop && !wasDrop;
+            if (drop && !wasDrop) dropSince = now;
             wasDrop = drop;
-            if (!pressed || pc == null || handFull || now - lastHandFull < 0.3f || !OnBack || hidden == null) return;
+            if (!drop) { tookOff = false; return; }
+            if (tookOff || now - dropSince < TakeOffHold) return;
+            if (pc == null || handFull || now - lastHandFull < 0.3f + TakeOffHold || !OnBack || hidden == null) return;
+            tookOff = true;
             try
             {
                 PropHome home = hidden.currentHome;

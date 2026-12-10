@@ -56,6 +56,7 @@ namespace WinterWalk
             public float nextGround, nextCatch; public double burnUntil, boomed;
         }
         Moth moth;
+        double mNextLook;
         bool mHostInit, mDirty, mLeaving; double mNextAtk, mLeaveAt, mAggroUntil, mNoiseFade, mGodArrived = -1, mDefeatedUntil; uint mAggro; float mAgl = 60f; Vector2 mExit;
         float mNextPublish, mNextHost, mNextState; string mPublished = ""; int mSeenVersion = -1; bool mWarned;
         readonly Dictionary<uint, float> mNoise = new Dictionary<uint, float>();
@@ -131,7 +132,7 @@ namespace WinterWalk
         {
             if (string.IsNullOrEmpty(text) || !text.StartsWith("M1|", StringComparison.Ordinal)) return false;
             string[] f = text.Split('|');
-            if (f.Length < 20) return false;
+            if (f.Length < 19) return false;      // ("M1" and 18 values: until 2026-12-09 it wanted 20, and no joiner ever saw her)
             double D(string s) => double.Parse(s, CultureInfo.InvariantCulture);
             int I(string s) => int.Parse(s, CultureInfo.InvariantCulture);
             m.phase = I(f[1]); m.t0 = D(f[2]); m.a = new Vector2(P(f[3]), P(f[4])); m.b = new Vector2(P(f[5]), P(f[6]));
@@ -276,6 +277,27 @@ namespace WinterWalk
                     if (m.fight == 1) break;      // (the fight moves her: DinoDriver.Fight.cs)
                     if (now - m.hitAt > KRegenAfter && m.hp < MothMaxHP) m.hp = Mathf.Min(MothMaxHP, m.hp + KRegen * dt);
                     if (now > mNoiseFade) { mNoiseFade = now + 1.0; if (mNoise.Count > 0) foreach (uint id in new List<uint>(mNoise.Keys)) { float left = mNoise[id] - 0.2f; if (left <= 0f) mNoise.Remove(id); else mNoise[id] = left; } }
+                    if (!mLeaving && now >= mNextLook)
+                    {
+                        mNextLook = now + 0.5;
+                        uint seen = Sighted(MWorld(m, now), now < mAggroUntil ? mAggro : 0, now);
+                        if (seen != 0)
+                        {
+                            bool fresh = mAggro != seen || now > mAggroUntil;
+                            mAggro = seen; mAggroUntil = now + MonsterProvoked;
+                            if (fresh)
+                            {
+                                PlayerCharacter pc = PlayerById(seen);
+                                MothLast = "Mothra sees player " + seen + " and goes for them";
+                                Diag.Event(MothLast);
+                                // a calm flight turns for them at once (not a hover before her storm, nor a dive)
+                                bool storming = m.atkAt > 0 && now < m.atkAt + MStorm;
+                                if (!storming && m.dive == 0 && now < m.t0 + m.dur && (m.b - m.a).sqrMagnitude > 1f && pc != null)
+                                    MFlyTo(m, now, pos, PickMothFlight(now, pos), MAgl(m, now), KR(40f, 90f), MFly);
+                                mNextAtk = Math.Min(mNextAtk, now + 4.0);
+                            }
+                        }
+                    }
                     if (now < m.t0 + m.dur && !(MothTestAttack && now > m.atkAt + MStorm)) break;
                     if (mLeaving)
                     {
@@ -301,7 +323,7 @@ namespace WinterWalk
                         Diag.Event(MothLast);
                         break;
                     }
-                    if ((now >= mNextAtk || MothTestAttack) && PlanStorm(m, now, pos)) { MothTestAttack = false; mNextAtk = now + MCharge + MStorm + KR(12f, 25f); break; }
+                    if ((now >= mNextAtk || MothTestAttack) && PlanStorm(m, now, pos)) { MothTestAttack = false; mNextAtk = now + MCharge + MStorm + (now < mAggroUntil ? KR(6f, 12f) : KR(12f, 25f)); break; }
                     MFlyTo(m, now, pos, PickMothFlight(now, pos), mAgl, KR(40f, 110f), MFly);
                     break;
                 default:
@@ -318,6 +340,8 @@ namespace WinterWalk
             mNextPublish = Time.unscaledTime + 0.5f;
             if (text == mPublished) { mDirty = false; return; }
             mDirty = false; mPublished = text;
+            var check = new Moth();
+            OrdersCheck.Sent("Mothra", text, DecodeMoth(check, text) && EncodeMoth(check) == text);      // (read back and written again: the same text)
             try { ctlPublishMoth.Invoke(null, new object[] { text }); } catch (Exception) { }
         }
 

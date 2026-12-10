@@ -238,6 +238,7 @@ namespace WinterWalk
                     cabins[i].position = grip;
                     if (heading.sqrMagnitude > 1e-6f) cabins[i].rotation = Quaternion.LookRotation(heading.normalized, Vector3.up);      // hangs level, faces where it goes
                 }
+                PhysicsSync.Moved();
             }
             catch (Exception e)
             {

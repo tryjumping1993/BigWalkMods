@@ -39,7 +39,7 @@ namespace WinterWalk
         const float Accel = 5f, Brake = 6f;
         const float TurnRate = 55f, PitchRate = 32f, MaxPitch = 32f;
         public static float TurnPerDegree = 1.4f;      // degrees a second of turn for each degree the view is off the nose
-        public static float RestSeconds = 30f, NobodyWithin = 30f;
+        public static float RestSeconds = 900f, NobodyWithin = 30f;      // (abandoned for a quarter of an hour: the user, 2026-12-09; it was 30 s)
 
         public static bool ForceOpen;       // for testing: open the hangar without the airport tower's gourds
         public static bool Open;            // read-only: whether the hangar is open

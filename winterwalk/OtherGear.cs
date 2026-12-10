@@ -37,6 +37,7 @@ namespace WinterWalk
         // Finds them again when none are known or one has gone (a pack reload); one look every 5 s at most, on the set-up turn
         internal static void Keep(float now)
         {
+            if (now >= nextGroups) { nextGroups = now + 0.25f; Groups(); }
             bool stale = Props.Count == 0;
             for (int i = 0; !stale && i < Props.Count; i++) if (Props[i] == null) stale = true;
             if (!stale || now < nextLook || !Setup.Turn()) return;
@@ -54,6 +55,34 @@ namespace WinterWalk
                 if (kind == 3) LetOnBack(prop);
             }
             if (Props.Count > 0) Plugin.L.LogInfo("Winter Walk: gear items: " + Props.Count);
+        }
+
+        // A jetpack in a belt's slot is not let into the backpack group meanwhile: a joiner's game, finding a prop of that
+        // group worn, looked for the pockets inside it every frame and warned "backpack has no child home" 199,000 times in
+        // the walk of 2026-12-09. Out of the belt's slot (in a hand, on a back, lying) it is let in again, so it can still
+        // go onto a back.
+        static float nextGroups;
+        static void Groups()
+        {
+            for (int i = 0; i < Props.Count; i++)
+            {
+                if (Kinds[i] != 3) continue;
+                Prop prop = Props[i];
+                if (prop == null) continue;
+                try
+                {
+                    var groups = prop.propGroups;
+                    if (groups == null) continue;
+                    PropHome home = prop.currentHome;
+                    PlayerCharacter owner = home != null ? home.parentCharacter : null;
+                    PropHome belt = owner != null && owner.registry != null ? owner.registry.holsterPocket : null;
+                    bool inBelt = belt != null && belt.Pointer == home.Pointer;
+                    bool has = groups.Contains(PropGroup.Backpack);
+                    if (inBelt && has) groups.Remove(PropGroup.Backpack);
+                    else if (!inBelt && !has) groups.Add(PropGroup.Backpack);
+                }
+                catch (Exception) { }
+            }
         }
 
         // A jetpack is worn in the player's back pocket, the game's own slot for a backpack (PlayerRegistry.backpackPocket,

@@ -396,6 +396,7 @@ namespace WinterWalk
                 else if (w[0] == "hook" || w[0] == "hookend") { try { HookReported(w, now); } catch (Exception) { } }
                 else if (w.Length >= 3 && w[0] == "caught")
                 {
+                    if (uint.TryParse(w[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint who)) { Spared[who] = now + SpareSeconds; if (kAggro == who) kAggroUntil = 0; if (mAggro == who) mAggroUntil = 0; }
                     int index = int.Parse(w[2], CultureInfo.InvariantCulture);
                     if (index >= 0 && index < dinos.Count && dinos[index].mode == 1) GoHome(dinos[index], now);
                 }

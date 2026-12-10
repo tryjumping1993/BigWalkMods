@@ -62,6 +62,8 @@ public sealed class TheTreePuzzle : PuzzleDef
         Material snowy = b.ShaderMaterial("BWM/Snowy", "Snowy");
         Material stone = b.ShaderMaterial("BWM/Snowy", "Stone", m => { m.SetFloat("_SnowLine", 0.93f); m.SetFloat("_SnowNoise", 0.5f); });
         Material bare = b.ShaderMaterial("BWM/Snowy", "Bare", m => m.SetFloat("_SnowLine", 2f));      // never takes snow
+        // the link Winter Walk's network id check rides on (SharedIds.cs, winterwalk\SharedIds.cs)
+        b.AddCustomScript(b.Empty("Shared Ids", 0f, 0f, 0f), "SharedIds");
 
         // ---- the tree, on a round stone step ----
         var step = new MeshBuilder();

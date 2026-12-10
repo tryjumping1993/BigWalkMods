@@ -216,13 +216,33 @@ namespace WinterWalk
                     {
                         if (w == null) return;
                         if (bytes > Cap && !serious && source != "Winter Walk") return;
-                        WriteLocked("[" + e.Level.ToString().PadRight(7) + ":" + source + "] " + e.Data);
+                        string body = "[" + e.Level.ToString().PadRight(7) + ":" + source + "] " + e.Data;
+                        // a line repeated over and over (a game warning every frame: 199,000 of one in a walk of
+                        // 2026-12-09) is written its first 100 times a minute, then counted
+                        if (Repeats(body)) return;
+                        WriteLocked(body);
                         if ((e.Level & (LogLevel.Fatal | LogLevel.Error)) != 0) FlushLocked(false);
                     }
                 }
                 catch (Exception) { }      // never log from here: that would come back here
             }
             public void Dispose() { }
+        }
+
+        static readonly Dictionary<string, int> repeatCount = new Dictionary<string, int>();
+        static DateTime repeatMinute = DateTime.MinValue;
+        static bool Repeats(string body)
+        {
+            DateTime now = DateTime.Now;
+            if ((now - repeatMinute).TotalSeconds >= 60)
+            {
+                foreach (var kv in repeatCount) if (kv.Value > 100) WriteLocked("(repeated " + (kv.Value - 100) + " more times in the last minute: " + (kv.Key.Length > 160 ? kv.Key.Substring(0, 160) : kv.Key) + ")");
+                repeatCount.Clear(); repeatMinute = now;
+            }
+            if (body.Length > 400 || repeatCount.Count > 2000) return false;
+            repeatCount.TryGetValue(body, out int n);
+            repeatCount[body] = n + 1;
+            return n >= 100;
         }
 
         static void WriteLocked(string text)
@@ -944,6 +964,8 @@ namespace WinterWalk
                 + " | mine " + (MineDriver.Open ? "open" : "closed") + (MineDriver.Underground ? ", underground" : "") + (MineDriver.HoldState.StartsWith("held") ? ", " + MineDriver.HoldState.Split(' ')[0] : "")
                 + " | gondola " + GondolaDriver.State
                 + " | dinosaurs " + DinoDriver.State + (DinoDriver.Last.Length > 0 ? " (last: " + DinoDriver.Last + ")" : "")
+                + " | monster " + DinoDriver.MonsterState + " | Mothra " + DinoDriver.MothState + " | orders " + OrdersCheck.State
+                + " | shared ids " + SharedIds.State + (SharedIds.Last.Length > 0 ? " (last: " + SharedIds.Last + ")" : "")
                 + " | weather " + WeatherDriver.State + (WeatherDriver.Blizzard > 0.01f ? ", blizzard " + WeatherDriver.Blizzard.ToString("0.00", CultureInfo.InvariantCulture) : "")
                 + " | snow tracks " + SnowTrails.Tiles + " tiles; " + SnowTrails.SyncState + "; " + SnowClimate.State
                 + " | tree snow " + TreeSnow.State

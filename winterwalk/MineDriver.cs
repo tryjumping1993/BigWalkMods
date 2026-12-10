@@ -622,6 +622,7 @@ namespace WinterWalk
                     trips[i].position = at;
                     if (heading.sqrMagnitude > 1e-8f) trips[i].rotation = Quaternion.LookRotation(heading.normalized, Vector3.up);      // nose up or down on the ramps
                 }
+                PhysicsSync.Moved();      // (the colliders where the mantrips are drawn, for this frame's rays: the radios, the stop buttons)
                 if (Time.unscaledTime >= nextUnderCheck)
                 {
                     nextUnderCheck = Time.unscaledTime + 0.25f;

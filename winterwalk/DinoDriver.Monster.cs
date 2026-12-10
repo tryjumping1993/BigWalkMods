@@ -45,6 +45,7 @@ namespace WinterWalk
         // MonsterReturnMinutes; defeated, he stays away MonsterDefeatMinutes.
         public static float MonsterRoamMinutes = 15f, MonsterReturnMinutes = 15f, MonsterDefeatMinutes = 30f;
         public static float MonsterHears = 50f;             // a player's noise within this of him provokes him (as does a hit)
+        public static float MonsterSees = 150f;             // a player he (or Mothra) can see within this is hunted (the user, 2026-12-09: "too passive"); 0: noise and hits only
         public static float MonsterProvoked = 40f;          // seconds he goes for whoever provoked him, after their last noise or hit
         public static float MonsterGunHit = 4f, MonsterGunHead = 12f, MonsterMissileShare = 0.15f;      // a light gun's hit; a plane's missile, of his whole life
         public static bool MonsterTestArrive, MonsterTestAshore, MonsterTestFire, MonsterTestFly, MonsterTestLeave;
@@ -93,6 +94,7 @@ namespace WinterWalk
         Kaiju kaiju;
         // the host's plan
         readonly System.Random kRandom = new System.Random();
+        double kNextLook;
         bool kHostInit, kDirty; int kRoute; double kNextFire; uint kAggro; double kAggroUntil; Vector2 kGoal; int kGoalSteps; uint kGoalPlayer;
         double kLeaveAt, kNextFlight, kNoiseFade; int kLegs; float kAgl; bool kLeaving, kSeaKnown; Vector2 kSea;
         float kNextPublish, kNextHost; string kPublished = ""; int kSeenVersion = -1;
@@ -282,6 +284,48 @@ namespace WinterWalk
             kAggro = id; kAggroUntil = now + MonsterProvoked; kNoise[id] = Threshold * 0.6f;
         }
 
+        // Host: who of the players can be seen from 'eye' within MonsterSees: the one hunted already if still in sight, else
+        // the nearest. Seen means nothing solid lies between (players, carried things, triggers and the sea's swim floor
+        // do not hide anyone; the ground, cabins and the mine's rock do).
+        public static float SpareSeconds = 45f;      // a player just caught (waking at a tower) is not hunted by sight for this long
+        static readonly Dictionary<uint, double> Spared = new Dictionary<uint, double>();
+        static uint Sighted(Vector3 eye, uint keep, double now)
+        {
+            if (MonsterSees <= 0f) return 0;
+            uint best = 0; float bestD = 1e9f;
+            try
+            {
+                var all = PlayerCharacter.allPlayerCharacters;
+                for (int i = 0; all != null && i < all.Count; i++)
+                {
+                    PlayerCharacter pc = all[i];
+                    if (pc == null || (pc.playerNetworking != null && pc.playerNetworking.isGhost)) continue;
+                    Vector3 pp = pc.transform.position;
+                    float dx = pp.x - eye.x, dy = pp.y - eye.y, dz = pp.z - eye.z, d = Mathf.Sqrt(dx * dx + dy * dy + dz * dz);
+                    if (d > MonsterSees || d < 1f) continue;
+                    uint id = NetId(pc);
+                    if (Spared.TryGetValue(id, out double until) && now < until) continue;
+                    if (!InSight(eye, pp, d)) continue;
+                    if (id == keep) return id;
+                    if (d < bestD) { bestD = d; best = id; }
+                }
+            }
+            catch (Exception) { }
+            return best;
+        }
+        static bool InSight(Vector3 eye, Vector3 to, float d)
+        {
+            Vector3 dir = new Vector3((to.x - eye.x) / d, (to.y - eye.y) / d, (to.z - eye.z) / d);
+            foreach (RaycastHit hit in Physics.RaycastAll(eye, dir, d - 0.8f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.rigidbody != null) continue;      // players, carried things
+                Collider c = hit.collider;
+                if (c != null && c.name == "FloatFloorCollider") continue;
+                return false;
+            }
+            return true;
+        }
+
         void Knock(Dino d, double now)
         {
             if (d.mode == 4) return;
@@ -467,6 +511,25 @@ namespace WinterWalk
                     if (now > kNoiseFade) { kNoiseFade = now + 1.0; if (kNoise.Count > 0) foreach (uint id in new List<uint>(kNoise.Keys)) { float left = kNoise[id] - 0.2f; if (left <= 0f) kNoise.Remove(id); else kNoise[id] = left; } }
                     if (k.mode != 1 && SnowClimate.ElevAt(pos.x, pos.y) >= 0f)
                         foreach (Dino d in dinos) if (d.root.gameObject.activeSelf && (d.pos - pos).magnitude < 11f) Knock(d, now);
+                    if (!kLeaving && kRoute >= Approach.Length - 1 && now >= kNextLook && k.head != null)
+                    {
+                        kNextLook = now + 0.5;
+                        uint seen = Sighted(k.head.position, now < kAggroUntil ? kAggro : 0, now);
+                        if (seen != 0)
+                        {
+                            bool fresh = kAggro != seen || now > kAggroUntil;
+                            kAggro = seen; kAggroUntil = now + MonsterProvoked;
+                            if (fresh)
+                            {
+                                PlayerCharacter pc = PlayerById(seen);
+                                MonsterLast = "the monster sees player " + seen + (pc != null ? " " + (new Vector2(pc.transform.position.x, pc.transform.position.z) - pos).magnitude.ToString("0") + " m off" : "") + " and goes for them";
+                                Diag.Event(MonsterLast);
+                                // a calm walk is cut short where he stands: the next step makes for them
+                                if (k.mode == 0 && now < k.t0 + k.dur && (k.b - k.a).sqrMagnitude > 1f) { KStand(k, now, pos, 0.2f); kGoalSteps = 0; }
+                                kNextFire = Math.Min(kNextFire, now + 3.0);
+                            }
+                        }
+                    }
                     if (now < k.t0 + k.dur && !(MonsterTestFire && kRoute >= Approach.Length - 1 && now > k.fireAt + KBurn)) break;
                     if (kRoute < Approach.Length - 1) { kRoute++; KSegment(k, now, pos, Approach[kRoute], KSea); break; }
                     {
@@ -483,7 +546,7 @@ namespace WinterWalk
                         }
                         if (air)
                         {
-                            if (!kLeaving && kLegs > 0 && (now >= kNextFire || MonsterTestFire) && PlanFire(k, now, pos, kAgl)) { MonsterTestFire = false; kNextFire = now + KCharge + KBurn + KR(9f, 22f); break; }
+                            if (!kLeaving && kLegs > 0 && (now >= kNextFire || MonsterTestFire) && PlanFire(k, now, pos, kAgl)) { MonsterTestFire = false; kNextFire = now + KCharge + KBurn + (now < kAggroUntil ? KR(5f, 10f) : KR(9f, 22f)); break; }
                             if (!kLeaving && kLegs > 0) { kLegs--; KFly(k, now, pos, PickFlight(now, pos), kAgl, KR(35f, 120f)); break; }
                             // down: onto lowland within reach, or where he is if there is none (the sea included: he wades)
                             Vector2 spot = pos; bool found = false;
@@ -518,7 +581,7 @@ namespace WinterWalk
                             break;
                         }
                     }
-                    if ((now >= kNextFire || MonsterTestFire) && PlanFire(k, now, pos)) { MonsterTestFire = false; kNextFire = now + KCharge + KBurn + KR(9f, 22f); break; }
+                    if ((now >= kNextFire || MonsterTestFire) && PlanFire(k, now, pos)) { MonsterTestFire = false; kNextFire = now + KCharge + KBurn + (now < kAggroUntil ? KR(5f, 10f) : KR(9f, 22f)); break; }
                     KSegment(k, now, pos, PickStep(k, now, pos), KWalk);
                     break;
                 default:
@@ -535,6 +598,8 @@ namespace WinterWalk
             kNextPublish = Time.unscaledTime + 0.5f;      // (its life, as it changes)
             if (text == kPublished) { kDirty = false; return; }
             kDirty = false; kPublished = text;
+            var check = new Kaiju();
+            OrdersCheck.Sent("the monster", text, DecodeMonster(check, text) && EncodeMonster(check) == text);      // (read back and written again: the same text)
             try { ctlPublishMonster.Invoke(null, new object[] { text }); } catch (Exception) { }
         }
 

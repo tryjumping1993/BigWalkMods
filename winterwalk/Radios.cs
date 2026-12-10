@@ -244,6 +244,24 @@ namespace WinterWalk
                     // within 3 degrees went past it in a mantrip)
                     BoxCollider box = click != null ? click.GetComponent<BoxCollider>() : null;
                     if (box != null) box.size *= 2.5f;
+                    // ...and a second, taller box reaching down and back towards the seats: a seated rider's view trails a moving
+                    // vehicle (0.9 m behind at a mantrip's 20 m/s, measured 2026-12-09), so a look aimed down at the radio
+                    // passed under its switch while it ran ("no one can use the radio in the mantrip while it's tramming")
+                    if (box != null)
+                    {
+                        Transform frame = copy.transform;
+                        BoxCollider reach = click.gameObject.AddComponent<BoxCollider>();
+                        reach.isTrigger = box.isTrigger;
+                        Vector3 worldCentre = click.position - frame.up * 0.45f + frame.forward * 0.35f;
+                        reach.center = click.InverseTransformPoint(worldCentre);
+                        Vector3 size = Vector3.zero;
+                        foreach (var (axis, metres) in new[] { (frame.right, 0.45f), (frame.up, 1.2f), (frame.forward, 0.9f) })
+                        {
+                            Vector3 local = click.InverseTransformVector(axis * metres);
+                            size += new Vector3(Math.Abs(local.x), Math.Abs(local.y), Math.Abs(local.z));
+                        }
+                        reach.size = size;
+                    }
                 }
                 r.copy = copy.transform;      // (it woke with its own tickets as it came under the mark, and registers them itself)
                 radios.Add(r);

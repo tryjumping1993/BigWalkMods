@@ -79,6 +79,9 @@ namespace WinterWalk
             return false;
         }
 
+        // host: send every puzzle value again now (SharedIds, after a joiner moved its parts to the host's ids)
+        internal static void AskResend() { if (allField != null && !Off) Ask(); }
+
         static void Ask()
         {
             if (queue.Count > 0) { again = true; return; }

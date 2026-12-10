@@ -29,7 +29,7 @@ namespace WinterWalk
         internal static ConfigEntry<float> HookRange, HookSpeed, HookBoost, HookVolume;
         internal static ConfigEntry<float> BlizzardMean;
         internal static ConfigEntry<bool> MonsterOn;
-        internal static ConfigEntry<bool> DressingCheck, StartFadeOn;
+        internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn;
         internal const float RockSnowRaise = 0.2f;      // rocks keep more bare granite than the list's snow line says
 
         public override void Load()
@@ -45,6 +45,7 @@ namespace WinterWalk
             HookVolume = Config.Bind("Hookshot", "HookshotVolume", 1f, "How loud the hookshot is on this PC, 0 to 1. (It also follows the game's Master and Sound Effects sliders.)");
             MonsterVolume = Config.Bind("General", "MonsterSoundVolume", 1f, "How loud the monster's fire is on this PC, 0 to 1. (It also follows the game's Master and Sound Effects sliders.)");
             DressingCheck = Config.Bind("Debug", "DressingCheck", false, "Check every copy of the island's dressing at the start of each walk, rather than reading the check's result from WinterIsle.dresscheck (for tests: the full check holds the dressing on at a low frame rate for some seconds).");
+            SharedIdsOn = Config.Bind("General", "SharedIds", true, "In a friend's walk, check every puzzle part's network id against the host's and take the host's where they differ (so lamps, doors and the like stay in step). Switch off only if it is suspected of breaking a puzzle.");
             StartFadeOn = Config.Bind("General", "StartFade", true, "Keep the screen dark at the start of a walk until the puzzles are built and the Winter Isle is set up (at most 25 s), so the stutter of setting up is not seen.");
             Diag.Start(Config, "0.1.0");      // the debug log (Diag.cs), first, so it sees everything after
             Dresser.Prefetch();      // the island's lists, read on threads while the game loads
@@ -55,8 +56,10 @@ namespace WinterWalk
             SnowTrails.ApplySaveHooks();      // the snow's tracks are saved with the game's saves (and deleted with them)
             Radios.Apply();           // the SDK's Intercom Mic copies the lookouts' fixed radio, which every lobby has
             StartFade.Apply();        // the start of a walk is held dark until it is set up
+            SharedIds.Apply();        // every puzzle part's network id checked against the host's (SharedIds.cs)
             ClassInjector.RegisterTypeInIl2Cpp<DiagDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<StartFade>();
+            ClassInjector.RegisterTypeInIl2Cpp<SharedIds>();
             ClassInjector.RegisterTypeInIl2Cpp<SkyDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<Dresser>();
             ClassInjector.RegisterTypeInIl2Cpp<Scatter>();
@@ -130,6 +133,7 @@ namespace WinterWalk
             go.AddComponent<SeatReach>();     // a seated player's own seat's click box off, so they can reach what is in front
             go.AddComponent<BoardReader>();   // a puzzle's name plate shows its rules to whoever looks at it and presses use
             go.AddComponent<Telescopes>();    // the puzzles' telescopes look wherever their user looks
+            go.AddComponent<SharedIds>();     // every puzzle part's network id checked against the host's
             go.AddComponent<StartFade>();     // the screen held dark at a walk's start until it is set up
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));
         }
@@ -301,6 +305,7 @@ namespace WinterWalk
                 float dx = Mathf.Max(0f, Mathf.Max(Dresser.X0 - p.x, p.x - Dresser.X1)), dz = Mathf.Max(0f, Mathf.Max(Dresser.Z0 - p.z, p.z - Dresser.Z1));
                 float weight = Plugin.Enabled.Value ? 1f - Smooth(Mathf.Sqrt(dx * dx + dz * dz) / FadeDistance) : 0f;
                 IsleSound.Tick(weight, p.y, Time.unscaledTime);      // the sea is not heard inland on the isle
+                IsleFauna.Tick(weight, p, Time.unscaledTime);        // the game's animal calls on the isle
                 // the island's weather (WeatherDriver): mist and cloud by the hour, and blizzards
                 float mist = WeatherDriver.Mist, cloud = WeatherDriver.Cloud, gloom = WeatherDriver.Gloom, storm = WeatherDriver.Blizzard;
                 // In the Crystal Cavern (CrystalDriver.Cave, 0..1) there is no mist and little of the sky's light

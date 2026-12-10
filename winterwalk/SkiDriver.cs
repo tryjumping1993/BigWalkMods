@@ -64,7 +64,14 @@ namespace WinterWalk
             return kind;
         }
         float airSince;
-        public static float LooseStop = 1.5f, LooseDrag = 0.3f, JumpSpeed = 4.5f, Slip = 0.25f;      // off the sheet: walk again below this speed; its drag; a jump's speed up
+        public static float Grip = 14f, BoardGrip = 11f;        // m/s2 the edges hold across the skis (a board: looser); at 9 a rider at 27 m/s could not hold the runs' bends
+        public static float SkiTurn = 3.1f, BoardTurn = 2.4f;   // radians a second the skis (the board) turn towards the look
+        public static float Mu = 0.05f, MuBoard = 0.06f, MuLoose = 0.09f, Plough = 0.3f;      // snow friction: piste, board, loose snow; the plough adds
+        public static float AirK = 0.004f, MaxSpeed = 40f;
+        public static float SquareMax = 95f;                    // degrees the skis may turn from the way the rider runs      // air drag per metre (a rider's CdA 0.45 m2 over 70 kg), a safety cap
+        public static string Speeds = "";                        // slope, speed, the pull across, the skid (for reading)
+        Vector3 skiDir; bool skiKnown; float lateral, skid;
+        public static float LooseStop = 1.5f, LooseDrag = 0.3f, JumpSpeed = 4.5f;      // off the sheet: walk again below this speed; its drag; a jump's speed up
         bool wasJump, lastPlaceKnown; Vector3 lastPlace; int blocked;
         // for tests: a map of where the sheet is (set TestMap; written to Z:\Temp\claude\BigWalkMods\sheet.txt: one row a
         // 10 m of z from -1750 to -1050, one character a 10 m of x from -1850 to -850, '#' sheet, '.' none)
@@ -228,7 +235,7 @@ namespace WinterWalk
                 PlayerCharacter pc = me.GetComponent<PlayerCharacter>();
                 Rigidbody body = pc != null ? pc.rb : null;
                 if (body == null) { State = "no body"; return; }
-                if (!wasOn) velocity = Vector3.ProjectOnPlane(body.linearVelocity, normal);
+                if (!wasOn) { velocity = Vector3.ProjectOnPlane(body.linearVelocity, normal); skiKnown = false; }
                 wasOn = true;
                 // The game's mover is held off while the gear runs (see Driven.cs): it sets a standing player's speed
                 // itself every step, so the glide written below never moved anyone who had walked onto the piste.
@@ -246,38 +253,50 @@ namespace WinterWalk
                 if (TestWeave > 0f) look = Quaternion.AngleAxis((float)Math.Sin(Time.time * 6.2832f / TestWeavePeriod) * TestWeave, normal) * fall;
                 bool haveLook = look.sqrMagnitude > 1e-4f;
                 if (haveLook) look.Normalize();
-                // Gravity: skis and boards run along their length and their edges hold them across the slope, so the
-                // slope pulls a rider along the way they point (the way they look), with only a little slip straight
-                // down the fall line. Until 2026-12-08 the whole pull was down the fall line whatever way the rider
-                // faced: where a run crosses the slope (the middle run below its first 90 m lies 20 degrees off the
-                // fall line) it dragged every rider off the run's lower edge and into the firs beside it.
+                // The motion (2026-12-09; the user: "skiing ... physics need a realistic overhaul"). The skis point where the
+                // rider looks, turning at SkiTurn a second; the rider's speed follows them only as far as the edges grip:
+                // each step the edges take away up to Grip m/s2 of the speed across the skis. Nearly in line, that bends the
+                // path without costing speed (a carve, radius v2 / Grip); far out of line it scrubs the speed away (a
+                // skid: looking hard across the hill at speed is a hockey stop). Gravity pulls down the fall line, and what
+                // of it lies across the skis is held by the same edges, so a rider across a steep slope side-slips down it.
+                // Snow friction is Mu times the weight on the snow, the air's drag k v2, so top speed comes from the slope
+                // (about 27 m/s on 20 degrees), not a clamp. Until then the path itself turned with the camera at 86
+                // degrees a second at any speed (4 g at 27 m/s), friction was a tenth of snow's, and 27 m/s was a wall.
+                float cosSlope = Mathf.Clamp01(normal.y);
+                if (!skiKnown || skiDir.sqrMagnitude < 0.5f) { skiDir = velocity.sqrMagnitude > 1f ? velocity.normalized : haveLook ? look : fall.normalized; skiKnown = true; }
+                skiDir = Vector3.ProjectOnPlane(skiDir, normal);
+                skiDir = skiDir.sqrMagnitude > 1e-6f ? skiDir.normalized : (haveLook ? look : Vector3.forward);
+                if (haveLook) skiDir = Vector3.RotateTowards(skiDir, look, (board ? BoardTurn : SkiTurn) * dt, 0f);
+                // moving, the skis come round at most square across the way the rider runs (a look back up the hill is a
+                // stop, not a ride backwards with the skis pointing uphill and the edges holding nothing)
+                float vNow = velocity.magnitude;
+                if (vNow > 2f)
                 {
-                    Vector3 heading = velocity.sqrMagnitude > 1f ? velocity.normalized : haveLook ? look : fall.normalized;
-                    Vector3 along = haveLook ? Vector3.Slerp(heading, look, 0.5f).normalized : heading;
-                    float pull = Vector3.Dot(fall, along);
-                    velocity += along * (pull * (1f - Slip) * 9.81f * dt) + fall * (Slip * 9.81f * dt);
+                    Vector3 run = velocity / vNow;
+                    float off = Vector3.Angle(run, skiDir);
+                    if (off > SquareMax) skiDir = Vector3.RotateTowards(run, skiDir, SquareMax * Mathf.Deg2Rad, 0f);
                 }
-                // poling: with the mover off the stick walks nobody, so on the flat (a run's foot, a cat track) a skier
-                // stood where they stopped. The stick pushed forward now poles them along the way they look.
+                // gravity
+                velocity += fall * (9.81f * dt);
+                // poling: with the mover off the stick walks nobody, so on the flat the stick pushed forward poles them along
                 float stick = TestPush != 0f ? TestPush : PlaneDriver.Stick();
-                if (haveLook && stick > 0.3f && Vector3.Dot(velocity, look) < PoleSpeed) velocity += look * (PoleAccel * dt);
+                if (stick > 0.3f && Vector3.Dot(velocity, skiDir) < PoleSpeed) velocity += skiDir * (PoleAccel * dt);
+                // the edges
+                Vector3 side = Vector3.Cross(normal, skiDir);
+                float across = Vector3.Dot(velocity, side);
+                float grip = (board ? BoardGrip : Grip) * Mathf.Max(0.4f, cosSlope) * dt;
+                float held = Mathf.Clamp(across, -grip, grip);
+                velocity -= side * held;
+                lateral = held / dt;
                 float speed = velocity.magnitude;
-                if (haveLook && speed > 0.3f)
-                {
-                    Vector3 heading = velocity / speed;
-                    float turn = (board ? 0.9f : 1.5f) * dt;
-                    Vector3 turned = Vector3.RotateTowards(heading, look, turn, 0f);
-                    float scrub = Vector3.Angle(heading, turned) * Mathf.Deg2Rad * (board ? 0.1f : 0.16f);      // carving costs a little
-                    float brake = Mathf.Clamp01(-Vector3.Dot(look, fall.normalized) - 0.55f) * 9f * dt;          // looking well up the hill
-                    speed = Mathf.Max(0f, speed * (1f - scrub) - brake);
-                    velocity = turned * speed;
-                }
-                // drag, and a top speed
-                speed = velocity.magnitude;
-                float top = board ? 23f : 27f;
-                // (on the sheet 0.25 + 0.012 v2 until 2026-12-08: a flat ate 14 m/s in a few seconds. Now any slope over
-                // half a degree moves a rider and a flat is coasted across; loose snow off the sheet drags more)
-                speed = Mathf.Min(top, speed - (loose ? LooseDrag + 0.009f * speed * speed : 0.06f + 0.006f * speed * speed) * dt);
+                skid = speed > 0.5f ? Vector3.Angle(velocity, skiDir) : 0f;
+                // friction and drag (and the snowplough or heel edge, the stick pulled back)
+                float mu = loose ? MuLoose : board ? MuBoard : Mu;
+                if (stick < -0.3f) mu += Plough;
+                speed = Mathf.Max(0f, speed - (mu * 9.81f * cosSlope + AirK * speed * speed) * dt);
+                speed = Mathf.Min(speed, MaxSpeed);
+                velocity = speed > 1e-4f ? velocity.normalized * speed : Vector3.zero;
+                Speeds = "slope " + (Mathf.Acos(cosSlope) * Mathf.Rad2Deg).ToString("0") + " deg, " + speed.ToString("0.0") + " m/s, across " + (lateral / 9.81f).ToString("0.00") + " g, skid " + skid.ToString("0") + " deg" + (loose ? ", loose snow" : "");
                 // held up by something (a trunk, a fence, a wall): the speed is what is left, not a push kept up against it
                 Vector3 went = lastPlaceKnown ? (p - lastPlace) / dt : velocity;
                 lastPlace = p; lastPlaceKnown = true;
@@ -308,8 +327,8 @@ namespace WinterWalk
                         }
                         if (rise > 0f && rise < 7f)
                         {
-                            float keep = Mathf.Max(speed, 9f);
-                            velocity = ahead * keep + Vector3.up * Mathf.Sqrt(2f * 9.81f * (rise + 1.0f));
+                            float keep = Mathf.Max(speed, 4f);      // (at least 9 m/s until 2026-12-09: it added speed)
+                            velocity = ahead * keep + Vector3.up * Mathf.Sqrt(2f * 9.81f * (rise + 0.6f));
                             airborne = true; airSince = Time.unscaledTime; hopUntil = Time.time + 0.25f;
                             Diag.Event("ski: over a " + rise.ToString("0.0") + " m lump at " + keep.ToString("0.0") + " m/s");
                             Diag.Touched("ski");
@@ -327,7 +346,7 @@ namespace WinterWalk
                 Speed = speed;
                 // The skis point the way they run. They hung under the player at the body's own facing, so a skier who
                 // looked across the slope went down it with the skis sideways (seen in the recording of 2026-11-28).
-                if (worn != null && speed > 1f) { worn.transform.rotation = Quaternion.LookRotation(velocity / speed, normal); turned = true; }
+                if (worn != null && skiDir.sqrMagnitude > 0.5f) { worn.transform.rotation = Quaternion.LookRotation(skiDir, normal); turned = true; }      // (the skis, not the path: a skid shows them across it)
                 // keep to the snow: close the gap to the sheet a little each step
                 Diag.Touched("ski");
                 body.linearVelocity = velocity + Vector3.down * Mathf.Clamp(gap * 6f, -2f, 6f);
