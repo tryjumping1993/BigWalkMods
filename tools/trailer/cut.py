@@ -489,9 +489,9 @@ LENGTH = 75.0
 # (clip, its in-point in seconds, length in seconds): the cut, in order
 EDIT = [
     ("bridge", 0.5, 5.0), ("isle", 0.5, 5.0),                                  # the quiet start of the theme
-    ("tree", 1.0, 3.75), ("gondola", 2.0, 2.5), ("train", 2.25, 3.75), ("mantrip", 3.0, 2.5), ("cavern", 1.0, 3.75),
-    ("dinos", 1.5, 3.75), ("fight", 2.5, 3.75), ("monster_sea", 10.0, 5.0),
-    ("airfield", 2.0, 2.5), ("summit", 1.5, 3.75), ("warehouse", 1.2, 3.75),
+    ("tree", 1.0, 3.75), ("gondola", 2.0, 2.5), ("train", 2.25, 3.75), ("mantrip", 3.0, 2.5), ("cavern", 0.9, 5.0),
+    ("dinos", 0.9, 5.0), ("monster_sea", 10.0, 5.0),            # the fight club is an easter egg: not shown
+    ("airfield", 2.0, 2.5), ("summit", 1.5, 3.75), ("warehouse", 0.9, 5.0),
     ("monster_walk", 3.5, 3.75), ("monster_fire", 4.0, 3.75), ("mothra", 4.5, 3.75), ("fly", 4.5, 3.75),
     ("cabin", 1.5, 2.5), ("dusk", 1.0, 3.75), ("nightisle", 2.95, 5.0),
 ]
