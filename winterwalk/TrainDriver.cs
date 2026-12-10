@@ -530,7 +530,7 @@ namespace WinterWalk
                 BindRail();
                 double now = Mirror.NetworkTime.time;
                 bool host = IsHost;
-                if (Time.unscaledTime >= nextOpenCheck) { nextOpenCheck = Time.unscaledTime + 0.25f; Open = ForceOpen || TowerComplete(); }
+                if (Time.unscaledTime >= nextOpenCheck) { nextOpenCheck = Time.unscaledTime + 0.25f; Open = ForceOpen || Unlocks.Trains; }
                 if (host)
                 {
                     if (!laidOut) { LayOut(now, Open); wasOpen = Open; Publish(true); }

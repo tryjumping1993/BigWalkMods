@@ -53,6 +53,7 @@ namespace WinterWalk
             PlayerCharacter pc = me.GetComponent<PlayerCharacter>();
             Prop held = pc != null && pc.hands != null ? pc.hands.heldProp : null;
             int kind = GearItems.Kind(held);
+            if (!Unlocks.Skis && kind != 3) kind = 0;      // (The Tree complete: Unlocks.cs)
             if (kind == 3) kind = 0;      // (a jetpack: JetpackDriver's)
             Prop want = kind != 0 ? held : null;
             if ((want != null ? want.Pointer : IntPtr.Zero) != (hidden != null ? hidden.Pointer : IntPtr.Zero))

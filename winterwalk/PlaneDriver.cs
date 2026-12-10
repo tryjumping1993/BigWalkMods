@@ -43,6 +43,7 @@ namespace WinterWalk
 
         public static bool ForceOpen;       // for testing: open the hangar without the airport tower's gourds
         public static bool Open;            // read-only: whether the hangar is open
+        bool seatsOpen = true; float nextSeatCheck;
         internal static Transform PilotedModel;      // the plane this PC's player flies (the missiles leave from it)
         public static bool Flying;          // read-only: whether this PC's player sits in a plane (either seat)
         public static bool Piloting;        // read-only: ... in its front seat
@@ -475,8 +476,21 @@ namespace WinterWalk
                     if (!found) { State = "no planes in the loaded packs"; return; }
                 }
                 if (jumpAction == -2) FindActions();
-                Open = ForceOpen || AirportOpen();
+                Open = ForceOpen || Unlocks.Planes;      // (the airport tower complete: Unlocks.cs; the hangar and every plane)
                 if (gates != null && gates.activeSelf == Open) gates.SetActive(!Open);
+                if (Open != seatsOpen || now >= nextSeatCheck)
+                {
+                    // the planes' seats cannot be clicked until the airport tower is complete, the two on the apron too
+                    nextSeatCheck = now + 2f; seatsOpen = Open;
+                    foreach (Plane p in planes)
+                        foreach (string seatName in new[] { "Seat Front", "Seat Back" })
+                        {
+                            Transform seat = p.model != null ? p.model.Find(seatName) : null;
+                            Transform click = seat != null ? seat.Find("trigger") : null;
+                            Collider box = click != null ? click.GetComponent<Collider>() : null;
+                            if (box != null && box.enabled != Open) box.enabled = Open;
+                        }
+                }
                 bool control = Control(), host = IsHost;
                 PlayerCharacter pc = me.GetComponent<PlayerCharacter>();
                 PlayerPose sitting = null;
@@ -489,6 +503,7 @@ namespace WinterWalk
                     if (p.front != null && p.front.Pointer == sitting.Pointer) { mine = p; pilot = true; }
                     else if (p.back != null && p.back.Pointer == sitting.Pointer) mine = p;
                 }
+                if (!Open && !ForceOpen) pilot = false;      // (locked: nothing flies)
                 Flying = mine != null; Piloting = pilot; PilotedModel = pilot ? mine.model : null;
                 if (pc != null && (TestBoard || TestBack)) { bool front = TestBoard; TestBoard = TestBack = false; TestSit(pc, front); }
                 if (control) ReadTable(now, host);

@@ -62,6 +62,8 @@ namespace WinterWalk
         void Go(PlayerCharacter pc, string place, string from)
         {
             if (!arrivals.TryGetValue(place, out Transform at) || at == null) { State = "no arrival named " + place; return; }
+            // the pads to Cast Iron Pizza (on the summit) work once The Tree is complete, as the gondola does (Unlocks.cs)
+            if (!Unlocks.Teleports && place.IndexOf("Pizz", StringComparison.OrdinalIgnoreCase) >= 0) { mustStepOff = true; onSince = -1f; State = "the pad to " + place + " is locked (The Tree)"; return; }
             Vector3 to = at.position + Vector3.up * 0.9f;
             Diag.Touched("teleporter");
             pc.transform.position = to;

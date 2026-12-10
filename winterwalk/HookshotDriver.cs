@@ -169,6 +169,7 @@ namespace WinterWalk
         // ---- the shot ----
         void Fire(PlayerCharacter pc, Camera cam)
         {
+            if (!Unlocks.Hookshot) { Last = "locked: the summit's tower is not half full (Unlocks.cs)"; return; }
             Vector3 eye = cam.transform.position, dir = cam.transform.forward;
             if (TestX != 0f || TestY != 0f || TestZ != 0f) { Vector3 to = new Vector3(TestX, TestY, TestZ) - eye; if (to.sqrMagnitude > 1f) dir = to.normalized; }
             var s = new Shot { hand = HandOf(cam.transform), startedAt = Time.time, heldAtFire = holding };

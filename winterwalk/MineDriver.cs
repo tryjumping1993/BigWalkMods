@@ -111,6 +111,7 @@ namespace WinterWalk
 
         public static bool ForceOpen;        // for testing (the companion: set?path=WinterWalk.MineDriver.ForceOpen&value=true)
         public static bool Open;             // read-only: whether the mine is open
+        bool placedOnce;
         public static bool Underground;      // read-only: whether this player's camera is in the mine
         public static bool NoSnow;           // for testing: the snowfall off, to measure what it costs
         public static bool Sheltered;        // no snow falls where the camera is: underground, a railway tunnel, a room, under a roof (every airborne snow effect asks this)
@@ -604,15 +605,16 @@ namespace WinterWalk
                 if (Time.unscaledTime >= nextOpenCheck)
                 {
                     nextOpenCheck = Time.unscaledTime + 0.25f;
-                    Open = ForceOpen || TowerComplete();
+                    Open = ForceOpen || Unlocks.Mantrips;      // (the mine tower complete: Unlocks.cs)
                     if (ForceOpen) State = "open (forced open for testing)";
                     if (gates != null && gates.activeSelf == Open) gates.SetActive(!Open);
                     if (!Open) GatesForTrips();
                 }
-                // The mantrips always run, and whoever comes upon one can ride it, whatever the towers hold: the gourds only
-                // open the mine's gates (the user, 2026-11-24). Before that they stood still until the mine opened.
+                // The mantrips run once the mine tower is complete, and stand where they are until then (the user,
+                // 2026-12-09: no traversal until its tower is unlocked; from 2026-11-24 they had run whatever the towers held)
                 double now = Clock(Mirror.NetworkTime.time);
-                bool place = true;
+                bool place = Open || !placedOnce;
+                placedOnce = true;
                 parked = false;
                 for (int i = 0; place && i < trips.Count; i++)
                 {

@@ -60,6 +60,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<DiagDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<StartFade>();
             ClassInjector.RegisterTypeInIl2Cpp<SharedIds>();
+            ClassInjector.RegisterTypeInIl2Cpp<Unlocks>();
             ClassInjector.RegisterTypeInIl2Cpp<SkyDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<Dresser>();
             ClassInjector.RegisterTypeInIl2Cpp<Scatter>();
@@ -133,7 +134,8 @@ namespace WinterWalk
             go.AddComponent<SeatReach>();     // a seated player's own seat's click box off, so they can reach what is in front
             go.AddComponent<BoardReader>();   // a puzzle's name plate shows its rules to whoever looks at it and presses use
             go.AddComponent<Telescopes>();    // the puzzles' telescopes look wherever their user looks
-            go.AddComponent<SharedIds>();     // every puzzle part's network id checked against the host's
+            go.AddComponent<SharedIds>();
+            go.AddComponent<Unlocks>();      // what the towers have unlocked: planes, lifts, gear, mantrips, trains, jetpacks     // every puzzle part's network id checked against the host's
             go.AddComponent<StartFade>();     // the screen held dark at a walk's start until it is set up
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));
         }
