@@ -596,8 +596,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   between is set down on the snow above after `Unstuck.UnderSeconds` 1.5; the log says where they were last in the
   open (a tester stood on the outside of the summit spur's tunnel, 32 m under the snow, after falling from the summit
   airstrip's deck near -2286, -1877; the way in is not found).
-- **Planes and mantrips need no gourds** (the user, 2026-11-24): any plane can be boarded and the mantrips always run;
-  the towers only open the hangar's doors and the mine's gates. `winterwalk\TowerLog.cs` logs every gourd placed on
+- **Planes and mantrips need their towers** (since 2026-12-09, `Unlocks.cs`; from 2026-11-24 until then any plane could be
+  boarded and the mantrips always ran). `winterwalk\TowerLog.cs` logs every gourd placed on
   or taken from a plinth, each tower's count, and when the SDK's flag and the slot disagree.
 - **Getting unstuck** (`winterwalk\Unstuck.cs`): a player pushing to move or jump for 3 s without moving, on ground
   too steep to use or held up off it, is set down on the game's last safe position or the nearest open spot.
@@ -1778,6 +1778,23 @@ These replace what the older notes above say of the same things.
   each ground lies round the listener (`SnowClimate`), thinned in a blizzard, none indoors or underground, only well onto the
   isle. Played through the game's `AudioRandomContainer.Play` (its buses and sliders) 15-60 m round the camera (the game's
   containers reach 0 m: its positions are baked). Not heard by anyone.
+
+- **Tower gates** (`winterwalk\Unlocks.cs`; the user, 2026-12-09: "proper progression gates for the jetpacks (unlocked after
+  completing all of the islands towers) and planes and all other traversal mechanics. None should be usable at all by the
+  players until they unlock the appropriate towers"; they chose that the gates follow the towers). Airport tower complete:
+  planes (the hangar, and every plane's seats can be clicked; PlaneDriver flies nothing before). The Tree complete: the
+  gondola and the ski lift, skis and boards, the pads to Cast Iron Pizza (`Teleporter`; the training hall's pad to the
+  bridge stays open). Mine tower complete: the mantrips run (until then they stand where they were built; from 2026-11-24
+  they ran whatever the towers held). Train tower complete: trains. The summit's shown plinths half full: the hookshot.
+  Every shown plinth of every tower full: jetpacks. A tower is complete when every plinth of it shown in this walk holds a
+  gourd (`Towers.Filled`; the summit shows what is left after the other four's twenty: 10 on the test save). Every PC
+  counts once a second; the host publishes the mask ("U1|mask|counts") through The Tree pack's SharedIds link ("unlocks")
+  and every PC goes by the host's once heard. Locked gear (items "Skis n", "Snowboard n", "Jetpack n", "Hookshot n") has
+  its renderers and colliders off and its body kinematic on every PC; SkiDriver, JetpackDriver (firing) and HookshotDriver
+  (Fire) also ask. Tests: `Unlocks.ForceAll`, `ForceMask` (1 planes, 2 the Tree's, 4 mantrips, 8 trains, 16 hookshot, 32
+  jetpacks; -1 off), `State`; the drivers' `ForceOpen` still open their own. Tested: each bit opens only its own vehicle;
+  the jetpacks' present empty locked, a jetpack in it unlocked (`shots\lock-jet-*.png`). Not tested: real gourds filling a
+  tower to the unlock, a joiner reading the host's mask.
 
 ## Known open problems
 
