@@ -412,7 +412,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   island writes came out byte-identical. The lodge's windows are a `Kit.LodgeFront()` list given to `AddCabin` (they were
   glow slabs laid over its wall). About 55-65 thousand vertices a cabin (the lodge 87k). `Kit.CabinCloseUps` renders sample
   cabins, outside and in, from the Airfield's build (`$env:BWM_CLOSEUPS` and `$env:BWM_CABINS` = 1; 25 s, the island's
-  build is 3 minutes). Tested alone that day: every house by day, two at night, three seats with the game's input (an
+  build is 3 minutes). Tested alone that day: all twelve houses by day, five at night, three seats with the game's input (an
   armchair 11, a stool 10 and a lodge bench 9 of 15 tries, as before), a walk from the snow up the ramp and in through the
   door (never stuck), and the frame rate with the houses on and off at the hamlet (114.3 against 114.1 fps) and the lodge
   (151.0 against 153.7: within the noise).
@@ -1055,8 +1055,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   ("Airfield Hangar Collider", "Airport Gates Collider", "Airfield Windsock Collider", "Airport/Mine/Train Tower Collider",
   "Summit Pavilion Collider", "Jetpack Presents Collider"), grown as the old was; the towers' new bulbs and lamps are their
   own glow pieces ("... Lights", "Mine Tower Lamp"). `Preview.Shot` takes one picture from a given place (with BWM_CLOSEUPS);
-  the Airfield's build shoots the hangar lifted 400 m clear of the editor's map. Looked at in the game by day; not
-  measured for frame rate (they are few and far apart).
+  the Airfield's build shoots the hangar lifted 400 m clear of the editor's map. Looked at in the game by day (the hangar
+  inside too, with its doors open); not measured for frame rate.
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if
@@ -2088,6 +2088,10 @@ These replace what the older notes above say of the same things.
   side stands in the run-out's bank up to the eaves, and the run's surface passes through its back room as a pale slanted
   sheet. Not caused by the redraw (the island's files were byte-identical); the lodge's place is
   `runMid + runSide * (min(runHalf, 24) + 17) + runDir * 14` in `WinterIslePuzzle.cs`.
+- **Hamlet cabin 7 stands in the gondola's bottom station** (seen the same day, at -743, -823): the station's roof covers
+  half of it and the parked gondola cabins hang through its roof and room. The hamlet's placement keeps cabins 22 m off the
+  mine's line but knows nothing of the gondola. Moving either house changes the island's ground and dressing (a new
+  `WinterIsle.dresscheck`, and Island Gear and Advent Trail built again).
 
 - **Snow in two station mouths** (seams L6, 2026-11-29): at -1454, -841 and -850, -925 the ground stands 0.2 to 0.4 m
   over the floor 1.5 m inside the mouth, with single ground points 1.9 m off their neighbours beside them (L4). It is
