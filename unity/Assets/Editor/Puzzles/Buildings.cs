@@ -9,10 +9,10 @@ using System.Collections.Generic;
 using Bwm;
 using UnityEngine;
 
-public static class Buildings
+public static partial class Buildings
 {
     static Color S(Color c, float k) => Shapes.Shade(c, k);
-    static readonly Color Ice = Kit.Dry(new Color(0.8f, 0.9f, 0.98f));
+    public static readonly Color Ice = Kit.Dry(new Color(0.8f, 0.9f, 0.98f));
     static readonly Color Green = new Color(0.1f, 0.34f, 0.16f), Red = new Color(0.78f, 0.1f, 0.1f), Gold = new Color(0.95f, 0.75f, 0.2f);
 
     // an I-beam from a to b, its depth along 'up'

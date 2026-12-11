@@ -267,12 +267,35 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // narrow throats and wide pitches: from a third to one and a half times the run's usual width
     static float RunHalf(int run, float along) => (run == 1 ? 20f : 14f) * (0.35f + 1.2f * Mathf.PerlinNoise(along * 0.0065f + run * 3.1f, 0.5f))
         + 8f * Smooth((along - (SkiRadius - 330f * SkiK)) / (170f * SkiK));
-    // Where the ski lodge and its hut stand, beside run 1's foot (section 12 builds them there)
+    // Where the ski lodge and its hut stand, beside run 1's foot (section 12 builds them there). The hut's place is
+    // found by the island's build (HutAt, from step 6a): until 2026-12-11 it stood 16 m down the run, 9.5 m lower, and
+    // the island levels each house's ground to its lowest point with a bank round it, so the hut's levelling (after the
+    // lodge's) cut away half the lodge's ground, and the shelf left standing came up through the lodge's floor as a
+    // slanted bank of snow in its back room. Up the run it stood in Stocking Sort's site.
+    public static Vector2 HutAt, LodgeAt;
+    public static float LodgeYaw = float.NaN, HutYaw = float.NaN;
+    static string LodgeFile => System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Land", "WinterIsle.lodge"));
+    static void ReadLodge()
+    {
+        if (LodgeAt != Vector2.zero || !System.IO.File.Exists(LodgeFile)) return;
+        foreach (string line in System.IO.File.ReadAllLines(LodgeFile))
+        {
+            string[] w = line.Split(' ');
+            if (w.Length < 4) continue;
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            Vector2 at = new Vector2(float.Parse(w[1], ci), float.Parse(w[2], ci));
+            float yaw = float.Parse(w[3], ci);
+            if (w[0] == "lodge") { LodgeAt = at; LodgeYaw = yaw; } else if (w[0] == "hut") { HutAt = at; HutYaw = yaw; }
+        }
+    }
+    static float ToSegmentStatic(Vector2 q, Vector2 a, Vector2 e) { float t = Mathf.Clamp01(Vector2.Dot(q - a, e - a) / (e - a).sqrMagnitude); return (q - Vector2.Lerp(a, e, t)).magnitude; }
     public static (Vector2 lodge, Vector2 hut) LodgeSpots()
     {
         Vector2 runMid = RunCentre(1, SkiRadius - 110f, out float runHalf), runNext = RunCentre(1, SkiRadius - 104f, out _);
         Vector2 runDir = (runNext - runMid).normalized, runSide = new Vector2(runDir.y, -runDir.x);
-        Vector2 lodge = runMid + runSide * (Mathf.Min(runHalf, 24f) + 17f) + runDir * 14f;
+        ReadLodge();
+        if (LodgeAt != Vector2.zero) return (LodgeAt, HutAt != Vector2.zero ? HutAt : LodgeAt);
+        Vector2 lodge = runMid + runSide * (Mathf.Min(runHalf, 24f) + 17f) + runDir * 14f;      // (before 2026-12-11: in Stocking Sort's site)
         return (lodge, lodge + runDir * 16f + runSide * 4f);
     }
     public static Vector2 RunCentre(int run, float along, out float half)
@@ -2265,7 +2288,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         structures.Add((SkiLiftBottom, 16f));
         // the lodge and its hut (LodgeSpots): they can be walked into now, so nothing is planted in them. Until
         // 2026-11-28 they were solid blocks and the firs along the run's edge stood inside them unseen.
-        { var (lodgeAt, hutAt) = LodgeSpots(); structures.Add((lodgeAt, 20f)); structures.Add((hutAt, 13f)); }
+        // (the lodge and its hut are found, and kept clear, after the mine is routed: below, by the hamlet's lift check)
         structures.Add((CrystalCavernPuzzle.MouthInside(2f), 9f));      // the Crystal Cavern's mouth: nothing planted in it
         structures.Add((SkiLiftTop, 13f));
         if (rail && WinterIsleRail.HasSummitLine)      // the summit lift's stations and line
@@ -2527,10 +2550,102 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 Block(p, size.magnitude * 0.5f + 4f);
             }
             Debug.Log("[BWM] Winter Isle: " + moved + " of " + cabinsBefore + " cabins stood on the mine's line and were moved; the hamlet has " + cabins.Count);
+            // ...and none stands in the gondola's or the ski lift's station or under their lines (2026-12-11: cabin 7 stood
+            // in the gondola's bottom station, its parked cabins hanging through the roof: the hamlet kept off the stations'
+            // tree clearings by the same 6 m less as off any other). One that does is given another place, keeping its
+            // number and so its looks; this runs after the mine is routed, so the line is as it was
+            float ToSegment(Vector2 q, Vector2 a, Vector2 e) { float t = Mathf.Clamp01(Vector2.Dot(q - a, e - a) / (e - a).sqrMagnitude); return (q - Vector2.Lerp(a, e, t)).magnitude; }
+            bool ClearOfLifts(Vector2 q, Vector2 size)
+            {
+                float half = size.magnitude * 0.5f;
+                return (q - GondolaBottom).magnitude >= half + 16f && ToSegment(q, GondolaBottom, GondolaTop) >= half + 7f
+                    && (q - SkiLiftBottom).magnitude >= half + 14f && ToSegment(q, SkiLiftBottom, SkiLiftTop) >= half + 6f;
+            }
+            var away = new System.Random(5501);
+            int unlifted = 0;
+            for (int ci = 0; ci < cabins.Count; ci++)
+            {
+                if (ClearOfLifts(cabins[ci].at, cabins[ci].size)) continue;
+                for (int tries = 0; tries < 8000; tries++)
+                {
+                    float a = (float)away.NextDouble() * Mathf.PI * 2f, d = 45f + (float)away.NextDouble() * 90f;
+                    Vector2 p = Plaza + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d;
+                    int k = Cell_(p);
+                    if (!(height[k] > 1.5f) || Slope(k) > 0.14f || PathDistance(p) > 20f || !Free(p, -6f) || !ClearOfLifts(p, cabins[ci].size)) continue;
+                    bool fits = WinterIsleMine.LineDistance(p) >= 22f;
+                    foreach (Vector3 site in b.OtherSites) if ((p - new Vector2(site.x, site.y)).magnitude < site.z + 7f) fits = false;
+                    foreach (Vector3 post in new RadioSilencePuzzle().KeepClearSites) if ((p - new Vector2(post.x, post.y)).magnitude < post.z + 7f) fits = false;
+                    for (int cj = 0; cj < cabins.Count; cj++) if (cj != ci && (cabins[cj].at - p).magnitude < 17f) fits = false;
+                    if (!fits) continue;
+                    Vector2 toward = new Vector2(PathDistance(p + Vector2.left * 3f) - PathDistance(p + Vector2.right * 3f), PathDistance(p + Vector2.down * 3f) - PathDistance(p + Vector2.up * 3f));
+                    float facing = toward.sqrMagnitude > 0.01f ? Mathf.Atan2(toward.x, toward.y) * Mathf.Rad2Deg : 0f;
+                    Debug.Log("[BWM] Winter Isle: cabin " + (ci + 1) + " stood by the gondola or the ski lift at " + Sdk.F(cabins[ci].at.x) + ", " + Sdk.F(cabins[ci].at.y) + "; moved to " + Sdk.F(p.x) + ", " + Sdk.F(p.y));
+                    cabins[ci] = (p, facing, cabins[ci].size);
+                    structures.Add((p, cabins[ci].size.magnitude * 0.5f + 9f));
+                    Block(p, cabins[ci].size.magnitude * 0.5f + 4f);
+                    unlifted++;
+                    break;
+                }
+            }
             { int crossings = WinterIsleMine.SelfCrossings(out string crossAt); Debug.Log("[BWM] Winter Isle mine: the line comes within its own bore at " + crossings + " places" + (crossings > 0 ? " (" + crossAt + ")" : "")); if (crossings > 0) throw new System.Exception("Winter Isle mine: the line runs through its own bore at " + crossAt); }
+            // The ski lodge (2026-12-11): until then it stood where a sum on the run put it, and from 2026-11-28 its south-west
+            // corner stood inside Stocking Sort's pad, whose corner its levelling cut 7 m down. Now the build looks for the
+            // flattest ground near the pistes' foot clear of every puzzle's site (with room for a bank), the pistes, the
+            // lifts, the mine's line, the railway and the paths, facing the finish; then its hut beside it, behind its front,
+            // where the ground is nearest its level. Both are written to Land/WinterIsle.lodge for the packs that read them.
+            {
+                float H0(Vector2 q) { int k = Cell_(q); return height[k]; }
+                Vector2 finishAt = PisteFinish(out Vector2 finishDir, out _);
+                float bestScore = float.MaxValue; Vector2 lodgePick = Vector2.zero;
+                bool SitesClear(Vector2 q, float margin) { foreach (Vector3 site in b.OtherSites) if ((q - new Vector2(site.x, site.y)).magnitude < site.z + margin) return false; return true; }
+                for (float dx = -130f; dx <= 130.01f; dx += 4f)
+                    for (float dz = -130f; dz <= 130.01f; dz += 4f)
+                    {
+                        Vector2 q = finishAt + new Vector2(dx, dz);
+                        float toFinish = (q - finishAt).magnitude;
+                        if (toFinish < 35f || toFinish > 130f || !(H0(q) > 3f)) continue;
+                        if (!SitesClear(q, 24f) || PathDistance(q) < 9f) continue;
+                        if (ToSegmentStatic(q, SkiLiftBottom, SkiLiftTop) < 18f || (q - SkiLiftBottom).magnitude < 26f || ToSegmentStatic(q, GondolaBottom, GondolaTop) < 20f) continue;
+                        if (WinterIsleMine.LineDistance(q) < 30f || railClear[Cell_(q)] < 20f || WinterIsleAirport.Outside(q) < 30f) continue;
+                        float lo = float.MaxValue, hi = float.MinValue; bool ok = true;
+                        for (float ox = -13.5f; ox <= 13.51f && ok; ox += 3f)
+                            for (float oz = -13.5f; oz <= 13.51f && ok; oz += 3f)
+                            {
+                                if (ox * ox + oz * oz > 14f * 14f) continue;
+                                Vector2 r2 = q + new Vector2(ox, oz);
+                                float h = H0(r2);
+                                if (!(h > 2f) || Piste(r2) > 0.05f) { ok = false; break; }
+                                lo = Mathf.Min(lo, h); hi = Mathf.Max(hi, h);
+                            }
+                        if (!ok) continue;
+                        float score = (hi - lo) + 0.02f * toFinish;
+                        if (score < bestScore) { bestScore = score; lodgePick = q; }
+                    }
+                if (lodgePick == Vector2.zero) throw new System.Exception("Winter Isle: no room for the ski lodge near the pistes' foot");
+                Vector2 toFinish2 = (finishAt - lodgePick).normalized;
+                LodgeAt = lodgePick; LodgeYaw = Mathf.Atan2(toFinish2.x, toFinish2.y) * Mathf.Rad2Deg;
+                float lodgeLevel = H0(lodgePick), hutScore = float.MaxValue;
+                Vector2 hutPick = lodgePick - toFinish2 * 20f;
+                for (float ring = 17f; ring <= 27.01f; ring += 2f)
+                    for (int a = 0; a < 36; a++)
+                    {
+                        Vector2 dirQ = new Vector2(Mathf.Cos(a * Mathf.PI / 18f), Mathf.Sin(a * Mathf.PI / 18f)), q = lodgePick + dirQ * ring;
+                        if (Vector2.Dot(dirQ, toFinish2) > 0.45f || !(H0(q) > 2f) || !SitesClear(q, 16f + 2f * Mathf.Abs(H0(q) - lodgeLevel))) continue;
+                        bool ok = PathDistance(q) >= 5f;
+                        for (int c = 0; c < 8 && ok; c++) if (Piste(q + new Vector2(Mathf.Cos(c * Mathf.PI / 4f), Mathf.Sin(c * Mathf.PI / 4f)) * 6f) > 0.05f) ok = false;
+                        if (!ok || WinterIsleMine.LineDistance(q) < 22f || ToSegmentStatic(q, SkiLiftBottom, SkiLiftTop) < 12f || railClear[Cell_(q)] < 12f) continue;
+                        float score = Mathf.Abs(H0(q) - lodgeLevel) + 0.05f * ring;
+                        if (score < hutScore) { hutScore = score; hutPick = q; }
+                    }
+                HutAt = hutPick; HutYaw = LodgeYaw - 8f;
+                structures.Add((LodgeAt, 20f)); structures.Add((HutAt, 13f));
+                Block(LodgeAt, 16f); Block(HutAt, 8f);
+                System.IO.File.WriteAllText(LodgeFile, string.Format(System.Globalization.CultureInfo.InvariantCulture, "lodge {0:0.###} {1:0.###} {2:0.###}\nhut {3:0.###} {4:0.###} {5:0.###}\n", LodgeAt.x, LodgeAt.y, LodgeYaw, HutAt.x, HutAt.y, HutYaw));
+                Debug.Log("[BWM] Winter Isle: the lodge at " + Sdk.F(LodgeAt.x) + ", " + Sdk.F(LodgeAt.y) + " (its ground within 14 m from " + Sdk.F(lodgeLevel) + " m, " + Sdk.F((LodgeAt - finishAt).magnitude) + " m from the finish), its hut at " + Sdk.F(HutAt.x) + ", " + Sdk.F(HutAt.y) + " (" + Sdk.F(H0(HutAt)) + " m)");
+            }
             // A house's ground is lowered to its lowest point, so none of it stands above the floor inside (a cabin's
             // floor is 0.3 m over its foot, which is the lowest ground under it: a mound of snow lay in every room).
-            void Settle(Vector2 at, float radius)
+            void Settle(Vector2 at, float radius, Vector2 keepAt = default, float keepRadius = 0f)
             {
                 int r = Mathf.CeilToInt((radius + 7f) / Cell), centre = Cell_(at);
                 float low = float.MaxValue;
@@ -2544,11 +2659,11 @@ public sealed class WinterIslePuzzle : PuzzleDef
                             if (float.IsNaN(height[k])) continue;
                             float d = (At(k) - at).magnitude;
                             if (pass == 0) { if (d <= radius) low = Mathf.Min(low, height[k]); }
-                            else if (low < float.MaxValue) height[k] = Mathf.Min(height[k], low - 0.1f + Mathf.Max(0f, d - radius) * 0.5f);
+                            else if (low < float.MaxValue && !(keepRadius > 0f && (At(k) - keepAt).magnitude < keepRadius)) height[k] = Mathf.Min(height[k], low - 0.1f + Mathf.Max(0f, d - radius) * 0.5f);
                         }
             }
             foreach (var c in cabins) Settle(c.at, c.size.magnitude * 0.5f + 1.5f);
-            { var (lodgeAt, hutAt) = LodgeSpots(); Settle(lodgeAt, 12.5f); Settle(hutAt, 5.5f); }
+            { var (lodgeAt, hutAt) = LodgeSpots(); Settle(lodgeAt, 12.5f); Settle(hutAt, 5.5f, lodgeAt, 12.5f); }
             // where the tunnel runs in a shed, the ground is heaped over its roof: a low bank of snow with gentle sides
             // ...but not into the stations: the banks ran 10 m out from each tunnel mouth and met over the 16 m of open
             // track between them, so every station lay buried under 1.5 to 2.5 m of ground (found 2026-11-24)
@@ -3725,7 +3840,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 m.transform.position = line[i];
             }
 
-            var gm = new MeshBuilder();
+            var gm = new MeshBuilder();      // (since 2026-12-11 the collider; 'gl' is drawn: Buildings.GondolaStation and GondolaPylon)
+            var gl = new MeshBuilder();
             var red = new Color(0.72f, 0.09f, 0.08f); var green = new Color(0.1f, 0.33f, 0.18f); var gold = new Color(0.95f, 0.72f, 0.2f);
             var steel = new Color(0.32f, 0.33f, 0.36f); var timber = new Color(0.42f, 0.29f, 0.18f); var cream = new Color(0.9f, 0.86f, 0.76f);
             Vector3 L(Vector2 p, float y) => new Vector3(p.x - root.x, y - root.y, p.y - root.z);
@@ -3738,6 +3854,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 Kit.AddBox(gm, L(p, foot), new Vector3(2.6f, 0.8f, 2.6f), cream * 0.8f, yaw2);                // footing
                 // mast: tapering in two lengths, with a collar between, as a tubular lift tower does
                 float split = foot + 0.8f + (mastTop - foot - 0.8f) * 0.58f;
+                Buildings.GondolaPylon(gl, L(p, foot), split - foot, mastTop - foot, new Vector3(dir2.x, 0f, dir2.y), GondolaSide, red, gold, steel, cream, 300 + i);
                 Kit.AddBox(gm, L(p, foot + 0.8f), new Vector3(2.2f, split - foot - 0.8f, 2.2f), steel * 0.75f, yaw2);
                 Kit.AddBox(gm, L(p, split - 0.3f), new Vector3(2.5f, 0.45f, 2.5f), steel * 0.6f, yaw2);
                 Kit.AddBox(gm, L(p, split), new Vector3(1.45f, mastTop - split, 1.45f), steel * 0.75f, yaw2);
@@ -3789,6 +3906,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
             }
             Station(GondolaBottom, bottomDeck, true);
             Station(GondolaTop, topDeck, false);
+            foreach (var (sAt, sDeck, sBottom) in new[] { (GondolaBottom, bottomDeck, true), (GondolaTop, topDeck, false) })
+                Buildings.GondolaStation(gl, new Buildings.Frame(L(sAt, sDeck), new Vector3(dir2.x, 0f, dir2.y)), 2f * GondolaSide + 4.2f, 13f, CableOverDeck + 1.2f, sBottom, CableOverDeck, GondolaSide, red, green, gold, timber, steel, cream, sBottom ? 410 : 420);
             // lights round both stations' eaves
             foreach (var (at, deck, label) in new[] { (GondolaBottom, bottomDeck, "Bottom"), (GondolaTop, topDeck, "Top") })
             {
@@ -3815,8 +3934,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     gm.Quad(a0 + u + v, c0 + u + v, c0 + u - v, a0 + u - v, steel * 0.5f);
                     gm.Quad(a0 - u + v, c0 - u + v, c0 + u + v, a0 + u + v, steel * 0.5f);
                     gm.Quad(a0 + u - v, c0 + u - v, c0 - u - v, a0 - u - v, steel * 0.5f);
+                    Buildings.Cable(gl, a0, c0, 0.035f, steel * 0.5f);
                 }
-            b.MeshPiece("Gondola", gm.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), true);
+            Piece gondolaPiece = b.MeshPiece("Gondola", gl.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), false);
+            gondolaPiece.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Gondola Collider", gm.ToMesh());
 
             // cabins: an open-fronted car on a hanger, red with gold trim and a wreath, two chairlift seats facing
             // forward. Built facing +z with the grip at the origin; Winter Walk turns and moves them.
@@ -3915,7 +4036,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 m.transform.SetParent(markers.transform, false);
                 m.transform.position = line[i];
             }
-            var lm = new MeshBuilder();
+            var lm = new MeshBuilder();      // (since 2026-12-11 the collider; 'll' is drawn: Buildings.LiftStation and LiftTower)
+            var ll = new MeshBuilder();
             var steel = new Color(0.32f, 0.33f, 0.36f); var yellow = new Color(0.95f, 0.75f, 0.12f); var timber = new Color(0.42f, 0.29f, 0.18f);
             var red = new Color(0.72f, 0.09f, 0.08f); var green = new Color(0.1f, 0.33f, 0.18f); var cream = new Color(0.9f, 0.86f, 0.76f);
             Vector3 L(Vector2 p, float y) => new Vector3(p.x - root.x, y - root.y, p.y - root.z);
@@ -3925,6 +4047,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             {
                 Vector2 p = new Vector2(line[i].x, line[i].z);
                 float foot = HeightAt(p) - 0.4f, towerTop = line[i].y + 0.5f;
+                Buildings.LiftTower(ll, L(p, foot), towerTop - foot, new Vector3(dir3.x, 0f, dir3.y), SkiLiftSide, yellow, steel, cream, 500 + i);
                 Kit.AddBox(lm, L(p, foot), new Vector3(1.6f, 0.6f, 1.6f), cream * 0.8f, yaw3);
                 Kit.AddBox(lm, L(p, foot + 0.6f), new Vector3(0.75f, towerTop - foot - 0.6f, 0.75f), steel, yaw3 + 22.5f);
                 Kit.AddBox(lm, L(p, foot + 0.6f), new Vector3(0.75f, towerTop - foot - 0.6f, 0.75f), steel, yaw3 + 67.5f);
@@ -3951,6 +4074,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
             }
             Station(liftFrom, bottomDeck, true);
             Station(liftTo, topDeck, false);
+            foreach (var (sAt, sDeck, sBottom) in new[] { (liftFrom, bottomDeck, true), (liftTo, topDeck, false) })
+                Buildings.LiftStation(ll, new Buildings.Frame(L(sAt, sDeck), new Vector3(dir3.x, 0f, dir3.y)), 2f * SkiLiftSide + 3.4f, 9f, CableOver + 1f, sBottom, CableOver, SkiLiftSide, red, green, new Color(0.95f, 0.72f, 0.2f), timber, steel, cream, sBottom ? 610 : 620);
             foreach (var (at, deck, label) in new[] { (liftFrom, bottomDeck, "Bottom"), (liftTo, topDeck, "Top") })
             {
                 float w = 2f * SkiLiftSide + 3.4f, d = 9f, eave = deck + CableOver + 1f + 0.2f;
@@ -3972,8 +4097,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     lm.Quad(a0 + u + v, c0 + u + v, c0 + u - v, a0 + u - v, steel * 0.5f);
                     lm.Quad(a0 - u + v, c0 - u + v, c0 + u + v, a0 + u + v, steel * 0.5f);
                     lm.Quad(a0 + u - v, c0 + u - v, c0 - u - v, a0 - u - v, steel * 0.5f);
+                    Buildings.Cable(ll, a0, c0, 0.028f, steel * 0.5f);
                 }
-            b.MeshPiece(liftName, lm.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), true);
+            Piece liftPiece = b.MeshPiece(liftName, ll.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), false);
+            liftPiece.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh(liftName + " Collider", lm.ToMesh());
 
             // the chairs: an open bench for two with a backrest, a footrest and a safety bar, on a hanger to the grip
             var chair = new MeshBuilder();
@@ -4348,14 +4475,14 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 Kit.AddBox(furniture, archMid + Vector3.up * 4.1f, new Vector3(0.2f, 0.18f, archHalf * 2f - 6f), new Color(0.96f, 0.96f, 0.94f), archYaw);
                 // the lodge stands off the run-out's edge, a little below the arch, where the view up from the foot
                 // takes it in with the arch
-                Vector2 lodge = runMid + runSide * (Mathf.Min(runHalf, 24f) + 17f) + runDir * 14f;
+                Vector2 lodge = LodgeSpots().lodge;
                 // the trail map, beside the deck, facing up the run to skiers arriving
                 TrailMap(runMid + runSide * (Mathf.Min(runHalf, 24f) + 5f) + runDir * 2f, Mathf.Atan2(-runDir.x, -runDir.y) * Mathf.Rad2Deg);
                 float lodgeYaw = Mathf.Atan2(runDir.x, runDir.y) * Mathf.Rad2Deg;
                 // the lodge: a big log A-frame facing the run, a long row of lit windows, a deck with benches in front,
                 // and a smaller hut beside it
                 var lodgeGlow = new MeshBuilder();
-                float faceRun = Mathf.Atan2(-runSide.x, -runSide.y) * Mathf.Rad2Deg;
+                float faceRun = LodgeYaw;      // (facing the finish; the search above sets it)
                 Vector3 lodgeFoot = Ground3(lodge);
                 var lodgeMesh = new MeshBuilder();
                 // its front: a row of tall windows in the log wall and a row of small ones in the gable (until 2026-12-11
@@ -4371,9 +4498,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     Kit.AddBox(furniture, lodgeFoot + lt * new Vector3(bi * 4f, 0.8f, 13.5f), new Vector3(1.4f, 0.08f, 0.9f), new Color(0.36f, 0.24f, 0.15f), faceRun);
                 }
                 var hutMesh = new MeshBuilder();
-                Kit.FitCabin(b, Kit.AddCabin(hutMesh, lodgeGlow, Ground3(lodge + runDir * 16f + runSide * 4f), new Vector2(5f, 6f), faceRun + 12f, 4402), "Lodge Hut", root);
+                Vector2 hutAt = LodgeSpots().hut;
+                Kit.FitCabin(b, Kit.AddCabin(hutMesh, lodgeGlow, Ground3(hutAt), new Vector2(5f, 6f), HutYaw, 4402), "Lodge Hut", root);
                 b.MeshPiece("Cabin Lodge Hut", hutMesh.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), false);
-                Debug.Log("[BWM] Winter Isle: the lodge stands " + Sdk.F(WinterIsleMine.LineDistance(lodge)) + " m from the mine's line, its hut " + Sdk.F(WinterIsleMine.LineDistance(lodge + runDir * 16f + runSide * 4f)) + " m");
+                Debug.Log("[BWM] Winter Isle: the lodge stands " + Sdk.F(WinterIsleMine.LineDistance(lodge)) + " m from the mine's line, its hut " + Sdk.F(WinterIsleMine.LineDistance(hutAt)) + " m; their floors at " + Sdk.F(lodgeFoot.y + root.y) + " and " + Sdk.F(HeightAt(hutAt)) + " m");
                 b.MeshPiece("Lodge Windows", lodgeGlow.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); }), false);
             }
             b.MeshPiece("Piste Furniture", furniture.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), false);
@@ -4410,9 +4538,15 @@ public sealed class WinterIslePuzzle : PuzzleDef
             Vector2 AtB(float t, float across) => bridgeA + u * t + sd * across;
             const float HalfIn = 2.0f, WallTop = 3.0f, Eave = 2.75f, Ridge = 1.7f;      // half width inside, wall height, eave half width, ridge over the walls
 
-            var frame = new MeshBuilder();      // deck, walls, beams, piers: solid, never snowy
-            var roof = new MeshBuilder();       // the roof: takes snow on top
+            var frame = new MeshBuilder();      // deck, walls, beams, piers: solid, never snowy (since 2026-12-11 only the collider)
+            var roof = new MeshBuilder();       // the roof: takes snow on top (since 2026-12-11 only the collider)
             var deco = new MeshBuilder();       // garlands, baubles, wreaths, stars: no collider
+            var look = new MeshBuilder();       // (2026-12-11) what is drawn: board-and-batten walls with lattice bracing over them,
+                                                // a shingled roof with icicles, stone piers, the portals' gables trimmed
+            var bridgeRandom = new System.Random(4427);
+            float Rb(float lo, float hi) => lo + (hi - lo) * (float)bridgeRandom.NextDouble();
+            Quaternion bq = Quaternion.Euler(0f, bridgeYaw, 0f);
+            Color dryRed = Kit.Dry(red), dryWhite = Kit.Dry(white), dryDark = Kit.Dry(dark);
             void Both(MeshBuilder mb, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Color col) { mb.Quad(p0, p1, p2, p3, col); mb.Quad(p0, p3, p2, p1, col); }
             const float Bay = 2.5f;
             int bays = Mathf.CeilToInt(bridgeLength / Bay);
@@ -4425,6 +4559,64 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 {
                     float pt = t0 + (pl + 0.5f) * len / 5f;
                     Kit.AddBox(frame, L3(AtB(pt, 0f), DeckAt(pt) - 0.2f), new Vector3(HalfIn * 2f + 0.5f, 0.2f, len / 5f - 0.03f), wood * (0.85f + 0.06f * ((pl + k) % 3)), bridgeYaw);
+                    Shapes.Bevel(look, L3(AtB(pt, 0f), DeckAt(pt) - 0.1f), new Vector3(HalfIn * 2f + 0.5f, 0.2f, len / 5f - 0.03f), 0.01f, Kit.Dry(Shapes.Shade(wood, Rb(0.8f, 1.05f))), bq);
+                }
+                foreach (int side in new[] { -1, 1 })
+                {
+                    // drawn: red boards to the sill with battens, the white sill, a post, the plate, lattice braces above
+                    Vector3 wallMid = L3(AtB(tm, side * (HalfIn + 0.06f)), ym + 0.525f);
+                    Shapes.Bevel(look, wallMid, new Vector3(0.12f, 1.05f, len), 0f, dryRed, bq);
+                    for (float bt = t0 + 0.2f; bt < t1 - 0.05f; bt += 0.4f)
+                        Shapes.Bevel(look, L3(AtB(bt, side * (HalfIn + 0.135f)), DeckAt(bt) + 0.525f), new Vector3(0.03f, 1.05f, 0.06f), 0f, Kit.Dry(Shapes.Shade(red, 0.8f)), bq);
+                    Shapes.Bevel(look, L3(AtB(tm, side * (HalfIn + 0.06f)), ym + 1.09f), new Vector3(0.26f, 0.08f, len), 0.01f, white, bq);
+                    Shapes.Bevel(look, L3(AtB(t0, side * (HalfIn + 0.06f)), y0 + WallTop / 2f), new Vector3(0.2f, WallTop, 0.2f), 0.02f, dryDark, bq);
+                    Shapes.Bevel(look, L3(AtB(tm, side * (HalfIn + 0.06f)), ym + WallTop - 0.11f), new Vector3(0.26f, 0.22f, len), 0.02f, dryDark, bq);
+                    Vector3 lo0 = L3(AtB(t0 + 0.1f, side * (HalfIn + 0.06f)), y0 + 1.15f), lo1 = L3(AtB(t1 - 0.1f, side * (HalfIn + 0.06f)), y1 + 1.15f);
+                    Vector3 hi0 = L3(AtB(t0 + 0.1f, side * (HalfIn + 0.06f)), y0 + WallTop - 0.24f), hi1 = L3(AtB(t1 - 0.1f, side * (HalfIn + 0.06f)), y1 + WallTop - 0.24f);
+                    Vector3 sideN = new Vector3(sd.x, 0f, sd.y) * side;
+                    Shapes.Beam(look, lo0, hi1, sideN, 0.1f, 0.1f, dryDark);
+                    Shapes.Beam(look, hi0, lo1, sideN, 0.1f, 0.1f, dryDark);
+                    // the roof's slope: cedar shingles in courses, boarded underneath, a white fascia, icicles at the eave
+                    Vector3 E0 = L3(AtB(t0, side * Eave), y0 + WallTop - 0.05f), E1 = L3(AtB(t1, side * Eave), y1 + WallTop - 0.05f);
+                    Vector3 A0 = L3(AtB(t0, 0f), y0 + WallTop + Ridge), A1 = L3(AtB(t1, 0f), y1 + WallTop + Ridge);
+                    Vector3 rn = Vector3.Cross(E1 - E0, A0 - E0).normalized; if (rn.y < 0f) rn = -rn;
+                    Color shake = new Color(0.36f, 0.32f, 0.3f);
+                    const int Courses = 11;
+                    for (int c = 0; c < Courses; c++)
+                    {
+                        float s0 = (float)c / Courses, s1 = (c + 1f) / Courses;
+                        float z = 0f;
+                        while (z < 1f - 0.01f)
+                        {
+                            float z1 = Mathf.Min(1f, z + Rb(0.18f, 0.4f));
+                            Vector3 a = Vector3.Lerp(Vector3.Lerp(E0, A0, s0), Vector3.Lerp(E1, A1, s0), z), b2 = Vector3.Lerp(Vector3.Lerp(E0, A0, s0), Vector3.Lerp(E1, A1, s0), z1);
+                            Vector3 c2 = Vector3.Lerp(Vector3.Lerp(E0, A0, s1), Vector3.Lerp(E1, A1, s1), z1), d2 = Vector3.Lerp(Vector3.Lerp(E0, A0, s1), Vector3.Lerp(E1, A1, s1), z);
+                            Color sc = Shapes.Shade(shake, Rb(0.8f, 1.15f));
+                            Vector3 lift = rn * 0.025f;
+                            Creature.SQuad(look, a + lift, b2 + lift, c2, d2, rn, rn, rn, rn, sc, sc, sc, sc);
+                            Vector3 dn = (E0 - A0).normalized;
+                            Color foot2 = Kit.Dry(Shapes.Shade(sc, 0.6f));
+                            Creature.SQuad(look, a, b2, b2 + lift, a + lift, dn, dn, dn, dn, foot2, foot2, foot2, foot2);
+                            z = z1;
+                        }
+                    }
+                    Creature.SQuad(look, E0 - rn * 0.12f, E1 - rn * 0.12f, A1 - rn * 0.12f, A0 - rn * 0.12f, -rn, -rn, -rn, -rn, Kit.Dry(Shapes.Shade(wood, 0.7f)), Kit.Dry(Shapes.Shade(wood, 0.7f)), Kit.Dry(Shapes.Shade(wood, 0.7f)), Kit.Dry(Shapes.Shade(wood, 0.7f)));
+                    Shapes.Beam(look, L3(AtB(t0, side * (Eave + 0.02f)), y0 + WallTop - 0.2f), L3(AtB(t1, side * (Eave + 0.02f)), y1 + WallTop - 0.2f), Vector3.up, 0.06f, 0.28f, white);
+                    for (float it = t0 + Rb(0.05f, 0.2f); it < t1 - 0.05f; it += Rb(0.16f, 0.45f))
+                    {
+                        float il = 0.05f + 0.45f * Mathf.Pow(Rb(0f, 1f), 2.3f);
+                        Shapes.Icicle(look, L3(AtB(it, side * (Eave + 0.04f)), DeckAt(it) + WallTop - 0.34f), il, 0.013f + il * 0.06f, Buildings.Ice);
+                    }
+                    // the garland along the eave's fascia: a swag of greenery with a red bow where it hangs from
+                    var swag = new Vector3[7]; var swagR = new float[7];
+                    for (int g = 0; g < 7; g++)
+                    {
+                        float gt = Mathf.Lerp(t0, t1, g / 6f);
+                        swag[g] = L3(AtB(gt, side * (Eave + 0.12f)), DeckAt(gt) + WallTop - 0.38f - 0.2f * Mathf.Sin(Mathf.PI * g / 6f));
+                        swagR[g] = Rb(0.07f, 0.09f);
+                    }
+                    Creature.Tube(deco, swag, swagR, tt => Shapes.Shade(green, 0.85f + 0.3f * Mathf.Abs(Mathf.Sin(tt * 23f))), 6);
+                    Shapes.Ball(deco, swag[0] + Vector3.up * 0.05f, 0.08f, red, 6, 3);
                 }
                 foreach (int side in new[] { -1, 1 })
                 {
@@ -4440,18 +4632,38 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     Both(roof, e0, e1, r1, r0, new Color(0.36f, 0.32f, 0.3f));
                     // a fascia board along the eave, and the garland on it: fir balls, a bauble now and then
                     Kit.AddBox(frame, L3(AtB(tm, side * Eave), ym + WallTop - 0.3f), new Vector3(0.08f, 0.28f, len), white, bridgeYaw);
-                    for (int g = 0; g < 4; g++)
-                    {
-                        float gt = t0 + (g + 0.5f) * len / 4f;
-                        float sag = 0.18f * Mathf.Sin(Mathf.PI * ((gt % 5f) / 5f));
-                        Kit.AddBall(deco, L3(AtB(gt, side * (Eave + 0.1f)), DeckAt(gt) + WallTop - 0.35f - sag), 0.16f, green * (0.9f + 0.1f * (g % 2)));
-                    }
-                    if (k % 2 == 0) Kit.AddBall(deco, L3(AtB(t0, side * (Eave + 0.12f)), y0 + WallTop - 0.62f), 0.13f, (k / 2 + side) % 3 == 0 ? gold : red);
+                    if (k % 2 == 0) Shapes.Ball(deco, L3(AtB(t0, side * (Eave + 0.12f)), y0 + WallTop - 0.62f), 0.11f, (k / 2 + side) % 3 == 0 ? gold : red, 8, 5);
                 }
                 // a tie beam across every other bay
                 if (k % 2 == 0) Kit.AddBox(frame, L3(AtB(t0, 0f), y0 + WallTop - 0.22f), new Vector3(HalfIn * 2f + 0.3f, 0.2f, 0.2f), dark, bridgeYaw);
+                if (k % 2 == 0) Shapes.Bevel(look, L3(AtB(t0, 0f), y0 + WallTop - 0.12f), new Vector3(HalfIn * 2f + 0.3f, 0.2f, 0.2f), 0.02f, dryDark, bq);
                 // stone piers under it every 12 m or so, down into the water
-                if (k % 5 == 2) Kit.AddBox(frame, L3(AtB(tm, 0f), -3f), new Vector3(HalfIn * 2f + 0.8f, ym - 0.2f + 3f, 1.2f), stone, bridgeYaw);
+                if (k % 5 == 2)
+                {
+                    Kit.AddBox(frame, L3(AtB(tm, 0f), -3f), new Vector3(HalfIn * 2f + 0.8f, ym - 0.2f + 3f, 1.2f), stone, bridgeYaw);
+                    Shapes.Bevel(look, L3(AtB(tm, 0f), (-3f + ym - 0.2f) / 2f), new Vector3(HalfIn * 2f + 0.8f, ym - 0.2f + 3f, 1.2f), 0.04f, Shapes.Shade(stone, 0.8f), bq);
+                    Vector3 uu = new Vector3(u.x, 0f, u.y);
+                    for (int fside = -1; fside <= 1; fside += 2)
+                    {
+                        Vector3 off = uu * (fside * 0.6f);
+                        var pr = new System.Random(k * 7 + fside);
+                        float yy = -0.5f;
+                        while (yy < ym - 0.45f)
+                        {
+                            float hh = Mathf.Min(0.24f, ym - 0.25f - yy);
+                            float sx = -(HalfIn + 0.4f) + (float)pr.NextDouble() * 0.15f;
+                            while (sx < HalfIn + 0.35f)
+                            {
+                                float ww = Mathf.Min(0.3f + 0.3f * (float)pr.NextDouble(), HalfIn + 0.4f - sx);
+                                Vector3 cc = L3(AtB(tm, sx + ww / 2f), yy + hh / 2f) + off;
+                                float kk = 0.8f + 0.35f * (float)pr.NextDouble();
+                                Shapes.Stone(look, cc, new Vector3(sd.x, 0f, sd.y), Vector3.up, uu * fside, ww - 0.02f, hh - 0.02f, 0.04f, new Color(stone.r * kk, stone.g * kk, stone.b * kk));
+                                sx += ww + 0.01f;
+                            }
+                            yy += 0.24f;
+                        }
+                    }
+                }
             }
             // the portals: a gable closing the roof's end over each mouth, a wreath with a bow and a star on it, a lantern
             // each side, and the deck run out a little onto the ground
@@ -4463,17 +4675,42 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 Kit.AddBox(frame, L3(AtB(t, 0f), y + WallTop - 0.25f), new Vector3(Eave * 2f, 0.25f, 0.3f), white, bridgeYaw);
                 Vector3 face = L3(AtB(t + outward * 0.25f, 0f), y + WallTop + 0.75f);
                 var across3 = new Vector3(sd.x, 0f, sd.y);
-                for (int w = 0; w < 16; w++)
                 {
-                    float a = 2f * Mathf.PI * w / 16f;
-                    Kit.AddBall(deco, face + across3 * (Mathf.Cos(a) * 0.55f) + Vector3.up * (Mathf.Sin(a) * 0.55f), 0.15f, green);
+                    Vector3 on = new Vector3(u.x, 0f, u.y) * outward;
+                    Creature.SQuad(look, gl, gr, gtop, gtop, on, on, on, on, dryRed, dryRed, dryRed, dryRed);
+                    Creature.SQuad(look, gl, gtop, gr, gr, -on, -on, -on, -on, dryRed, dryRed, dryRed, dryRed);
+                    for (float x = -Eave + 0.3f; x < Eave - 0.2f; x += 0.3f)
+                    {
+                        float top2 = y + WallTop - 0.05f + Ridge * (1f - Mathf.Abs(x) / Eave) - 0.08f, bottom2 = y + WallTop;
+                        if (top2 - bottom2 < 0.15f) continue;
+                        Shapes.Bevel(look, L3(AtB(t + outward * 0.02f, x), (top2 + bottom2) / 2f), new Vector3(0.05f, top2 - bottom2, 0.03f), 0f, Kit.Dry(Shapes.Shade(red, 0.8f)), bq);
+                    }
+                    Shapes.Bevel(look, L3(AtB(t, 0f), y + WallTop - 0.125f), new Vector3(Eave * 2f, 0.25f, 0.3f), 0.02f, white, bq);
+                    foreach (int sg in new[] { -1, 1 })
+                        Shapes.Beam(look, L3(AtB(t + outward * 0.06f, sg * (Eave + 0.05f)), y + WallTop - 0.12f), L3(AtB(t + outward * 0.06f, 0f), y + WallTop + Ridge + 0.02f), on, 0.24f, 0.05f, white, 0.005f);
+                    // an arch of white boards over the opening
+                    for (int ai = 0; ai < 10; ai++)
+                    {
+                        float a0 = Mathf.PI * ai / 10f, a1 = Mathf.PI * (ai + 1) / 10f;
+                        Vector3 p0 = L3(AtB(t + outward * 0.05f, Mathf.Cos(a0) * HalfIn), y + WallTop - 0.5f + Mathf.Sin(a0) * 0.45f);
+                        Vector3 p1 = L3(AtB(t + outward * 0.05f, Mathf.Cos(a1) * HalfIn), y + WallTop - 0.5f + Mathf.Sin(a1) * 0.45f);
+                        Shapes.Beam(look, p0, p1, on, 0.16f, 0.05f, dryWhite);
+                    }
                 }
-                Kit.AddBall(deco, face + Vector3.down * 0.55f, 0.13f, red);
+                Buildings.Wreath(deco, face, new Vector3(u.x, 0f, u.y) * outward, Vector3.up, 0.5f, 0.15f, 4500 + end);
                 Kit.AddStar(deco, gtop + Vector3.up * 0.45f + new Vector3(u.x, 0f, u.y) * (outward * 0.2f), 0.42f, 0.09f, gold);
                 Kit.AddBox(frame, L3(AtB(t + outward * 1.6f, 0f), y - 0.2f), new Vector3(HalfIn * 2f + 0.5f, 0.2f, 3.2f), wood * 0.9f, bridgeYaw);      // the approach
+                for (int pl = 0; pl < 8; pl++)
+                    Shapes.Bevel(look, L3(AtB(t + outward * (0.2f + pl * 0.4f), 0f), y - 0.1f), new Vector3(HalfIn * 2f + 0.5f, 0.2f, 0.37f), 0.01f, Shapes.Shade(wood, Rb(0.8f, 1.0f)), bq);
             }
-            Piece bridge = b.MeshPiece("Covered Bridge", frame.ToMesh(), bare);
-            b.MeshPiece("Covered Bridge Roof", roof.ToMesh(), snowy);
+            // (2026-12-11: the frame and the roof are the colliders; 'look' is drawn)
+            Piece bridge = b.MeshPiece("Covered Bridge", look.ToMesh(), snowy, false);
+            bridge.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Covered Bridge Collider", frame.ToMesh());
+            {
+                var roofSolid = new GameObject("Covered Bridge Roof");
+                roofSolid.transform.SetParent(b.Root.transform, false);
+                roofSolid.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Covered Bridge Roof Collider", roof.ToMesh());
+            }
             Piece bridgeDeco = b.MeshPiece("Covered Bridge Garlands", deco.ToMesh(), bare, false);
             bridgeDeco.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             // lights: along both eaves outside, and warm white under the ridge inside

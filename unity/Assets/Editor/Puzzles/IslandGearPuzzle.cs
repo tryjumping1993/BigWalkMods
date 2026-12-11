@@ -91,7 +91,7 @@ public sealed class IslandGearPuzzle : PuzzleDef
             foreach (float r in new[] { 0.12f, 0.2f })
                 Kit.AddBox(mb, L(Mathf.Cos(a) * r, 2.405f + Mathf.Sin(a) * r - 0.02f, 0.265f), new Vector3(0.04f, 0.04f, 0.02f), r > 0.15f ? white : gold, yaw);
         }
-        Piece post = b.MeshPiece(name, mb.ToMesh(), IsleKit.Snowy(b));
+        Piece post = Drawn(name, mb, yaw, Buildings.FireworkPostLook);      // (the old model above is its collider)
         post.Transform.position = b.WorldPoint(lx, lz);
         // a lamp under the sign, lit at night, so the post and its button can be found in the dark
         var lampGlass = new MeshBuilder();
@@ -180,6 +180,21 @@ public sealed class IslandGearPuzzle : PuzzleDef
         return true;
     }
 
+    // A stand drawn in detail (Buildings.Gear.cs, 2026-12-11) with its old blocky model as its collider, so every part of
+    // the SDK's on it stands where it did and players walk into the same shapes
+    Piece Drawn(string name, MeshBuilder solid, float yaw, System.Action<MeshBuilder, Buildings.Frame, int> draw)
+    {
+        var look = new MeshBuilder();
+        int seed = 17;
+        foreach (char ch in name) seed = seed * 31 + ch;
+        draw(look, new Buildings.Frame(Vector3.zero, Quaternion.Euler(0f, yaw, 0f) * Vector3.forward), seed & 0xffff);
+        Piece p = b.MeshPiece(name, look.ToMesh(), IsleKit.Snowy(b), false);
+        p.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh(name + " Collider", solid.ToMesh());
+        if (vertexLog++ < 3) Debug.Log("[BWM] Island Gear: " + name + " drawn in " + look.VertexCount + " vertices");
+        return p;
+    }
+    int vertexLog;
+
     void Station(string name, Vector2 at, float yaw, int[] items)
     {
         float lx = at.x - site.x, lz = at.y - site.z;
@@ -198,7 +213,7 @@ public sealed class IslandGearPuzzle : PuzzleDef
         for (int k = 0; k < 7; k++)      // a striped mast at its back corner with a banner, to be seen over the trees (2026-11-29)
             Kit.AddBox(mb, L(2.3f, k * 1.0f, 1.2f), new Vector3(0.18f, 1.0f, 0.18f), k % 2 == 0 ? new Color(0.78f, 0.12f, 0.1f) : new Color(0.95f, 0.95f, 0.92f), yaw);
         Kit.AddBox(mb, L(2.9f, 5.6f, 1.2f), new Vector3(1.1f, 0.8f, 0.04f), new Color(0.1f, 0.42f, 0.2f), yaw);
-        Piece shelter = b.MeshPiece(name, mb.ToMesh(), IsleKit.Snowy(b));
+        Piece shelter = Drawn(name, mb, yaw, Buildings.GearStand);      // (the old model above is its collider)
         shelter.Transform.position = b.WorldPoint(lx, lz);
         // a lamp under the roof, lit at night (Winter Walk's RoomLights: "Night" in the marker's name), so the torches
         // can be found in the dark
@@ -579,7 +594,7 @@ public sealed class IslandGearPuzzle : PuzzleDef
             Kit.AddBox(mb, L(1.05f, k * 1.0f, 0.3f), new Vector3(0.16f, 1.0f, 0.16f), k % 2 == 0 ? new Color(0.78f, 0.12f, 0.1f) : new Color(0.95f, 0.95f, 0.92f), yaw);      // the mast, 9 m
         Kit.AddBox(mb, L(1.7f, 7.4f, 0.3f), new Vector3(1.2f, 0.8f, 0.04f), new Color(0.1f, 0.42f, 0.2f), yaw);             // the banner
         Kit.AddBox(mb, L(1.05f, 9.0f, 0.3f), new Vector3(0.34f, 0.08f, 0.34f), timber * 0.6f, yaw);                        // the lamp's cap
-        Piece post = b.MeshPiece(name, mb.ToMesh(), IsleKit.Snowy(b));
+        Piece post = Drawn(name, mb, yaw, Buildings.GearPostLook);      // (the old model above is its collider)
         post.Transform.position = b.WorldPoint(lx, lz);
         var glass = new MeshBuilder();
         Kit.AddGlow(glass, L(1.05f, 8.75f, 0.3f), new Vector3(0.24f, 0.26f, 0.24f), yaw, new Color(1f, 0.82f, 0.45f), (name.Length * 0.17f) % 1f);

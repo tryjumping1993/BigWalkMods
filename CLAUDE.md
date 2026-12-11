@@ -394,7 +394,17 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   mesh drawn forward takes four lights, and as one mesh the hamlet shared four. Inside, colours are `Kit.Dry` (no
   snow). The island lowers the ground under each house to its lowest point (`Settle`: the snow stood above the floors),
   keeps trees out of the lodge and its hut (structures), and moves any hamlet cabin that stands on the mine's line to
-  a place 22 m or more from it (3 of 9: "one of the mine entrances overlapping with a cabin"). Looked at inside and
+  a place 22 m or more from it (3 of 9: "one of the mine entrances overlapping with a cabin"), and since 2026-12-11 any
+  that stands by the gondola's or the ski lift's bottom station or line (`ClearOfLifts`: cabins 2, 7 and 8 moved; 7 stood
+  in the gondola's station, the parked cabins through its roof). **The lodge's place is searched** (2026-12-11, after the
+  mine is routed): the flattest ground 35 to 130 m from the pistes' finish, clear of every puzzle's site by 24 m, the
+  pistes, both lifts, the mine's line, the railway, the airport and the paths, facing the finish; its hut on a ring 17 to
+  27 m from it, behind its front, where the ground is nearest the lodge's level, and the hut's levelling never cuts inside
+  the lodge's (`Settle`'s keep). Both go to `unity\Land\WinterIsle.lodge`, which `LodgeSpots()` reads for other packs
+  (Advent Trail's post box): build WinterIsle before them. Before, a sum on the run put the lodge in the run-out's bank
+  with its corner in Stocking Sort's pad (the run's surface came through its back room as a slanted sheet), and the hut,
+  16 m down the slope and levelled after it, cut the lodge's ground away. On 2026-12-11 it stands at -997, -1190, its
+  hut at -1012, -1199, floors 68.5 and 68.7 m. Looked at inside and
   out with `Z:\Temp\claude\BigWalkMods\videos\cabin_probe2.py`-style sheets (four sides and two views inside from the
   lamp's place, which `find?name=Room Light Cabin` lists). Not tried: sitting on the cabins' seats with a real player.
   **Drawn in detail since 2026-12-11** (`unity\Assets\Editor\Bwm\Kit.Cabin.cs`, the user's "significant visual upgrades
@@ -1056,7 +1066,15 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   "Summit Pavilion Collider", "Jetpack Presents Collider"), grown as the old was; the towers' new bulbs and lamps are their
   own glow pieces ("... Lights", "Mine Tower Lamp"). `Preview.Shot` takes one picture from a given place (with BWM_CLOSEUPS);
   the Airfield's build shoots the hangar lifted 400 m clear of the editor's map. Looked at in the game by day (the hangar
-  inside too, with its doors open); not measured for frame rate.
+  inside too, with its doors open); not measured for frame rate. **The lifts, the railway's stations, the covered bridge
+  and Island Gear** (the same day, second part): `Buildings.Island.cs` (the island's pack: `GondolaStation`,
+  `GondolaPylon`, `LiftStation`, `LiftTower`, `Cable`, `RailShelter`, and in `WinterIslePuzzle.cs` / `WinterIsleRail.cs`
+  the bridge's boards, lattice, shingles, piers and portals and the platforms' copings, buffers and posts) and
+  `Buildings.Gear.cs` (Island Gear: `GearStand` a market stall with a striped awning, `FireworkPostLook`, `GearPostLook`,
+  `Star`, `Banner`, `LanternFrame`). Colliders: "Gondola Collider", "Ski Lift Collider", "Rail Platforms Collider",
+  "Covered Bridge Collider", "Covered Bridge Roof Collider" (collider only), "<stand or post name> Collider". Every
+  file the island writes beside the plugin and every SDK part's place stayed as they were (the island's files compared
+  before and after). Looked at in the game by day; the mine's bore audit clean after the moved houses.
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if
@@ -2083,15 +2101,6 @@ These replace what the older notes above say of the same things.
   second player (their disguise on another PC, voices), the lamps seen lit, sitting through a full 60 s.
 
 ## Known open problems
-
-- **The lodge is half buried by the ski run's bank** (seen 2026-12-11 while photographing the redrawn houses): its uphill
-  side stands in the run-out's bank up to the eaves, and the run's surface passes through its back room as a pale slanted
-  sheet. Not caused by the redraw (the island's files were byte-identical); the lodge's place is
-  `runMid + runSide * (min(runHalf, 24) + 17) + runDir * 14` in `WinterIslePuzzle.cs`.
-- **Hamlet cabin 7 stands in the gondola's bottom station** (seen the same day, at -743, -823): the station's roof covers
-  half of it and the parked gondola cabins hang through its roof and room. The hamlet's placement keeps cabins 22 m off the
-  mine's line but knows nothing of the gondola. Moving either house changes the island's ground and dressing (a new
-  `WinterIsle.dresscheck`, and Island Gear and Advent Trail built again).
 
 - **Snow in two station mouths** (seams L6, 2026-11-29): at -1454, -841 and -850, -925 the ground stands 0.2 to 0.4 m
   over the floor 1.5 m inside the mouth, with single ground points 1.9 m off their neighbours beside them (L4). It is

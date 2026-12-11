@@ -448,7 +448,8 @@ public static class WinterIsleRail
         var trestle = new MeshBuilder();
         var tunnel = new MeshBuilder();
         var portal = new MeshBuilder();
-        var station = new MeshBuilder();
+        var station = new MeshBuilder();      // (since 2026-12-11 the collider; 'stationLook' is drawn)
+        var stationLook = new MeshBuilder();
         var glow = new MeshBuilder();
         var ballast = new Color(0.36f, 0.35f, 0.34f); var sleeper = new Color(0.33f, 0.24f, 0.16f); var rail = new Color(0.42f, 0.4f, 0.4f);
         var timber = new Color(0.45f, 0.32f, 0.2f); var stone = new Color(0.52f, 0.5f, 0.48f); var dark = new Color(0.3f, 0.29f, 0.28f);
@@ -492,6 +493,16 @@ public static class WinterIsleRail
                     Vector3 at = l.P[end] + Fw * (end == 0 ? -1.5f : 1.5f);
                     OBox(station, L(at + U * 0.9f), R, U, Fw, 1.6f, 0.3f, 0.3f, red);
                     foreach (int sx in new[] { -1, 1 }) OBox(station, L(at + R * (sx * 1.2f) + U * 0.4f), R, U, Fw, 0.2f, 0.65f, 0.2f, timber);
+                    // drawn: a beam with white stripes on two posts, a buffer on each side facing the train
+                    Shapes.Bevel(stationLook, L(at + U * 0.9f), new Vector3(3.2f, 0.6f, 0.6f), 0.04f, red, Quaternion.LookRotation(Fw, U));
+                    for (int st = -2; st <= 2; st++) Shapes.Bevel(stationLook, L(at + U * 0.9f + R * (st * 0.6f) - Fw * (end == 0 ? 0.31f : -0.31f)), new Vector3(0.22f, 0.6f, 0.02f), 0f, new Color(0.94f, 0.92f, 0.86f), Quaternion.LookRotation(Fw, U) * Quaternion.Euler(0f, 0f, 35f));
+                    foreach (int sx in new[] { -1, 1 })
+                    {
+                        Shapes.Bevel(stationLook, L(at + R * (sx * 1.2f) + U * 0.4f), new Vector3(0.4f, 1.3f, 0.4f), 0.03f, timber, Quaternion.LookRotation(Fw, U));
+                        Vector3 bf = at + R * (sx * 0.75f) + U * 0.9f + Fw * (end == 0 ? 0.3f : -0.3f), bt = bf + Fw * (end == 0 ? 0.35f : -0.35f);
+                        Shapes.Cyl(stationLook, L(bf), L(bt), 0.09f, 0.09f, new Color(0.2f, 0.2f, 0.22f), 10);
+                        Shapes.Cyl(stationLook, L(bt), L(bt + (bt - bf).normalized * 0.05f), 0.2f, 0.2f, new Color(0.2f, 0.2f, 0.22f), 12);
+                    }
                     Kit.AddGlow(glow, L(at + U * 1.45f), new Vector3(0.3f, 0.3f, 0.3f), 0f, new Color(1f, 0.15f, 0.1f), 0.4f);
                 }
             // trestles: a deck under the bed, and every 12 m a timber bent down to the ground (or the seabed), braced
@@ -655,6 +666,10 @@ public static class WinterIsleRail
                         Vector3 a = l.P[j] + Right(l, j) * (side * Out(j)), z = l.P[j1] + Right(l, j1) * (side * Out(j1));
                         Vector3 f = (z - a).normalized, r = Vector3.Cross(Vector3.up, f).normalized;
                         OBox(station, L((a + z) * 0.5f + Vector3.up * (PlatformTop - 0.55f)), r, Vector3.up, f, 1.9f, 0.55f, (z - a).magnitude * 0.5f + 0.05f, cream * 0.8f);
+                        // drawn: the same with flags laid in its top, and a white coping along the track's edge
+                        OBox(stationLook, L((a + z) * 0.5f + Vector3.up * (PlatformTop - 0.55f)), r, Vector3.up, f, 1.9f, 0.55f, (z - a).magnitude * 0.5f + 0.05f, cream * 0.8f);
+                        for (int fl = -2; fl <= 2; fl++) OBox(stationLook, L((a + z) * 0.5f + r * (fl * 0.76f) + Vector3.up * (PlatformTop + 0.002f)), r, Vector3.up, f, 0.012f, 0.002f, (z - a).magnitude * 0.5f, cream * 0.62f);
+                        OBox(stationLook, L((a + z) * 0.5f - r * (side * 1.8f) + Vector3.up * (PlatformTop + 0.01f)), r, Vector3.up, f, 0.12f, 0.03f, (z - a).magnitude * 0.5f + 0.05f, new Color(0.95f, 0.93f, 0.85f));
                     }
                     foreach (int endK in new[] { -StationReach, StationReach })      // a ramp down from each end
                     {
@@ -666,6 +681,7 @@ public static class WinterIsleRail
                         Vector3 rampMid = edge + f * 2.5f + Vector3.up * (PlatformTop - drop * 0.5f - 0.15f);
                         Vector3 slope = (f * 5f - Vector3.up * drop).normalized, up = Vector3.Cross(slope, r);
                         OBox(station, L(rampMid), r, up, slope, 1.9f, 0.15f, 2.6f, cream * 0.75f);
+                        OBox(stationLook, L(rampMid), r, up, slope, 1.9f, 0.15f, 2.6f, cream * 0.75f);
                     }
                     // the shelter: posts, a back wall, a pitched roof, the name board
                     Vector3 sh = l.P[c] + Rr * (side * (Out(c) + 0.6f)) + Vector3.up * PlatformTop;
@@ -677,6 +693,11 @@ public static class WinterIsleRail
                     OBox(station, L(sh + Vector3.up * 2.55f + Rr * (side * 0.78f)), Rr, Vector3.up, flatF, 0.04f, 0.35f, 2.2f, green);      // the name board
                     for (int k = 0; k < name.Length && k < 14; k++)      // letters as gold blocks, a stand-in for the name
                         if (name[k] != ' ') OBox(station, L(sh + Vector3.up * 2.55f + Rr * (side * 0.73f) + flatF * ((-1.8f + k * 0.27f) * side)), Rr, Vector3.up, flatF, 0.02f, 0.18f, 0.09f, gold);
+                    // drawn (2026-12-11): the shelter in detail (Buildings.RailShelter), the board and its letters as they were
+                    Buildings.RailShelter(stationLook, L(sh), flatF, Rr * side, red, green, gold, timber, cream, 700 + stations * 2 + side);
+                    OBox(stationLook, L(sh + Vector3.up * 2.55f + Rr * (side * 0.78f)), Rr, Vector3.up, flatF, 0.04f, 0.35f, 2.2f, green);
+                    for (int k = 0; k < name.Length && k < 14; k++)
+                        if (name[k] != ' ') OBox(stationLook, L(sh + Vector3.up * 2.55f + Rr * (side * 0.73f) + flatF * ((-1.8f + k * 0.27f) * side)), Rr, Vector3.up, flatF, 0.02f, 0.18f, 0.09f, gold);
                     Kit.AddGlow(glow, L(sh + Vector3.up * 3.15f), new Vector3(0.4f, 0.14f, 0.4f), yaw, new Color(1f, 0.8f, 0.45f), s * 0.17f);
                     WinterIslePuzzle.Lamp(sh + Vector3.up * 2.9f, 0.9f);      // the shelter's lamp lights its platform at night
                     var posts = new List<Vector3>();
@@ -687,6 +708,8 @@ public static class WinterIsleRail
                         posts.Add(L(top));
                         // its post, from the platform up (LightString's own posts start at the pack's root: the sea floor)
                         OBox(station, L(top - Vector3.up * 1.55f), Rr, Vector3.up, flatF, 0.06f, 1.6f, 0.06f, timber);
+                        Shapes.Cyl(stationLook, L(top - Vector3.up * 3.15f), L(top + Vector3.up * 0.05f), 0.06f, 0.05f, new Color(0.12f, 0.24f, 0.17f), 8);
+                        Shapes.Ball(stationLook, L(top + Vector3.up * 0.08f), 0.07f, gold, 6, 3);
                     }
                     Kit.LightString(b, "Rail Station Lights " + l.Name + " " + s + (side < 0 ? "L" : "R"), posts, 0.35f, 0.5f, false, false, 800 + stations * 2 + side);
                 }
@@ -702,7 +725,8 @@ public static class WinterIsleRail
         if (bents > 0) b.MeshPiece("Rail Trestles", trestle.ToMesh(), snowy, true);
         if (tunnelPoints > 0) b.MeshPiece("Rail Tunnels", tunnel.ToMesh(), b.ShaderMaterial("BWM/Mine", "Rail Tunnel"), true);
         if (portals > 0) b.MeshPiece("Rail Portals", portal.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Rail Stone", m => Kit.SetStone(m)), true);
-        b.MeshPiece("Rail Platforms", station.ToMesh(), snowy, true);
+        Piece platforms = b.MeshPiece("Rail Platforms", stationLook.ToMesh(), snowy, false);
+        platforms.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Rail Platforms Collider", station.ToMesh());
         b.MeshPiece("Rail Lamps", glow.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); }), false);
         // the host's orders travel to everyone through this script's synced text (see RailControl.cs)
         Piece control = b.Empty("Rail Control", 0f, 0f, 0f);
