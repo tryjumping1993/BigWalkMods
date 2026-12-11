@@ -322,6 +322,8 @@ public sealed class StockingSortPuzzle : PuzzleDef
 
     // ================================================================ the cottage: Parlour, roof deck, stair
 
+    public override string[] DressSkip => new[] { "Parlour Walls", "Roof Parapet" };      // (drawn by hand: Buildings.StockingParlour)
+
     void BuildCottage(Material snowy, Material bare)
     {
         const float y0 = -0.1f, H = 3.0f, D = Deck;

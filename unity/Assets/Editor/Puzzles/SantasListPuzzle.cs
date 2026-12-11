@@ -256,6 +256,8 @@ public sealed class SantasListPuzzle : PuzzleDef
 
     // Santa's Long Hall: outer x 5.0..8.0, z -14.0..17.0, walls 0.3 sunk 0.5, a flat ceiling slab at 2.8 over all four
     // walls, solid gables, a sealed pitched roof overhanging 0.2; the only opening is the keyhole in the north end wall
+    public override string[] DressSkip => new[] { "Long Hall" };      // (drawn by hand: Buildings.SantasHall)
+
     void BuildHall(Material snowy)
     {
         Color log = IsleKit.Wood, roof = IsleKit.DarkWood;

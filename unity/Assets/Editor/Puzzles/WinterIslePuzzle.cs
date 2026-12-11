@@ -4371,6 +4371,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             // left lying comes back to its place (DiscGolf). Until 2026-11-29 these were racks that put gear on whoever
             // walked up to them (the user: "walk-up pickup should also be removed for skis and jetpacks").
             var rackMesh = new MeshBuilder();
+            var rackLook = new MeshBuilder();      // (drawn in detail, 2026-12-11; rackMesh stays the collider)
             Material gearItem = b.ShaderMaterial("BWM/Snowy", "Bare", m => m.SetFloat("_SnowLine", 2f));
             Color[] skiColours = { new Color(0.85f, 0.12f, 0.1f), new Color(0.95f, 0.75f, 0.1f), new Color(0.15f, 0.6f, 0.3f) };
             Color[] boardColours = { new Color(0.1f, 0.45f, 0.8f), new Color(0.6f, 0.2f, 0.7f) };
@@ -4387,6 +4388,21 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 var along = new Vector3(sideDir.x, 0f, sideDir.y);
                 Kit.AddBox(rackMesh, foot + Vector3.down * 0.3f, new Vector3(2.4f, 0.72f, 1.6f), new Color(0.4f, 0.28f, 0.18f), standYaw);
                 Kit.AddBox(rackMesh, foot + Vector3.up * 0.42f, new Vector3(2.5f, 0.05f, 1.7f), new Color(0.3f, 0.2f, 0.13f), standYaw);
+                {
+                    // a trestle table: a planked top with a rim, an apron, four splayed legs on the snow, a red skirt board
+                    var fr = new Buildings.Frame(foot, new Vector3(outDir.x, 0f, outDir.y));
+                    Quaternion q = fr.Q;
+                    Color plank = new Color(0.46f, 0.32f, 0.2f), dark = new Color(0.3f, 0.2f, 0.13f);
+                    for (int k = 0; k < 6; k++)
+                        Shapes.Bevel(rackLook, fr.P(0f, 0.445f, -0.7f + k * 0.28f), new Vector3(2.5f, 0.05f, 0.27f), 0.008f, Shapes.Shade(plank, 0.92f + 0.03f * (k % 3)), q);
+                    foreach (int sz in new[] { -1, 1 }) Shapes.Bevel(rackLook, fr.P(0f, 0.48f, sz * 0.83f), new Vector3(2.52f, 0.04f, 0.05f), 0.006f, dark, q);
+                    foreach (int sx in new[] { -1, 1 }) Shapes.Bevel(rackLook, fr.P(sx * 1.23f, 0.48f, 0f), new Vector3(0.05f, 0.04f, 1.66f), 0.006f, dark, q);
+                    foreach (int sz in new[] { -1, 1 }) Shapes.Bevel(rackLook, fr.P(0f, 0.33f, sz * 0.75f), new Vector3(2.3f, 0.18f, 0.05f), 0.008f, new Color(0.7f, 0.12f, 0.1f), q);
+                    foreach (int sx in new[] { -1, 1 })
+                        foreach (int sz in new[] { -1, 1 })
+                            Shapes.Beam(rackLook, fr.P(sx * 1.08f, 0.42f, sz * 0.66f), fr.P(sx * 1.16f, -0.25f, sz * 0.74f), fr.f, 0.08f, 0.08f, dark);
+                    foreach (int sx in new[] { -1, 1 }) Shapes.Bevel(rackLook, fr.P(sx * 1.1f, 0.05f, 0f), new Vector3(0.05f, 0.05f, 1.4f), 0.005f, dark, q);
+                }
                 int count = which == 0 ? 3 : 2;
                 for (int n = 0; n < count; n++)
                 {
@@ -4430,7 +4446,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 Racks(dhMid + dhSide * (dhHalf + 3f) + dhDown * 12f, -dhSide, 5);
                 Debug.Log($"[BWM] Downhill's racks: the pad is {Vector2.Dot(dhPad - dhMid, dhSide) - dhHalf:0.0} m off run 1's edge at along {dhAlong:0}");
             }
-            b.MeshPiece("Gear Racks", rackMesh.ToMesh(), gear, true);
+            {
+                Piece racks = b.MeshPiece("Gear Racks", rackLook.ToMesh(), gear, false);
+                racks.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Gear Racks Collider", rackMesh.ToMesh());
+            }
             Debug.Log("[BWM] Winter Isle: " + standSkis + " pairs of skis and " + standBoards + " snowboards on stands");
 
             // piste furniture: orange marker poles down both edges of every run, slalom gates down the middle run

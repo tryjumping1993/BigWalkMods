@@ -27,68 +27,15 @@ public sealed class SummitDiscGolfPuzzle : PuzzleDef
 
     // A basket: a weighted foot, a pole, a tray with a low wall, chains hanging inside a yellow top band. Its foot at
     // the origin, 1.45 m tall
-    static Mesh BasketMesh()
-    {
-        var mb = new MeshBuilder();
-        Kit.AddDisc(mb, Vector3.zero, 0.32f, 0.06f, Steel * 0.75f, 16);
-        Kit.AddBox(mb, new Vector3(0f, 0.06f, 0f), new Vector3(0.05f, 1.36f, 0.05f), Steel);
-        Kit.AddDisc(mb, new Vector3(0f, 0.55f, 0f), 0.34f, 0.03f, Steel, 18);
-        for (int k = 0; k < 18; k++)
-        {
-            float a = 2f * Mathf.PI * k / 18f;
-            Kit.AddBox(mb, new Vector3(Mathf.Cos(a) * 0.33f, 0.55f, Mathf.Sin(a) * 0.33f), new Vector3(0.12f, 0.24f, 0.015f), Steel * 0.9f, -(a * Mathf.Rad2Deg + 90f));
-        }
-        for (int k = 0; k < 12; k++)
-        {
-            float a = 2f * Mathf.PI * (k + 0.5f) / 12f;
-            Kit.AddBox(mb, new Vector3(Mathf.Cos(a) * 0.2f, 0.84f, Mathf.Sin(a) * 0.2f), new Vector3(0.02f, 0.46f, 0.02f), Chain);
-        }
-        for (int k = 0; k < 18; k++)
-        {
-            float a = 2f * Mathf.PI * k / 18f;
-            Kit.AddBox(mb, new Vector3(Mathf.Cos(a) * 0.3f, 1.3f, Mathf.Sin(a) * 0.3f), new Vector3(0.11f, 0.08f, 0.02f), Yellow, -(a * Mathf.Rad2Deg + 90f));
-        }
-        Kit.AddDisc(mb, new Vector3(0f, 1.42f, 0f), 0.06f, 0.03f, Yellow, 10);
-        return mb.ToMesh();
-    }
+    static Mesh BasketMesh() => ItemModels.Basket();      // (drawn in detail: ItemModels.cs, 2026-12-11)
 
-    static Mesh DiscMesh(Color colour)
-    {
-        var mb = new MeshBuilder();
-        Kit.AddDisc(mb, Vector3.zero, 0.11f, 0.012f, colour * 0.8f, 20);           // the rim
-        Kit.AddDisc(mb, new Vector3(0f, 0.012f, 0f), 0.104f, 0.014f, colour, 20);   // the dome
-        Kit.AddDisc(mb, new Vector3(0f, 0.026f, 0f), 0.05f, 0.003f, Color.white, 12);      // a stamp in the middle
-        return mb.ToMesh();
-    }
+    static Mesh DiscMesh(Color colour) => ItemModels.Disc(colour);
 
     // A pair of skis lying flat, tips towards +z: two planks with turned-up tips and a binding each
-    internal static Mesh SkisMesh(Color colour)
-    {
-        var mb = new MeshBuilder();
-        foreach (float x in new[] { -0.09f, 0.09f })
-        {
-            Kit.AddBox(mb, new Vector3(x, 0f, -0.05f), new Vector3(0.085f, 0.018f, 1.5f), colour);
-            Kit.AddBox(mb, new Vector3(x, 0.012f, 0.76f), new Vector3(0.085f, 0.018f, 0.12f), colour);          // the tip, stepped up
-            Kit.AddBox(mb, new Vector3(x, 0.03f, 0.86f), new Vector3(0.075f, 0.018f, 0.1f), colour * 0.9f);
-            Kit.AddBox(mb, new Vector3(x, 0.018f, -0.1f), new Vector3(0.07f, 0.05f, 0.26f), new Color(0.12f, 0.12f, 0.14f));      // the binding
-        }
-        return mb.ToMesh();
-    }
+    internal static Mesh SkisMesh(Color colour) => ItemModels.Skis(colour);
 
     // A snowboard lying flat, nose towards +z
-    internal static Mesh BoardMesh(Color colour)
-    {
-        var mb = new MeshBuilder();
-        Kit.AddBox(mb, new Vector3(0f, 0f, 0f), new Vector3(0.27f, 0.02f, 1.2f), colour);
-        foreach (float z in new[] { -0.66f, 0.66f })
-        {
-            Kit.AddBox(mb, new Vector3(0f, 0.01f, z), new Vector3(0.24f, 0.02f, 0.12f), colour);
-            Kit.AddBox(mb, new Vector3(0f, 0.025f, z * 1.14f), new Vector3(0.18f, 0.02f, 0.08f), colour * 0.9f);
-        }
-        foreach (float z in new[] { -0.26f, 0.26f })
-            Kit.AddBox(mb, new Vector3(0f, 0.02f, z), new Vector3(0.24f, 0.06f, 0.14f), new Color(0.12f, 0.12f, 0.14f));          // the bindings
-        return mb.ToMesh();
-    }
+    internal static Mesh BoardMesh(Color colour) => ItemModels.Board(colour);
 
     static void SetText(Piece sign, string text, float size)
     {

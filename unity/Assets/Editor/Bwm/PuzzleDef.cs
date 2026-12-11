@@ -38,6 +38,10 @@ namespace Bwm
         // A puzzle inside the island (the Crystal Cavern): its root stands at FixedHeight (metres above the sea), not on
         // the ground over it, and the island's build does not level its site, clear it or tread a path to it
         public virtual bool Underground => false;
+        // Whether the build dresses the puzzle's own buildings in detail at its end (Buildings.DressPuzzle: logs, boards,
+        // stone on outward wall faces, seams and icicles on roofs), and which pieces it leaves alone by name
+        public virtual bool DressBuildings => PuzzleType != 2 && !Underground;
+        public virtual string[] DressSkip => System.Array.Empty<string>();
         public virtual float? FixedHeight => null;
 
         public abstract void Build(PuzzleBuilder b);

@@ -330,21 +330,7 @@ public sealed class IslandGearPuzzle : PuzzleDef
         }
     }
 
-    static Mesh HookshotMesh()
-    {
-        var mb = new MeshBuilder();
-        Color steel = new Color(0.33f, 0.35f, 0.4f), bright = new Color(0.72f, 0.75f, 0.8f), brass = new Color(0.66f, 0.48f, 0.15f), wood = new Color(0.42f, 0.27f, 0.15f);
-        Kit.AddBox(mb, new Vector3(0f, -0.035f, 0.12f), new Vector3(0.075f, 0.075f, 0.3f), steel);        // the barrel
-        Kit.AddBox(mb, new Vector3(0f, -0.17f, 0.03f), new Vector3(0.05f, 0.14f, 0.06f), wood);          // the grip
-        Kit.AddBox(mb, new Vector3(0f, -0.047f, 0.2f), new Vector3(0.1f, 0.1f, 0.05f), brass);           // a collar
-        Kit.AddBox(mb, new Vector3(0f, -0.047f, -0.02f), new Vector3(0.09f, 0.1f, 0.04f), brass);        // and the butt
-        Kit.AddDisc(mb, new Vector3(0f, 0.04f, 0.08f), 0.055f, 0.035f, brass, 12);                       // the chain's reel on top
-        Kit.AddBox(mb, new Vector3(0f, -0.04f, 0.27f), new Vector3(0.09f, 0.085f, 0.07f), brass);        // the emitter's housing
-        Kit.AddBox(mb, new Vector3(0f, -0.028f, 0.335f), new Vector3(0.05f, 0.06f, 0.02f), new Color(0.6f, 0.92f, 1f));      // its lens
-        Spike(mb, new Vector3(0f, 0.05f, 0.27f), new Vector3(0f, 0.115f, 0.34f), 0.016f, bright);        // two little fins over it
-        Spike(mb, new Vector3(0f, -0.1f, 0.27f), new Vector3(0f, -0.145f, 0.32f), 0.014f, bright);
-        return mb.ToMesh();
-    }
+    static Mesh HookshotMesh() => ItemModels.Hookshot();      // (drawn in detail: ItemModels.cs, 2026-12-11)
 
     // the star where the beam strikes, a speck in the beam's material (a LineRenderer takes it from there) and the
     // hookshot's sounds (tools\hooksound.py), all for Winter Walk's HookshotDriver to find by name

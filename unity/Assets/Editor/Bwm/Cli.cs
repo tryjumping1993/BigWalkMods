@@ -288,6 +288,7 @@ namespace Bwm
                 foreach (Vector3 extra in other.ExtraSites) builder.OtherSites.Add(extra);
             }
             def.Build(builder);
+            if (def.DressBuildings) global::Buildings.DressPuzzle(builder, root, def.DressSkip);
             {
                 // the top of the puzzle's pad, if it is built on one, over its root (for the island: PuzzleBuilder.PadTops)
                 Transform pad = root.transform.Find("Pad") ?? root.transform.Find("Ground Pad");

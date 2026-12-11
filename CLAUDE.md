@@ -1087,14 +1087,31 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   relief is drawn over a face that carries parts** (lamps, displays, buttons, the painted pictures): frames stand outside
   its edges. Every island puzzle was built again for them. **The puzzles' own huts** (begun the same day):
   `Buildings.Huts.cs` (`LogFace`: log courses over an outer face, with gaps for openings; `OpeningFrame`, `Shutters`,
-  `Chimney`) draws a puzzle's building as an added piece with no collider ("Long Hall Dressing", "Parlour Dressing")
-  over its old walls' outer faces and roofs, so the inside faces where lists, displays and lamps hang, and every
-  collider, stay as they were. Logs stand 0.22 m proud of a face: anything hung on an outer face (a light string, a
-  frame, shutters) must stand further out (Stocking Sort's eaves lights moved out to z -3.84). Done: Santa's List's
-  Long Hall, Stocking Sort's Parlour (and its deck's parapet and chimney stack). Not yet: Santa's List's post office
-  annex and booth, Glass Booth, Radio Silence, the Lookouts' hut, Midnight Finale's Firing Room, Bell Ringers' belfry,
-  Whispering Chimney, Reindeer Count, Sleigh Run's workshop, Snow Globe, Big Air's gantry, Downhill's huts, Light the
-  Tree, Blind Carols, Blind Sculptor, Whiteout Maze and the rest.
+  `Chimney`) drew Santa's List's Long Hall and Stocking Sort's Parlour by hand (pieces "Long Hall Dressing", "Parlour
+  Dressing"; Stocking Sort's eaves lights moved out to z -3.84, in front of the logs). **Every other puzzle's buildings
+  are dressed by one rule at the end of its build** (`Buildings.Dress.cs`, `Buildings.DressPuzzle`, called from
+  `Cli.BuildOne` when `PuzzleDef.DressBuildings`, by default every puzzle that is not scenery or underground;
+  `DressSkip` names pieces to leave alone). It reads the built pieces that are still blocky (a MeshCollider on the
+  drawn mesh itself, material "Snowy", no name in `DressNever`: pads, pistes, ice, snow, glass, mazes, the site
+  pieces...), rebuilds their faces' rectangles from the triangle pairs, and draws into one piece with no collider
+  ("Buildings Dressing", in the root's frame): a wall face 0.8 x 1.6 m or more that looks out (from three points of it,
+  rays 45 and 70 degrees up and out meet none of the puzzle's colliders within 15 m; with its own roof over it, it is
+  inside a room and left alone; one with the puzzle's own wall within 0.6 m in front too) gets, by its colour
+  (`Style`): log courses on a fieldstone footing (wood), boards and battens with rails (paint), fieldstones in a warm
+  grey (grey), mortar courses (brick); white, cream, ice and the display boards' blue-grey are left alone. A roof face
+  2 m up or more gets standing seams (sloping), a fascia (along its lower edge, or round a flat one) and icicles.
+  Logs cross at a corner where two log faces meet. **Whatever else of the puzzle's stands within the dressing's depth in
+  front of a face** (any other renderer under the root not 7 m across both ways: SDK parts, glass, light strings,
+  pictures) cuts a gap round itself, so nothing hung on a wall is covered. The build logs a line a puzzle ("buildings
+  dressed: N faces (logs, boards, stone, brick; gaps), roof faces; inside faces left alone; vertices").
+  Cream faces are half-timbered (dark sill, rail, top plate, posts about every 1.4 m, braces in the end bays); blue-white
+  ice and snow walls (Sleigh Run's snow blocks, Whiteout Maze's walls) are left alone. On 2026-12-11 it dressed 23
+  puzzles (none in the open-air ones: Advent Trail, Fairy Lights, Hold the Star, Slalom, Snow Bridge, Snowman); every
+  one still starts, stops and wins. **The gear players carry** (`ItemModels.cs`): skis (sidecut, turned tips, a stripe,
+  toe and heel pieces, brakes), the snowboard (highbacks, straps), the hookshot (rings, collar, wooden grip, trigger, a
+  reel of line, a flared emitter and lens, a three-pronged claw), the disc golf basket (wire tray, chains in links, a
+  yellow band) and the discs, each at the old model's size, pivot and facing; the ski stands are trestle tables over
+  their old blocks ("Gear Racks Collider"). Locked gear is hidden on the test save: `Unlocks.ForceAll` to look at it.
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if
