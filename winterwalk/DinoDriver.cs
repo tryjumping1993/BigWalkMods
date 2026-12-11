@@ -52,10 +52,12 @@ namespace WinterWalk
 
         sealed class Dino
         {
-            public Transform root, head, tail, eyes;
-            public Transform[] legs = new Transform[4];
+            public Transform root, head, eyes;
+            public QuadRig rig;
+            public Vector3 seatInSpine;
+            public Transform mountBox;
+            public float idleSince, lastHeading;
             public Vector2 home; public float radius; public int kind;
-            public float stride, legSwing;
             public int mode;                   // 0 calm, 1 chasing, 2 going home, 3 stunned (a crossbow), 4 knocked out (the monster),
                                                // 5 ridden, 6 shying from a player who crept up and was noticed, 7 standing where a rider left it (DinoDriver.Ride.cs)
             public float roll;
@@ -124,21 +126,18 @@ namespace WinterWalk
             {
                 Transform t = packRoot.transform.GetChild(i);
                 if (!t.name.StartsWith("Dino ") || t.Find("Body") == null) continue;      // (not "Dino Control" or "Dino Sounds")
-                var d = new Dino { root = t, head = t.Find("Head"), tail = t.Find("Tail") };
-                d.eyes = d.head != null ? d.head.Find("Angry Eyes") : null;
-                string[] names = { "Leg FL", "Leg FR", "Leg BL", "Leg BR" };
-                for (int l = 0; l < 4; l++) d.legs[l] = t.Find(names[l]);
-                foreach (string part in new[] { "Body", "Head", "Tail", "Leg FL", "Leg FR", "Leg BL", "Leg BR" })
-                {
-                    Transform target = t.Find(part);
-                    MeshFilter filter = target != null ? target.GetComponent<MeshFilter>() : null;
-                    if (filter != null && filter.sharedMesh != null) d.boltTargets.Add((target, filter.sharedMesh.bounds));
-                }
+                var d = new Dino { root = t };
+                // (2026-12-10: one skinned body on bones, moved by QuadRig; its hit boxes are empties named "Hit ...", a unit
+                // cube in their own space. Packs built before that have rigid parts the rig cannot move)
+                d.rig = QuadRig.Find(t);
+                d.head = d.rig != null ? d.rig.Skull : t.Find("Head");
+                d.eyes = Deep(t, "Angry Eyes");
+                CollectHits(t, d);
+                if (d.saddle == null) d.saddle = t.Find("Saddle");
+                if (d.rig != null && d.rig.Spine != null && d.saddle != null) { d.seatInSpine = d.rig.Spine.InverseTransformPoint(d.saddle.position); }
                 d.kind = t.name.EndsWith("Longneck") ? 0 : t.name.EndsWith("Plated") ? 1 : 2;
                 d.home = new Vector2(t.position.x, t.position.z);
                 d.radius = d.kind == 0 ? 50f : 45f;
-                d.stride = d.kind == 0 ? 2.2f : 1.3f;
-                d.legSwing = d.kind == 0 ? 22f : 30f;
                 d.pos = d.shown = d.home;
                 d.ground = t.position.y;
                 dinos.Add(d);
@@ -203,7 +202,9 @@ namespace WinterWalk
         }
 
         // where a calm dinosaur is at time t: walking from one waypoint to the next, then grazing, a segment at a time
-        Vector2 Wander(Dino d, int index, double t, out bool moving, out Vector2 dir)
+        Vector2 Wander(Dino d, int index, double t, out bool moving, out Vector2 dir) => Wander(d, index, t, out moving, out dir, out _, out _, out _);
+        // (and how long it has stood still in this segment, how long it will stand in all, and the segment's number)
+        Vector2 Wander(Dino d, int index, double t, out bool moving, out Vector2 dir, out float stood, out float standing, out int segment)
         {
             double s = t / Segment + index * 0.37 + (Session.Mix(index + 50) & 1023) / 1024.0;
             int k = (int)Math.Floor(s);
@@ -213,6 +214,7 @@ namespace WinterWalk
             float walk = Mathf.Min((b - a).magnitude / WalkSpeed, Segment * 0.75f);
             dir = (b - a).sqrMagnitude > 0.01f ? (b - a).normalized : Vector2.up;
             moving = f < walk;
+            stood = Math.Max(0f, f - walk); standing = Segment - walk; segment = k;
             return walk > 0.01f ? Vector2.Lerp(a, b, Mathf.Clamp01(f / walk)) : b;
         }
 
@@ -558,8 +560,9 @@ namespace WinterWalk
             Vector2 target; bool moving; Vector2 dir;
             bool mine = riding == index;      // this PC's player rides it: it goes where the ride says, at once
             float face = float.NaN;
+            float stood = 0f, standing = 0f; int segment = 0;
             if (mine) { target = rPos; moving = Math.Abs(rSpeed) > 0.05f; face = rHeading; dir = Vector2.up; }
-            else if (d.mode == 0) { target = Wander(d, index, now, out moving, out dir); }
+            else if (d.mode == 0) { target = Wander(d, index, now, out moving, out dir, out stood, out standing, out segment); }
             else
             {
                 target = IsHost ? (d.mode == 5 ? d.pos + d.v0 * Mathf.Min((float)(now - d.t0), 0.3f) : d.pos) : d.p0 + d.v0 * Mathf.Min((float)(now - d.t0), 0.6f);
@@ -588,33 +591,22 @@ namespace WinterWalk
             d.roll = Mathf.MoveTowards(d.roll, d.mode == 4 ? 84f : 0f, 160f * dt);
             d.root.position = new Vector3(d.shown.x, Mathf.Lerp(d.root.position.y, d.ground + d.roll / 84f * 0.8f, Mathf.Clamp01(dt * 8f)), d.shown.y);
             d.root.rotation = Quaternion.Euler(0f, d.heading, d.roll);
-            // legs swing with the distance walked; the head bobs, the tail sways; red eyes while it chases
-            d.phase += travelled / d.stride * Mathf.PI;
-            float swing = travelled > 0.0005f ? d.legSwing : 0f;
-            for (int l = 0; l < 4; l++)
+            // the body, legs, neck, tail, jaw and eyes: QuadRig, from what it is doing (CreatureRig.cs)
+            if (d.rig != null)
             {
-                if (d.legs[l] == null) continue;
-                float a = Mathf.Sin(d.phase + (l == 0 || l == 3 ? 0f : Mathf.PI)) * swing;
-                d.legs[l].localRotation = Quaternion.Slerp(d.legs[l].localRotation, Quaternion.Euler(a, 0f, 0f), Mathf.Clamp01(dt * 12f));
+                float t = (float)now;
+                float hd = Mathf.DeltaAngle(d.lastHeading, d.heading); d.lastHeading = d.heading;
+                float hr = d.heading * Mathf.Deg2Rad;
+                Vector2 moved = d.shown - before;
+                var drive = new Drive { time = t, seed = index * 7 + 3, turn = dt > 0f ? hd / dt : 0f };
+                drive.speed = dt > 0f ? (moved.x * (float)Math.Sin(hr) + moved.y * (float)Math.Cos(hr)) / dt : 0f;
+                Behave(d, index, now, moving, stood, standing, segment, ref drive);
+                Vector3 cam = Camera.main != null ? Camera.main.transform.position : d.root.position;
+                d.rig.Animate(drive, dt, cam);
+                if (RigWatch == index) RigInfo = "act " + drive.act + ", " + d.rig.Info();
+                // the saddle rides on the spine (a rider bobs with the walk)
+                if (d.saddle != null && d.rig.Spine != null) { d.saddle.position = d.rig.Spine.TransformPoint(d.seatInSpine); d.saddle.rotation = d.rig.Spine.rotation; }
             }
-            float t = (float)now;
-            if (d.head != null)
-            {
-                float graze = d.grazing ? 18f + 6f * Mathf.Sin(t * 0.7f + index) : 0f;
-                float raise = d.mode == 1 || d.mode == 6 ? -14f : d.mode == 3 || d.mode == 4 ? 28f : d.mode == 5 ? -6f : 0f;
-                float yaw = Mathf.Sin(t * 0.4f + index) * 12f;
-                // it has half noticed this PC's player creeping up: it lifts its head and looks their way (only here)
-                if (d.alert > 0.4f && CalmMode(d.mode) && meShown != null)
-                {
-                    Vector3 mp = meShown.transform.position;
-                    float rel = Mathf.DeltaAngle(d.heading, Mathf.Atan2(mp.x - d.shown.x, mp.z - d.shown.y) * Mathf.Rad2Deg);
-                    float k = Mathf.Clamp01((d.alert - 0.4f) / 0.3f);
-                    graze *= 1f - k; raise -= 10f * k; yaw = Mathf.Lerp(yaw, Mathf.Clamp(rel, -60f, 60f), k);
-                }
-                d.head.localRotation = Quaternion.Slerp(d.head.localRotation, Quaternion.Euler(graze + raise + Mathf.Sin(d.phase * 2f) * 3f, yaw, 0f), Mathf.Clamp01(dt * 3f));
-            }
-            bool lively = d.mode == 1 || d.mode == 6 || (d.mode == 5 && travelled > dt * 3f);
-            if (d.tail != null) d.tail.localRotation = Quaternion.Euler(0f, Mathf.Sin(t * (lively ? 6f : 1.3f) + index) * (lively ? 18f : 10f), 0f);
             if (d.eyes != null && d.eyes.gameObject.activeSelf != (d.mode == 1)) d.eyes.gameObject.SetActive(d.mode == 1);
             Voice(d);
         }

@@ -471,6 +471,10 @@ namespace WinterWalk
         Transform club, store;
         readonly Transform[] fighter = new Transform[2];
         readonly Transform[][] parts = new Transform[2][];
+        // (since 2026-12-10 the fighters are skinned bodies moved by QuadRig: CreatureRig.cs; parts are left for packs
+        // built before that)
+        readonly QuadRig[] rigs = new QuadRig[2];
+        readonly float[] lastX = new float[2], lastZ = new float[2], lastYaw = new float[2];
         readonly GameObject[] eyes = new GameObject[2];
         readonly Transform[] bar = new Transform[2], barFill = new Transform[2], barTrail = new Transform[2];
         readonly Transform[] boardFill = new Transform[2], boardTrail = new Transform[2];
@@ -502,7 +506,8 @@ namespace WinterWalk
                 if (fighter[k] == null) { State = "the FightClub pack lacks its fighters"; club = null; return false; }
                 parts[k] = new Transform[names.Length];
                 for (int i = 0; i < names.Length; i++) parts[k][i] = fighter[k].Find(names[i]);
-                eyes[k] = Child(fighter[k], "Head/Angry Eyes");
+                rigs[k] = QuadRig.Find(fighter[k]);
+                eyes[k] = rigs[k] != null && rigs[k].Skull != null ? Child(rigs[k].Skull, "Angry Eyes") : Child(fighter[k], "Head/Angry Eyes");
                 Transform proto = store.Find("Fight Bar " + tm);
                 if (proto != null)
                 {
@@ -1019,6 +1024,26 @@ namespace WinterWalk
             {
                 Pose q = pose[f];
                 Transform fr = fighter[f];
+                if (rigs[f] != null)
+                {
+                    // the rig walks it, from where the bout puts it: the stride from its pace, the rear, the swipe, the head and
+                    // the tail from the bout's pose
+                    float dtr = Mathf.Max(Time.deltaTime, 1e-4f);
+                    float dx = q.x - lastX[f], dz = q.z - lastZ[f];
+                    float fwdx = (float)Math.Sin(q.yaw * Mathf.Deg2Rad), fwdz = (float)Math.Cos(q.yaw * Mathf.Deg2Rad);
+                    float speed = (dx * fwdx + dz * fwdz) / dtr;
+                    if (Math.Abs(dx) + Math.Abs(dz) > 3f) speed = 0f;      // (a jump to a new bout)
+                    float turn = Mathf.DeltaAngle(lastYaw[f], q.yaw) / dtr;
+                    lastX[f] = q.x; lastZ[f] = q.z; lastYaw[f] = q.yaw;
+                    fr.localPosition = new Vector3(q.x, 0.06f + q.lift, q.z);
+                    fr.localRotation = Quaternion.Euler(0f, q.yaw, 0f) * Quaternion.Euler(0f, 0f, q.roll);
+                    var drive = new Drive { time = t, seed = 11 + f * 5, speed = speed, turn = Math.Abs(turn) > 2000f ? 0f : turn, act = q.roll > 40f ? Act.Out : Act.Walk,
+                                            headPitch = q.nod, headYaw = q.hyaw, tailPitch = q.tpitch * 3f, tailYaw = q.tyaw * 3f, rear = q.rear, paw = q.paw, alert = 0.6f,
+                                            jaw = q.nod < -8f ? 0.6f : 0f };
+                    rigs[f].Animate(drive, dtr, cam.transform.position);
+                    Show(eyes[f], eyesOn[f]);
+                    continue;
+                }
                 float bob = q.legAmp > 0f ? 0.035f * (float)Math.Abs(Math.Sin(t * Math.PI * 2.0 * q.legHz)) * q.legAmp / 20f : 0.02f * (float)Math.Sin(t * 2.0 + f);
                 fr.localPosition = new Vector3(q.x, 0.06f + q.lift + bob, q.z);
                 fr.localRotation = Quaternion.Euler(0f, q.yaw, 0f) * Quaternion.Euler(q.rear, 0f, q.roll);

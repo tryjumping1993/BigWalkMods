@@ -441,16 +441,11 @@ public sealed class FightClubPuzzle : PuzzleDef
             dino.transform.localRotation = Quaternion.Euler(0f, sx < 0f ? 90f : -90f, 0f);
             dino.transform.localScale = Vector3.one * FighterScale;
             Color belly = Color.Lerp(skin, B(230, 220, 190), 0.55f), dark = skin * 0.6f; dark.a = 1f;
-            DinosaursPuzzle.scarf = cloth;
-            DinosaursPuzzle.DinoParts parts = kind == 1 ? DinosaursPuzzle.Plated(skin, belly, dark) : DinosaursPuzzle.Horned(skin, belly, dark);
-            if (kind == 1) DinosaursPuzzle.Blob(parts.body, new Vector3(0f, 2.3f, 0f), new Vector3(0.99f, 0.42f, 1.1f), cloth, cloth * 0.8f, 12, 6);      // the team's cloth over the back
-            else DinosaursPuzzle.Blob(parts.body, new Vector3(0f, 2.15f, -0.1f), new Vector3(1.04f, 0.42f, 1.05f), cloth, cloth * 0.8f, 12, 6);
-            DinosaursPuzzle.Part(b, dino, "Body", parts.body, Vector3.zero, bare);
-            DinosaursPuzzle.Part(b, dino, "Head", parts.head, parts.headPivot, bare);
-            DinosaursPuzzle.Part(b, dino, "Tail", parts.tail, parts.tailPivot, bare);
-            string[] legs = { "Leg FL", "Leg FR", "Leg BL", "Leg BR" };
-            for (int l = 0; l < 4; l++) DinosaursPuzzle.Part(b, dino, legs[l], parts.leg[l], parts.hips[l], bare);
-            DinosaursPuzzle.Part(b, dino.transform.Find("Head").gameObject, "Angry Eyes", parts.eyes, Vector3.zero, b.ShaderMaterial("BWM/FairyLight", "Fighter Eyes", m => { m.SetFloat("_Twinkle", 0.2f); m.SetFloat("_Glow", 2.5f); m.SetFloat("_Speed", 6f); })).SetActive(false);
+            // (2026-12-10: the dinosaurs' skinned bodies, a cloth of the team's colour over the back, its scarf, all plates)
+            var look = new DinosaursPuzzle.Look { skin = skin, belly = belly, dark = dark, accent = kind == 1 ? B(210, 120, 50) : B(196, 64, 58), scarf = cloth, cloth = cloth, rideable = false, seed = kind * 31 + 5 };
+            Material eyesMat = b.ShaderMaterial("BWM/FairyLight", "Fighter Eyes", m => { m.SetFloat("_Twinkle", 0.2f); m.SetFloat("_Glow", 2.5f); m.SetFloat("_Speed", 6f); });
+            DinosaursPuzzle.BuildDino(b, dino.transform, kind, "Fighter " + team + " Skin", look, bare, eyesMat, 0.065f);
+            Preview.CloseUps(dino, "Fighter-" + team);
         }
         DinosaursPuzzle.scarf = oldScarf;
     }

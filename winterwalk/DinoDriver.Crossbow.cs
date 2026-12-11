@@ -119,8 +119,10 @@ namespace WinterWalk
                 if (d.mode == 5 && d.target == NetId(shooter)) continue;      // (a rider fires past their own dinosaur's neck)
                 foreach (var (part, bounds) in d.boltTargets)
                 {
-                    var ray = new Ray(part.InverseTransformPoint(from), part.InverseTransformDirection(aim));
-                    if (!bounds.IntersectRay(ray, out float impact) || impact >= distance) continue;
+                    var ray = new Ray(part.InverseTransformPoint(from), part.InverseTransformVector(aim));
+                    if (!bounds.IntersectRay(ray, out float impact)) continue;
+                    impact = (part.TransformPoint(ray.GetPoint(impact)) - from).magnitude;      // (a hit box is scaled: back into metres)
+                    if (impact >= distance) continue;
                     distance = impact;
                     dinosaur = i;
                 }

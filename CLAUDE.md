@@ -947,6 +947,46 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   jump beside it, not dazed; thrown by a stun; left 130 m from home it stayed, and went home once the test player was
   gone; use with a light gun in hand fired it (and stunned the dinosaur) without mounting; a rider stopped at the lake's
   edge holding forward 5 s left Unstuck "watching". Not tested: a second player (a friend riding, as the host and other PCs see it), the snort and bellow heard.
+- **Skinned creatures and their rig** (2026-12-10; the user: "significant visual upgrades for all generated models for
+  dinosaurs, monsters, planes, buildings, and so forth. Give the animals fluid animations for walking around and
+  interacting"). The dinosaurs and the fight club's fighters were rigid blobs turned at pivots; now each is one skinned
+  body (`SkinnedMeshRenderer`, proven first with a six-bone column in the Dinosaurs pack: it loads from a pack and bends,
+  four bones a vertex on Very High, one on Low). **The kit** (`unity\Assets\Editor\Bwm\Creature.cs`): bones made unturned
+  (an eyelid's turned to its eye), shapes as chains of points with an ellipse at each, each point bound to a bone, merged
+  into one signed distance field by smooth unions (a neck flows into the shoulders) and taken out by surface nets on a fine
+  grid sampled only near the skin (a coarse pass finds it; the field never overstates a distance, so no holes); weights
+  from the shapes nearest each vertex (up to four bones), colour from their paint functions, crease shading from the field
+  baked into the colour; details (eyes with an upper lid on its own bone, nails, horns, plates, a frill, a hat, a scarf) as
+  smooth meshes bound to one bone (`Creature.Ellipsoid`, `Tube`, `Slab` with a `cup`, `SQuad` turns a quad to face its
+  normals); hit boxes "Hit ..." (empties whose scale is the box). `Preview.CloseUps` (with `$env:BWM_CLOSEUPS = '1'` for
+  the build) renders a model from five sides into `previews\<name>-close-*.png`: iterate shapes there, not in the game.
+  **The dinosaurs** (`DinosaursPuzzle.Bodies.cs`, `BuildDino`): the old sizes (seats, fight spacing and walks were tuned
+  to them), 19-23 thousand vertices each at grids of 8 cm (long-neck) and 6.5 cm; countershaded only underneath (with the
+  change over the flanks they looked washed out), blotches and speckle from `Creature.Noise`; the long-neck a hat and scarf,
+  the plated one plates (none over the shoulders where a rider sits, on a wild one) and tail spikes, the three-horned a
+  cupped frill with knobs and eye-spots, brows, cheek spikes, horns and a hooked beak (no scarf: it stood over its head like
+  a halo). The fighters are the same bodies, 1.2 times, with a cloth of the team's colour over the back (gold at its edge).
+  **The rig** (`winterwalk\CreatureRig.cs`, `QuadRig`): System.Numerics maths (every UnityEngine method a plugin calls is a
+  call into the game), Unity types only to read and set transforms. A gait whose phase runs with distance, a walk blending
+  into a trot with speed, each foot planted while down (it moves back under the body by stride x duty: until a fix the
+  whole stride, and the feet slid and splayed), swung forward in an arc; two-bone IK to the ankle, the knee bent the way it
+  is at rest, the ground under each foot by one ray (layer 10) within `NearM` 45 m of the camera, every 4th frame beyond
+  `FarM` 160; a bob, a sway, the slope's tilt, a rear about the hips, the spine bending into turns, breathing; the neck
+  turning to a look target with more towards the head (the head first, the base following) and stooping to graze with most
+  at the base (a long neck reaches the ground only from the shoulders); the tail waving with lag; the jaw chewing, a
+  bellow; blinks; lying down, a stun's stagger, a shake, out cold. `QuadRig.Off`; `DinoDriver.RigWatch` k and `RigInfo`.
+  **What the dinosaurs do** (`DinoDriver.Behave`, Ride.cs): a stop on its walk is a look round, grazing and a look round
+  again (one stop in five long enough: lying down; now and then a shake first), chosen by its segment's hash so every PC
+  agrees; calm ones look at a player within 11 m (the one creeping up, on that PC, once half noticed) or at another dinosaur
+  within 9 m; a chase looks at its prey with the jaw snapping, a startle rears and bellows, a ridden one looks into its
+  turns, a left one grazes and after 45 s lies down. The saddle follows the spine. Light guns and a rider's aim test the hit
+  boxes: **their scale must go into the ray** (`InverseTransformVector`, and the hit distance back into metres): with the
+  direction only rotated the beam missed a lying long-neck it passed through. `FightClub` drives the fighters' rigs from the
+  bout's pose (pace from position, rear, swipe, nod, tail; out cold when knocked over). Filming: `tools\record\dinos.py <k>
+  [frames] [side|front|back|orbit] [ride] [strip] [stick=] [act=]` (`strip` sets it down on the airfield's strip:
+  `DinoDriver.TestPlace` k with `TestPlaceX/Z/Yaw`; `act` forces a behaviour: `TestActDino`, `TestAct`). Tested alone on
+  2026-12-10: walk, trot, grazing, lying, a bout filmed (`Z:\Temp\claude\BigWalkMods\fc\fc_rig.mp4`), a crouched sneak-mount,
+  a ride, a light-gun hit; 135.9 fps beside a dinosaur at Very High against 135.6 with the rig off.
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if

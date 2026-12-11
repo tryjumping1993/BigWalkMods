@@ -45,6 +45,8 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
         Material glowMat = b.ShaderMaterial("BWM/FairyLight", "Dino Eyes", m => { m.SetFloat("_Twinkle", 0.2f); m.SetFloat("_Glow", 2.5f); m.SetFloat("_Speed", 6f); });
         Vector3 root = b.Root.transform.position;
         Color[] skins = { B(96, 150, 92), B(70, 132, 128), B(176, 116, 64), B(120, 150, 70) };
+        Color[] accents = { B(206, 104, 50), B(196, 64, 58), B(226, 150, 40), B(60, 120, 170) };
+        var shot = new bool[3];
         for (int i = 0; i < Homes.Length; i++)
         {
             var (at, _, kind) = Homes[i];
@@ -52,18 +54,13 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
             dino.transform.SetParent(b.Root.transform, false);
             float y = b.Ground.At(at.x, at.y, out float gy) ? gy : root.y;
             dino.transform.position = new Vector3(at.x, y, at.y);
-            Color skin = skins[(i + kind) % skins.Length], belly = Color.Lerp(skin, B(230, 220, 190), 0.55f), dark = skin * 0.6f;
-            dark.a = 1f;
-            DinoParts parts = kind == 0 ? Longneck(skin, belly, dark) : kind == 1 ? Plated(skin, belly, dark, true) : Horned(skin, belly, dark);
-            Part(b, dino, "Body", parts.body, Vector3.zero, bare);
-            Part(b, dino, "Head", parts.head, parts.headPivot, bare);
-            Part(b, dino, "Tail", parts.tail, parts.tailPivot, bare);
-            string[] legs = { "Leg FL", "Leg FR", "Leg BL", "Leg BR" };
-            for (int l = 0; l < 4; l++) Part(b, dino, legs[l], parts.leg[l], parts.hips[l], bare);
-            GameObject eyes = Part(b, dino.transform.Find("Head").gameObject, "Angry Eyes", parts.eyes, Vector3.zero, glowMat);
-            eyes.SetActive(false);
-            Saddle(b, dino, RideSeat[kind]);
             dino.transform.rotation = Quaternion.Euler(0f, i * 47f, 0f);
+            Color skin = skins[(i + kind) % skins.Length], belly = Color.Lerp(skin, B(232, 222, 192), 0.55f), dark = skin * 0.55f;
+            dark.a = 1f;
+            var look = new Look { skin = skin, belly = belly, dark = dark, accent = accents[(i * 3 + kind) % accents.Length], scarf = scarf, hat = kind == 0, rideable = true, seed = 100 + i * 17 };
+            Made made = BuildDino(b, dino.transform, kind, "Dino " + i + " " + Species[kind] + " Skin", look, bare, glowMat, kind == 0 ? 0.08f : 0.065f);
+            Saddle(b, dino, made.seat);
+            if (!shot[kind]) { shot[kind] = true; Preview.CloseUps(dino, "Dino-" + Species[kind]); }
         }
         var control = new Piece(new GameObject("Dino Control"));
         control.Transform.SetParent(b.Root.transform, false);
@@ -79,10 +76,9 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
     // button"). Each dinosaur carries one of the game's seats, "Saddle", on its back, in the carousel pony's pose (the
     // game's own straddling pose). Nobody clicks it: its click box is a speck inside the body, and Winter Walk
     // (DinoDriver.Ride.cs) sits a player in it when they press use looking at a dinosaur that has not noticed them. No
-    // saddle is drawn: they are wild. Where each species' back is, at the seat (its top, local to the dinosaur): the
-    // long-neck's over its shoulders behind the neck, the plated one's ahead of its plates (it has five, not seven), the
-    // three-horned one's in the middle of its back.
-    public static readonly Vector3[] RideSeat = { new Vector3(0f, 4.05f, 0.55f), new Vector3(0f, 2.55f, 1.0f), new Vector3(0f, 2.55f, 0.1f) };
+    // saddle is drawn: they are wild. Where it goes comes from each body (BuildDino's seat, on the top of its back: the
+    // long-neck's over its shoulders behind the neck, the plated one's ahead of its plates, the three-horned one's in the
+    // middle of its back); Winter Walk keeps it on the spine bone as the body moves, so a rider bobs with the walk.
     public static float RideUp = Kit.SeatUp;      // the sitting point over the back's top (set from the game: see CLAUDE.md)
 
     static void Saddle(PuzzleBuilder b, GameObject dino, Vector3 at)
@@ -153,24 +149,6 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
         }
     }
 
-    internal static GameObject Part(PuzzleBuilder b, GameObject parent, string name, MeshBuilder mb, Vector3 pivot, Material mat)
-    {
-        Piece p = b.MeshPiece("Dino " + (parent.transform.parent != null && parent.name == "Head" ? parent.transform.parent.name + " " : "") + parent.name + " " + name, mb.ToMesh(), mat, false);      // (meshes are saved by piece name: until 2026-12-07 every dinosaur's eyes were "Dino Head Angry Eyes", so all had the last one built)
-        p.Go.name = name;
-        p.Transform.SetParent(parent.transform, false);
-        p.Transform.localPosition = pivot;
-        p.Transform.localRotation = Quaternion.identity;
-        return p.Go;
-    }
-
-    internal sealed class DinoParts
-    {
-        public MeshBuilder body = new MeshBuilder(), head = new MeshBuilder(), tail = new MeshBuilder(), eyes = new MeshBuilder();
-        public MeshBuilder[] leg = { new MeshBuilder(), new MeshBuilder(), new MeshBuilder(), new MeshBuilder() };
-        public Vector3 headPivot, tailPivot;
-        public Vector3[] hips = new Vector3[4];
-    }
-
     // ---- shapes, each part built about its own pivot ----
     internal static void Quad(MeshBuilder mb, Vector3 a, Vector3 bq, Vector3 c, Vector3 d, Vector3 outward, Color col)
     {
@@ -218,100 +196,5 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
             Quad(mb, foot + d0 * r, foot + d1 * r, tip, tip, (d0 + d1) * 0.5f, col);
         }
     }
-    static void Eyes(DinoParts p, Vector3 headCentre, float spread, float size, MeshBuilder visible)
-    {
-        foreach (int s in new[] { -1, 1 })
-        {
-            Vector3 e = headCentre + new Vector3(s * spread, size * 0.6f, size * 0.9f);
-            Kit.AddBox(visible, e - Vector3.up * size * 0.5f, Vector3.one * size, new Color(0.03f, 0.03f, 0.03f), 0f);
-            Kit.AddGlow(p.eyes, e + new Vector3(0f, 0f, size * 0.15f), Vector3.one * size * 1.15f, 0f, new Color(1f, 0.08f, 0.04f), s);
-        }
-    }
-    static void Legs(DinoParts p, float hipY, float halfX, float frontZ, float backZ, float len, float thick, Color col)
-    {
-        Vector3[] hips = { new Vector3(-halfX, hipY, frontZ), new Vector3(halfX, hipY, frontZ), new Vector3(-halfX, hipY, backZ), new Vector3(halfX, hipY, backZ) };
-        for (int l = 0; l < 4; l++)
-        {
-            p.hips[l] = hips[l];
-            float t = l < 2 ? thick : thick * 1.15f;
-            Tube(p.leg[l], Vector3.zero, new Vector3(0f, -len + t, 0f), t, t * 0.9f, col);
-            Blob(p.leg[l], new Vector3(0f, -len + t * 0.6f, t * 0.25f), new Vector3(t * 1.15f, t * 0.6f, t * 1.4f), col * 0.85f, col * 0.85f, 8, 4);      // the foot
-        }
-    }
     internal static Color scarf = new Color(200 / 255f, 30 / 255f, 35 / 255f).linear;      // (the fight club's fighters wear their team's: FightClubPuzzle)
-    static void Scarf(MeshBuilder mb, Vector3 at, Vector3 along, float r)
-    {
-        Tube(mb, at - along * 0.12f, at + along * 0.12f, r * 1.12f, r * 1.12f, scarf, 10);
-        Tube(mb, at + Vector3.down * r * 0.5f + Vector3.right * r * 0.6f, at + Vector3.down * r * 2.2f + Vector3.right * r * 0.9f + Vector3.back * 0.1f, r * 0.25f, r * 0.2f, scarf, 6);
-        for (int k = 0; k < 6; k++) Kit.AddBox(mb, at + Vector3.down * (r * 0.5f + k * 0.28f * r) + Vector3.right * r * 0.75f + Vector3.forward * (r * 0.26f), new Vector3(r * 0.3f, r * 0.08f, 0.02f), Color.white, 0f);
-    }
-
-    static DinoParts Longneck(Color skin, Color belly, Color dark)
-    {
-        var p = new DinoParts();
-        Blob(p.body, new Vector3(0f, 2.9f, 0f), new Vector3(1.2f, 1.15f, 2.1f), skin, belly, 12, 8);
-        for (int k = 0; k < 7; k++) Blob(p.body, new Vector3(0f, 3.9f, -1.4f + k * 0.5f), new Vector3(0.18f, 0.14f, 0.2f), dark, dark, 6, 4);      // spine ridge
-        p.headPivot = new Vector3(0f, 3.4f, 1.6f);
-        Tube(p.head, Vector3.zero, new Vector3(0f, 2.6f, 1.3f), 0.55f, 0.32f, skin);
-        Blob(p.head, new Vector3(0f, 2.75f, 1.65f), new Vector3(0.38f, 0.33f, 0.62f), skin, belly);
-        Eyes(p, new Vector3(0f, 2.75f, 1.65f), 0.3f, 0.12f, p.head);
-        Scarf(p.head, new Vector3(0f, 0.9f, 0.45f), new Vector3(0f, 0.9f, 0.45f).normalized, 0.48f);
-        Cone(p.head, new Vector3(0f, 3.02f, 1.55f), new Vector3(0f, 3.75f, 1.2f), 0.33f, B(205, 30, 35), 10);      // a Santa hat
-        Blob(p.head, new Vector3(0f, 3.75f, 1.2f), Vector3.one * 0.12f, Color.white, Color.white, 6, 4);
-        Tube(p.head, new Vector3(0f, 3.0f, 1.55f) + Vector3.left * 0.34f, new Vector3(0f, 3.0f, 1.55f) + Vector3.right * 0.34f, 0.08f, 0.08f, Color.white, 8);
-        p.tailPivot = new Vector3(0f, 2.8f, -1.9f);
-        Tube(p.tail, Vector3.zero, new Vector3(0f, -0.6f, -1.8f), 0.6f, 0.35f, skin);
-        Tube(p.tail, new Vector3(0f, -0.6f, -1.8f), new Vector3(0f, -1.3f, -3.6f), 0.35f, 0.08f, skin);
-        Legs(p, 2.4f, 0.75f, 1.2f, -1.2f, 2.4f, 0.36f, skin);
-        return p;
-    }
-
-    // (roomForRider: the two plates over the shoulders left out, where a rider sits)
-    internal static DinoParts Plated(Color skin, Color belly, Color dark, bool roomForRider = false)
-    {
-        var p = new DinoParts();
-        Blob(p.body, new Vector3(0f, 1.75f, 0f), new Vector3(0.95f, 0.95f, 1.8f), skin, belly, 12, 8);
-        for (int k = 0; k < (roomForRider ? 5 : 7); k++)
-        {
-            float z = -1.3f + k * 0.42f, h = 0.45f + 0.35f * Mathf.Sin(Mathf.PI * (k + 0.5f) / 7f);
-            Vector3 foot = new Vector3(0f, 2.55f + 0.1f * Mathf.Sin(Mathf.PI * (k + 0.5f) / 7f), z);
-            Quad(p.body, foot + new Vector3(0f, 0f, -0.22f), foot + new Vector3(0f, 0f, 0.22f), foot + new Vector3(0f, h, 0.05f), foot + new Vector3(0f, h, -0.05f), Vector3.right, B(196, 110, 60));
-            Quad(p.body, foot + new Vector3(0f, 0f, -0.22f), foot + new Vector3(0f, 0f, 0.22f), foot + new Vector3(0f, h, 0.05f), foot + new Vector3(0f, h, -0.05f), Vector3.left, B(176, 96, 52));
-        }
-        p.headPivot = new Vector3(0f, 1.7f, 1.5f);
-        Tube(p.head, Vector3.zero, new Vector3(0f, -0.5f, 0.75f), 0.4f, 0.3f, skin);
-        Blob(p.head, new Vector3(0f, -0.55f, 1.0f), new Vector3(0.3f, 0.28f, 0.48f), skin, belly);
-        Eyes(p, new Vector3(0f, -0.55f, 1.0f), 0.22f, 0.09f, p.head);
-        Scarf(p.head, new Vector3(0f, -0.1f, 0.18f), new Vector3(0f, -0.5f, 0.75f).normalized, 0.4f);
-        p.tailPivot = new Vector3(0f, 1.6f, -1.6f);
-        Tube(p.tail, Vector3.zero, new Vector3(0f, -0.3f, -1.6f), 0.5f, 0.16f, skin);
-        foreach (int s in new[] { -1, 1 }) foreach (float z in new[] { -1.2f, -1.5f }) Cone(p.tail, new Vector3(0.1f * s, -0.22f, z), new Vector3(0.55f * s, 0.05f, z - 0.2f), 0.07f, B(225, 215, 190), 6);
-        Legs(p, 1.3f, 0.6f, 1.0f, -1.0f, 1.3f, 0.27f, skin);
-        return p;
-    }
-
-    internal static DinoParts Horned(Color skin, Color belly, Color dark)
-    {
-        var p = new DinoParts();
-        Blob(p.body, new Vector3(0f, 1.6f, 0f), new Vector3(1.0f, 0.95f, 1.65f), skin, belly, 12, 8);
-        p.headPivot = new Vector3(0f, 1.75f, 1.45f);
-        Blob(p.head, new Vector3(0f, -0.05f, 0.7f), new Vector3(0.45f, 0.42f, 0.62f), skin, belly);
-        // the frill, a broad disc behind the head, and the three horns
-        Vector3 frillC = new Vector3(0f, 0.35f, 0.25f);
-        for (int k = 0; k < 12; k++)
-        {
-            float a0 = Mathf.PI * (0.05f + 0.9f * k / 12f), a1 = Mathf.PI * (0.05f + 0.9f * (k + 1) / 12f);
-            Vector3 e0 = frillC + new Vector3(Mathf.Cos(a0) * 1.0f, Mathf.Sin(a0) * 0.85f, -0.1f), e1 = frillC + new Vector3(Mathf.Cos(a1) * 1.0f, Mathf.Sin(a1) * 0.85f, -0.1f);
-            Quad(p.head, frillC, e0, e1, e1, Vector3.forward, dark);
-            Quad(p.head, frillC, e0, e1, e1, Vector3.back, dark * 0.8f);
-        }
-        foreach (int s in new[] { -1, 1 }) Cone(p.head, new Vector3(0.22f * s, 0.25f, 0.85f), new Vector3(0.3f * s, 0.75f, 1.55f), 0.09f, B(235, 225, 200), 8);
-        Cone(p.head, new Vector3(0f, -0.05f, 1.25f), new Vector3(0f, 0.25f, 1.6f), 0.08f, B(235, 225, 200), 8);
-        Eyes(p, new Vector3(0f, 0.0f, 0.75f), 0.3f, 0.1f, p.head);
-        Scarf(p.head, new Vector3(0f, -0.05f, 0.05f), Vector3.forward, 0.5f);
-        p.tailPivot = new Vector3(0f, 1.5f, -1.5f);
-        Tube(p.tail, Vector3.zero, new Vector3(0f, -0.4f, -1.4f), 0.48f, 0.12f, skin);
-        Legs(p, 1.2f, 0.62f, 0.95f, -0.95f, 1.2f, 0.28f, skin);
-        return p;
-    }
 }

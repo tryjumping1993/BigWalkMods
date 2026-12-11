@@ -46,6 +46,12 @@ namespace WinterWalk
         public static float LeftNobody = 70f;          // a dinosaur left after a ride goes home once nobody is this near it or its home
         public static float[] Top = { 5.5f, 5f, 7.5f };
         public static int TestRide = -1, TestIdle = -1, TestStun = -1;
+        // for filming (tools\record\dinos.py): TestPlace k sets dinosaur k down at (TestPlaceX, TestPlaceZ) facing TestPlaceYaw, as
+        // if a rider had left it there (host); TestActDino k makes it do TestAct (Act.*: 1 graze, 2 look, 3 lie, 4 stunned, 6
+        // shake, 7 bellow) whatever its schedule says
+        public static int TestPlace = -1, TestActDino = -1, TestAct;
+        public static int RigWatch = -1; public static string RigInfo = "";      // dinosaur k's rig, read out (QuadRig.Info)
+        public static float TestPlaceX, TestPlaceZ, TestPlaceYaw;
         public static float TestRideStick, TestRideYaw = float.NaN;
         public static bool RideOff;
         public static string RideState = "not riding", RideLast = "", SneakState = "";
@@ -178,10 +184,22 @@ namespace WinterWalk
                 if (!d.root.gameObject.activeSelf || (d.root.position - from).sqrMagnitude > 15f * 15f) continue;
                 foreach (var (part, bounds) in d.boltTargets)
                 {
-                    Bounds box = bounds;
-                    if (part.name == "Body") box.SetMinMax(new Vector3(box.min.x, -2.5f, box.min.z), box.max);      // (to the ground and below: a look under its belly, between its legs, from lower ground behind it, takes it)
-                    var ray = new Ray(part.InverseTransformPoint(from), part.InverseTransformDirection(aim));
-                    if (box.IntersectRay(ray, out float impact) && impact < best) { best = impact; found = i; }
+                    var ray = new Ray(part.InverseTransformPoint(from), part.InverseTransformVector(aim));
+                    if (!bounds.IntersectRay(ray, out float impact)) continue;
+                    float metres = (part.TransformPoint(ray.GetPoint(impact)) - from).magnitude;      // (a hit box is scaled)
+                    if (metres < best) { best = metres; found = i; }
+                }
+                // the torso's box down to 2.5 m below its feet ("Hit Mount"): a look under its belly, between its legs, from
+                // lower ground behind it, takes it
+                if (d.mountBox != null)
+                {
+                    var ray = new Ray(d.mountBox.InverseTransformPoint(from), d.mountBox.InverseTransformVector(aim));
+                    // (the ray's length is measured in the box's own space, which is scaled: back into metres)
+                    if (UnitBox.IntersectRay(ray, out float impact))
+                    {
+                        float metres = (d.mountBox.TransformPoint(ray.GetPoint(impact)) - from).magnitude;
+                        if (metres < best) { best = metres; found = i; }
+                    }
                 }
             }
             return found;
@@ -229,6 +247,117 @@ namespace WinterWalk
             }
             foreach (Prop p in gunProps) if (p != null && p.Pointer == held.Pointer) return true;
             return false;
+        }
+
+        static readonly Bounds UnitBox = new Bounds(Vector3.zero, Vector3.one);
+
+        static Transform Deep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            for (int i = 0; i < t.childCount; i++) { Transform f = Deep(t.GetChild(i), name); if (f != null) return f; }
+            return null;
+        }
+
+        // the hit boxes: every empty named "Hit ..." under a dinosaur, a unit cube in its own (scaled) space
+        static void CollectHits(Transform t, Dino d)
+        {
+            if (t.name.StartsWith("Hit ", StringComparison.Ordinal))
+            {
+                if (t.name == "Hit Mount") d.mountBox = t; else d.boltTargets.Add((t, UnitBox));
+                return;
+            }
+            for (int i = 0; i < t.childCount; i++) CollectHits(t.GetChild(i), d);
+        }
+
+        // ---- what a dinosaur is doing, for its rig (all PCs alike where it matters: the clock, its segment, positions) ----
+        void Behave(Dino d, int index, double now, bool moving, float stood, float standing, int segment, ref Drive drv)
+        {
+            float t = (float)now;
+            uint h = Hash(index * 31 + 7, segment);
+            drv.act = Act.Walk;
+            bool calm = CalmMode(d.mode);
+            switch (d.mode)
+            {
+                case 0:
+                    if (!moving)
+                    {
+                        // a stop on its walk: a look round, then grazing (or, one stop in five that is long enough, lying down
+                        // for a while), and a look round again before it moves on; now and then a shake first
+                        bool lie = standing > 14f && h % 5 == 0;
+                        if (h % 7 == 3 && stood < 1.4f) drv.act = Act.Shake;
+                        else if (lie) drv.act = stood > 1.5f && stood < standing - 3.5f ? Act.Lie : Act.Look;
+                        else drv.act = stood > 2.2f && stood < standing - 2.5f ? Act.Graze : Act.Look;
+                    }
+                    break;
+                case 1:
+                    drv.alert = 1f;
+                    drv.jaw = Mathf.Sin(t * 2.3f + index) > 0.55f ? 0.8f : 0f;
+                    PlayerCharacter prey = PlayerById(d.target);
+                    if (prey != null) { drv.hasLook = true; drv.look = prey.transform.position; }
+                    break;
+                case 3: drv.act = Act.Stunned; break;
+                case 4: drv.act = Act.Out; break;
+                case 5:
+                    drv.alert = 0.3f;
+                    drv.headYaw = Mathf.Clamp(drv.turn * 0.25f, -30f, 30f);      // it looks into its turns
+                    break;
+                case 6:
+                    {
+                        // startled: it rears and bellows, then trots off with its head high
+                        float since = (float)(now - d.shySince);
+                        drv.alert = 1f;
+                        if (since < 0.9f) { drv.rear = 15f * Mathf.Sin(Mathf.PI * since / 0.9f); drv.act = Act.Bellow; }
+                        PlayerCharacter who = PlayerById(d.target);
+                        if (who != null && since < 1.5f) { drv.hasLook = true; drv.look = who.transform.position; }
+                        break;
+                    }
+                case 7:
+                    {
+                        // left where a rider got off: it grazes, looks up now and then, and after a while lies down
+                        float since = (float)(now - d.t0);
+                        drv.act = since > 45f ? Act.Lie : Mathf.Repeat(since, 20f) > 16f ? Act.Look : Act.Graze;
+                        break;
+                    }
+            }
+            if (calm && drv.act != Act.Lie && drv.act != Act.Shake)
+            {
+                // what it looks at: this PC's player creeping up, once it half notices them (only here); else whoever is
+                // near (players are where every PC sees them); else another dinosaur near it (a greeting)
+                if (d.alert > 0.4f && meShown != null)
+                {
+                    drv.hasLook = true; drv.look = meShown.transform.position + Vector3.up * 0.6f;
+                    drv.alert = Mathf.Clamp01((d.alert - 0.4f) / 0.5f);
+                    if (drv.act == Act.Graze) drv.act = Act.Look;
+                }
+                else
+                {
+                    float best = 11f * 11f; Vector3 at = default; bool any = false;
+                    try
+                    {
+                        var all = PlayerCharacter.allPlayerCharacters;
+                        for (int i = 0; all != null && i < all.Count; i++)
+                        {
+                            PlayerCharacter pc = all[i];
+                            if (pc == null) continue;
+                            Vector3 p = pc.transform.position;
+                            float dx = p.x - d.shown.x, dz = p.z - d.shown.y, dd = dx * dx + dz * dz;
+                            if (dd < best) { best = dd; at = p + Vector3.up * 0.6f; any = true; }
+                        }
+                    }
+                    catch (Exception) { }
+                    if (!any)
+                        for (int i = 0; i < dinos.Count; i++)
+                        {
+                            Dino o = dinos[i];
+                            if (o == d || !o.root.gameObject.activeSelf || o.head == null) continue;
+                            float dx = o.shown.x - d.shown.x, dz = o.shown.y - d.shown.y, dd = dx * dx + dz * dz;
+                            if (dd < 9f * 9f && dd < best) { best = dd; at = o.head.position; any = true; }
+                        }
+                    if (any && (drv.act != Act.Graze || best < 7f * 7f)) { drv.hasLook = true; drv.look = at; if (drv.act == Act.Graze) drv.act = Act.Look; }
+                }
+            }
+            if (TestActDino == index) drv.act = TestAct;
+            d.grazing = drv.act == Act.Graze || drv.act == Act.Lie;
         }
 
         // ---- riding (the rider's PC) ----
@@ -422,6 +551,16 @@ namespace WinterWalk
         void HostTests(double now)
         {
             if (TestIdle >= 0 && TestIdle < dinos.Count) { Dino d = dinos[TestIdle]; Leave(d, now); RideLast = "test: dinosaur " + TestIdle + " stands where it is"; TestIdle = -1; ordersDirty = true; }
+            if (TestPlace >= 0 && TestPlace < dinos.Count)
+            {
+                Dino d = dinos[TestPlace];
+                Leave(d, now);
+                d.pos = d.p0 = d.shown = new Vector2(TestPlaceX, TestPlaceZ);
+                d.h0 = d.heading = d.lastHeading = TestPlaceYaw;
+                if (GroundAt(d.pos, d.ground + 200f, out float gy)) d.ground = gy;
+                RideLast = "test: dinosaur " + TestPlace + " set down at " + d.pos;
+                TestPlace = -1; ordersDirty = true;
+            }
             if (TestStun >= 0 && TestStun < dinos.Count) { Dino d = dinos[TestStun]; GoHome(d, now); d.pos = d.p0 = d.shown; d.mode = 3; RideLast = "test: dinosaur " + TestStun + " stunned"; TestStun = -1; ordersDirty = true; }
         }
 
