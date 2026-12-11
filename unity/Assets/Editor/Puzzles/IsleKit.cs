@@ -32,12 +32,26 @@ public static class IsleKit
     // The start corner at (cx, cz) facing 'yaw': a post with the start switch and the live lamp on its front, a
     // stone with the gourd's vice to its left (unless the puzzle keeps its gourd in a Box), the pillow beyond it
     // and the confetti cannon in front
+    // A piece drawn in detail (Buildings.Site.cs, 2026-12-11) with its old blocky model as its collider: players walk
+    // into the same shapes, and every part on it stands where it did
+    static Piece Drawn(PuzzleBuilder b, string name, MeshBuilder solid, float yaw, System.Action<MeshBuilder, Buildings.Frame, int> draw)
+    {
+        var look = new MeshBuilder();
+        int seed = 23;
+        foreach (char ch in b.Name + name) seed = seed * 31 + ch;
+        draw(look, new Buildings.Frame(Vector3.zero, Quaternion.Euler(0f, yaw, 0f) * Vector3.forward), seed & 0xffff);
+        Piece piece = b.MeshPiece(name, look.ToMesh(), Snowy(b), false);
+        piece.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh(name + " Collider", solid.ToMesh());
+        return piece;
+    }
+
     public static void StartCorner(PuzzleBuilder b, float cx, float cz, float yaw, bool vice = true, float baseHeight = 0f, bool onGround = true)
     {
         var mb = new MeshBuilder();
         Vector2 post = Turn(1.6f, 0f, yaw), stone = Turn(-1.2f, 0f, yaw);
         Kit.AddBox(mb, new Vector3(post.x, 0f, post.y), new Vector3(0.26f, 1.5f, 0.2f), Wood, yaw);
-        b.MeshPiece("Start Corner", mb.ToMesh(), Snowy(b)).Transform.position = b.WorldPoint(cx, cz, baseHeight, onGround);
+        bool board = UnityEditor.AssetImporter.GetAtPath("Assets/Textures/HowTo/" + b.Name + ".png") != null;      // (the how-to frame carries the post on up)
+        Drawn(b, "Start Corner", mb, yaw, (m, fr, seed) => Buildings.StartPostLook(m, fr, !board)).Transform.position = b.WorldPoint(cx, cz, baseHeight, onGround);
         if (vice)      // (dressed stone: as one flat colour it read as a grey box, a player's F8 mark at Midnight Finale)
         {
             var block = new MeshBuilder();
@@ -79,7 +93,7 @@ public static class IsleKit
         Kit.AddBox(frame, new Vector3(c.x, 1.5f, c.y), new Vector3(0.14f, HowToTop + 0.1f - 1.5f, 0.14f), Wood, yaw);
         Kit.AddBox(frame, new Vector3(m.x, HowToFoot - 0.04f, m.y), new Vector3(HowToWidth + 0.08f, HowToTop - HowToFoot + 0.08f, 0.06f), DarkWood, yaw);
         Kit.AddBox(frame, new Vector3(roof.x, HowToTop + 0.1f, roof.y), new Vector3(HowToWidth + 0.5f, 0.08f, 0.5f), DarkWood, yaw);
-        b.MeshPiece("How To Frame", frame.ToMesh(), Snowy(b)).Transform.position = b.WorldPoint(cx, cz, baseHeight, onGround);
+        Drawn(b, "How To Frame", frame, yaw, (mm, fr, seed) => Buildings.HowToFrameLook(mm, fr, left, right, HowToFoot, HowToTop, HowToWidth, seed)).Transform.position = b.WorldPoint(cx, cz, baseHeight, onGround);
 
         // the picture, a hair in front of the backing, read from the side the switch faces
         var face = new MeshBuilder();
@@ -118,7 +132,7 @@ public static class IsleKit
         Kit.AddBox(mb, new Vector3(0f, bottom, 0f), new Vector3(width, top - bottom, 0.12f), face, yaw);
         Vector2 roof = Turn(0f, 0.05f, yaw);
         Kit.AddBox(mb, new Vector3(roof.x, top + 0.3f, roof.y), new Vector3(width + 0.7f, 0.12f, 0.6f), DarkWood, yaw);
-        Piece piece = b.MeshPiece(name, mb.ToMesh(), Snowy(b));
+        Piece piece = Drawn(b, name, mb, yaw, (m, fr, seed) => Buildings.BoardOnPostsLook(m, fr, width, bottom, top, face, seed));
         piece.Transform.position = b.WorldPoint(cx, cz, 0f, onGround);
         return piece;
     }
@@ -198,7 +212,7 @@ public static class IsleKit
     {
         var post = new MeshBuilder();
         Kit.AddBox(post, Vector3.zero, new Vector3(0.18f, 1.9f, 0.18f), Wood, yaw);
-        b.MeshPiece("Blindfold Post" + tag, post.ToMesh(), Snowy(b)).Transform.position = b.WorldPoint(x, z, baseHeight, onGround);
+        Drawn(b, "Blindfold Post" + tag, post, yaw, (m, fr, seed) => Buildings.BlindfoldPostLook(m, fr)).Transform.position = b.WorldPoint(x, z, baseHeight, onGround);
         Vector2 front = Turn(0f, 0.4f, yaw), face = Turn(0f, 0.12f, yaw);
         Piece blindfold = b.Part("Vanilla Item", x + front.x, z + front.y, baseHeight + 1.3f, yaw, onGround).Named("Blindfold")
             .Set("PuzzleVanillaItem", "itemType", 0).Set("PuzzleVanillaItem", "savesOnReload", false);

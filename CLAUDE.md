@@ -1078,7 +1078,23 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   `Star`, `Banner`, `LanternFrame`). Colliders: "Gondola Collider", "Ski Lift Collider", "Rail Platforms Collider",
   "Covered Bridge Collider", "Covered Bridge Roof Collider" (collider only), "<stand or post name> Collider". Every
   file the island writes beside the plugin and every SDK part's place stayed as they were (the island's files compared
-  before and after). Looked at in the game by day; the mine's bore audit clean after the moved houses.
+  before and after). Looked at in the game by day; the mine's bore audit clean after the moved houses. **Every site's
+  shared pieces** (the same day, third part): `Buildings.Site.cs`, through `IsleKit.Drawn` (look plus the old model as
+  "<name> Collider"): the start corner's post (footing, red and gold bands; capped where no how-to frame carries it on),
+  the how-to frame (posts, boarded backing, a gold frame just outside the picture, a header with a garland, a little tin
+  roof with icicles), `BoardOnPosts` and the teleporter booths on it (chamfered posts on stone footings, the face flat
+  where it was with battens behind, rails over and under it, a garland, a little roof) and the blindfold's post. **No
+  relief is drawn over a face that carries parts** (lamps, displays, buttons, the painted pictures): frames stand outside
+  its edges. Every island puzzle was built again for them. **The puzzles' own huts** (begun the same day):
+  `Buildings.Huts.cs` (`LogFace`: log courses over an outer face, with gaps for openings; `OpeningFrame`, `Shutters`,
+  `Chimney`) draws a puzzle's building as an added piece with no collider ("Long Hall Dressing", "Parlour Dressing")
+  over its old walls' outer faces and roofs, so the inside faces where lists, displays and lamps hang, and every
+  collider, stay as they were. Logs stand 0.22 m proud of a face: anything hung on an outer face (a light string, a
+  frame, shutters) must stand further out (Stocking Sort's eaves lights moved out to z -3.84). Done: Santa's List's
+  Long Hall, Stocking Sort's Parlour (and its deck's parapet and chimney stack). Not yet: Santa's List's post office
+  annex and booth, Glass Booth, Radio Silence, the Lookouts' hut, Midnight Finale's Firing Room, Bell Ringers' belfry,
+  Whispering Chimney, Reindeer Count, Sleigh Run's workshop, Snow Globe, Big Air's gantry, Downhill's huts, Light the
+  Tree, Blind Carols, Blind Sculptor, Whiteout Maze and the rest.
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if

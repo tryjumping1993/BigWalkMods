@@ -284,6 +284,9 @@ public sealed class SantasListPuzzle : PuzzleDef
         Block(mb, 4.96f, 5.0f, 0.0f, 0.35f, -14.0f, 17.0f, IsleKit.Red);
         Block(mb, 8.0f, 8.04f, 0.0f, 0.35f, -14.0f, 17.0f, IsleKit.Red);
         OnPad("Long Hall", mb, snowy);
+        // drawn in detail (2026-12-11, Buildings.Huts.cs): log courses over its outer faces, closed shutters, a tin roof
+        // over the old slabs, boarded gables, a chimney. No collider: the hall above is still what players walk into
+        { var look = new MeshBuilder(); Buildings.SantasHall(look); OnPad("Long Hall Dressing", look, snowy, false); }
 
         // fairy lights along both eaves
         var west = new List<Vector3>();

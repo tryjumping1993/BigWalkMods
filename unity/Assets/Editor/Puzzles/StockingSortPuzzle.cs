@@ -340,6 +340,9 @@ public sealed class StockingSortPuzzle : PuzzleDef
         Block(shell, 1.0f, 2.6f, 3.16f, D + 2.4f, 2.3f, 3.5f, Brick);                         // the stack on the deck
         Block(shell, 0.95f, 2.65f, D + 2.4f, D + 2.55f, 2.25f, 3.55f, IsleKit.Stone);         // its cap
         OnPad("Parlour Walls", shell, snowy);
+        // drawn in detail (2026-12-11, Buildings.Huts.cs): log courses over the south, north and west faces, a door frame,
+        // shutters, a fascia round the deck, a garland and a wreath. No collider
+        { var look = new MeshBuilder(); Buildings.StockingParlour(look, Brick); OnPad("Parlour Dressing", look, snowy, false); }
 
         // ---- inside the Parlour (no snow indoors): floorboards, mantel, firebox, hearth, overmantel, sideboards ----
         var inside = new MeshBuilder();
@@ -452,7 +455,7 @@ public sealed class StockingSortPuzzle : PuzzleDef
         // Christmas lights: the cottage's eaves, the parapet, the stair (no posts: the wire lies on the building), and a
         // ring on posts round the yard
         float F = Floor;
-        Kit.LightString(b, "Eaves Lights", new List<Vector3> { new Vector3(-4.5f, F + 2.95f, -3.56f), new Vector3(0f, F + 2.95f, -3.56f), new Vector3(4.5f, F + 2.95f, -3.56f) },
+        Kit.LightString(b, "Eaves Lights", new List<Vector3> { new Vector3(-4.5f, F + 2.95f, -3.84f), new Vector3(0f, F + 2.95f, -3.84f), new Vector3(4.5f, F + 2.95f, -3.84f) },
             0.2f, 0.5f, false, false, 1311);
         Kit.LightString(b, "Parapet Lights", new List<Vector3>
             {
