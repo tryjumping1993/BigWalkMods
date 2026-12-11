@@ -1003,6 +1003,23 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   `shots\mon-die*.png`, `moth-die*.png`); 127.9 fps at Very High with both in view (her whole, him half behind a fir, frozen by
   `TestClockRate`) against 127.9 with both switched off. His paint fades between shapes over `PaintSoft` 0.3 m (a creature's
   paint otherwise fades as wide as its blend: his coat's red ran a metre into the tail); the weights keep the blend's width.
+- **The vehicles' models** (2026-12-10, the same request): `unity\Assets\Editor\Puzzles\Vehicles.cs` (the plane) and
+  `Vehicles.Island.cs` (the mantrip, the locomotive and coach, the gondola cabin, the lift chair) draw each vehicle in detail
+  with `Bwm.Shapes` (`unity\Assets\Editor\Bwm\Shapes.cs`: `Surface` P(u, v) with its own normals, `Bevel` chamfered boxes,
+  `Cyl`, `Torus`, `Disc`, `Wheel` with spokes, `Foil` aerofoils with rounded tips; colours keep their alpha, the snow's mask,
+  so shade with `Shapes.Shade`, never `Color * k`). **The old blocky model of each stays as its collider** ("Plane Collider
+  n", "Train Locomotive Collider", "Train Coach Collider", "Gondola Cabin Collider", "<lift> Chair Collider"; the mantrips
+  keep their boxes), so every seat, deck, throttle, stop button and radio mark is where it was: change a vehicle's look in
+  Vehicles, its solid parts in the old builders. The plane: an open pod with a bullet nose, padded coaming, instrument panel,
+  stick and curved windscreen, the cowling rising to the shaft, tapered wings with a holly roundel and nav lights, twin booms
+  to an H tail, spatted wheels, the missile tubes, a two-bladed wooden propeller with brass tips. The locomotive: banded
+  boiler, smokebox with a wreath round the star, flared chimney, dome, bell, outside cylinders, spoked driving wheels and
+  rods, a cab with windows, a pilot. The coach: panelled sides, brass posts, slatted benches, an arched roof with a
+  scalloped valance and a garland. Close-ups: `Preview.CloseUpsAloft` (lifts a vehicle parked in a tunnel or station 400 m
+  first). Building the island again for its vehicles left every file it writes beside the plugin byte-identical (so the
+  dressing check's cache held). Tested alone that day: each in the game by day, a hangar plane taxied out, off the strip and
+  climbing at 34 m/s, a train ridden standing in a coach for 456 m (never off its floor), a mantrip's stop button held and
+  released the mantrips.
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if

@@ -130,9 +130,13 @@ public sealed class AirfieldPuzzle : PuzzleDef
         void Stand(Vector3 localFoot, float yaw)
         {
             var (hull, wings, trim) = schemes[stands % schemes.Length];
-            var body = new MeshBuilder(); var prop = new MeshBuilder();
-            WinterIsleAirport.AddPusher(body, prop, hull, wings, trim);
+            // (2026-12-10: the drawn model is Vehicles.Plane; the old blocky one, AddPusher, stays as its collider, so where a
+            // player stands, climbs and clicks is as it was)
+            var body = new MeshBuilder(); var prop = new MeshBuilder(); var solid = new MeshBuilder(); var oldProp = new MeshBuilder();
+            WinterIsleAirport.AddPusher(solid, oldProp, hull, wings, trim);
+            Vehicles.Plane(body, prop, hull, wings, trim);
             Mesh bodyMesh = b.SaveMesh("Plane " + (stands + 1), body.ToMesh()), propMesh = b.SaveMesh("Plane Propeller " + (stands + 1), prop.ToMesh());
+            Mesh solidMesh = b.SaveMesh("Plane Collider " + (stands + 1), solid.ToMesh());
             var stand = new GameObject("Plane Stand " + (stands + 1));
             stand.transform.SetParent(planes.transform, false);
             stand.transform.localPosition = localFoot;
@@ -141,7 +145,7 @@ public sealed class AirfieldPuzzle : PuzzleDef
             model.transform.SetParent(stand.transform, false);
             model.AddComponent<MeshFilter>().sharedMesh = bodyMesh;
             model.AddComponent<MeshRenderer>().sharedMaterial = planeMat;
-            model.AddComponent<MeshCollider>().sharedMesh = bodyMesh;
+            model.AddComponent<MeshCollider>().sharedMesh = solidMesh;
             var propeller = new GameObject("Propeller");
             propeller.transform.SetParent(model.transform, false);
             propeller.transform.localPosition = WinterIsleAirport.PropellerAt;
@@ -167,6 +171,7 @@ public sealed class AirfieldPuzzle : PuzzleDef
                 radio.transform.localPosition = at;
                 radio.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             }
+            if (stands == 3) Preview.CloseUps(model, "Plane");      // (one on the apron: the hangar's walls are round the others)
             stands++;
         }
         for (int k = -1; k <= 1; k++) Stand(Pt(HU + k * 13f, HV - 0.5f, 0f), yawToStrip);      // in the hangar, noses to the doors

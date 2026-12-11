@@ -760,7 +760,12 @@ public static class WinterIsleRail
         }
         Kit.AddBox(coach, new Vector3(-0.85f, 0.7f, 4.05f), new Vector3(0.14f, 1.0f, 0.14f), gold);        // the throttle's stand, at the front on the left
         Kit.AddBox(coach, new Vector3(0.75f, 0.7f, 4.0f), new Vector3(0.56f, 0.55f, 0.36f), Kit.Dry(wood * 0.8f));      // the radio's cabinet, on the right
-        Mesh locoMesh = b.SaveMesh("Train Locomotive", loco.ToMesh()), coachMesh = b.SaveMesh("Train Coach", coach.ToMesh());
+        // (2026-12-10: drawn by Vehicles.Locomotive and Vehicles.Coach; the boxes above stay as the colliders, so the cab's
+        // walls, the coaches' floors, sides, posts, roofs and benches are where they were)
+        var locoLook = new MeshBuilder(); var coachLook = new MeshBuilder();
+        Vehicles.Locomotive(locoLook); Vehicles.Coach(coachLook);
+        Mesh locoMesh = b.SaveMesh("Train Locomotive Collider", loco.ToMesh()), coachMesh = b.SaveMesh("Train Coach Collider", coach.ToMesh());
+        Mesh locoLookMesh = b.SaveMesh("Train Locomotive", locoLook.ToMesh()), coachLookMesh = b.SaveMesh("Train Coach", coachLook.ToMesh());
         Material mat = b.ShaderMaterial("BWM/Snowy", "Train", m => m.SetFloat("_SnowLine", 0.8f));
         var trainsRoot = new GameObject("Trains");
         trainsRoot.transform.SetParent(b.Root.transform, false);
@@ -776,9 +781,10 @@ public static class WinterIsleRail
                     var body = new GameObject("Body");
                     body.transform.SetParent(car.transform, false);
                     Mesh m = c == 0 ? locoMesh : coachMesh;
-                    body.AddComponent<MeshFilter>().sharedMesh = m;
+                    body.AddComponent<MeshFilter>().sharedMesh = c == 0 ? locoLookMesh : coachLookMesh;
                     body.AddComponent<MeshRenderer>().sharedMaterial = mat;
                     body.AddComponent<MeshCollider>().sharedMesh = m;
+                    if (t == 0 && c < 2) Preview.CloseUpsAloft(car, c == 0 ? "Locomotive" : "Coach");
                     // the throttle: the game's lever, pushed forward to set off, on the coach's stand (facing the seats) or on
                     // the cab's back wall. Alone in its own group, one push is a success, which asks the host to depart
                     Piece throttle = b.Part("Button Sim", 0f, 0f, 0f, 0f).Named("Throttle " + t + (c == 0 ? " Cab" : " Coach " + c));

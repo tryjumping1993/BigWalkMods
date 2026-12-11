@@ -3840,7 +3840,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
             Kit.AddBox(car, new Vector3(0f, -Drop + 0.5f, 0.66f), new Vector3(1.8f, 0.06f, 0.06f), gold);           // safety bar
             Kit.AddDisc(car, new Vector3(0f, -Drop + 1.2f, -0.75f), 0.3f, 0.06f, green, 12);                      // wreath (lies flat on the wall's back)
             Kit.AddBall(car, new Vector3(0f, -Drop + 0.98f, -0.78f), 0.07f, red);
-            Mesh carMesh = b.SaveMesh("Gondola Cabin", car.ToMesh());
+            // (2026-12-10: drawn by Vehicles.GondolaCabin; the boxes above stay as its collider)
+            var carLook = new MeshBuilder();
+            Vehicles.GondolaCabin(carLook, Drop);
+            Mesh carMesh = b.SaveMesh("Gondola Cabin Collider", car.ToMesh()), carLookMesh = b.SaveMesh("Gondola Cabin", carLook.ToMesh());
             Material carMaterial = b.ShaderMaterial("BWM/Snowy", "Cabin", m => m.SetFloat("_SnowLine", 0.8f));
             var cabinsRoot = new GameObject("Gondola Cabins");
             cabinsRoot.transform.SetParent(b.Root.transform, false);
@@ -3853,9 +3856,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 cabin.transform.rotation = Quaternion.Euler(0f, yaw2, 0f);
                 var body = new GameObject("Body");
                 body.transform.SetParent(cabin.transform, false);
-                body.AddComponent<MeshFilter>().sharedMesh = carMesh;
+                body.AddComponent<MeshFilter>().sharedMesh = carLookMesh;
                 body.AddComponent<MeshRenderer>().sharedMaterial = carMaterial;
                 body.AddComponent<MeshCollider>().sharedMesh = carMesh;
+                if (i == 0) Preview.CloseUpsAloft(cabin, "Gondola Cabin");
                 for (int sgn = -1; sgn <= 1; sgn += 2)
                 {
                     var seat = new Piece(new GameObject(sgn < 0 ? "Seat Left" : "Seat Right"));
@@ -3985,7 +3989,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
             }
             Kit.AddBox(chair, new Vector3(0f, -Drop + 0.7f, -0.25f), new Vector3(0.08f, Drop - 0.7f, 0.08f), steel); // hanger
             Kit.AddBox(chair, new Vector3(0f, -0.2f, -0.25f), new Vector3(0.22f, 0.28f, 0.4f), steel * 0.8f);       // grip
-            Mesh chairMesh = b.SaveMesh(liftName + " Chair", chair.ToMesh());
+            // (2026-12-10: drawn by Vehicles.LiftChair; the boxes above stay as its collider)
+            var chairLook = new MeshBuilder();
+            Vehicles.LiftChair(chairLook, Drop);
+            Mesh chairMesh = b.SaveMesh(liftName + " Chair Collider", chair.ToMesh()), chairLookMesh = b.SaveMesh(liftName + " Chair", chairLook.ToMesh());
             Material chairMaterial = b.ShaderMaterial("BWM/Snowy", "Cabin", m => m.SetFloat("_SnowLine", 0.8f));
             var chairsRoot = new GameObject(liftName + " Chairs");
             chairsRoot.transform.SetParent(b.Root.transform, false);
@@ -3997,9 +4004,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 liftChair.transform.rotation = Quaternion.Euler(0f, yaw3, 0f);
                 var body = new GameObject("Body");
                 body.transform.SetParent(liftChair.transform, false);
-                body.AddComponent<MeshFilter>().sharedMesh = chairMesh;
+                body.AddComponent<MeshFilter>().sharedMesh = chairLookMesh;
                 body.AddComponent<MeshRenderer>().sharedMaterial = chairMaterial;
                 body.AddComponent<MeshCollider>().sharedMesh = chairMesh;
+                if (i == 0) Preview.CloseUpsAloft(liftChair, liftName + " Chair");
                 for (int sgn = -1; sgn <= 1; sgn += 2)
                 {
                     var seat = new Piece(new GameObject(sgn < 0 ? "Seat Left" : "Seat Right"));

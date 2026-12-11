@@ -81,6 +81,15 @@ namespace Bwm
         // Close-ups of one model (a creature, a vehicle) from five sides, framed on its renderers' bounds, into
         // previews\<name>-close-<view>.png. Only when the environment variable BWM_CLOSEUPS is set (a puzzle's build calls
         // it for what it wants looked at), so ordinary builds are not slowed.
+        // the same, with the object lifted high over everything round it first (a vehicle parked in a tunnel or a station)
+        public static void CloseUpsAloft(GameObject target, string name, float lift = 400f)
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BWM_CLOSEUPS")) || target == null) return;
+            Vector3 was = target.transform.position;
+            target.transform.position = was + Vector3.up * lift;
+            try { CloseUps(target, name); } finally { target.transform.position = was; }
+        }
+
         public static void CloseUps(GameObject target, string name)
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BWM_CLOSEUPS")) || target == null) return;
