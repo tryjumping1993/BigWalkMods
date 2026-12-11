@@ -50,13 +50,13 @@ public static partial class Vehicles
         Bevel(car, new Vector3(0f, D + 0.46f, -2.05f), new Vector3(1.2f, 0.4f, 0.95f), 0.05f, Shade(white, 0.9f), I);
         for (int k = 0; k < 6; k++) Bevel(car, new Vector3(0f, D + 0.765f, 1.32f + k * 0.2f), new Vector3(1.7f, 0.012f, 0.07f), 0.004f, Shade(white, 0.62f), I);      // anti-slip strips
         for (int k = 0; k < 4; k++) Bevel(car, new Vector3(0f, D + 0.765f, -2.4f + k * 0.2f), new Vector3(1.7f, 0.012f, 0.07f), 0.004f, Shade(white, 0.62f), I);
-        // bumpers, bezels round the head and tail lamps, hazard chevrons on the tail
+        // bumpers, bezels round the head and tail lamps (the mine's glow mesh centres them at D + 0.46), hazard chevrons on the tail
         Bevel(car, new Vector3(0f, D + 0.42f, 2.98f), new Vector3(1.0f, 0.16f, 0.12f), 0.05f, black, I);
         Bevel(car, new Vector3(0f, D + 0.42f, -2.6f), new Vector3(1.5f, 0.16f, 0.12f), 0.05f, black, I);
         foreach (int sx in new[] { -1, 1 })
         {
-            Torus(car, new Vector3(sx * 0.4f, D + 0.53f, 2.665f), Vector3.forward, 0.11f, 0.022f, Chrome, 14, 6);
-            Torus(car, new Vector3(sx * 0.45f, D + 0.51f, -2.54f), Vector3.forward, 0.09f, 0.018f, Chrome, 12, 6);
+            Torus(car, new Vector3(sx * 0.4f, D + 0.46f, 2.665f), Vector3.forward, 0.11f, 0.022f, Chrome, 14, 6);
+            Torus(car, new Vector3(sx * 0.45f, D + 0.46f, -2.54f), Vector3.forward, 0.09f, 0.018f, Chrome, 12, 6);
             for (int k = 0; k < 3; k++)
                 Bevel(car, new Vector3(sx * (0.12f + k * 0.12f), D + 0.4f, -2.535f), new Vector3(0.06f, 0.2f, 0.01f), 0f, k % 2 == 0 ? yellow : black, Quaternion.Euler(0f, 0f, sx * 35f));
         }

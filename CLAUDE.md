@@ -822,8 +822,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   190 m strip at (-530, -870) heading 70 degrees, its apron and hangar on the side away from Midnight Finale (60 m
   north), 120 m from the bridge's landing, found by a search of the height grid for little levelling near the
   landing clear of puzzles, rail, mine and water. It also builds the summit's airstrip deck (a place to land; no planes
-  there now) and holds the plane's model (`AddPusher`: an open pod with two seats one behind the other, a low straight
-  wing, twin booms, a pusher propeller between them; 9.8 m long, 11 m across). The **Airfield** scenery pack
+  there now) and holds the plane's collider (`AddPusher`: an open pod with two seats one behind the other, a low straight
+  wing, twin booms, a pusher propeller between them; 9.8 m long, 11 m across; since 2026-12-10 the drawn model is
+  `Vehicles.Plane`, see "The vehicles' models"). The **Airfield** scenery pack
   (`AirfieldPuzzle.cs`) builds the strip's marks and lights, a three-bay hangar whose doors ("Airport Gates") open at the
   airport tower's five gourds (The Tree's tower at `TowerSpot`), a windsock, and five planes ("Planes/Plane Stand
   N/Model" with "Propeller", "Seat Front", "Seat Back": the game's own PuzzleSeats): three in the hangar, two on the
@@ -1975,8 +1976,7 @@ These replace what the older notes above say of the same things.
   tapered needle sprays over a torus core, cones, berries, baubles, a velvet bow with swallow-tail ends, warm lights wound
   through it, snow only on its top's upward sprays: the shell's Snowy material snows on whatever faces up unless the colour
   is `Kit.Dry`). (Its light strings changed
-  with it: `Land\Strings\PropHunt.strings` is newer than the island's baked glow map, so the gable's and canopy's far-off
-  pools are missing until the next WinterIsle build.) Four levels: the floor (four double rows of 9.6 m racking, docks, packing, a
+  with it; the island's glow map baked them on 2026-12-10.) Four levels: the floor (four double rows of 9.6 m racking, docks, packing, a
   conveyor, a forklift, the booth, a tree, and where the middle row stood (2026-12-10, the user: "removing a set of shelves
   and adding some more warehouse equipment/objects instead") the equipment bay: a charging bay with a reach truck and an order
   picker at their chargers, a scissor lift raised under the catwalk's platform, a cardboard baler, a ride-on scrubber, a
