@@ -69,7 +69,7 @@ public sealed partial class DinosaursPuzzle
 
         // ---- the body (2026-12-10: one skinned body on the bones the animator always turned, at the same pivots and
         // unturned, so its poses mean what they did; and Tail 4, 5, the forearms, hands and feet, which it now moves too) ----
-        var c = new Creature();
+        var c = new Creature { PaintSoft = 0.3f };
         int bodyB = c.Bone("Body", -1, Vector3.zero);
         int neckB = c.Bone("Neck", bodyB, new Vector3(0f, 30f, 3.5f));
         int headB = c.Bone("Head", neckB, new Vector3(0f, 34.5f, 6.7f));

@@ -111,6 +111,9 @@ namespace Bwm
         // (far from a shape's box its distance is only a lower bound, which is enough only where no smooth union can reach: a
         // bound inside a blend's width made the union dip below zero in the air, as specks floating under the monster's coat)
         float farCut = 0.6f;
+        // how far (m) a shape's paint fades into its neighbour's (0: as far as their blend, which on a big creature smeared a
+        // coat's red a metre into its tail); the bone weights keep the blend's width either way
+        public float PaintSoft = 0f;
 
         float Dist(Chain c, Vector3 q, out int seg, out float frac)
         {
@@ -335,7 +338,7 @@ namespace Bwm
                 var ds = new float[chains.Count]; var segs = new int[chains.Count]; var fracs = new float[chains.Count];
                 for (int c = 0; c < chains.Count; c++) { ds[c] = Dist(chains[c], p, out segs[c], out fracs[c]); dmin = Mathf.Min(dmin, ds[c]); }
                 acc.Clear();
-                Color col = Color.clear; float wsum = 0f;
+                Color col = Color.clear; float wsum = 0f, csum = 0f;
                 for (int c = 0; c < chains.Count; c++)
                 {
                     Chain ch = chains[c];
@@ -345,11 +348,12 @@ namespace Bwm
                     wsum += w;
                     int s0 = segs[c]; float fr = fracs[c];
                     float t = (s0 + fr) / (ch.p.Length - 1);
-                    col += ch.paint(p, n, t) * w;
+                    float wc = PaintSoft > 0f && sigma > PaintSoft ? Mathf.Exp(-(ds[c] - dmin) / PaintSoft) : w;
+                    if (wc > 0.002f) { col += ch.paint(p, n, t) * wc; csum += wc; }
                     void Add(int bone, float bw) { if (bw <= 0f) return; acc.TryGetValue(bone, out float o); acc[bone] = o + bw; }
                     Add(ch.bone[s0], w * (1f - fr)); Add(ch.bone[s0 + 1], w * fr);
                 }
-                col = wsum > 0f ? col / wsum : Color.magenta;
+                col = csum > 0f ? col / csum : Color.magenta;
                 float ao = Occlusion(p, n, reach);
                 float lit = 1f - shade * ao;
                 colors[vi] = new Color(col.r * lit, col.g * lit, col.b * lit, 1f);

@@ -999,7 +999,10 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   grid, she 72k at 0.18 (her wings 56 x 22 a side, colours faded across each band: hard steps came out as blocks). Close-ups
   frame tighter and take a "Head" bone for the head shot. Tested alone on 2026-12-10: his walk filmed
   (`videos\monster_walk.mp4`), a fight filmed with her wings bending and catching his fire (`videos\moth_close.mp4`), a test
-  missile through the hit boxes into each (him 137 m, her 98 m), 131.0 fps with him in view at Very High against 131.4 hidden.
+  missile through the hit boxes into each (him 137 m, her 98 m), his flight (`videos\mon_fly.mp4`) and both defeats (stills
+  `shots\mon-die*.png`, `moth-die*.png`); 127.9 fps at Very High with both in view (her whole, him half behind a fir, frozen by
+  `TestClockRate`) against 127.9 with both switched off. His paint fades between shapes over `PaintSoft` 0.3 m (a creature's
+  paint otherwise fades as wide as its blend: his coat's red ran a metre into the tail); the weights keep the blend's width.
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if
