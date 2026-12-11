@@ -70,7 +70,8 @@ namespace WinterWalk
         sealed class Kaiju
         {
             public Transform root, neck, head, jaw, glow, eyes;
-            public readonly Transform[] tail = new Transform[3], leg = new Transform[2], shin = new Transform[2], arm = new Transform[2];
+            public readonly Transform[] tail = new Transform[5], leg = new Transform[2], shin = new Transform[2], arm = new Transform[2];
+            public readonly Transform[] foot = new Transform[2], forearm = new Transform[2], hand = new Transform[2];      // (since 2026-12-10's skinned body)
             public readonly Transform[] wing = new Transform[2], wingMid = new Transform[2], wingTip = new Transform[2];
             // flight (the user, 2026-12-08: "give godzilla wings and have him fly around all heights of the map/mountain"):
             // a segment's mode is 0 on the ground, 1 in the air with ya and yb the heights over the ground under him at its
@@ -109,29 +110,28 @@ namespace WinterWalk
             kaiju = null; kHostInit = false; kSeenVersion = -1; kPublished = "";
             Transform root = packRoot != null ? packRoot.transform.Find("Monster") : null;
             if (root == null) { MonsterState = "no Monster in the Dinosaurs pack"; return; }
-            var k = new Kaiju { root = root, neck = root.Find("Neck"), glow = root.Find("Plates Glow") };
-            k.head = k.neck != null ? k.neck.Find("Head") : null;
-            k.jaw = k.head != null ? k.head.Find("Jaw") : null;
+            // (since 2026-12-10 one skinned body: the parts are its bones, nested under "Body", found by name at any depth)
+            var k = new Kaiju { root = root, neck = Deep(root, "Neck"), glow = root.Find("Plates Glow") };
+            k.head = k.neck != null ? Deep(k.neck, "Head") : null;
+            k.jaw = k.head != null ? Deep(k.head, "Jaw") : null;
             k.eyes = k.head != null ? k.head.Find("Eyes") : null;
-            Transform tail = root;
-            for (int i = 0; i < 3 && tail != null; i++) { tail = tail.Find("Tail " + (i + 1)); k.tail[i] = tail; }
+            for (int i = 0; i < 5; i++) k.tail[i] = Deep(root, "Tail " + (i + 1));
             string[] sides = { "L", "R" };
             for (int i = 0; i < 2; i++)
             {
-                k.leg[i] = root.Find("Leg " + sides[i]);
-                k.shin[i] = k.leg[i] != null ? k.leg[i].Find("Shin " + sides[i]) : null;
-                k.arm[i] = root.Find("Arm " + sides[i]);
-                k.wing[i] = root.Find("Wing " + sides[i]);
-                k.wingMid[i] = k.wing[i] != null ? k.wing[i].Find("Wing Mid " + sides[i]) : null;
-                k.wingTip[i] = k.wingMid[i] != null ? k.wingMid[i].Find("Wing Tip " + sides[i]) : null;
+                k.leg[i] = Deep(root, "Leg " + sides[i]);
+                k.shin[i] = Deep(root, "Shin " + sides[i]);
+                k.foot[i] = Deep(root, "Foot " + sides[i]);
+                k.arm[i] = Deep(root, "Arm " + sides[i]);
+                k.forearm[i] = Deep(root, "Forearm " + sides[i]);
+                k.hand[i] = Deep(root, "Hand " + sides[i]);
+                k.wing[i] = Deep(root, "Wing " + sides[i]);
+                k.wingMid[i] = Deep(root, "Wing Mid " + sides[i]);
+                k.wingTip[i] = Deep(root, "Wing Tip " + sides[i]);
             }
             if (k.neck == null || k.head == null || k.leg[0] == null || k.leg[1] == null) { MonsterState = "the pack's Monster lacks parts"; return; }
-            var parts = new List<Transform> { root.Find("Body"), k.neck, k.head, k.jaw, k.tail[0], k.tail[1], k.tail[2], k.leg[0], k.leg[1], k.shin[0], k.shin[1], k.arm[0], k.arm[1] };
-            foreach (Transform part in parts)
-            {
-                MeshFilter filter = part != null ? part.GetComponent<MeshFilter>() : null;
-                if (filter != null && filter.sharedMesh != null) k.targets.Add((part, filter.sharedMesh.bounds, part == k.head || part == k.jaw));
-            }
+            CollectBoxes(root, k.targets);
+            if (k.targets.Count == 0) Plugin.L.LogWarning("Winter Walk: the monster has no hit boxes (\"Hit ...\"): nothing will hurt it");
             MeshRenderer eyes = k.eyes != null ? k.eyes.GetComponent<MeshRenderer>() : null;
             k.glowMaterial = eyes != null ? eyes.sharedMaterial : null;
             Transform store = packRoot.transform.Find("Monster Store");
@@ -603,6 +603,24 @@ namespace WinterWalk
             try { ctlPublishMonster.Invoke(null, new object[] { text }); } catch (Exception) { }
         }
 
+        // the hit boxes under a giant: every empty named "Hit ..." (a unit cube in its own scaled space), "Head" in the name a head
+        static void CollectBoxes(Transform t, List<(Transform part, Bounds bounds, bool head)> into)
+        {
+            if (t.name.StartsWith("Hit ", StringComparison.Ordinal)) { into.Add((t, UnitBox, t.name.Contains("Head"))); return; }
+            for (int i = 0; i < t.childCount; i++) CollectBoxes(t.GetChild(i), into);
+        }
+
+        // a ray from 'from' along 'dir' (unit length) against a hit box: how far, in metres (a box is scaled, so the ray is taken
+        // into its space whole, not only turned: with the direction only turned, shots passed through a lying dinosaur)
+        static bool BoxHit(Transform part, Bounds box, Vector3 from, Vector3 dir, out float metres)
+        {
+            metres = 0f;
+            var ray = new Ray(part.InverseTransformPoint(from), part.InverseTransformVector(dir));
+            if (!box.IntersectRay(ray, out float d) || d <= 0f) return false;
+            metres = (part.TransformPoint(ray.GetPoint(d)) - from).magnitude;
+            return metres > 0f;
+        }
+
         // A crossbow's bolt (FireCrossbow, on the host): does it strike the monster before 'blockedAt'?
         bool MonsterBolt(Vector3 from, Vector3 aim, float blockedAt, uint shooter, double now, out float impact, out bool headHit)
         {
@@ -614,8 +632,7 @@ namespace WinterWalk
             bool hit = false;
             foreach (var (part, bounds, isHead) in k.targets)
             {
-                var ray = new Ray(part.InverseTransformPoint(from), part.InverseTransformDirection(aim));
-                if (!bounds.IntersectRay(ray, out float d) || d <= 0f || d >= best) continue;
+                if (!BoxHit(part, bounds, from, aim, out float d) || d >= best) continue;
                 best = d; headHit = isHead; hit = true;
             }
             if (!hit) return false;
@@ -786,6 +803,12 @@ namespace WinterWalk
                 k.leg[s].localRotation = Quaternion.Slerp(k.leg[s].localRotation, Quaternion.Euler(swing - knee * 0.4f + KLegFly * k.fly, 0f, 0f), ease);
                 if (k.shin[s] != null) k.shin[s].localRotation = Quaternion.Slerp(k.shin[s].localRotation, Quaternion.Euler(knee + KShinFly * k.fly, 0f, 0f), ease);
                 if (k.arm[s] != null) k.arm[s].localRotation = Quaternion.Slerp(k.arm[s].localRotation, Quaternion.Euler((moving && !air ? -Mathf.Sin(ph) * 12f : 0f) + (charging || firing ? -25f : 0f) + 30f * k.fly + (mothClose ? -75f + Mathf.Sin(t * 3f + s) * 15f : 0f), mothClose ? (s == 0 ? -1f : 1f) * -20f : 0f, 0f), ease);
+                // (the skinned body's new joints: the foot kept flat on the ground through the stride and pointed in the air, the
+                // elbow bending as the arm swings and reaching at Mothra, the claws flexing; dying, all go limp)
+                bool limp = k.phase == 2;
+                if (k.foot[s] != null) k.foot[s].localRotation = Quaternion.Slerp(k.foot[s].localRotation, Quaternion.Euler(limp ? 10f : -(swing - knee * 0.4f + knee) * (1f - k.fly) + 38f * k.fly, 0f, 0f), ease);
+                if (k.forearm[s] != null) k.forearm[s].localRotation = Quaternion.Slerp(k.forearm[s].localRotation, Quaternion.Euler(limp ? 0f : (moving && !air ? -Mathf.Max(0f, Mathf.Sin(ph)) * 18f : 0f) + (mothClose ? 30f : charging || firing ? -20f : -6f + Mathf.Sin(t * 0.7f + s * 2f) * 4f) + 25f * k.fly, 0f, 0f), ease);
+                if (k.hand[s] != null) k.hand[s].localRotation = Quaternion.Slerp(k.hand[s].localRotation, Quaternion.Euler(limp ? 20f : mothClose ? -20f + Mathf.Sin(t * 5f + s) * 25f : charging || firing ? 35f : 12f + Mathf.Sin(t * 0.9f + s) * 6f, 0f, 0f), ease);
                 // wings: folded back along the body on the ground; spread and beating in the air, each joint a little
                 // behind the one before, so the stroke runs out along the wing
                 if (k.wing[s] != null)
@@ -799,8 +822,10 @@ namespace WinterWalk
                 }
             }
             if (k.fly > 0.01f) k.flap += dt * Mathf.PI * 2f * 0.55f;
-            for (int i = 0; i < 3; i++)
-                if (k.tail[i] != null) k.tail[i].localRotation = Quaternion.Euler((k.phase == 2 ? 0f : Mathf.Sin(t * 0.45f + i * 1.1f) * 2.5f) + KTailFly * k.fly, k.phase == 2 ? 0f : Mathf.Sin(t * 0.6f - i * 0.9f) * (7f + 3f * i), 0f);
+            // the tail: a slow wave running out along it, each length behind the one before and swinging further (the last two
+            // lengths since the skinned body); in the air held out straight behind, its tip flicking
+            for (int i = 0; i < 5; i++)
+                if (k.tail[i] != null) k.tail[i].localRotation = Quaternion.Euler((k.phase == 2 ? 0f : Mathf.Sin(t * 0.45f + i * 1.1f) * (2.5f + i)) + KTailFly * k.fly * (i < 3 ? 1f : 0.3f), k.phase == 2 ? 0f : Mathf.Sin(t * 0.6f - i * 0.9f) * (7f + 3f * i) * (1f - 0.6f * k.fly) + (moving && !air ? Mathf.Sin(k.stride - i * 0.6f) * 4f : 0f), 0f);
 
             // neck and jaw: at the fire's mark while it draws breath and breathes; else looking slowly about
             Quaternion neckTo = Quaternion.Euler(Mathf.Sin(t * 0.23f) * 4f + KNeckFly * k.fly, k.phase == 2 ? 0f : Mathf.Sin(t * 0.31f) * 16f, 0f);      // (in the air the head is held up, looking where he goes)

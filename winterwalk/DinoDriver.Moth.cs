@@ -42,6 +42,12 @@ namespace WinterWalk
             public Transform root, head, legs, eyes;
             public readonly Transform[] wing = new Transform[4];
             public readonly GameObject[] glow = new GameObject[4];
+            // (since 2026-12-10's skinned body: each wing's middle and tip, the lesser eyespot's glow, the abdomen in four, each
+            // leg's hip, knee and foot, the antennae)
+            public readonly Transform[] mid = new Transform[4], tip = new Transform[4], abdomen = new Transform[4];
+            public readonly GameObject[] glow2 = new GameObject[4];
+            public readonly Transform[] legHip = new Transform[6], legKnee = new Transform[6], legFoot = new Transform[6];
+            public readonly Transform[] antenna = new Transform[2], antennaTip = new Transform[2];
             public readonly List<(Transform part, Bounds bounds, bool head)> targets = new List<(Transform, Bounds, bool)>();
             public Material glowMaterial;
             // the host's orders
@@ -69,21 +75,30 @@ namespace WinterWalk
             moth = null; mHostInit = false; mSeenVersion = -1; mPublished = "";
             Transform root = packRoot != null ? packRoot.transform.Find("Moth") : null;
             if (root == null) { MothState = "no Moth in the Dinosaurs pack"; return; }
-            var m = new Moth { root = root, head = root.Find("Head"), legs = root.Find("Legs") };
+            // (since 2026-12-10 one skinned body: the parts are its bones, nested under "Body", found by name at any depth)
+            var m = new Moth { root = root, head = Deep(root, "Head"), legs = Deep(root, "Legs") };
             m.eyes = m.head != null ? m.head.Find("Eyes") : null;
             string[] names = { "Wing FL", "Wing FR", "Wing BL", "Wing BR" };
             for (int i = 0; i < 4; i++)
             {
-                m.wing[i] = root.Find(names[i]);
-                Transform g = m.wing[i] != null ? m.wing[i].Find("Glow") : null;
+                m.wing[i] = Deep(root, names[i]);
+                m.mid[i] = Deep(root, names[i] + " Mid");
+                m.tip[i] = Deep(root, names[i] + " Tip");
+                Transform g = m.mid[i] != null ? m.mid[i].Find("Glow") : null, g2 = m.wing[i] != null ? m.wing[i].Find("Glow 2") : null;
                 m.glow[i] = g != null ? g.gameObject : null;
+                m.glow2[i] = g2 != null ? g2.gameObject : null;
+                m.abdomen[i] = Deep(root, "Abdomen " + (i + 1));
             }
-            if (m.head == null || m.wing[0] == null || m.wing[1] == null) { MothState = "the pack's Moth lacks parts"; return; }
-            foreach (Transform part in new[] { root.Find("Body"), m.head, m.wing[0], m.wing[1], m.wing[2], m.wing[3] })
+            for (int j = 0; j < 6; j++)
             {
-                MeshFilter filter = part != null ? part.GetComponent<MeshFilter>() : null;
-                if (filter != null && filter.sharedMesh != null) m.targets.Add((part, filter.sharedMesh.bounds, part == m.head));
+                string tag = (j / 2 + 1) + (j % 2 == 0 ? "L" : "R");
+                m.legHip[j] = Deep(root, "Leg " + tag); m.legKnee[j] = Deep(root, "Knee " + tag); m.legFoot[j] = Deep(root, "Foot " + tag);
             }
+            m.antenna[0] = Deep(root, "Antenna L"); m.antenna[1] = Deep(root, "Antenna R");
+            m.antennaTip[0] = Deep(root, "Antenna Tip L"); m.antennaTip[1] = Deep(root, "Antenna Tip R");
+            if (m.head == null || m.wing[0] == null || m.wing[1] == null) { MothState = "the pack's Moth lacks parts"; return; }
+            CollectBoxes(root, m.targets);
+            if (m.targets.Count == 0) Plugin.L.LogWarning("Winter Walk: Mothra has no hit boxes (\"Hit ...\"): nothing will hurt her");
             MeshRenderer eyes = m.eyes != null ? m.eyes.GetComponent<MeshRenderer>() : null;
             m.glowMaterial = eyes != null ? eyes.sharedMaterial : null;
             m.shown = MothStart; m.y = -70f;
@@ -366,8 +381,7 @@ namespace WinterWalk
             float best = within; bool hit = false;
             foreach (var (part, bounds, isHead) in m.targets)
             {
-                var ray = new Ray(part.InverseTransformPoint(from), part.InverseTransformDirection(aim));
-                if (!bounds.IntersectRay(ray, out float d) || d <= 0f || d >= best) continue;
+                if (!BoxHit(part, bounds, from, aim, out float d) || d >= best) continue;
                 best = d; headHit = isHead; hit = true;
             }
             if (!hit) return false;
@@ -469,10 +483,44 @@ namespace WinterWalk
                     : m.phase == 2 && since >= 3.2f ? Quaternion.Euler(0f, 0f, side * -6f)
                     : Quaternion.Euler(0f, side * (hind > 0f ? 6f : -4f), side * (8f + amp * stroke));
                 m.wing[i].localRotation = Quaternion.Slerp(m.wing[i].localRotation, want2, Mathf.Clamp01(dt * (diving ? 6f : 12f)));
-                if (m.glow[i] != null && m.glow[i].activeSelf != (charging || storming || diving)) m.glow[i].SetActive(charging || storming || diving);
+                // the stroke runs out along the wing: its middle and its tip each a little behind, bending further (a flexible
+                // wing, not a board); swept and folded in a dive; limp when she is down
+                bool still = m.phase == 2 && since >= 3.2f;
+                float midStroke = Mathf.Sin(m.flap - 0.5f * hind - 0.6f), tipStroke = Mathf.Sin(m.flap - 0.5f * hind - 1.2f);
+                Quaternion midTo = diving ? Quaternion.Euler(0f, side * -18f, side * -6f) : still ? Quaternion.Euler(0f, 0f, side * -10f) : Quaternion.Euler(0f, side * 2f * midStroke, side * amp * 0.32f * midStroke);
+                Quaternion tipTo = diving ? Quaternion.Euler(0f, side * -14f, side * -8f) : still ? Quaternion.Euler(0f, 0f, side * -14f) : Quaternion.Euler(0f, side * 3f * tipStroke, side * amp * 0.3f * tipStroke);
+                if (m.mid[i] != null) m.mid[i].localRotation = Quaternion.Slerp(m.mid[i].localRotation, midTo, Mathf.Clamp01(dt * 14f));
+                if (m.tip[i] != null) m.tip[i].localRotation = Quaternion.Slerp(m.tip[i].localRotation, tipTo, Mathf.Clamp01(dt * 16f));
+                bool lit = charging || storming || diving;
+                if (m.glow[i] != null && m.glow[i].activeSelf != lit) m.glow[i].SetActive(lit);
+                if (m.glow2[i] != null && m.glow2[i].activeSelf != lit) m.glow2[i].SetActive(lit);
             }
+            float tt = (float)now;
             if (m.legs != null) m.legs.localRotation = Quaternion.Slerp(m.legs.localRotation, Quaternion.Euler(diving ? -55f : 18f, 0f, 0f), Mathf.Clamp01(dt * 5f));
-            if (m.head != null) m.head.localRotation = Quaternion.Euler(Mathf.Sin((float)now * 0.4f) * 4f + (diving ? 10f : 0f), Mathf.Sin((float)now * 0.27f) * 8f, 0f);
+            if (m.head != null) m.head.localRotation = Quaternion.Euler(Mathf.Sin(tt * 0.4f) * 4f + (diving ? 10f : 0f), Mathf.Sin(tt * 0.27f) * 8f, 0f);
+            // the abdomen sways with each stroke and into her turns, curling under as she hovers and throws, held straight in a
+            // dive; the legs dangle and paddle, reaching forward in a dive, curled up when she is down; the antennae sway
+            bool down = m.phase == 2 && since >= 3.2f;
+            for (int i = 0; i < 4; i++)
+                if (m.abdomen[i] != null)
+                {
+                    float curl = down ? 6f : diving ? -3f : charging || storming || !moving ? 5f : 1.5f;
+                    m.abdomen[i].localRotation = Quaternion.Slerp(m.abdomen[i].localRotation,
+                        Quaternion.Euler(curl + (down ? 0f : Mathf.Sin(m.flap - 1.1f - 0.55f * i) * 2.6f), (down ? 0f : Mathf.Sin(tt * 0.5f - 0.8f * i) * 2.5f) - m.bank * 0.12f, 0f), Mathf.Clamp01(dt * 6f));
+                }
+            for (int j = 0; j < 6; j++)
+            {
+                float pj = tt * 1.3f + j * 1.7f, sideJ = j % 2 == 0 ? -1f : 1f;
+                if (m.legHip[j] != null) m.legHip[j].localRotation = Quaternion.Slerp(m.legHip[j].localRotation, Quaternion.Euler(down ? -30f : diving ? -35f : Mathf.Sin(pj) * 7f, 0f, sideJ * (down ? 25f : Mathf.Sin(pj * 0.7f) * 4f)), Mathf.Clamp01(dt * 5f));
+                if (m.legKnee[j] != null) m.legKnee[j].localRotation = Quaternion.Slerp(m.legKnee[j].localRotation, Quaternion.Euler(down ? 70f : diving ? -25f : 8f + Mathf.Sin(pj - 0.8f) * 10f, 0f, 0f), Mathf.Clamp01(dt * 5f));
+                if (m.legFoot[j] != null) m.legFoot[j].localRotation = Quaternion.Slerp(m.legFoot[j].localRotation, Quaternion.Euler(down ? 40f : 10f + Mathf.Sin(pj - 1.5f) * 12f, 0f, 0f), Mathf.Clamp01(dt * 5f));
+            }
+            for (int s2 = 0; s2 < 2; s2++)
+            {
+                float sideA = s2 == 0 ? -1f : 1f;
+                if (m.antenna[s2] != null) m.antenna[s2].localRotation = Quaternion.Slerp(m.antenna[s2].localRotation, Quaternion.Euler((diving ? 28f : 0f) + Mathf.Sin(tt * 0.9f + s2) * 6f, sideA * Mathf.Sin(tt * 0.6f + s2 * 2f) * 5f, 0f), Mathf.Clamp01(dt * 4f));
+                if (m.antennaTip[s2] != null) m.antennaTip[s2].localRotation = Quaternion.Slerp(m.antennaTip[s2].localRotation, Quaternion.Euler((diving ? 20f : 0f) + Mathf.Sin(tt * 0.9f + s2 - 0.7f) * 9f, sideA * Mathf.Sin(tt * 0.6f + s2 * 2f - 0.7f) * 7f, 0f), Mathf.Clamp01(dt * 4f));
+            }
 
             // her scales
             Vector3 wingL = m.wing[0].TransformPoint(new Vector3(-16f, 1f, -6f)), wingR = m.wing[1].TransformPoint(new Vector3(16f, 1f, -6f));

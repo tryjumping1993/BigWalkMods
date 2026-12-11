@@ -987,6 +987,19 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   `DinoDriver.TestPlace` k with `TestPlaceX/Z/Yaw`; `act` forces a behaviour: `TestActDino`, `TestAct`). Tested alone on
   2026-12-10: walk, trot, grazing, lying, a bout filmed (`Z:\Temp\claude\BigWalkMods\fc\fc_rig.mp4`), a crouched sneak-mount,
   a ride, a light-gun hit; 135.9 fps beside a dinosaur at Very High against 135.6 with the rig off.
+  **The monster and Mothra** are skinned bodies of the same kit since that evening (`DinosaursPuzzle.Monster.cs`, `.Moth.cs`):
+  their bones keep the names, pivots and (unturned) frames of the old rigid parts, so DinoDriver's poses mean what they did, and
+  the new joints are moved too (his Tail 4 and 5, forearms, hands and feet kept flat through the stride; her abdomen in four,
+  each leg's hip, knee and foot, the antennae, each wing's middle and tip lagging the stroke). Wing membranes are
+  `Creature.DetailWeighted` meshes (`WQuad`, `Blend2`: each corner weighted along the wing's bones), so a wing bends as it
+  beats. Hit boxes ("Hit ...", "Head" in the name a head) replace the parts' mesh bounds: `CollectBoxes`, `BoxHit` (metres).
+  Mothra's lesser eyespot is "Glow 2" on the wing's bone, the great one "Glow" on its middle; her hind wings sit 1 m lower so
+  the fore wings lie over them. The kit's field takes a shape's box distance as its distance only beyond the widest blend
+  (`farCut`): within it the smooth union dipped below zero in the air (specks under his coat). He is 51k vertices at a 0.32 m
+  grid, she 72k at 0.18 (her wings 56 x 22 a side, colours faded across each band: hard steps came out as blocks). Close-ups
+  frame tighter and take a "Head" bone for the head shot. Tested alone on 2026-12-10: his walk filmed
+  (`videos\monster_walk.mp4`), a fight filmed with her wings bending and catching his fire (`videos\moth_close.mp4`), a test
+  missile through the hit boxes into each (him 137 m, her 98 m), 131.0 fps with him in view at Very High against 131.4 hidden.
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if
@@ -1046,8 +1059,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   breathing fire, lighting trees aflame, melting snow ... approach the island from the water on the far side of the
   mountain ... mostly confined to the lowlands. This monster can defeat dinosaurs and damage players similarly to other
   dinosaurs. HE can be defeated, but has significant HP and would take a group of players concentrated effort"). Built
-  by the Dinosaurs pack (`DinosaursPuzzle.Monster.cs`: "Monster" with Body, "Plates Glow", Neck > Head > Jaw, three
-  tail parts, legs with shins, arms, no colliders; "Monster Store" holds the "Monster Fire" quad on `BWM/Fire` and the
+  by the Dinosaurs pack (`DinosaursPuzzle.Monster.cs`: "Monster" with "Plates Glow" and one skinned body on bones, Body >
+  Neck > Head > Jaw, Tail 1..5, Leg > Shin > Foot, Arm > Forearm > Hand, Wing > Wing Mid > Wing Tip, no colliders; "Monster Store" holds the "Monster Fire" quad on `BWM/Fire` and the
   "Burnt Tree" snag) and run by `winterwalk\DinoDriver.Monster.cs`. **Only the host decides**, and publishes one line
   of orders through `DinoControl.PublishMonster` (a `SyncedString`: phase, the walk's segment and its start on the
   network clock, the fire's time, target and sweep, life, the last 36 burns); every PC places and animates it from
@@ -1800,9 +1813,9 @@ These replace what the older notes above say of the same things.
 - **Mothra** (`DinosaursPuzzle.Moth.cs`, `winterwalk\DinoDriver.Moth.cs`, `DinoDriver.Fight.cs`; the user: "a monster similar to
   Godzilla, aka Mothra, in an elf costume, who comes through at a five minute offset from godzilla and flies similar patterns. If
   it encounters godzilla, they fight to the death with breathtaking animations. Mothra also targets players in the same way as
-  godzilla"; and "don't bother filming the fight"). A giant moth in the Dinosaurs pack ("Moth": "Body", "Head" > "Eyes", "Legs",
-  "Wing FL/FR/BL/BR" each with a switched-off "Glow"; no colliders; parked under the sea at `MothStart` -1250, -2650): about 20 m
-  long, wings 64 m across (gold, red edges, green eyespots, a 30 x 13 grid per wing: at 14 x 7 the spots were blocks), dressed as an
+  godzilla"; and "don't bother filming the fight"). A giant moth in the Dinosaurs pack ("Moth": one skinned body on bones, "Body" > "Head"
+  > "Eyes", "Legs" > six legs, "Abdomen 1..4", "Wing FL/FR/BL/BR" > Mid > Tip with switched-off "Glow"s; no colliders; parked under
+  the sea at `MothStart` -1250, -2650): about 20 m long, wings 64 m across (gold, red edges, green eyespots), dressed as an
   elf (green tunic, fur collar, belt and gold buttons, a red and white striped abdomen and legs, curled green shoes, pointed ears, a
   floppy hat with a bell). Her own orders ("M1|...") go through a second `SyncedString` in `DinoControl` ("moth orders",
   `PublishMoth`): **a script change, so the Dinosaurs pack's build must export `WinterWalkScripts.dll`** (it did: no "Could not

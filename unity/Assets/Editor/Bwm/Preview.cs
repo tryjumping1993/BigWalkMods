@@ -99,7 +99,7 @@ namespace Bwm
                 var camGo = new GameObject("BwmCloseCamera") { hideFlags = HideFlags.HideAndDontSave }; temp.Add(camGo);
                 Camera cam = camGo.AddComponent<Camera>(); cam.fieldOfView = 35f; cam.nearClipPlane = 0.05f; cam.farClipPlane = 2000f; cam.clearFlags = CameraClearFlags.Skybox;
                 Vector3 c = bounds.center; float r = bounds.extents.magnitude;
-                float dist = r / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 0.95f;
+                float dist = r / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 0.62f;      // (the bounding sphere is generous: closer, the model fills the frame)
                 Quaternion q = Quaternion.Euler(0f, target.transform.eulerAngles.y, 0f);
                 var shots = new (string tag, Vector3 dir)[]
                 {
@@ -115,7 +115,7 @@ namespace Bwm
                     Vector3 aim = c; float d = dist;
                     if (shot.tag == "head")
                     {
-                        Transform head = Deep(target.transform, "Skull");
+                        Transform head = Deep(target.transform, "Skull") ?? Deep(target.transform, "Head");
                         if (head == null) continue;
                         aim = head.position; d = Mathf.Max(1.6f, r * 0.45f);
                     }

@@ -143,8 +143,7 @@ namespace WinterWalk
             if (k != null && k.phase == 1 && k.root.gameObject.activeInHierarchy)
                 foreach (var (part, bounds, isHead) in k.targets)
                 {
-                    var ray = new Ray(part.InverseTransformPoint(from), part.InverseTransformDirection(dir));
-                    if (!bounds.IntersectRay(ray, out float d) || d <= 0f || d >= length) continue;
+                    if (!BoxHit(part, bounds, from, dir, out float d) || d >= length) continue;
                     length = d; struck = true;
                 }
             bool atMoth = false;

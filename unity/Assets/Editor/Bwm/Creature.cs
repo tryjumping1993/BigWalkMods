@@ -41,6 +41,7 @@ namespace Bwm
         }
         readonly List<Chain> chains = new List<Chain>();
         readonly List<(Mesh mesh, int bone, bool shade)> details = new List<(Mesh, int, bool)>();
+        readonly List<(Mesh mesh, List<BoneWeight> weights)> weighted = new List<(Mesh, List<BoneWeight>)>();
         readonly List<(string name, int bone, Vector3 centre, Vector3 size)> hits = new List<(string, int, Vector3, Vector3)>();
 
         // A shape along the points 'p' (creature space), with an ellipse of half sizes 'r' (x across, y "up") at each, each
@@ -76,6 +77,28 @@ namespace Bwm
         public void Detail(Mesh mesh, int bone, bool shade = true) => details.Add((mesh, bone, shade));
         public void Detail(MeshBuilder mb, int bone, bool shade = true) => details.Add((mb.ToMesh(), bone, shade));
         public void Hit(string name, int bone, Vector3 centre, Vector3 size) => hits.Add((name, bone, centre, size));
+        // a detail whose vertices are weighted one by one (a wing's membrane, stretched across its joints): 'weights' runs
+        // with the MeshBuilder's vertices, as WQuad adds them
+        public void DetailWeighted(MeshBuilder mb, List<BoneWeight> weights) => weighted.Add((mb.ToMesh(), weights));
+
+        // SQuad with a weight at each corner, kept in step with the vertices it adds
+        public static void WQuad(MeshBuilder mb, List<BoneWeight> w, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd, Color ca, Color cb, Color cc, Color cd, BoneWeight wa, BoneWeight wb, BoneWeight wc, BoneWeight wd)
+        {
+            Vector3 n = na + nb + nc + nd;
+            if (Vector3.Dot(Vector3.Cross(b - a, c - a) + Vector3.Cross(c - a, d - a), n) > 0f)
+            { mb.QuadUVN(a, d, c, b, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, ca, cd, cc, cb, na, nd, nc, nb); w.Add(wa); w.Add(wd); w.Add(wc); w.Add(wb); }
+            else
+            { mb.QuadUVN(a, b, c, d, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, ca, cb, cc, cd, na, nb, nc, nd); w.Add(wa); w.Add(wb); w.Add(wc); w.Add(wd); }
+        }
+
+        // a weight between two bones (f 0: all 'a', 1: all 'b')
+        public static BoneWeight Blend2(int a, int b, float f)
+        {
+            f = Mathf.Clamp01(f);
+            if (a == b || f <= 0f) return new BoneWeight { boneIndex0 = a, weight0 = 1f };
+            if (f >= 1f) return new BoneWeight { boneIndex0 = b, weight0 = 1f };
+            return new BoneWeight { boneIndex0 = a, weight0 = 1f - f, boneIndex1 = b, weight1 = f };
+        }
 
         // ---- the field ----
         static float SMin(float a, float b, float k)
@@ -85,13 +108,16 @@ namespace Bwm
         }
 
         // distance to one shape (negative inside), and where along it the nearest point is (segment, fraction)
-        static float Dist(Chain c, Vector3 q, out int seg, out float frac)
+        // (far from a shape's box its distance is only a lower bound, which is enough only where no smooth union can reach: a
+        // bound inside a blend's width made the union dip below zero in the air, as specks floating under the monster's coat)
+        float farCut = 0.6f;
+
+        float Dist(Chain c, Vector3 q, out int seg, out float frac)
         {
             seg = 0; frac = 0f;
-            // (far from its box: a lower bound is enough)
             float bx = Mathf.Max(c.lo.x - q.x, q.x - c.hi.x, 0f), by = Mathf.Max(c.lo.y - q.y, q.y - c.hi.y, 0f), bz = Mathf.Max(c.lo.z - q.z, q.z - c.hi.z, 0f);
             float boxD = Mathf.Sqrt(bx * bx + by * by + bz * bz);
-            if (boxD > 0.6f) return boxD;
+            if (boxD > farCut) return boxD;
             float best = float.MaxValue;
             for (int i = 0; i < c.p.Length - 1; i++)
             {
@@ -187,6 +213,8 @@ namespace Bwm
             }
 
             // the grid
+            farCut = 0.6f;
+            foreach (Chain c in chains) farCut = Mathf.Max(farCut, c.blend + cell);
             Vector3 lo = Vector3.one * 1e9f, hi = -Vector3.one * 1e9f;
             foreach (Chain c in chains) { lo = Vector3.Min(lo, c.lo); hi = Vector3.Max(hi, c.hi); }
             lo -= Vector3.one * (cell * 3f); hi += Vector3.one * (cell * 3f);
@@ -342,6 +370,20 @@ namespace Bwm
                     else c.a = 1f;
                     allC.Add(c);
                     allW.Add(new BoneWeight { boneIndex0 = bone, weight0 = 1f });
+                }
+                for (int i = 0; i < dt.Length; i++) tris.Add(start + dt[i]);
+            }
+
+            foreach (var (mesh, ws) in weighted)
+            {
+                Vector3[] dv = mesh.vertices, dn = mesh.normals; Color[] dc = mesh.colors; int[] dt = mesh.triangles;
+                if (ws.Count != dv.Length) throw new InvalidOperationException("Creature: a weighted detail has " + dv.Length + " vertices and " + ws.Count + " weights");
+                int start = allV.Count;
+                for (int i = 0; i < dv.Length; i++)
+                {
+                    allV.Add(dv[i]); allN.Add(dn.Length == dv.Length ? dn[i] : Vector3.up);
+                    Color c = dc.Length == dv.Length ? dc[i] : Color.white; c.a = 1f;
+                    allC.Add(c); allW.Add(ws[i]);
                 }
                 for (int i = 0; i < dt.Length; i++) tris.Add(start + dt[i]);
             }

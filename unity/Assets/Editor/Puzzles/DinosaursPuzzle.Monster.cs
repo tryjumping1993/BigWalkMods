@@ -27,7 +27,6 @@ public sealed partial class DinosaursPuzzle
         // his Santa suit (the user, 2026-12-08: "put him in a santa costume"): a red coat with white fur at the hem, the
         // cuffs, the collar and down the front, a black belt with a gold buckle, a hat with a bobble, boots, a beard
         Color red = B(176, 26, 30), fur = B(238, 238, 232), boot = B(24, 24, 26), gold = B(212, 170, 58), membrane = B(118, 50, 46);
-        void Skin(MeshBuilder mb, Vector3 a, Vector3 p2, Vector3 c, Vector3 d, Color col) { mb.Quad(a, p2, c, d, col); mb.Quad(d, c, p2, a, Color.Lerp(col, dark, 0.35f)); }
 
         var monster = new GameObject("Monster");
         monster.transform.SetParent(b.Root.transform, false);
@@ -68,12 +67,120 @@ public sealed partial class DinosaursPuzzle
             }
         }
 
-        // ---- the body: hips, belly and chest, with three rows of plates down the back ----
-        var body = new MeshBuilder(); var platesGlow = new MeshBuilder();
-        Blob(body, new Vector3(0f, 18f, -2f), new Vector3(6.6f, 6.5f, 7.2f), hide, under, 20, 13);
-        Blob(body, new Vector3(0f, 25f, 1f), new Vector3(6.0f, 6.8f, 6.2f), hide, under, 20, 13);
-        Blob(body, new Vector3(0f, 21.5f, 1.6f), new Vector3(5.2f, 6.6f, 5.6f), under, under, 16, 10);      // the pale belly
-        foreach (int s in new[] { -1, 1 }) Blob(body, new Vector3(4.6f * s, 27.5f, 2.2f), new Vector3(2.6f, 2.6f, 2.8f), hide, hide, 10, 7);      // shoulders
+        // ---- the body (2026-12-10: one skinned body on the bones the animator always turned, at the same pivots and
+        // unturned, so its poses mean what they did; and Tail 4, 5, the forearms, hands and feet, which it now moves too) ----
+        var c = new Creature();
+        int bodyB = c.Bone("Body", -1, Vector3.zero);
+        int neckB = c.Bone("Neck", bodyB, new Vector3(0f, 30f, 3.5f));
+        int headB = c.Bone("Head", neckB, new Vector3(0f, 34.5f, 6.7f));
+        int jawB = c.Bone("Jaw", headB, new Vector3(0f, 34.0f, 8.9f));
+        int t1 = c.Bone("Tail 1", bodyB, new Vector3(0f, 17f, -7f)), t2 = c.Bone("Tail 2", t1, new Vector3(0f, 13f, -17f)), t3 = c.Bone("Tail 3", t2, new Vector3(0f, 8.5f, -27f));
+        int t4 = c.Bone("Tail 4", t3, new Vector3(0f, 6.2f, -33f)), t5 = c.Bone("Tail 5", t4, new Vector3(0f, 5.1f, -37f));
+        Creature.Paint Hide(float pale)
+        {
+            return (p, n, t) =>
+            {
+                Color col = Color.Lerp(Color.Lerp(under, hide, 0.35f), hide, Mathf.Clamp01((n.y + 0.6f) / 0.9f + pale));
+                col = Color.Lerp(col, dark, Mathf.Clamp01((Creature.Noise(p * 0.22f, 9) - 0.58f) * 6f) * 0.5f);
+                col *= 1f + (Creature.Noise(p * 1.3f, 3) - 0.5f) * 0.28f;      // (scales)
+                col.a = 1f; return col;
+            };
+        }
+        Color Cloth(Color baseC, Vector3 p) { Color col = baseC * (1f + (Creature.Noise(p * 2.2f, 17) - 0.5f) * 0.14f); col.a = 1f; return col; }
+        Color Fur(Vector3 p) { Color col = fur * (1f - Creature.Noise(p * 3.1f, 23) * 0.16f); col.a = 1f; return col; }
+        Creature.Paint hideP = Hide(0f);
+        // the coat over hips, belly, chest and shoulders: fur at the hem, the collar and down the front, a black belt
+        Creature.Paint coat = (p, n, t) =>
+        {
+            if (p.y > 30.6f) return p.y < 32.6f ? Fur(p) : hideP(p, n, t);
+            if (p.y < 13.6f) return p.y > 11.4f ? Fur(p) : hideP(p, n, t);
+            if (Mathf.Abs(p.y - 20.6f) < 0.85f) return Cloth(boot, p);
+            if (Mathf.Abs(p.x) < 1.05f && n.z > 0.35f) return Fur(p);
+            return Cloth(red, p);
+        };
+        c.Shape(new[] { new Vector3(0f, 13.0f, -3.2f), new Vector3(0f, 16.5f, -2.4f), new Vector3(0f, 20.5f, -1.0f), new Vector3(0f, 24.5f, 0.4f), new Vector3(0f, 28.0f, 1.6f), new Vector3(0f, 30.8f, 2.6f) },
+                new[] { new Vector2(6.2f, 5.8f), new Vector2(7.0f, 6.8f), new Vector2(7.0f, 6.9f), new Vector2(6.6f, 6.4f), new Vector2(5.8f, 5.4f), new Vector2(4.6f, 4.3f) },
+                new[] { bodyB, bodyB, bodyB, bodyB, bodyB, bodyB }, 2f, coat);
+        c.Shape(new[] { new Vector3(0f, 15f, 2f), new Vector3(0f, 20f, 3.6f), new Vector3(0f, 25f, 3.2f) }, new[] { new Vector2(5.4f, 4.6f), new Vector2(5.6f, 4.8f), new Vector2(5.0f, 4.4f) }, new[] { bodyB, bodyB, bodyB }, 2f, coat);
+        // the neck, the head and its brows (the lower jaw is a piece of its own: below)
+        Creature.Paint throat = (p, n, t) => { Color col = hideP(p, n, t); if (n.z > 0.3f && n.y < 0.1f) col = Color.Lerp(col, under, 0.5f); col.a = 1f; return col; };
+        c.Shape(new[] { new Vector3(0f, 29.0f, 2.0f), new Vector3(0f, 31.2f, 3.9f), new Vector3(0f, 33.2f, 5.5f), new Vector3(0f, 34.9f, 7.0f) },
+                new[] { new Vector2(4.6f, 4.4f), new Vector2(4.0f, 3.8f), new Vector2(3.3f, 3.1f), new Vector2(2.8f, 2.6f) }, new[] { bodyB, neckB, neckB, headB }, 1.8f, throat);
+        Vector3[] sockets = { new Vector3(-2.12f, 36.15f, 10.2f), new Vector3(2.12f, 36.15f, 10.2f) }, nostrils = { new Vector3(-0.6f, 35.75f, 14.0f), new Vector3(0.6f, 35.75f, 14.0f) };
+        Creature.Paint headP = (p, n, t) =>
+        {
+            Color col = Hide(-0.15f)(p, n, t);
+            if (n.y < -0.55f && p.z > 8.2f) col = Color.Lerp(mouth, B(70, 12, 12), 0.3f);      // the roof of the mouth, seen when it opens
+            foreach (Vector3 q in sockets) if ((p - q).sqrMagnitude < 1.1f * 1.1f) col = Color.Lerp(col, B(20, 16, 14), 0.6f);
+            foreach (Vector3 q in nostrils) if ((p - q).sqrMagnitude < 0.32f * 0.32f) col = B(14, 12, 12);
+            col.a = 1f; return col;
+        };
+        c.Shape(new[] { new Vector3(0f, 35.9f, 6.9f), new Vector3(0f, 35.75f, 8.9f), new Vector3(0f, 35.5f, 10.9f), new Vector3(0f, 35.4f, 12.6f), new Vector3(0f, 35.35f, 13.9f) },
+                new[] { new Vector2(2.7f, 2.3f), new Vector2(2.6f, 2.0f), new Vector2(2.15f, 1.25f), new Vector2(1.8f, 1.05f), new Vector2(1.3f, 0.75f) }, new[] { headB, headB, headB, headB, headB }, 0.7f, headP);
+        foreach (int s in new[] { -1, 1 })
+            c.Shape(new[] { new Vector3(1.7f * s, 36.75f, 9.0f), new Vector3(1.6f * s, 36.7f, 10.4f) }, new[] { new Vector2(0.9f, 0.55f), new Vector2(0.7f, 0.42f) }, new[] { headB, headB }, 0.5f, Hide(-0.3f));
+        // the tail, in five lengths now (the animator turns the first three; 4 and 5 follow them)
+        c.Shape(new[] { new Vector3(0f, 17f, -5f), new Vector3(0f, 15f, -12f), new Vector3(0f, 12.5f, -18f), new Vector3(0f, 10f, -24f), new Vector3(0f, 8f, -29.5f), new Vector3(0f, 6.3f, -34f), new Vector3(0f, 5.2f, -37.5f), new Vector3(0f, 4.6f, -39.5f) },
+                new[] { new Vector2(5.4f, 5.4f), new Vector2(4.6f, 4.5f), new Vector2(3.8f, 3.7f), new Vector2(3.0f, 2.9f), new Vector2(2.2f, 2.1f), new Vector2(1.4f, 1.35f), new Vector2(0.7f, 0.7f), new Vector2(0.25f, 0.25f) },
+                new[] { bodyB, t1, t2, t2, t3, t4, t5, t5 }, 2.2f, hideP);
+        // legs: red trousers, black boots with a fur top, the feet bare with three claws
+        var limbBits = new Dictionary<int, MeshBuilder>();
+        MeshBuilder On(int bone) { if (!limbBits.TryGetValue(bone, out MeshBuilder m)) limbBits[bone] = m = new MeshBuilder(); return m; }
+        foreach (var (name, s) in new[] { ("L", -1), ("R", 1) })
+        {
+            int leg = c.Bone("Leg " + name, bodyB, new Vector3(4.4f * s, 17f, -1.5f)), shin = c.Bone("Shin " + name, leg, new Vector3(4.4f * s, 9.4f, 0.1f)), foot = c.Bone("Foot " + name, shin, new Vector3(4.4f * s, 2.0f, -1.5f));
+            Creature.Paint legP = (p, n, t) => p.y > 10.4f ? Cloth(red, p) : p.y > 9.0f ? Fur(p) : p.y > 2.7f ? Cloth(boot, p) : Hide(-0.2f)(p, n, t);
+            c.Shape(new[] { new Vector3(4.2f * s, 19f, -1.6f), new Vector3(4.4f * s, 14f, -0.6f), new Vector3(4.4f * s, 10.4f, 0f), new Vector3(4.4f * s, 9.4f, 0.1f), new Vector3(4.4f * s, 5.5f, -0.8f), new Vector3(4.4f * s, 2.7f, -1.3f), new Vector3(4.4f * s, 1.4f, 0.6f), new Vector3(4.4f * s, 1.15f, 3.2f) },
+                    new[] { new Vector2(4.3f, 4.6f), new Vector2(4.0f, 4.2f), new Vector2(3.2f, 3.3f), new Vector2(3.0f, 3.0f), new Vector2(2.5f, 2.4f), new Vector2(2.3f, 2.2f), new Vector2(2.6f, 1.35f), new Vector2(2.2f, 1.1f) },
+                    new[] { leg, leg, leg, shin, shin, shin, foot, foot }, 2.2f, legP, Vector3.forward);
+            for (int k = -1; k <= 1; k++)
+                Creature.Tube(On(foot), new[] { new Vector3(4.4f * s + 1.4f * k, 1.0f, 3.6f), new Vector3(4.4f * s + 1.7f * k, 0.75f, 5.0f), new Vector3(4.4f * s + 1.9f * k, 0.25f, 6.2f) }, new[] { 0.62f, 0.4f, 0f }, f => Color.Lerp(ivory * 0.7f, ivory, f), 10, true);
+            // arms: a red sleeve to a fur cuff, the hands bare with three claws
+            int arm = c.Bone("Arm " + name, bodyB, new Vector3(5.6f * s, 26.5f, 4f)), fore = c.Bone("Forearm " + name, arm, new Vector3(6.2f * s, 22.9f, 6.6f)), hand = c.Bone("Hand " + name, fore, new Vector3(5.8f * s, 22.1f, 10.2f));
+            c.Shape(new[] { new Vector3(4.6f * s, 27.5f, 2.2f), new Vector3(5.4f * s, 26.8f, 3.4f) }, new[] { new Vector2(2.8f, 2.8f), new Vector2(2.2f, 2.2f) }, new[] { bodyB, arm }, 1.5f, coat);
+            Creature.Paint armP = (p, n, t) => t < 0.6f ? Cloth(red, p) : t < 0.76f ? Fur(p) : Hide(0f)(p, n, t);
+            c.Shape(new[] { new Vector3(5.4f * s, 27f, 3.4f), new Vector3(5.9f * s, 24.6f, 5.1f), new Vector3(6.2f * s, 22.9f, 6.6f), new Vector3(6.0f * s, 22.4f, 8.5f), new Vector3(5.8f * s, 22.1f, 10.2f), new Vector3(5.75f * s, 21.9f, 11.1f) },
+                    new[] { new Vector2(1.8f, 1.8f), new Vector2(1.5f, 1.5f), new Vector2(1.35f, 1.35f), new Vector2(1.2f, 1.2f), new Vector2(1.0f, 0.95f), new Vector2(1.15f, 0.75f) },
+                    new[] { arm, arm, fore, fore, hand, hand }, 1.2f, armP);
+            for (int k = -1; k <= 1; k++)
+                Creature.Tube(On(hand), new[] { new Vector3(5.75f * s + 0.5f * k, 21.95f, 11.4f), new Vector3(5.75f * s + 0.7f * k, 21.6f, 12.4f), new Vector3(5.75f * s + 0.8f * k, 21.1f, 13.2f) }, new[] { 0.3f, 0.18f, 0f }, f => Color.Lerp(ivory * 0.7f, ivory, f), 8, true);
+            // a wing in three lengths, the membrane stretched across its joints (weighted, so it bends with them): about
+            // 30 m from shoulder to tip. Winter Walk folds them along his back on the ground and spreads and beats them in the air
+            int w = c.Bone("Wing " + name, bodyB, new Vector3(4.0f * s, 30f, -2.2f)), wm = c.Bone("Wing Mid " + name, w, new Vector3(13.5f * s, 32.4f, -1.8f)), wt = c.Bone("Wing Tip " + name, wm, new Vector3(24f * s, 33.2f, -1.8f));
+            Vector3 S = new Vector3(4.0f * s, 30f, -2.2f), M = new Vector3(13.5f * s, 32.4f, -1.8f), T = new Vector3(24f * s, 33.2f, -1.8f), F = new Vector3(29f * s, 32.3f, -8.8f);
+            c.Shape(new[] { S, M, T, F }, new[] { new Vector2(1.0f, 0.9f), new Vector2(0.75f, 0.7f), new Vector2(0.5f, 0.45f), new Vector2(0.15f, 0.15f) }, new[] { w, wm, wt, wt }, 0.8f, Hide(0.3f));
+            Creature.Tube(On(wt), new[] { T, T + new Vector3(0f, 1.1f, 0.8f), T + new Vector3(0f, 1.9f, 1.3f) }, new[] { 0.42f, 0.25f, 0f }, f => ivory, 8, true);      // the thumb's claw
+            var mem = new MeshBuilder(); var mw = new List<BoneWeight>();
+            Vector3[] lead = { S, M, T, F }, trail = { new Vector3(4.5f * s, 22.5f, -7.7f), new Vector3(13.5f * s, 31.2f, -11.3f), new Vector3(24f * s, 32.2f, -9.8f), F };
+            int[] bonesAt = { w, wm, wt, wt };
+            const int NU = 30, NV = 10;
+            Vector3 MP(float u, float v, out BoneWeight bw)
+            {
+                float x = u * 3f; int i = Mathf.Min((int)x, 2); float f = x - i;
+                Vector3 l = Vector3.Lerp(lead[i], lead[i + 1], f), r = Vector3.Lerp(trail[i], trail[i + 1], f);
+                bw = Creature.Blend2(bonesAt[i], bonesAt[i + 1], f);
+                if (i == 0 && v > 0.6f) bw = Creature.Blend2(bw.boneIndex0, bodyB, (v - 0.6f) / 0.4f * (1f - f));      // (its root held to his back)
+                return Vector3.Lerp(l, r, v) + Vector3.down * (0.9f * Mathf.Sin(Mathf.PI * v) * Mathf.Sin(Mathf.PI * Mathf.Min(1f, u * 1.4f)));      // (it billows)
+            }
+            Color MC(float u, float v) { float vein = Mathf.Abs(Mathf.Repeat(u * 9f + v * 1.5f, 1f) - 0.5f); Color col = Color.Lerp(membrane, dark, v > 0.92f ? 0.5f : vein < 0.06f ? 0.35f : 0f); col.a = 1f; return col; }
+            for (int i = 0; i < NU; i++)
+                for (int j = 0; j < NV; j++)
+                {
+                    float u0 = i / (float)NU, u1 = (i + 1) / (float)NU, v0 = j / (float)NV, v1 = (j + 1) / (float)NV;
+                    Vector3 a = MP(u0, v0, out BoneWeight wa), bq = MP(u1, v0, out BoneWeight wb), cq = MP(u1, v1, out BoneWeight wc), d = MP(u0, v1, out BoneWeight wd);
+                    Vector3 nm = Vector3.Cross(bq - a, d - a).normalized;
+                    foreach (float side2 in new[] { 1f, -1f })
+                    {
+                        Vector3 nn = nm * side2, off = nn * 0.06f;
+                        float shade = side2 > 0f ? 1f : 0.8f;
+                        Creature.WQuad(mem, mw, a + off, bq + off, cq + off, d + off, nn, nn, nn, nn, MC(u0, v0) * shade, MC(u1, v0) * shade, MC(u1, v1) * shade, MC(u0, v1) * shade, wa, wb, wc, wd);
+                    }
+                }
+            c.DetailWeighted(mem, mw);
+        }
+
+        // ---- plates: three rows down the back (alight in "Plates Glow"), along the neck, along the tail ----
+        var plates = new MeshBuilder(); var platesGlow = new MeshBuilder();
         Vector3[] spine = { new Vector3(0f, 31.6f, -0.2f), new Vector3(0f, 29.6f, -3.4f), new Vector3(0f, 26.4f, -5.2f), new Vector3(0f, 23.2f, -8.0f), new Vector3(0f, 20f, -9.0f) };
         Vector3 heart = new Vector3(0f, 22f, -1f);
         for (int k = 0; k < 9; k++)
@@ -82,137 +189,93 @@ public sealed partial class DinosaursPuzzle
             int i = Mathf.Min((int)f, spine.Length - 2);
             Vector3 at = Vector3.Lerp(spine[i], spine[i + 1], f - i), along = (spine[i] - spine[i + 1]).normalized;
             float size = Mathf.Sin(Mathf.PI * (k + 1.2f) / 10.4f);
-            Plate(body, platesGlow, at, at - heart, along, 2.2f + 3.6f * size, 1.1f + 0.9f * size);
+            Plate(plates, platesGlow, at, at - heart, along, 2.2f + 3.6f * size, 1.1f + 0.9f * size);
             if (k % 2 == 1)
                 foreach (int s in new[] { -1, 1 })
                 {
                     Vector3 off = at + new Vector3(2.6f * s, -0.9f, 0.4f);
-                    Plate(body, platesGlow, off, off - heart, along, 1.2f + 1.8f * size, 0.7f + 0.5f * size);
+                    Plate(plates, platesGlow, off, off - heart, along, 1.2f + 1.8f * size, 0.7f + 0.5f * size);
                 }
         }
-        // the coat over hips, chest and shoulders (the back plates stand out through it)
-        Blob(body, new Vector3(0f, 18f, -2f), new Vector3(6.95f, 6.8f, 7.55f), red, red, 20, 13);
-        Blob(body, new Vector3(0f, 25f, 1f), new Vector3(6.35f, 7.15f, 6.55f), red, red, 20, 13);
-        foreach (int s in new[] { -1, 1 }) Blob(body, new Vector3(4.6f * s, 27.5f, 2.2f), new Vector3(2.95f, 2.95f, 3.15f), red, red, 10, 7);
-        Vector3[] front = { new Vector3(0f, 30.6f, 5.0f), new Vector3(0f, 25f, 7.5f), new Vector3(0f, 18f, 5.9f), new Vector3(0f, 12.4f, 2.4f) };
-        for (int k = 0; k < 3; k++) Tube(body, front[k], front[k + 1], 0.95f, 0.95f, fur, 8);
-        Blob(body, new Vector3(0f, 12.5f, -2f), new Vector3(6.7f, 1.3f, 7.3f), fur, fur, 18, 6);            // the hem
-        Blob(body, new Vector3(0f, 31.3f, 1.6f), new Vector3(4.7f, 1.35f, 4.7f), fur, fur, 16, 6);          // the collar
-        Blob(body, new Vector3(0f, 20.6f, -0.6f), new Vector3(7.1f, 1.0f, 7.55f), boot, boot, 20, 6);       // the belt
-        Blob(body, new Vector3(0f, 20.6f, 6.95f), new Vector3(1.45f, 1.3f, 0.55f), gold, gold, 8, 5);       // its buckle
-        Blob(body, new Vector3(0f, 20.6f, 7.3f), new Vector3(0.8f, 0.7f, 0.35f), boot, boot, 8, 5);
-        Put(monster, "Body", body, Vector3.zero, bare);
-        GameObject glowGo = Put(monster, "Plates Glow", platesGlow, Vector3.zero, glowMat);
-        glowGo.SetActive(false);
+        c.Detail(plates, bodyB, false);
+        var neckPlates = new MeshBuilder();
+        Vector3[] neckTop = { new Vector3(0f, 32.2f, -0.6f), new Vector3(0f, 33.6f, 1.1f), new Vector3(0f, 35.0f, 2.8f) };      // (on the neck's back: its middle plus its depth along the up-and-back)
+        for (int k = 0; k < 3; k++) Plate(neckPlates, null, neckTop[k], new Vector3(0f, 0.66f, -0.75f), new Vector3(0f, -0.75f, -0.66f), 2.4f - 0.5f * k, 0.9f - 0.12f * k);
+        c.Detail(neckPlates, neckB, false);
+        Vector3[] tailTop = { new Vector3(0f, 22.4f, -6f), new Vector3(0f, 19.4f, -12.5f), new Vector3(0f, 16.0f, -18.5f), new Vector3(0f, 12.7f, -24.5f), new Vector3(0f, 10.0f, -30f), new Vector3(0f, 7.6f, -34.3f) };
+        int[] tailBones = { t1, t1, t2, t2, t3, t4 };
+        for (int k = 0; k < tailTop.Length; k++)
+        {
+            var tp = new MeshBuilder();
+            Vector3 along = k + 1 < tailTop.Length ? (tailTop[k] - tailTop[k + 1]).normalized : new Vector3(0f, 0.3f, 1f).normalized;
+            Plate(tp, null, tailTop[k], new Vector3(0f, 1f, 0.25f), along, 2.8f - 0.36f * k, 0.95f - 0.1f * k);
+            c.Detail(tp, tailBones[k], false);
+        }
+        foreach (var kv in limbBits) c.Detail(kv.Value, kv.Key);
 
-        // ---- neck, head and jaw ----
-        var neck = new MeshBuilder();
-        Vector3 neckEnd = new Vector3(0f, 4.5f, 3.2f), neckAxis = neckEnd.normalized, neckBack = new Vector3(0f, neckAxis.z, -neckAxis.y);
-        Blob(neck, Vector3.zero, Vector3.one * 4.0f, hide, under, 12, 8);
-        Tube(neck, Vector3.zero, neckEnd, 3.9f, 2.9f, hide, 14);
-        for (int k = 0; k < 3; k++) Plate(neck, null, neckEnd * (0.2f + 0.3f * k) + neckBack * (3.6f - 0.3f * k), neckBack, -neckAxis, 2.4f - 0.5f * k, 0.9f - 0.12f * k);
-        GameObject neckGo = Put(monster, "Neck", neck, new Vector3(0f, 30f, 3.5f), bare);
-
-        var head = new MeshBuilder(); var eyes = new MeshBuilder();
-        Blob(head, new Vector3(0f, 1.0f, 1.8f), new Vector3(2.7f, 2.3f, 3.4f), hide, hide, 14, 9);
-        Blob(head, new Vector3(0f, 0.55f, 5.0f), new Vector3(2.0f, 1.35f, 2.8f), hide, dark, 12, 8);      // the snout
-        Blob(head, new Vector3(0f, 0.0f, 3.6f), new Vector3(1.6f, 0.5f, 3.4f), mouth, mouth, 10, 5);         // the roof of the mouth
+        // ---- the head's pieces: horns, teeth, the eyes' amber globes, the hat; the lower jaw with its teeth and the beard ----
+        var headBits = new MeshBuilder();
         foreach (int s in new[] { -1, 1 })
         {
-            Blob(head, new Vector3(1.7f * s, 2.3f, 2.9f), new Vector3(1.0f, 0.55f, 1.5f), dark, dark, 8, 5);      // brow
-            Cone(head, new Vector3(1.7f * s, 2.5f, 0.6f), new Vector3(2.9f * s, 5.4f, -1.8f), 0.7f, ivory, 8);      // horn
-            Cone(head, new Vector3(2.3f * s, 1.2f, -0.2f), new Vector3(3.6f * s, 2.2f, -2.0f), 0.5f, ivory, 7);     // a lesser horn below it
-            for (int k = 0; k < 6; k++) Cone(head, new Vector3((1.75f - 0.1f * k) * s, -0.1f, 2.6f + k * 0.85f), new Vector3((1.7f - 0.1f * k) * s, -1.0f - 0.15f * (k % 2), 2.7f + k * 0.85f), 0.24f, ivory, 5);      // teeth
-            Blob(head, new Vector3(0.6f * s, 1.25f, 7.4f), new Vector3(0.22f, 0.16f, 0.3f), Color.black, Color.black, 6, 4);      // nostril
-            Kit.AddGlow(eyes, new Vector3(2.12f * s, 1.65f, 3.5f), new Vector3(0.5f, 0.6f, 1.0f), 0f, amber, 0.3f + 0.2f * s);
+            Creature.Tube(headBits, new[] { new Vector3(1.7f * s, 36.9f, 7.4f), new Vector3(2.35f * s, 38.6f, 6.0f), new Vector3(2.8f * s, 39.8f, 4.9f), new Vector3(2.95f * s, 40.2f, 4.3f) }, new[] { 0.78f, 0.5f, 0.2f, 0f }, f => Color.Lerp(bone, ivory, f), 12, true);
+            Creature.Tube(headBits, new[] { new Vector3(2.3f * s, 35.7f, 6.5f), new Vector3(3.0f * s, 36.3f, 5.5f), new Vector3(3.6f * s, 36.7f, 4.7f) }, new[] { 0.52f, 0.28f, 0f }, f => Color.Lerp(bone, ivory, f), 10, true);
+            for (int k = 0; k < 6; k++)
+                Creature.Tube(headBits, new[] { new Vector3((1.62f - 0.08f * k) * s, 34.45f, 9.0f + 0.82f * k), new Vector3((1.6f - 0.08f * k) * s, 33.75f - 0.12f * (k % 2), 9.05f + 0.82f * k) }, new[] { 0.24f, 0f }, f => ivory, 7, true);
+            Creature.Ellipsoid(headBits, new Vector3(2.0f * s, 36.15f, 10.2f), new Vector3(0.42f, 0.5f, 0.62f), Quaternion.identity, u => Color.Lerp(amber, B(40, 10, 0), Mathf.Clamp01(u.x * s - 0.6f) * 2f), 12, 8);
         }
-        for (int k = -1; k <= 1; k++) Cone(head, new Vector3(0.6f * k, -0.2f, 7.4f), new Vector3(0.6f * k, -1.0f, 7.5f), 0.22f, ivory, 5);
-        // the hat, between the horns: a fur brim, a red cone flopped back to one side, a bobble
-        Blob(head, new Vector3(0f, 3.05f, 1.3f), new Vector3(2.35f, 0.8f, 2.6f), fur, fur, 14, 6);
-        Cone(head, new Vector3(0f, 3.3f, 1.2f), new Vector3(1.9f, 7.8f, -3.2f), 2.05f, red, 12);
-        Blob(head, new Vector3(1.9f, 7.8f, -3.2f), Vector3.one * 0.95f, fur, fur, 8, 6);
-        GameObject headGo = Put(neckGo, "Head", head, neckEnd, bare);
-        Put(headGo, "Eyes", eyes, Vector3.zero, glowMat);
-
-        var jaw = new MeshBuilder();
-        Blob(jaw, new Vector3(0f, -0.6f, 1.7f), new Vector3(1.85f, 0.8f, 3.2f), under, under, 12, 7);
-        Blob(jaw, new Vector3(0f, -0.25f, 1.7f), new Vector3(1.4f, 0.4f, 2.8f), mouth, mouth, 10, 5);      // the tongue
+        Color redHat = B(196, 30, 34);
+        var brim = new Vector3[29]; var brimR = new float[29];
+        for (int i = 0; i <= 28; i++) { float a = 2f * Mathf.PI * i / 28; brim[i] = new Vector3(Mathf.Cos(a) * 2.25f, 37.6f, 7.9f + Mathf.Sin(a) * 2.45f); brimR[i] = 0.75f; }
+        Creature.Tube(headBits, brim, brimR, f => Fur(new Vector3(f * 30f, 0f, 0f)), 12);
+        Creature.Tube(headBits, new[] { new Vector3(0f, 37.7f, 7.9f), new Vector3(0.6f, 39.8f, 6.6f), new Vector3(1.4f, 41.5f, 4.8f), new Vector3(1.9f, 42.2f, 3.6f) }, new[] { 2.1f, 1.5f, 0.8f, 0.2f }, f => Color.Lerp(redHat, redHat * 0.75f, f), 16, true);
+        Creature.Ellipsoid(headBits, new Vector3(1.95f, 42.2f, 3.4f), Vector3.one * 0.95f, Quaternion.identity, u => Fur(u * 9f), 12, 8);
+        c.Detail(headBits, headB);
+        var jawBits = new MeshBuilder();
+        Creature.Ellipsoid(jawBits, new Vector3(0f, 33.4f, 10.6f), new Vector3(1.85f, 0.8f, 3.2f), Quaternion.identity, u => u.y > 0.55f ? mouth : Color.Lerp(under, hide, 0.4f), 18, 10);
+        Creature.Ellipsoid(jawBits, new Vector3(0f, 33.78f, 10.4f), new Vector3(1.35f, 0.35f, 2.7f), Quaternion.identity, u => B(170, 60, 64), 14, 6);      // the tongue
         foreach (int s in new[] { -1, 1 })
-            for (int k = 0; k < 6; k++) Cone(jaw, new Vector3((1.5f - 0.1f * k) * s, -0.2f, 0.9f + k * 0.72f), new Vector3((1.5f - 0.1f * k) * s, 0.6f, 0.95f + k * 0.72f), 0.2f, ivory, 5);
+            for (int k = 0; k < 6; k++)
+                Creature.Tube(jawBits, new[] { new Vector3((1.45f - 0.08f * k) * s, 33.85f, 9.4f + 0.72f * k), new Vector3((1.45f - 0.08f * k) * s, 34.5f, 9.45f + 0.72f * k) }, new[] { 0.2f, 0f }, f => ivory, 6, true);
         // the beard, under the jaw (it moves with it)
-        Blob(jaw, new Vector3(0f, -1.7f, 2.5f), new Vector3(1.75f, 1.5f, 2.5f), fur, fur, 12, 8);
-        Cone(jaw, new Vector3(0f, -2.3f, 3.1f), new Vector3(0f, -5.4f, 3.9f), 1.35f, fur, 9);
-        Put(headGo, "Jaw", jaw, new Vector3(0f, -0.5f, 2.2f), bare);
-
-        // ---- the tail, in three lengths ----
-        Vector3[] tailEnds = { new Vector3(0f, -4f, -10f), new Vector3(0f, -4.5f, -10f), new Vector3(0f, -3.5f, -11f) };
-        float[] tailRadii = { 5.2f, 3.8f, 2.4f, 0.6f };
-        GameObject tailParent = monster;
-        Vector3 tailPivot = new Vector3(0f, 17f, -7f);
-        for (int k = 0; k < 3; k++)
-        {
-            var tail = new MeshBuilder();
-            Blob(tail, Vector3.zero, Vector3.one * tailRadii[k], hide, under, 12, 8);
-            Tube(tail, Vector3.zero, tailEnds[k], tailRadii[k], tailRadii[k + 1], hide, 14);
-            Vector3 axis = tailEnds[k].normalized, top = new Vector3(0f, -axis.z, axis.y);      // (up and a little back, square to the tail)
-            if (top.y < 0f) top = -top;
-            for (int p = 0; p < 3; p++)
-            {
-                float f = 0.2f + 0.3f * p, r = Mathf.Lerp(tailRadii[k], tailRadii[k + 1], f);
-                Plate(tail, null, tailEnds[k] * f + top * (r * 0.92f), top, -axis, (2.6f - 0.7f * k) * (1f - 0.12f * p), 0.9f - 0.2f * k);
-            }
-            tailParent = Put(tailParent, "Tail " + (k + 1), tail, tailPivot, bare);
-            tailPivot = tailEnds[k];
-        }
-
-        // ---- legs (thigh, then shin and foot) and arms ----
+        Creature.Ellipsoid(jawBits, new Vector3(0f, 32.3f, 11.1f), new Vector3(1.75f, 1.45f, 2.4f), Quaternion.identity, u => Fur(u * 7f), 16, 10);
+        Creature.Tube(jawBits, new[] { new Vector3(0f, 31.4f, 11.6f), new Vector3(0f, 30.0f, 12.2f), new Vector3(0f, 28.6f, 12.8f), new Vector3(0f, 27.9f, 13.0f) }, new[] { 1.35f, 0.95f, 0.45f, 0f }, f => Fur(new Vector3(0f, f * 12f, 0f)), 12, true);
+        c.Detail(jawBits, jawB);
+        // the buckle on the belt
+        var buckle = new MeshBuilder();
+        Creature.Ellipsoid(buckle, new Vector3(0f, 20.6f, 8.6f), new Vector3(1.45f, 1.3f, 0.5f), Quaternion.identity, u => gold, 12, 8);
+        Creature.Ellipsoid(buckle, new Vector3(0f, 20.6f, 8.95f), new Vector3(0.8f, 0.7f, 0.3f), Quaternion.identity, u => boot, 10, 6);
+        c.Detail(buckle, bodyB);
+        // hit boxes, for the light guns and the missiles ("Head" in the name: a head shot)
+        c.Hit("Hit Body", bodyB, new Vector3(0f, 21f, 0.5f), new Vector3(14f, 19f, 15f));
+        c.Hit("Hit Neck", neckB, new Vector3(0f, 32.2f, 4.8f), new Vector3(8f, 6f, 7f));
+        c.Hit("Hit Head", headB, new Vector3(0f, 35.7f, 10.4f), new Vector3(5.6f, 4.6f, 8.4f));
+        c.Hit("Hit Head Jaw", jawB, new Vector3(0f, 33.2f, 10.8f), new Vector3(4f, 2.6f, 6.4f));
+        c.Hit("Hit Tail 1", t1, new Vector3(0f, 14.5f, -12f), new Vector3(9f, 9f, 12f));
+        c.Hit("Hit Tail 2", t2, new Vector3(0f, 10.5f, -22f), new Vector3(6.6f, 6.6f, 11f));
+        c.Hit("Hit Tail 3", t3, new Vector3(0f, 7f, -32f), new Vector3(4f, 4f, 12f));
         foreach (var (name, s) in new[] { ("L", -1), ("R", 1) })
         {
-            var thigh = new MeshBuilder();
-            Vector3 knee = new Vector3(0f, -7.6f, 1.6f);
-            Blob(thigh, Vector3.zero, new Vector3(3.9f, 4.4f, 4.4f), hide, hide, 12, 8);
-            Tube(thigh, Vector3.zero, knee, 3.7f, 2.7f, hide, 12);
-            Tube(thigh, Vector3.zero, knee, 3.95f, 2.95f, red, 12);      // the trousers
-            GameObject thighGo = Put(monster, "Leg " + name, thigh, new Vector3(4.4f * s, 17f, -1.5f), bare);
-            var shin = new MeshBuilder();
-            Tube(shin, Vector3.zero, new Vector3(0f, -7.4f, -1.6f), 2.6f, 2.0f, hide, 12);
-            Blob(shin, new Vector3(0f, -8.2f, 0.6f), new Vector3(2.7f, 1.25f, 4.0f), dark, dark, 12, 6);      // the foot
-            Tube(shin, new Vector3(0f, -1.2f, -0.26f), new Vector3(0f, -7.4f, -1.6f), 2.75f, 2.2f, boot, 12);      // the boot, with a fur top
-            Tube(shin, new Vector3(0f, -0.4f, -0.09f), new Vector3(0f, -1.6f, -0.35f), 2.95f, 2.95f, fur, 12);
-            for (int k = -1; k <= 1; k++) Cone(shin, new Vector3(1.5f * k, -8.5f, 3.6f), new Vector3(1.9f * k, -9.2f, 6.2f), 0.7f, ivory, 7);
-            Put(thighGo, "Shin " + name, shin, knee, bare);
-
-            var arm = new MeshBuilder();
-            Vector3 elbow = new Vector3(0.6f * s, -3.6f, 2.6f), wrist = new Vector3(0.2f * s, -4.4f, 6.2f);
-            Tube(arm, Vector3.zero, elbow, 1.5f, 1.15f, hide, 10);
-            Tube(arm, elbow, wrist, 1.1f, 0.85f, hide, 10);
-            for (int k = -1; k <= 1; k++) Cone(arm, wrist + new Vector3(0.5f * k, 0f, 0.3f), wrist + new Vector3(0.8f * k, -0.7f, 2.0f), 0.3f, ivory, 6);
-            Tube(arm, Vector3.zero, elbow, 1.75f, 1.4f, red, 10);      // the sleeve, with a fur cuff
-            Tube(arm, elbow, Vector3.Lerp(elbow, wrist, 0.72f), 1.35f, 1.15f, red, 10);
-            Tube(arm, Vector3.Lerp(elbow, wrist, 0.7f), Vector3.Lerp(elbow, wrist, 0.95f), 1.35f, 1.3f, fur, 10);
-            Put(monster, "Arm " + name, arm, new Vector3(5.6f * s, 26.5f, 4f), bare);
-
-            // a wing in three lengths, each a bone with its stretch of membrane behind it: about 30 m from shoulder to
-            // tip (the user, 2026-12-08: "give godzilla wings"). Winter Walk folds them along his back on the ground and
-            // spreads and beats them in the air.
-            var w1 = new MeshBuilder();
-            Vector3 wa = new Vector3(9.5f * s, 2.4f, 0.4f);
-            Tube(w1, Vector3.zero, wa, 1.15f, 0.8f, hide, 8);
-            Skin(w1, Vector3.zero, wa, wa + new Vector3(0f, -1.2f, -9.5f), new Vector3(0.5f * s, -7.5f, -5.5f), membrane);
-            GameObject wing1 = Put(monster, "Wing " + name, w1, new Vector3(4.0f * s, 30f, -2.2f), bare);
-            var w2 = new MeshBuilder();
-            Vector3 wb = new Vector3(10.5f * s, 0.8f, 0f);
-            Tube(w2, Vector3.zero, wb, 0.8f, 0.5f, hide, 8);
-            Skin(w2, Vector3.zero, wb, wb + new Vector3(0f, -1f, -8f), new Vector3(0f, -1.2f, -9.5f), membrane);
-            GameObject wing2 = Put(wing1, "Wing Mid " + name, w2, wa, bare);
-            var w3 = new MeshBuilder();
-            Vector3 wc = new Vector3(9.5f * s, -0.6f, -1.5f), finger = new Vector3(5f * s, -0.9f, -7f);
-            Tube(w3, Vector3.zero, wc, 0.5f, 0.15f, hide, 7);
-            Tube(w3, Vector3.zero, finger, 0.35f, 0.1f, dark, 6);
-            Skin(w3, Vector3.zero, wc, finger, new Vector3(0f, -1f, -8f), membrane);
-            Cone(w3, Vector3.zero, new Vector3(0f, 1.9f, 1.3f), 0.42f, ivory, 6);      // the thumb's claw
-            Put(wing2, "Wing Tip " + name, w3, wb, bare);
+            c.Hit("Hit Leg " + name, c.Find("Leg " + name), new Vector3(4.4f * s, 13.8f, -0.6f), new Vector3(8.4f, 9.6f, 8.6f));
+            c.Hit("Hit Shin " + name, c.Find("Shin " + name), new Vector3(4.4f * s, 4.8f, 0.2f), new Vector3(5.4f, 9.6f, 7f));
+            c.Hit("Hit Arm " + name, c.Find("Forearm " + name), new Vector3(6f * s, 23.5f, 7f), new Vector3(3.2f, 5f, 9f));
         }
+        Creature.Built built = c.Build(b, monster.transform, "Monster Skin", bare, 0.32f, 0.5f, 2.4f);
+        Debug.Log("[BWM] Monster Skin: " + built.vertices + " vertices on " + built.bones.Length + " bones");
+        // the glowing plates and eyes, as before: rigid, on the root and the head (the body is not turned)
+        GameObject glowGo = Put(monster, "Plates Glow", platesGlow, Vector3.zero, glowMat);
+        glowGo.SetActive(false);
+        var eyes = new MeshBuilder();
+        foreach (int s in new[] { -1, 1 }) Kit.AddGlow(eyes, new Vector3(2.12f * s, 1.65f, 3.5f), new Vector3(0.5f, 0.6f, 1.0f), 0f, amber, 0.3f + 0.2f * s);
+        Transform headT = built.bones[headB];
+        Piece eyesP = b.MeshPiece("Monster Eyes", eyes.ToMesh(), glowMat, false);
+        eyesP.Go.name = "Eyes";
+        eyesP.Transform.SetParent(headT, false);
+        eyesP.Transform.localPosition = Vector3.zero; eyesP.Transform.localRotation = Quaternion.identity;
+        // (the close-ups from above the sea: where he waits, under its floor, the camera would be in the ground)
+        Vector3 waits = monster.transform.position;
+        monster.transform.position = new Vector3(waits.x, 150f, waits.z);
+        Preview.CloseUps(monster, "Monster");
+        monster.transform.position = waits;
 
         // ---- what Winter Walk draws with ----
         var store = new GameObject("Monster Store");
