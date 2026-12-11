@@ -46,6 +46,24 @@ public sealed class TheTreePuzzle : PuzzleDef
         return m;
     }
 
+    static Material LanternGlow(PuzzleBuilder b) => b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); });
+
+    // A present: a box with rounded edges (its foot's middle at 'foot'), a ribbon both ways round it, a bow of two loops
+    static void Present(MeshBuilder mb, Vector3 foot, Vector3 size, Color paper, Color ribbon, float yaw, bool bow)
+    {
+        Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 c = foot + Vector3.up * (size.y / 2f);
+        Shapes.Bevel(mb, c, size, Mathf.Min(size.x, size.z) * 0.04f, paper, q);
+        Shapes.Bevel(mb, c, new Vector3(size.x + 0.012f, size.y + 0.008f, Mathf.Max(0.05f, size.z * 0.12f)), 0f, ribbon, q);
+        Shapes.Bevel(mb, c, new Vector3(Mathf.Max(0.05f, size.x * 0.12f), size.y + 0.008f, size.z + 0.012f), 0f, ribbon, q);
+        if (!bow) return;
+        Vector3 top = foot + Vector3.up * (size.y + 0.01f);
+        float r = Mathf.Min(size.x, size.z) * 0.13f;
+        foreach (int s in new[] { -1, 1 })
+            Shapes.Torus(mb, top + q * new Vector3(s * r * 1.1f, r * 0.5f, 0f), q * new Vector3(0f, 0.35f, 1f), r, r * 0.3f, ribbon, 10, 4);
+        Shapes.Ball(mb, top + Vector3.up * (r * 0.3f), r * 0.45f, ribbon, 6, 3);
+    }
+
     // A radio by a tower (2026-11-29, the user: "add permanent radios near the towers"): a mark where Winter Walk puts a
     // copy of the game's own fixed radio, whole (its stand, its microphone, its 10 m antenna), tuned to the walkie-talkies'
     // channel (Radios), as the base game's towers have one on their roofs. The radio's foot is 0.23 m under the mark; it
@@ -114,16 +132,12 @@ public sealed class TheTreePuzzle : PuzzleDef
                 float sx = R(0.4f, 0.95f), sy = R(0.3f, 0.75f), sz = R(0.4f, 0.95f), yaw = R(0f, 90f);
                 var at = new Vector3(Mathf.Cos(a) * r, 0.6f, Mathf.Sin(a) * r);
                 Color c = paper[pr.Next(paper.Length)], band = ribbon[pr.Next(ribbon.Length)];
-                Kit.AddBox(presents, at, new Vector3(sx, sy, sz), c, yaw);
-                Kit.AddBox(presents, at, new Vector3(sx + 0.02f, sy + 0.01f, 0.08f), band, yaw);
-                Kit.AddBox(presents, at, new Vector3(0.08f, sy + 0.01f, sz + 0.02f), band, yaw);
-                Kit.AddBall(presents, at + Vector3.up * (sy + 0.05f), 0.08f, band);      // the bow
+                Present(presents, at, new Vector3(sx, sy, sz), c, band, yaw, true);
                 if (pr.NextDouble() < 0.4)      // a smaller one on top
                 {
                     float tx = sx * 0.55f, ty = sy * 0.6f, tz = sz * 0.55f;
                     Color c2 = paper[pr.Next(paper.Length)];
-                    Kit.AddBox(presents, at + Vector3.up * sy, new Vector3(tx, ty, tz), c2, yaw + 25f);
-                    Kit.AddBox(presents, at + Vector3.up * sy, new Vector3(tx + 0.02f, ty + 0.01f, 0.06f), band, yaw + 25f);
+                    Present(presents, at + Vector3.up * sy, new Vector3(tx, ty, tz), c2, band, yaw + 25f, false);
                 }
             }
             b.MeshPiece("Presents", presents.ToMesh(), bare, false);
@@ -135,7 +149,8 @@ public sealed class TheTreePuzzle : PuzzleDef
         //      (the user: "walk-up pickup should also be removed for skis and jetpacks"). The model Winter Walk hangs on a
         //      player's back is kept hidden here as "Jetpack Model" ----
         {
-            var opened = new MeshBuilder();
+            var opened = new MeshBuilder();      // (since 2026-12-11 its collider; 'openedLook' is drawn)
+            var openedLook = new MeshBuilder();
             var model = new MeshBuilder();
             AddJetpack(model, Vector3.zero, 0f);
             int jetpacks = 0;
@@ -149,6 +164,27 @@ public sealed class TheTreePuzzle : PuzzleDef
                 Kit.AddBox(opened, at, new Vector3(1.0f, 0.35f, 0.8f), paper, facing);                                      // the box, opened
                 Kit.AddBox(opened, at + turn * new Vector3(0f, 0f, 0f), new Vector3(1.02f, 0.36f, 0.1f), Gold, facing);    // its ribbon
                 Kit.AddBox(opened, at + turn * new Vector3(0.85f, 0f, 0.1f), new Vector3(1.0f, 0.06f, 0.8f), paper, facing + 18f);      // the lid, on the snow beside it
+                {
+                    // drawn: an open box (its walls, a tissue lining), its ribbon, the lid leaning on the snow with its bow
+                    Quaternion q = Quaternion.Euler(0f, facing, 0f);
+                    foreach (int sgn in new[] { -1, 1 })
+                    {
+                        Shapes.Bevel(openedLook, at + q * new Vector3(sgn * 0.47f, 0.175f, 0f), new Vector3(0.06f, 0.35f, 0.8f), 0.01f, paper, q);
+                        Shapes.Bevel(openedLook, at + q * new Vector3(0f, 0.175f, sgn * 0.37f), new Vector3(0.88f, 0.35f, 0.06f), 0.01f, paper, q);
+                    }
+                    Shapes.Bevel(openedLook, at + q * new Vector3(0f, 0.03f, 0f), new Vector3(0.9f, 0.06f, 0.7f), 0f, paper, q);
+                    for (int k = 0; k < 6; k++)
+                        Creature.Ellipsoid(openedLook, at + q * new Vector3(-0.35f + k * 0.14f, 0.33f, (k % 2 == 0 ? 0.3f : -0.3f)), new Vector3(0.09f, 0.05f, 0.07f), q, d => new Color(0.95f, 0.95f, 0.92f), 6, 3);
+                    Shapes.Bevel(openedLook, at + q * new Vector3(0f, 0.18f, 0f), new Vector3(1.02f, 0.36f, 0.1f), 0f, Gold, q);
+                    Quaternion lq = Quaternion.Euler(0f, facing + 18f, 0f);
+                    Vector3 lid = at + turn * new Vector3(0.85f, 0f, 0.1f);
+                    Shapes.Bevel(openedLook, lid + Vector3.up * 0.03f, new Vector3(1.0f, 0.06f, 0.8f), 0.012f, paper, lq);
+                    Shapes.Bevel(openedLook, lid + Vector3.up * 0.031f, new Vector3(1.02f, 0.062f, 0.1f), 0f, Gold, lq);
+                    Shapes.Bevel(openedLook, lid + Vector3.up * 0.031f, new Vector3(0.1f, 0.062f, 0.82f), 0f, Gold, lq);
+                    foreach (int sgn in new[] { -1, 1 })
+                        Shapes.Torus(openedLook, lid + Vector3.up * 0.1f + lq * new Vector3(sgn * 0.08f, 0f, 0f), lq * new Vector3(0f, 0.3f, 1f), 0.08f, 0.022f, Gold, 10, 4);
+                    Shapes.Ball(openedLook, lid + Vector3.up * 0.08f, 0.035f, Gold, 6, 3);
+                }
                 foreach (float side in new[] { -0.25f, 0.25f })
                 {
                     Vector3 p = at + turn * new Vector3(side, 0f, 0f) + Vector3.up * 0.3f;      // (the model's origin is its foot)
@@ -156,7 +192,8 @@ public sealed class TheTreePuzzle : PuzzleDef
                     jetItem.Transform.rotation = Quaternion.Euler(0f, facing, 0f);
                 }
             }
-            b.MeshPiece("Jetpack Presents", opened.ToMesh(), bare, true);
+            Piece jetPresents = b.MeshPiece("Jetpack Presents", openedLook.ToMesh(), bare, false);
+            jetPresents.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Jetpack Presents Collider", opened.ToMesh());
             var models = new GameObject("Jetpack Models");
             models.transform.SetParent(b.Root.transform, false);
             var jet = new GameObject("Jetpack Model");
@@ -286,7 +323,13 @@ public sealed class TheTreePuzzle : PuzzleDef
                 Kit.AddBox(frame, At(-1.2f + sz * 1.3f, sx * 1.3f, 8.7f), new Vector3(0.2f, 1.7f, 0.2f), timber, yaw);
         const float MineGrow = TowerHeight / 10.65f;      // (the cap's top)
         float out1 = (MineGrow - 1f) * 2.2f;              // how much further out its sides stand
-        b.MeshPiece("Mine Tower", Grown(frame.ToMesh(), At(-1.2f, 0f, 0f), MineGrow), snowy);
+        // (2026-12-11: drawn by Buildings.MineHeadframe; the blocks above stay as its collider)
+        var mineLook = new MeshBuilder(); var mineGlow = new MeshBuilder();
+        Buildings.MineHeadframe(mineLook, mineGlow, At, Stone, timber, iron, new Color(0.55f, 0.16f, 0.13f));
+        Piece mineTower = b.MeshPiece("Mine Tower", Grown(mineLook.ToMesh(), At(-1.2f, 0f, 0f), MineGrow), snowy, false);
+        mineTower.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Mine Tower Collider", Grown(frame.ToMesh(), At(-1.2f, 0f, 0f), MineGrow));
+        Preview.CloseUpsAloft(mineTower.Go, "Tower-Mine");
+        b.MeshPiece("Mine Tower Lamp", Grown(mineGlow.ToMesh(), At(-1.2f, 0f, 0f), MineGrow), LanternGlow(b), false);
 
         for (int i = 0; i < MinePlinths; i++)
         {
@@ -381,8 +424,13 @@ public sealed class TheTreePuzzle : PuzzleDef
         Kit.AddGlow(glow, At(0f, 0f, 11.75f), new Vector3(4.7f, 1.3f, 4.7f), yaw, new Color(1f, 0.85f, 0.55f), 0.2f);      // the lit windows
         Kit.AddGlow(glow, At(0f, 0f, 14.7f), new Vector3(0.4f, 0.4f, 0.4f), yaw, new Color(1f, 0.15f, 0.1f), 0.7f);        // the beacon
         const float AirportGrow = TowerHeight / 12.95f;      // (the roof's top)
-        b.MeshPiece("Airport Tower", Grown(frame.ToMesh(), At(0f, 0f, 0f), AirportGrow), snowy);
-        b.MeshPiece("Airport Tower Windows", Grown(glow.ToMesh(), At(0f, 0f, 0f), AirportGrow), b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); }), false);
+        // (2026-12-11: drawn by Buildings.AirportTower; the blocks above stay as its collider)
+        var look = new MeshBuilder();
+        Buildings.AirportTower(look, glow, At, Stone, steel, red, cream, Gold);
+        Piece tower = b.MeshPiece("Airport Tower", Grown(look.ToMesh(), At(0f, 0f, 0f), AirportGrow), snowy, false);
+        tower.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Airport Tower Collider", Grown(frame.ToMesh(), At(0f, 0f, 0f), AirportGrow));
+        Preview.CloseUpsAloft(tower.Go, "Tower-Airport");
+        b.MeshPiece("Airport Tower Windows", Grown(glow.ToMesh(), At(0f, 0f, 0f), AirportGrow), LanternGlow(b), false);
         return PlinthArc(b, "Airport", spot, toFront, 1.2f + (AirportGrow - 1f) * 2.6f, 5f, 41);
     }
 
@@ -418,7 +466,13 @@ public sealed class TheTreePuzzle : PuzzleDef
         Kit.AddBox(mb, At(-2.6f, 0f, 8.2f), new Vector3(0.45f, 0.45f, 2.6f), iron, yaw);                  // the spout, towards the track
         Kit.AddBox(mb, At(2.74f, 0f, 8.5f), new Vector3(1.3f, 1.3f, 0.12f), green, yaw);                 // a wreath on the tank's front
         const float TrainGrow = TowerHeight / 13.38f;      // (the roof's top)
-        b.MeshPiece("Train Tower", Grown(mb.ToMesh(), At(0f, 0f, 0f), TrainGrow), snowy);
+        // (2026-12-11: drawn by Buildings.WaterTower; the blocks above stay as its collider)
+        var look = new MeshBuilder(); var lights = new MeshBuilder();
+        Buildings.WaterTower(look, lights, At, Stone, timber, iron, red);
+        Piece tower = b.MeshPiece("Train Tower", Grown(look.ToMesh(), At(0f, 0f, 0f), TrainGrow), snowy, false);
+        tower.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Train Tower Collider", Grown(mb.ToMesh(), At(0f, 0f, 0f), TrainGrow));
+        Preview.CloseUpsAloft(tower.Go, "Tower-Water");
+        b.MeshPiece("Train Tower Lights", Grown(lights.ToMesh(), At(0f, 0f, 0f), TrainGrow), LanternGlow(b), false);
         return PlinthArc(b, "Train", spot, toFront, 1.0f + (TrainGrow - 1f) * 2.8f, 4.6f, 51);
     }
 
@@ -464,7 +518,13 @@ public sealed class TheTreePuzzle : PuzzleDef
         // (grown towards the base game's towers' height, but its eave kept inside 5.4 m: the gondola's top station
         // reaches in to 5.5 m; with the star the summit stands about 17 m)
         const float SummitGrow = 1.25f;
-        b.MeshPiece("Summit Pavilion", Grown(pavilion.ToMesh(), Here(0f, 0f, 0f), SummitGrow), snowy, true);
+        // (2026-12-11: drawn by Buildings.Pavilion; the old one stays as its collider)
+        var pavilionLook = new MeshBuilder(); var pavilionLights = new MeshBuilder();
+        Buildings.Pavilion(pavilionLook, pavilionLights, Here, Pillars, PillarRing, Eave, Apex, Overhang);
+        Piece pav = b.MeshPiece("Summit Pavilion", Grown(pavilionLook.ToMesh(), Here(0f, 0f, 0f), SummitGrow), snowy, false);
+        pav.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Summit Pavilion Collider", Grown(pavilion.ToMesh(), Here(0f, 0f, 0f), SummitGrow));
+        Preview.CloseUpsAloft(pav.Go, "Tower-Pavilion");
+        b.MeshPiece("Summit Pavilion Lights", Grown(pavilionLights.ToMesh(), Here(0f, 0f, 0f), SummitGrow), LanternGlow(b), false);
         var star = new MeshBuilder();
         Kit.AddStar(star, Here(0f, 0f, (Apex + 2.1f) * SummitGrow), 2.0f * SummitGrow, 0.45f * SummitGrow, Gold);
         b.MeshPiece("Summit Star", star.ToMesh(), bare, false);

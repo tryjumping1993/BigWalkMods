@@ -147,6 +147,44 @@ namespace Bwm
             finally { foreach (UnityEngine.Object o in temp) if (o != null) UnityEngine.Object.DestroyImmediate(o); }
         }
 
+        // One picture from 'from' looking at 'at' into previews\<file>.png, with the sun and, if given, a warm point light
+        // (a room's lamp: the inside of a house). Only with BWM_CLOSEUPS set, as CloseUps.
+        public static void Shot(string file, Vector3 from, Vector3 at, float fov = 60f, Vector3? lamp = null)
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BWM_CLOSEUPS"))) return;
+            var temp = new List<UnityEngine.Object>();
+            try
+            {
+                var lightGo = new GameObject("BwmShotLight") { hideFlags = HideFlags.HideAndDontSave }; temp.Add(lightGo);
+                Light light = lightGo.AddComponent<Light>(); light.type = LightType.Directional; light.intensity = 1.25f;
+                lightGo.transform.rotation = Quaternion.Euler(42f, -35f, 0f);
+                if (lamp.HasValue)
+                {
+                    var lampGo = new GameObject("BwmShotLamp") { hideFlags = HideFlags.HideAndDontSave }; temp.Add(lampGo);
+                    Light point = lampGo.AddComponent<Light>(); point.type = LightType.Point; point.range = 7f; point.intensity = 2.2f; point.color = new Color(1f, 0.8f, 0.55f);
+                    lampGo.transform.position = lamp.Value;
+                }
+                var camGo = new GameObject("BwmShotCamera") { hideFlags = HideFlags.HideAndDontSave }; temp.Add(camGo);
+                Camera cam = camGo.AddComponent<Camera>(); cam.fieldOfView = fov; cam.nearClipPlane = 0.03f; cam.farClipPlane = 2000f; cam.clearFlags = CameraClearFlags.Skybox;
+                camGo.transform.position = from;
+                camGo.transform.LookAt(at);
+                var rt = new RenderTexture(1280, 800, 24, RenderTextureFormat.ARGB32); temp.Add(rt);
+                if (GraphicsSettings.currentRenderPipeline != null)
+                    RenderPipeline.SubmitRenderRequest(cam, new UniversalRenderPipeline.SingleCameraRequest { destination = rt });
+                else { cam.targetTexture = rt; cam.Render(); cam.targetTexture = null; }
+                RenderTexture.active = rt;
+                var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); temp.Add(tex);
+                tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); tex.Apply();
+                RenderTexture.active = null;
+                Directory.CreateDirectory(OutDir);
+                string path = Path.Combine(OutDir, file + ".png");
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Debug.Log("[BWM] Shot: " + path);
+            }
+            catch (Exception e) { Debug.LogWarning("[BWM] Shot skipped: " + Sdk.Unwrap(e)); }
+            finally { foreach (UnityEngine.Object o in temp) if (o != null) UnityEngine.Object.DestroyImmediate(o); }
+        }
+
         static string OutDir => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "previews"));
 
         static Transform Deep(Transform t, string name)

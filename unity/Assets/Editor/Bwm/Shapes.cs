@@ -198,5 +198,77 @@ namespace Bwm
                 }
             }
         }
+
+        // ---- the buildings (2026-12-11) ----
+
+        // a small smooth ball (a bauble, a berry, a knob)
+        public static void Ball(MeshBuilder mb, Vector3 c, float r, Color col, int seg = 8, int rings = 5)
+            => Creature.Ellipsoid(mb, c, new Vector3(r, r, r), Quaternion.identity, d => col, seg, rings);
+
+        // the cut end of a log or a branch: rings from the bark at its rim to the heart, facing 'normal'; 'ring' gives the
+        // edge of the section at an angle (radians), as an offset from the middle
+        public static void LogEnd(MeshBuilder mb, Vector3 c, Vector3 normal, Func<float, Vector3> ring, Color bark, Color wood, int seg = 8, bool barkRim = true)
+        {
+            Color sap = Shade(wood, 1.12f), heart = Shade(wood, 0.72f);
+            if (!barkRim)      // (a small one: its sapwood to its heart, one ring)
+            {
+                Surface(mb, (u, v) => c + ring(v * 2f * Mathf.PI) * (1f - u), 1, seg, (u, v) => Mix(sap, heart, u), (u, v) => c - normal);
+                return;
+            }
+            float[] at = { 1f, 0.86f, 0f };
+            Color[] cs = { bark, sap, heart };
+            Surface(mb, (u, v) =>
+            {
+                float f = u * 2f; int i = Mathf.Min(1, (int)f); float k = Mathf.Lerp(at[i], at[i + 1], f - i);
+                return c + ring(v * 2f * Mathf.PI) * k;
+            }, 2, seg, (u, v) => { float f = u * 2f; int i = Mathf.Min(1, (int)f); return Mix(cs[i], cs[i + 1], f - i); }, (u, v) => c - normal);
+        }
+
+        // a hewn log from a to b: a rounded-square section (a superellipse of power n) hh high along 'up' and 2 hd deep;
+        // the ends left open or capped with rings
+        public static void Log(MeshBuilder mb, Vector3 a, Vector3 b, Vector3 up, float hh, float hd, Color bark, Color wood, bool capA, bool capB, float n = 2.6f, int seg = 10)
+        {
+            Vector3 t = b - a; float len = t.magnitude;
+            if (len < 1e-4f) return;
+            t /= len;
+            Vector3 side = Vector3.Cross(up, t).normalized; up = Vector3.Cross(t, side).normalized;
+            Vector3 Ring(float ang) { Vector2 s = Super(ang, n); return side * (s.x * hd) + up * (s.y * hh); }
+            Surface(mb, (u, v) => Vector3.Lerp(a, b, u) + Ring(v * 2f * Mathf.PI), 1, seg, (u, v) => bark, (u, v) => Vector3.Lerp(a, b, u));
+            if (capA) LogEnd(mb, a, -t, Ring, bark, wood, seg);
+            if (capB) LogEnd(mb, b, t, Ring, bark, wood, seg);
+        }
+
+        // a stone set in a wall: its face w x h stands 'proud' out of the wall along 'outward', its sides sloping back to
+        // the wall; c is the middle of its foot on the wall's face
+        public static void Stone(MeshBuilder mb, Vector3 c, Vector3 right, Vector3 up, Vector3 outward, float w, float h, float proud, Color col)
+        {
+            float iw = Mathf.Min(proud * 0.7f, w * 0.3f), ih = Mathf.Min(proud * 0.7f, h * 0.3f);
+            Vector3 f = c + outward * proud;
+            Vector3[] back = { c - right * (w / 2f) - up * (h / 2f), c + right * (w / 2f) - up * (h / 2f), c + right * (w / 2f) + up * (h / 2f), c - right * (w / 2f) + up * (h / 2f) };
+            Vector3[] face = { f - right * (w / 2f - iw) - up * (h / 2f - ih), f + right * (w / 2f - iw) - up * (h / 2f - ih), f + right * (w / 2f - iw) + up * (h / 2f - ih), f - right * (w / 2f - iw) + up * (h / 2f - ih) };
+            Creature.SQuad(mb, face[0], face[1], face[2], face[3], outward, outward, outward, outward, col, col, col, col);
+            Vector3[] dirs = { -up, right, up, -right };
+            Color edge = Shade(col, 0.9f);
+            for (int i = 0; i < 4; i++)
+            {
+                int j = (i + 1) % 4;
+                Vector3 nn = (dirs[i] + outward * 0.5f).normalized;
+                Creature.SQuad(mb, back[i], back[j], face[j], face[i], nn, nn, nn, nn, edge, edge, edge, edge);
+            }
+        }
+
+        // an icicle hanging from 'top', 'len' long: a thin cone
+        public static void Icicle(MeshBuilder mb, Vector3 top, float len, float r, Color col)
+            => Cyl(mb, top, top + Vector3.down * len, r, 0f, col, 5, false, false);
+
+        // a box along a to b (a beam, a rafter, a brace, a rail): w wide and h high across it, h along 'up'
+        public static void Beam(MeshBuilder mb, Vector3 a, Vector3 b, Vector3 up, float w, float h, Color col, float bevel = 0f)
+        {
+            Vector3 t = b - a; float len = t.magnitude;
+            if (len < 1e-4f) return;
+            t /= len;
+            up = (up - t * Vector3.Dot(up, t)).normalized;
+            Bevel(mb, (a + b) * 0.5f, new Vector3(w, h, len), bevel, col, Quaternion.LookRotation(t, up));
+        }
     }
 }

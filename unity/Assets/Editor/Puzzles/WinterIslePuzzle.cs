@@ -4358,18 +4358,12 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 float faceRun = Mathf.Atan2(-runSide.x, -runSide.y) * Mathf.Rad2Deg;
                 Vector3 lodgeFoot = Ground3(lodge);
                 var lodgeMesh = new MeshBuilder();
-                Kit.FitCabin(b, Kit.AddCabin(lodgeMesh, lodgeGlow, lodgeFoot, new Vector2(12f, 18f), faceRun, 4401), "Lodge", root);
+                // its front: a row of tall windows in the log wall and a row of small ones in the gable (until 2026-12-11
+                // glowing panes laid over the wall after the cabin was built; now set into it with frames)
+                Kit.FitCabin(b, Kit.AddCabin(lodgeMesh, lodgeGlow, lodgeFoot, new Vector2(12f, 18f), faceRun, 4401, Kit.LodgeFront()), "Lodge", root);
                 Lamp(root + Kit.AddPorchLamp(lodgeMesh, lodgeGlow, lodgeFoot, new Vector2(12f, 18f), faceRun));
                 b.MeshPiece("Cabin Lodge", lodgeMesh.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), false);
                 Quaternion lt = Quaternion.Euler(0f, faceRun, 0f);
-                var warm = new Color(1f, 0.72f, 0.36f);
-                for (int wi = -3; wi <= 3; wi++)
-                {
-                    if (wi == -1) continue;      // the door
-                    // (the two left of the door stand 0.5 m further left: the doorway is open now, 1.2 m wide at -2.16)
-                    Kit.AddGlow(lodgeGlow, lodgeFoot + lt * new Vector3(wi * 1.6f - (wi < -1 ? 0.5f : 0f), 1.6f, 9.03f), new Vector3(1.1f, 1.2f, 0.06f), faceRun, warm, wi * 0.13f + 0.5f);
-                    Kit.AddGlow(lodgeGlow, lodgeFoot + lt * new Vector3(wi * 1.0f, 4.6f, 9.03f), new Vector3(0.7f, 0.9f, 0.06f), faceRun, warm, wi * 0.17f + 0.2f);
-                }
                 Kit.AddBox(furniture, lodgeFoot + lt * new Vector3(0f, 0f, 12f), new Vector3(14f, 0.35f, 5.5f), new Color(0.42f, 0.29f, 0.18f), faceRun);      // the deck
                 for (int bi = -1; bi <= 1; bi += 2)
                 {

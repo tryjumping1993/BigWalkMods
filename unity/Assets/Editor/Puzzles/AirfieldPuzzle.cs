@@ -29,7 +29,8 @@ public sealed class AirfieldPuzzle : PuzzleDef
         Vector3 Pt(float u, float v, float y) { Vector2 w = WinterIsleAirport.At(u, v); return new Vector3(w.x - root.x, WinterIsleAirport.Level + y - root.y, w.y - root.z); }
         float yawAlong = WinterIsleAirport.Heading, yawAcross = WinterIsleAirport.Heading + 90f, yawToStrip = WinterIsleAirport.Heading - 90f;
         float L = WinterIsleAirport.RunwayHalfLength, HW = WinterIsleAirport.RunwayHalfWidth;
-        var mb = new MeshBuilder();      // buildings (take snow)
+        var mb = new MeshBuilder();      // buildings (take snow): since 2026-12-11 their colliders only, drawn by 'look'
+        var look = new MeshBuilder();
         var marks = new MeshBuilder();   // the strip's markings (bare)
         var glow = new MeshBuilder();
         Material snowy = IsleKit.Snowy(b), bare = IsleKit.Bare(b);
@@ -50,6 +51,8 @@ public sealed class AirfieldPuzzle : PuzzleDef
             foreach (int side in new[] { -1, 1 })
             {
                 Kit.AddBox(mb, Pt(u, side * (HW + 1f), 0f), new Vector3(0.14f, 0.5f, 0.14f), Dark, yawAlong);
+                Shapes.Cyl(look, Pt(u, side * (HW + 1f), -0.2f), Pt(u, side * (HW + 1f), 0.47f), 0.06f, 0.05f, Dark, 8);
+                Shapes.Cyl(look, Pt(u, side * (HW + 1f), 0.47f), Pt(u, side * (HW + 1f), 0.5f), 0.12f, 0.12f, Dark, 8);
                 Kit.AddGlow(glow, Pt(u, side * (HW + 1f), 0.6f), new Vector3(0.3f, 0.22f, 0.3f), yawAlong, new Color(1f, 0.9f, 0.6f), u * 0.013f);
             }
 
@@ -87,7 +90,10 @@ public sealed class AirfieldPuzzle : PuzzleDef
             Kit.AddBox(mb, Pt(HU, front - 0.4f, DoorTop + 0.15f), new Vector3(9f, 0.9f, 0.12f), Green, yawAcross);      // a sign over the doors
             for (int k = 0; k < 6; k++) Kit.AddBox(mb, Pt(HU - 3.1f + k * 1.24f, front - 0.48f, DoorTop + 0.35f), new Vector3(0.6f, 0.6f, 0.05f), Gold, yawAcross);
         }
-        b.MeshPiece("Airfield Hangar", mb.ToMesh(), snowy, true);
+        // (2026-12-11: drawn by Buildings.Hangar; the blocks above stay as its collider)
+        Buildings.Hangar(look, glow, Pt, HU, HV, HalfW, HalfD, Wall, Ridge, DoorTop, wall, roof, Green, Gold);
+        Piece hangar = b.MeshPiece("Airfield Hangar", look.ToMesh(), snowy, false);
+        hangar.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Airfield Hangar Collider", mb.ToMesh());
         {
             var doors = new MeshBuilder();
             float span = (HalfW - 1.6f) * 2f;
@@ -97,7 +103,10 @@ public sealed class AirfieldPuzzle : PuzzleDef
                 Kit.AddBox(doors, Pt(u, front + 0.6f, 0f), new Vector3(span / 6f - 0.08f, DoorTop - 0.05f, 0.3f), k % 2 == 0 ? Steel : Steel * 0.9f, yawAcross);
                 Kit.AddBox(doors, Pt(u, front + 0.42f, 2.6f), new Vector3(2.0f, 2.0f, 0.04f), Red, yawAcross);      // a wreath-red panel on each
             }
-            b.MeshPiece("Airport Gates", doors.ToMesh(), bare, true);
+            var doorLook = new MeshBuilder();
+            Buildings.HangarDoors(doorLook, Pt, HU, front, HalfW, DoorTop, Steel);
+            Piece gates = b.MeshPiece("Airport Gates", doorLook.ToMesh(), bare, false);
+            gates.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Airport Gates Collider", doors.ToMesh());
         }
         Kit.LightString(b, "Airfield Hangar Lights", new List<Vector3> { Pt(HU - HalfW, front - 0.6f, Wall + 0.2f), Pt(HU, front - 0.6f, Ridge + 0.1f), Pt(HU + HalfW, front - 0.6f, Wall + 0.2f) }, 0.3f, 0.45f, false, false, 921);
         for (int k = -1; k <= 1; k++)      // night lamps over the doors and inside (Winter Walk's RoomLights; "Night": lit as far as it is night)
@@ -117,7 +126,10 @@ public sealed class AirfieldPuzzle : PuzzleDef
                 Vector2 dir = new Vector2(0.707f, -0.707f) * (0.6f + k * 0.7f);
                 Kit.AddBox(t, sock + new Vector3(dir.x, 5.4f - k * 0.08f, dir.y), new Vector3(0.7f - k * 0.1f, 0.7f - k * 0.1f, 0.72f), k % 2 == 0 ? new Color(0.95f, 0.45f, 0.1f) : Cream, 135f);
             }
-            b.MeshPiece("Airfield Windsock", t.ToMesh(), snowy, true);
+            var sockLook = new MeshBuilder();
+            Buildings.Windsock(sockLook, sock, new Vector3(0.707f, 0f, -0.707f), Steel, new Color(0.95f, 0.45f, 0.1f), Cream);
+            Piece windsock = b.MeshPiece("Airfield Windsock", sockLook.ToMesh(), snowy, false);
+            windsock.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Airfield Windsock Collider", t.ToMesh());
         }
 
         // ---- the planes ----
@@ -183,6 +195,20 @@ public sealed class AirfieldPuzzle : PuzzleDef
 
         b.MeshPiece("Airfield Marks", marks.ToMesh(), bare, false);
         b.MeshPiece("Airfield Lamps", glow.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); }), false);
+        Kit.CabinCloseUps(b);      // (sample houses, rendered and taken away again: only with BWM_CLOSEUPS set)
+        // the hangar from outside and in, lifted clear of the editor's map (only with BWM_CLOSEUPS set)
+        if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("BWM_CLOSEUPS")))
+        {
+            Vector3 was = b.Root.transform.position, lift = Vector3.up * 400f;
+            b.Root.transform.position = was + lift;
+            Vector3 Lift(Vector3 p) => b.Root.transform.TransformPoint(p);
+            Preview.Shot("Hangar-front", Lift(Pt(HU + 14f, HV - 38f, 9f)), Lift(Pt(HU, HV, 4f)), 55f);
+            Preview.Shot("Hangar-side", Lift(Pt(HU - 40f, HV - 22f, 14f)), Lift(Pt(HU, HV, 4f)), 55f);
+            Preview.Shot("Hangar-back", Lift(Pt(HU + 30f, HV + 34f, 12f)), Lift(Pt(HU, HV, 4f)), 55f);
+            Preview.Shot("Hangar-inside", Lift(Pt(HU + 9f, HV - 5.5f, 3.2f)), Lift(Pt(HU - 8f, HV + 7f, 2.5f)), 80f, Lift(Pt(HU, HV, 6f)));
+            Preview.Shot("Hangar-door", Lift(Pt(HU - 6f, HV - 13f, 3f)), Lift(Pt(HU - 6f, HV - 7f, 3f)), 60f);
+            b.Root.transform.position = was;
+        }
         Debug.Log("[BWM] Airfield: strip at " + Sdk.F(WinterIsleAirport.Runway.x) + ", " + Sdk.F(WinterIsleAirport.Runway.y) + " heading " + WinterIsleAirport.Heading + ", " + stands + " planes (three in the hangar, two on the apron)");
     }
 }

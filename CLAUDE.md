@@ -389,14 +389,33 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   fireplace with stockings, a tree with presents, a bed, a table and stools, an armchair, a rug, a shelf, garlands,
   coloured lights on the tie beams; in a big house a long table with benches) and returns a `CabinInside`;
   `Kit.FitCabin` gives it box colliders ("Cabin <name> n"), PuzzleSeats and lamps for `RoomLights`
-  ("Room Light Cabin <name> ...": one, the hearth's, and two more in a big house). Thirteen houses: nine in the hamlet,
-  the lodge and its hut, the airport's terminal, the mine's lamp house. Each is its own mesh ("Cabin Hamlet n"...): a
+  ("Room Light Cabin <name> ...": one, the hearth's, and two more in a big house). Twelve houses: nine in the hamlet,
+  the lodge and its hut, the mine's lamp house (the airport's terminal went with the old airport in release S). Each is its own mesh ("Cabin Hamlet n"...): a
   mesh drawn forward takes four lights, and as one mesh the hamlet shared four. Inside, colours are `Kit.Dry` (no
   snow). The island lowers the ground under each house to its lowest point (`Settle`: the snow stood above the floors),
   keeps trees out of the lodge and its hut (structures), and moves any hamlet cabin that stands on the mine's line to
   a place 22 m or more from it (3 of 9: "one of the mine entrances overlapping with a cabin"). Looked at inside and
   out with `Z:\Temp\claude\BigWalkMods\videos\cabin_probe2.py`-style sheets (four sides and two views inside from the
   lamp's place, which `find?name=Room Light Cabin` lists). Not tried: sitting on the cabins' seats with a real player.
+  **Drawn in detail since 2026-12-11** (`unity\Assets\Editor\Bwm\Kit.Cabin.cs`, the user's "significant visual upgrades
+  for ... buildings"): hewn logs (a superellipse section) with chinking and ringed ends crossing at the corners (the front
+  and back walls' top courses stop short of the low eaves), windows set into the logs with linings, casings, a drip cap, a
+  sill, cross bars and shutters where the wall has room, a board-and-batten gable with a small window, a tin roof with
+  standing seams or cedar shakes (by the seed), fascias, rake boards, a ridge cap, rafters, icicles, a stone chimney,
+  fieldstones round the footing, a plank door hung open (ajar in a narrow cabin), a hood over the doorway, a wreath, a
+  garland of lights along the front, a woodpile against the left wall (its box is the one new collider, added last); inside
+  plank floors, a stone fireplace with a fire on andirons, stockings, candles, a garland and a wreath, fire irons, a braided
+  rug, an upholstered armchair with a throw, a log bed with a patchwork quilt, a shelf of books and a snowman, a turned table
+  with stools, plate, mug, loaf and candle, a tiered tree with tinsel, baubles and bowed presents, a garland, a picture,
+  snowshoes, and an iron lantern where each lamp hangs. **Its solid parts, seats and lamps are exactly as before**: the
+  build of that day ran the old cabin beside each new one and compared them (all twelve the same), and every file the
+  island writes came out byte-identical. The lodge's windows are a `Kit.LodgeFront()` list given to `AddCabin` (they were
+  glow slabs laid over its wall). About 55-65 thousand vertices a cabin (the lodge 87k). `Kit.CabinCloseUps` renders sample
+  cabins, outside and in, from the Airfield's build (`$env:BWM_CLOSEUPS` and `$env:BWM_CABINS` = 1; 25 s, the island's
+  build is 3 minutes). Tested alone that day: every house by day, two at night, three seats with the game's input (an
+  armchair 11, a stool 10 and a lodge bench 9 of 15 tries, as before), a walk from the snow up the ramp and in through the
+  door (never stuck), and the frame rate with the houses on and off at the hamlet (114.3 against 114.1 fps) and the lodge
+  (151.0 against 153.7: within the noise).
 - **The Crystal Cavern** (`CrystalCavernPuzzle.cs`, `unity\Assets\PuzzleScripts\CrystalShots.cs`,
   `winterwalk\CrystalDriver.cs`; the user, 2026-11-28: "a secret, beautiful crystal cavern that hollows out the backside
   of the mountain and has a puzzle in the middle that involves players shooting out certain crystals in a certain
@@ -1021,6 +1040,23 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   dressing check's cache held). Tested alone that day: each in the game by day, a hangar plane taxied out, off the strip and
   climbing at 34 m/s, a train ridden standing in a coach for 456 m (never off its floor), a mantrip's stop button held and
   released the mantrips.
+- **The buildings' models** (2026-12-11, the same request): the cabins (above, "Every house can be walked into") and
+  `unity\Assets\Editor\Puzzles\Buildings.cs`: the hangar (ribbed walls on a concrete plinth, high windows, hazard-banded door
+  posts, the doors' track, an emblem board under a great wreath, a seamed roof with fascias, a ridge cap, gutters, downpipes
+  and icicles; inside three steel portal frames, purlins, high-bay lamps at the night lamps' markers, and along the back wall
+  behind the planes' tails a workbench, a tool chest, drums, crates, a spare propeller and a small tree), its doors (ribbed
+  panels, a row of windows, wreaths; still "Airport Gates"), the windsock, and the four gourd towers: the airport's (steel
+  tube legs X-braced in three storeys, a ladder, a balcony with a railing strung with bulbs, a mullioned cab, a hipped roof,
+  a caged beacon, a wreath), the mine's headframe (strapped timber legs, X-braces, a plank deck and railing, the sheave wheel
+  on its bearings under a gabled cap, a rope down to a cage, a lantern), the water tower (a tank of staves and hoops, a curved
+  ribbed roof with bulbs round its eave, a spout with its counterweight, ladders, tie rods) and the summit's pavilion
+  (candy-striped columns with gilded bases and capitals, a curved red roof with gold ribs, a scalloped valance with bulbs);
+  The Tree's presents and the jetpacks' opened presents have bows. **The old blocky model of each stays as its collider**
+  ("Airfield Hangar Collider", "Airport Gates Collider", "Airfield Windsock Collider", "Airport/Mine/Train Tower Collider",
+  "Summit Pavilion Collider", "Jetpack Presents Collider"), grown as the old was; the towers' new bulbs and lamps are their
+  own glow pieces ("... Lights", "Mine Tower Lamp"). `Preview.Shot` takes one picture from a given place (with BWM_CLOSEUPS);
+  the Airfield's build shoots the hangar lifted 400 m clear of the editor's map. Looked at in the game by day; not
+  measured for frame rate (they are few and far apart).
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if
@@ -2047,6 +2083,11 @@ These replace what the older notes above say of the same things.
   second player (their disguise on another PC, voices), the lamps seen lit, sitting through a full 60 s.
 
 ## Known open problems
+
+- **The lodge is half buried by the ski run's bank** (seen 2026-12-11 while photographing the redrawn houses): its uphill
+  side stands in the run-out's bank up to the eaves, and the run's surface passes through its back room as a pale slanted
+  sheet. Not caused by the redraw (the island's files were byte-identical); the lodge's place is
+  `runMid + runSide * (min(runHalf, 24) + 17) + runDir * 14` in `WinterIslePuzzle.cs`.
 
 - **Snow in two station mouths** (seams L6, 2026-11-29): at -1454, -841 and -850, -925 the ground stands 0.2 to 0.4 m
   over the floor 1.5 m inside the mouth, with single ground points 1.9 m off their neighbours beside them (L4). It is
