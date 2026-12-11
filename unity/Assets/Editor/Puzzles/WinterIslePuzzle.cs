@@ -4454,26 +4454,37 @@ public sealed class WinterIslePuzzle : PuzzleDef
             Vector2 sideDir = new Vector2(outDir.y, -outDir.x);
             for (int which = 0; which < 2; which++)
             {
-                // on the highest of its corners, each leg down to the ground under it, at the flattest spot up to 6 m out
-                // from its place and 4 m to its outer side (one stood half in the slope by the ski lift's top station, on
+                // on the highest of its corners, each leg down to the ground under it, at the flattest spot up to 12 m out
+                // from its place and 8 m to its outer side (one stood half in the slope by the ski lift's top station, on
                 // a crag falling 4 m across the table: the clipping check of 2026-12-11)
                 Vector2 nominal = centre + sideDir * (which == 0 ? -5f : 5f), outer = sideDir * (which == 0 ? -1f : 1f);
+                // (and never within 10 m of a lift's or the gondola's station: the summit's skis stood inside the gondola's top
+                // station, 4.8 m from its middle. By a piste, 'out' is towards the run, so those only move along its edge.)
                 Vector2 at = nominal;
                 float ground = 0f, lowest = 0f, bestScore = float.MaxValue;
-                for (float da = 0f; da <= 6.01f; da += 2f)
-                    for (float ds = 0f; ds <= 4.01f; ds += 2f)
-                    {
-                        Vector2 c = nominal + outDir * da + outer * ds;
-                        float hi = HeightAt(c), lo = hi;
-                        foreach (int sa in new[] { -1, 1 })
-                            foreach (int sb in new[] { -1, 1 })
-                            {
-                                float h = HeightAt(c + sideDir * (sa * 1.3f) + outDir * (sb * 0.9f));
-                                hi = Mathf.Max(hi, h); lo = Mathf.Min(lo, h);
-                            }
-                        float score = hi - lo + 0.04f * (da + ds);
-                        if (score < bestScore) { bestScore = score; at = c; ground = hi; lowest = lo; }
-                    }
+                float maxDa = index >= 3 ? 0f : 12f, maxDs = 8f;
+                bool NearStation(Vector2 q)
+                {
+                    foreach (Vector2 st in new[] { GondolaTop, GondolaBottom, SkiLiftTop, SkiLiftBottom }) if ((q - st).magnitude < 10f) return true;
+                    return false;
+                }
+                for (int pass = 0; pass < 2 && bestScore == float.MaxValue; pass++)
+                    for (float da = 0f; da <= maxDa + 0.01f; da += 2f)
+                        for (float ds = 0f; ds <= maxDs + 0.01f; ds += 2f)
+                        {
+                            Vector2 c = nominal + outDir * da + outer * ds;
+                            if (pass == 0 && NearStation(c)) continue;      // (a second pass takes any, should none be clear)
+                            float hi = HeightAt(c), lo = hi;
+                            foreach (int sa in new[] { -1, 1 })
+                                foreach (int sb in new[] { -1, 1 })
+                                {
+                                    float h = HeightAt(c + sideDir * (sa * 1.3f) + outDir * (sb * 0.9f));
+                                    hi = Mathf.Max(hi, h); lo = Mathf.Min(lo, h);
+                                }
+                            float score = hi - lo + 0.04f * (da + ds);
+                            if (score < bestScore) { bestScore = score; at = c; ground = hi; lowest = lo; }
+                        }
+                if (NearStation(at)) Debug.Log("[BWM] Winter Isle: ski table " + index + "/" + which + " found no place clear of the stations");
                 float legDrop = ground - lowest;
                 if (legDrop > 0.6f) Debug.Log("[BWM] Winter Isle: ski table " + index + "/" + which + " at " + Sdk.F(at.x) + ", " + Sdk.F(at.y) + " stands on ground falling " + Sdk.F(legDrop) + " m under it");
                 var foot = new Vector3(at.x - root.x, ground - root.y, at.y - root.z);

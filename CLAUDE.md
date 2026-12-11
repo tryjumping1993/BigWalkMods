@@ -1532,8 +1532,10 @@ to the Start Board are levelled 20 m apart in height and the corridor's blends p
 the flattest ground within 6 m of the clearing's middle (the build logs where) and the clearing's lights stand on the
 ground; Slalom's and Downhill's gate banners are raised to clear the ground across their width (`BannerLift`, `Lift`:
 up to 0.9 m buried at their uphill ends on the runs' side slopes), each post from its own ground; the ski tables stand
-on the flattest spot within 6 m out and 4 m aside of their place, each leg to its own ground (the lift top's stood on a
-crag falling 4 m across it). **Tried and taken back:** "a point inside a flat keeps that flat's level whatever flats come
+on the flattest spot within 12 m out and 8 m aside of their place (by a piste only along its edge), never within 10 m of
+a lift's or the gondola's station, each leg to its own ground (the lift top's stood on a crag falling 4 m across it, the
+summit's inside the gondola's top station). Left: one of Big Air's masts stands at a corner of the table beside its hut,
+and Downhill's boards table stands over a 2.5 m fall on long legs (nothing flatter within 8 m along the run's edge). **Tried and taken back:** "a point inside a flat keeps that flat's level whatever flats come
 after" made Slalom a 316 m knob ringed by pits and moved the mine's route and its tower (any change to how flats
 overlap moves ground across the island): a change to the flats needs its `.land` diffed against the old one before
 anything is built on it.
