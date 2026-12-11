@@ -116,6 +116,7 @@ namespace WinterWalk
             {
                 Dino d = dinos[i];
                 if (!d.root.gameObject.activeInHierarchy || (d.root.position - from).sqrMagnitude > (BoltRange + 10f) * (BoltRange + 10f)) continue;
+                if (d.mode == 5 && d.target == NetId(shooter)) continue;      // (a rider fires past their own dinosaur's neck)
                 foreach (var (part, bounds) in d.boltTargets)
                 {
                     var ray = new Ray(part.InverseTransformPoint(from), part.InverseTransformDirection(aim));

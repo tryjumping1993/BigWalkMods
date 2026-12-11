@@ -903,6 +903,45 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   of reach. Calm walks come from the network clock and the walk's seed (nothing sent); chases are the host's orders. Tests: `DinoDriver.TestNoise`
   (noise a second), `Peaceful`, `State`, `Last`, `LastReport`, `ChaseSpeed`. Sitting is not
   counted as out of reach: the game reports a teleported test player as sitting.
+- **Riding the dinosaurs** (`winterwalk\DinoDriver.Ride.cs`, 2026-12-10; the user: "make the wild dinosaurs rideable by
+  players who sneak up to them and use the action button"). **Sneaking:** each PC judges its own player against every calm
+  dinosaur (wandering, walking home, or left after a ride) from what every PC knows: its place and heading, and this
+  player's crouch (`croucher.localTrueCrouchness`; **the game's crouch is a toggle**: a second `press?action=crouch`
+  stands the test player up), speed (from where they are: the body's velocity reads 0 while the game walks it) and noise.
+  It notices a player it can see (within `SeeCone` 65 degrees of its heading, `SeeRange` 18 m upright, `SeeCrouched` 5 m
+  crouched, half while it grazes; one ray from its head, anything solid hides), footsteps (upright and moving within
+  `StepRange` 9 m, running `RunRange` 16), a jump within 20 m and the measured noise; at an alert of 1 it snorts and shies
+  away from that player for `ShySeconds` 4 (mode 6, the host's order "startle") and they cannot mount it for `WarySeconds`
+  8. At half alert it lifts its head and looks their way (on their PC only). **Mounting:** use (Rewired, `UseHeld` of the
+  missiles) looking at it within `MountReach` 3.4 m (the camera's ray against its parts' boxes; the body's box reaches 2.5 m
+  below its feet, since from lower ground behind it a crouched camera is below them) sits the player in its "Saddle" (one
+  of the game's seats in the carousel pony's pose, a click box of 2 cm inside the body, switched off) by the game's own
+  `CmdEnterPose` (`PlaneDriver.EnterPose`); not while holding a light gun or hookshot, not while falling (the game does
+  not seat a falling player), and **not before The Tree's tower is complete** (`Unlocks.Dinos`; Claude's choice of tower).
+  The seat is on the long-neck's shoulders behind the neck, ahead of the plated one's plates (it has five, not seven), in
+  the horned one's middle (`DinosaursPuzzle.RideSeat`, `RideUp` = `Kit.SeatUp`: looked at from outside on all three).
+  **Riding** (mode 5): the rider's PC walks it, the move stick forward to `Top` (long-neck 5.5 m/s, plated 5, horned
+  7.5), back stops it, **A/D (the stick's sideways axis) turns it** at `RideTurn` 75 degrees a second; the rider looks round
+  freely (steering by the view, as the planes do, made it circle: a seated view turns with the seat). Rays ahead of its
+  body (dinosaurs have no colliders) stop it at trunks, rocks and walls; it steps round them, or along a shore, if one side
+  is clear, and stops at water (ground under 1.2 m) and slopes over 40 degrees up or 50 down. The rider's PC reports
+  "rpose" ten times a second through DinoControl's reports; the host publishes it in the orders (each entry now carries a
+  heading, field 9; `OrdersCheck` "the dinosaurs"); the host also takes whoever sits in a saddle as its rider. The rider is
+  out of reach of the other dinosaurs. **Off:** jump; the player is set down beside it (the clear side) with no fall
+  daze, and nothing is noticed for 4 s (the dismount jump startled it). A stunned (light gun) or knocked-out (monster)
+  dinosaur throws its rider; a rider's own light gun passes its dinosaur. After a ride it walks home if its calm path is
+  within 80 m and the way is dry; otherwise it stays where it was left, grazing and still rideable (mode 7), until nobody
+  is within `LeftNobody` 70 m of it or its home, then it is home again. Sounds: "Dino Sounds" in the pack (the fight
+  club's snort and bellow), a snort when one shies, a bellow when one is mounted (measured: ambience -38 dB, bellow -25 at
+  its peak, snort -21 at 0.3 so `SnortLevel` 0.2). The sleeper leaves the saddles alone (`PuzzleSleep.OnAPlane`). Tests:
+  `DinoDriver.TestRide` k, `TestIdle` k (host: stands where it is; it goes home at once if nobody is within 70 m),
+  `TestStun` k, `TestRideStick`, `TestRideYaw`, `RideOff`; `RideState`, `RideLast`, `SneakState`, `Alert`;
+  `get?path=DinoControl.Orders`. Tested alone on 2026-12-10: crept up crouched behind a grazing long-neck with the game's
+  crouch, move and use and got on (alert 0 all the way); upright it was seen at 12.5 m and heard at 6 m; refused while
+  The Tree's tower was not complete, mounted with only its bit; ridden with the real stick (5.3 m/s, A/D turning, a look
+  aside no longer turning it), 120 m through the lowland woods in 24 s stepping round a trunk, stopped by firs; off with
+  jump beside it, not dazed; thrown by a stun; left 130 m from home it stayed, and went home once the test player was
+  gone. Not tested: a second player (a friend riding, as the host and other PCs see it), the snort and bellow heard.
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if
@@ -1824,7 +1863,7 @@ These replace what the older notes above say of the same things.
   players until they unlock the appropriate towers"; they chose that the gates follow the towers). Airport tower complete:
   planes (the hangar, and every plane's seats can be clicked; PlaneDriver flies nothing before). The Tree complete: the
   gondola and the ski lift, skis and boards, the pads to Cast Iron Pizza (`Teleporter`; the training hall's pad to the
-  bridge stays open). Mine tower complete: the mantrips run (until then they stand where they were built; from 2026-11-24
+  bridge stays open), riding the dinosaurs (since 2026-12-10, `Unlocks.Dinos`). Mine tower complete: the mantrips run (until then they stand where they were built; from 2026-11-24
   they ran whatever the towers held). Train tower complete: trains. The summit's shown plinths half full: the hookshot.
   Every shown plinth of every tower full: jetpacks. A tower is complete when every plinth of it shown in this walk holds a
   gourd (`Towers.Filled`; the summit shows what is left after the other four's twenty: 11 on the test save since the Fight Club became a puzzle on 2026-12-10, 10 before). Every PC

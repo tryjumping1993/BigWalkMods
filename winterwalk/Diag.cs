@@ -696,6 +696,7 @@ namespace WinterWalk
             PlayerGround ground = pc.ground;
             bool grounded = ground != null && ground.isGrounded, swimming = ground != null && ground.isSwimming;
             bool sitting = pc.sitter != null && pc.sitter.isSittingLocal, asleep = pc.sleeper != null && pc.sleeper.localIsSleeping;
+            try { if (pc.poser != null && pc.poser.currentPose != null) sitting = true; } catch (Exception) { }      // (in one of the game's seats, a dinosaur's saddle too: the sitter does not say so)
             bool flying = PlaneDriver.Flying || JetpackDriver.Worn;
 
             // in the air but not falling: held up by something (what "floating above the ground" looks like)

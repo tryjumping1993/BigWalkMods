@@ -15,6 +15,7 @@
 // They are out at every hour (NightFrom 0 to NightTo 24; the user, 2026-11-28: "make them appear at all times of
 // day"). With hours set to a window they keep out of sight outside it, each one appearing or vanishing only while no
 // player is close enough to see it happen, and a chase still running when the window closes ends.
+// They can be ridden by a player who creeps up on them unnoticed and presses use (DinoDriver.Ride.cs).
 // For testing: ForceNight (1 night, 0 day, -1 the clock), TestNoise (noise a second added to this player's), Threshold, Peaceful (no chases), State, Last.
 using System;
 using System.Collections.Generic;
@@ -55,8 +56,15 @@ namespace WinterWalk
             public Transform[] legs = new Transform[4];
             public Vector2 home; public float radius; public int kind;
             public float stride, legSwing;
-            public int mode;                   // 0 calm, 1 chasing, 2 going home, 3 stunned (a crossbow), 4 knocked out (the monster)
+            public int mode;                   // 0 calm, 1 chasing, 2 going home, 3 stunned (a crossbow), 4 knocked out (the monster),
+                                               // 5 ridden, 6 shying from a player who crept up and was noticed, 7 standing where a rider left it (DinoDriver.Ride.cs)
             public float roll;
+            public Transform saddle; public PlayerPose pose;      // its seat (riding)
+            public float h0;                   // the published heading (ridden or left: it may stand still facing anywhere)
+            public double reportedAt, shySince, leftCheck, wary, clearUntil;
+            public bool grazing, clear;
+            public float alert;                // how much it has noticed of this PC's player (sneaking)
+            public int shownMode = -1;
             public uint target;
             public double t0, chaseSince, farSince, safeSince;
             public Vector2 p0, v0;             // the host's last word: where at t0, and how fast
@@ -111,10 +119,11 @@ namespace WinterWalk
             ResetCrossbows();
             seenVersion = -1;
             lastPublished = "";
+            riding = -1; soundStore = null;
             for (int i = 0; i < packRoot.transform.childCount; i++)
             {
                 Transform t = packRoot.transform.GetChild(i);
-                if (!t.name.StartsWith("Dino ") || t.name == "Dino Control") continue;
+                if (!t.name.StartsWith("Dino ") || t.Find("Body") == null) continue;      // (not "Dino Control" or "Dino Sounds")
                 var d = new Dino { root = t, head = t.Find("Head"), tail = t.Find("Tail") };
                 d.eyes = d.head != null ? d.head.Find("Angry Eyes") : null;
                 string[] names = { "Leg FL", "Leg FR", "Leg BL", "Leg BR" };
@@ -232,6 +241,7 @@ namespace WinterWalk
             try
             {
                 if (PlaneDriver.Flying) { SafeWhy = "flying"; return true; }
+                if (riding >= 0) { SafeWhy = "riding a dinosaur"; return true; }
                 // (sitting is not counted: the game reports a player sitting in states that are not a seat, which would make
                 // them untouchable; seated riders on the trains and lifts outrun the dinosaurs anyway)
                 if (pc.playerNetworking != null && pc.playerNetworking.isGhost) { SafeWhy = "ghost"; return true; }
@@ -276,7 +286,7 @@ namespace WinterWalk
                 }
                 if (pc.sprinter != null && pc.sprinter.isSprinting && pc.rb != null && pc.rb.linearVelocity.magnitude > 3f) n += 0.35f;
                 bool jumping = pc.jumper != null && pc.jumper.justJumped;
-                if (jumping && !wasJumping) n += 2.0f;      // a jump is a thump: counted once (the measurement is a second's worth)
+                if (jumping && !wasJumping) { n += 2.0f; thumpAt = Time.unscaledTime; }      // a jump is a thump: counted once (the measurement is a second's worth)
                 wasJumping = jumping;
                 if (held.Contains("cowbell") || held.Contains("bell")) n += 0.25f;
                 if (!actionsLooked) LookActions();
@@ -337,6 +347,11 @@ namespace WinterWalk
             }
             if (teleportAt >= 0f && Time.unscaledTime >= teleportAt)
             {
+                // a seated player (on a dinosaur's back) is got up first: the seat would hold them where they are
+                bool seated = false;
+                try { seated = pc.poser != null && pc.poser.currentPose != null; } catch (Exception) { }
+                if (riding >= 0) GotOff(pc, NetId(pc), "caught", false);
+                if (seated) { try { pc.actions.ActionExitPose(); } catch (Exception) { } teleportAt = Time.unscaledTime + 0.25f; return; }
                 teleportAt = -1f;
                 if (wakeAt == Vector3.zero) return;
                 try
@@ -396,6 +411,7 @@ namespace WinterWalk
                 }
                 else if (w[0] == "missile") { try { MissileFired(w, now); } catch (Exception) { } }
                 else if (w[0] == "hook" || w[0] == "hookend") { try { HookReported(w, now); } catch (Exception) { } }
+                else if (w[0] == "ride" || w[0] == "rpose" || w[0] == "unride" || w[0] == "startle") { try { if (RideReport(w, now)) LastReport = raw; } catch (Exception) { } }
                 else if (w.Length >= 3 && w[0] == "caught")
                 {
                     if (uint.TryParse(w[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint who)) { Spared[who] = now + SpareSeconds; if (kAggro == who) kAggroUntil = 0; if (mAggro == who) mAggroUntil = 0; }
@@ -420,6 +436,8 @@ namespace WinterWalk
             for (int i = 0; i < dinos.Count; i++)
             {
                 Dino d = dinos[i];
+                if (SeatedWithoutWord(d, now)) { changed = true; continue; }      // (riding: DinoDriver.Ride.cs)
+                if (d.mode >= 5) { if (DecideRide(d, i, now, dt)) changed = true; continue; }
                 if (d.mode == 3 || d.mode == 4)
                 {
                     if (now - d.t0 >= (d.mode == 4 ? KnockSeconds : StunSeconds)) { GoHome(d, now); changed = true; }
@@ -460,7 +478,33 @@ namespace WinterWalk
                 d.pos += vb * dt;
                 if ((vb - d.v0).magnitude > 0.5f || now - d.t0 > 1.0) { d.t0 = now; d.p0 = d.pos; d.v0 = vb; changed = true; }
             }
+            if (ordersDirty) { ordersDirty = false; changed = true; }
             return changed;
+        }
+
+        // one dinosaur in the orders: "i,mode,target,t0,x,z,vx,vz,heading" (the heading since riding, 2026-12-10: a ridden
+        // or left dinosaur may stand still facing anywhere; older readers take the first eight)
+        static string Entry(int i, int mode, uint target, double t0, Vector2 p0, Vector2 v0, float heading)
+        {
+            var sb = new StringBuilder();
+            sb.Append(i).Append(',').Append(mode).Append(',').Append(target).Append(',').Append(F(t0)).Append(',')
+              .Append(F(p0.x)).Append(',').Append(F(p0.y)).Append(',').Append(F(v0.x)).Append(',').Append(F(v0.y)).Append(',').Append(F(Mathf.Repeat(heading, 360f)));
+            return sb.ToString();
+        }
+
+        static bool ReadEntry(string part, out int i, out int mode, out uint target, out double t0, out Vector2 p0, out Vector2 v0, out float heading)
+        {
+            i = mode = 0; target = 0; t0 = 0; p0 = v0 = Vector2.zero; heading = float.NaN;
+            string[] f = part.Split(',');
+            if (f.Length < 8) return false;
+            var inv = CultureInfo.InvariantCulture;
+            if (!int.TryParse(f[0], NumberStyles.Integer, inv, out i) || !int.TryParse(f[1], NumberStyles.Integer, inv, out mode) || !uint.TryParse(f[2], NumberStyles.Integer, inv, out target)
+                || !double.TryParse(f[3], NumberStyles.Float, inv, out t0)) return false;
+            float[] v = new float[4];
+            for (int k = 0; k < 4; k++) if (!float.TryParse(f[4 + k], NumberStyles.Float, inv, out v[k]) || !float.IsFinite(v[k])) return false;
+            p0 = new Vector2(v[0], v[1]); v0 = new Vector2(v[2], v[3]);
+            if (f.Length > 8 && float.TryParse(f[8], NumberStyles.Float, inv, out float h) && float.IsFinite(h)) heading = h;
+            return true;
         }
 
         string Encode()
@@ -470,10 +514,23 @@ namespace WinterWalk
             {
                 Dino d = dinos[i];
                 if (d.mode == 0) continue;
-                sb.Append(';').Append(i).Append(',').Append(d.mode).Append(',').Append(d.target).Append(',').Append(F(d.t0)).Append(',')
-                  .Append(F(d.p0.x)).Append(',').Append(F(d.p0.y)).Append(',').Append(F(d.v0.x)).Append(',').Append(F(d.v0.y));
+                sb.Append(';').Append(Entry(i, d.mode, d.target, d.t0, d.p0, d.v0, d.mode == 5 || d.mode == 7 || d.mode == 6 ? d.h0 : d.heading));
             }
             return sb.ToString();
+        }
+
+        // the joiners' reader, read back and written again on the host before the text goes (OrdersCheck)
+        static bool Readable(string text)
+        {
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("1")) return false;
+            string[] parts = text.Split(';');
+            var sb = new StringBuilder(parts[0]);
+            for (int k = 1; k < parts.Length; k++)
+            {
+                if (!ReadEntry(parts[k], out int i, out int mode, out uint target, out double t0, out Vector2 p0, out Vector2 v0, out float h) || float.IsNaN(h)) return false;
+                sb.Append(';').Append(Entry(i, mode, target, t0, p0, v0, h));
+            }
+            return sb.ToString() == text;
         }
 
         void Decode(string text, double now)
@@ -484,15 +541,11 @@ namespace WinterWalk
                 string[] parts = text.Split(';');
                 for (int k = 1; k < parts.Length; k++)
                 {
-                    string[] f = parts[k].Split(',');
-                    if (f.Length < 8) continue;
-                    int i = int.Parse(f[0], CultureInfo.InvariantCulture);
+                    if (!ReadEntry(parts[k], out int i, out int mode, out uint target, out double t0, out Vector2 p0, out Vector2 v0, out float h)) continue;
                     if (i < 0 || i >= dinos.Count) continue;
                     Dino d = dinos[i];
-                    d.mode = int.Parse(f[1], CultureInfo.InvariantCulture);
-                    d.target = uint.Parse(f[2], CultureInfo.InvariantCulture);
-                    d.t0 = double.Parse(f[3], CultureInfo.InvariantCulture);
-                    d.p0 = new Vector2(P(f[4]), P(f[5])); d.v0 = new Vector2(P(f[6]), P(f[7]));
+                    d.mode = mode; d.target = target; d.t0 = t0; d.p0 = p0; d.v0 = v0;
+                    d.h0 = float.IsNaN(h) ? d.heading : h;
                     listed[i] = true;
                 }
             }
@@ -503,12 +556,16 @@ namespace WinterWalk
         void Show(Dino d, int index, double now, float dt)
         {
             Vector2 target; bool moving; Vector2 dir;
-            if (d.mode == 0) { target = Wander(d, index, now, out moving, out dir); }
+            bool mine = riding == index;      // this PC's player rides it: it goes where the ride says, at once
+            float face = float.NaN;
+            if (mine) { target = rPos; moving = Math.Abs(rSpeed) > 0.05f; face = rHeading; dir = Vector2.up; }
+            else if (d.mode == 0) { target = Wander(d, index, now, out moving, out dir); }
             else
             {
-                target = IsHost ? d.pos : d.p0 + d.v0 * Mathf.Min((float)(now - d.t0), 0.6f);
+                target = IsHost ? (d.mode == 5 ? d.pos + d.v0 * Mathf.Min((float)(now - d.t0), 0.3f) : d.pos) : d.p0 + d.v0 * Mathf.Min((float)(now - d.t0), 0.6f);
                 moving = d.v0.sqrMagnitude > 0.01f;
                 dir = moving ? d.v0.normalized : new Vector2(Mathf.Sin(d.heading * Mathf.Deg2Rad), Mathf.Cos(d.heading * Mathf.Deg2Rad));
+                if (d.mode == 5 || d.mode == 7) face = d.h0;      // (ridden or left: the published heading, which may be backwards to its motion)
                 if (d.mode == 1 && !moving)      // standing over its catch: face the player
                 {
                     PlayerCharacter pc = PlayerById(d.target);
@@ -517,15 +574,16 @@ namespace WinterWalk
             }
             if (!IsHost || d.mode == 0) d.pos = target;
             Vector2 before = d.shown;
-            d.shown = (d.shown - target).sqrMagnitude > 25f ? target : Vector2.Lerp(d.shown, target, Mathf.Clamp01(dt * 10f));
+            d.shown = mine || (d.shown - target).sqrMagnitude > 25f ? target : Vector2.Lerp(d.shown, target, Mathf.Clamp01(dt * 10f));
             float travelled = (d.shown - before).magnitude;
+            d.grazing = (d.mode == 0 && !moving) || d.mode == 7;
             if (Time.unscaledTime >= d.nextGround)
             {
-                d.nextGround = Time.unscaledTime + (d.mode == 0 ? 0.25f : 0.08f);
+                d.nextGround = Time.unscaledTime + (mine ? 0.05f : d.mode == 0 || d.mode == 7 ? 0.25f : 0.08f);
                 if (GroundAt(d.shown, d.ground, out float gy)) d.ground = gy;
             }
-            float want = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg;
-            d.heading = Mathf.MoveTowardsAngle(d.heading, want, (d.mode == 1 ? 240f : 70f) * dt);
+            float want = float.IsNaN(face) ? Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg : face;
+            d.heading = mine ? rHeading : Mathf.MoveTowardsAngle(d.heading, want, (d.mode == 1 || d.mode == 5 || d.mode == 6 ? 240f : 70f) * dt);
             // (knocked out by the monster, it lies on its side)
             d.roll = Mathf.MoveTowards(d.roll, d.mode == 4 ? 84f : 0f, 160f * dt);
             d.root.position = new Vector3(d.shown.x, Mathf.Lerp(d.root.position.y, d.ground + d.roll / 84f * 0.8f, Mathf.Clamp01(dt * 8f)), d.shown.y);
@@ -542,13 +600,25 @@ namespace WinterWalk
             float t = (float)now;
             if (d.head != null)
             {
-                float graze = d.mode == 0 && !moving ? 18f + 6f * Mathf.Sin(t * 0.7f + index) : 0f;
-                float raise = d.mode == 1 ? -14f : d.mode >= 3 ? 28f : 0f;
-                d.head.localRotation = Quaternion.Slerp(d.head.localRotation, Quaternion.Euler(graze + raise + Mathf.Sin(d.phase * 2f) * 3f, Mathf.Sin(t * 0.4f + index) * 12f, 0f), Mathf.Clamp01(dt * 3f));
+                float graze = d.grazing ? 18f + 6f * Mathf.Sin(t * 0.7f + index) : 0f;
+                float raise = d.mode == 1 || d.mode == 6 ? -14f : d.mode == 3 || d.mode == 4 ? 28f : d.mode == 5 ? -6f : 0f;
+                float yaw = Mathf.Sin(t * 0.4f + index) * 12f;
+                // it has half noticed this PC's player creeping up: it lifts its head and looks their way (only here)
+                if (d.alert > 0.4f && CalmMode(d.mode) && meShown != null)
+                {
+                    Vector3 mp = meShown.transform.position;
+                    float rel = Mathf.DeltaAngle(d.heading, Mathf.Atan2(mp.x - d.shown.x, mp.z - d.shown.y) * Mathf.Rad2Deg);
+                    float k = Mathf.Clamp01((d.alert - 0.4f) / 0.3f);
+                    graze *= 1f - k; raise -= 10f * k; yaw = Mathf.Lerp(yaw, Mathf.Clamp(rel, -60f, 60f), k);
+                }
+                d.head.localRotation = Quaternion.Slerp(d.head.localRotation, Quaternion.Euler(graze + raise + Mathf.Sin(d.phase * 2f) * 3f, yaw, 0f), Mathf.Clamp01(dt * 3f));
             }
-            if (d.tail != null) d.tail.localRotation = Quaternion.Euler(0f, Mathf.Sin(t * (d.mode == 1 ? 6f : 1.3f) + index) * (d.mode == 1 ? 18f : 10f), 0f);
+            bool lively = d.mode == 1 || d.mode == 6 || (d.mode == 5 && travelled > dt * 3f);
+            if (d.tail != null) d.tail.localRotation = Quaternion.Euler(0f, Mathf.Sin(t * (lively ? 6f : 1.3f) + index) * (lively ? 18f : 10f), 0f);
             if (d.eyes != null && d.eyes.gameObject.activeSelf != (d.mode == 1)) d.eyes.gameObject.SetActive(d.mode == 1);
+            Voice(d);
         }
+        PlayerCharacter meShown;
 
         static bool IsNight()
         {
@@ -617,6 +687,8 @@ namespace WinterWalk
                 MonsterUpdate(me, host, now, dt);
                 MothUpdate(me, host, now, dt);
                 Missiles(me, host, now, dt);
+                meShown = me;
+                Riding(me, host, now, dt);
                 if (me != null)
                 {
                     Vector3 mp = me.transform.position;
@@ -657,6 +729,7 @@ namespace WinterWalk
                             if (text != lastPublished || !string.Equals(ctlOrders != null ? (string)ctlOrders.GetValue(null) : text, text))
                             {
                                 lastPublished = text;
+                                OrdersCheck.Sent("the dinosaurs", text, Readable(text));
                                 try { if (ctlPublish != null) ctlPublish.Invoke(null, new object[] { text }); } catch (Exception) { }
                             }
                         }
@@ -667,7 +740,7 @@ namespace WinterWalk
                     int version = ctlVersion != null ? (int)ctlVersion.GetValue(null) : 0;
                     if (version != seenVersion) { seenVersion = version; Decode(ctlOrders != null ? (string)ctlOrders.GetValue(null) : "", now); }
                 }
-                int chasing = 0;
+                int chasing = 0, ridden = 0;
                 int outNow = 0;
                 for (int i = 0; i < dinos.Count; i++)
                 {
@@ -677,10 +750,11 @@ namespace WinterWalk
                     SetOut(dinos[i], wanted);
                     if (dinos[i].root.gameObject.activeSelf) outNow++;
                     if (dinos[i].mode == 1) chasing++;
+                    if (dinos[i].mode == 5) ridden++;
                 }
                 if (Time.unscaledTime < nextState) return;
                 nextState = Time.unscaledTime + 0.5f;
-                State = dinos.Count + " dinosaurs, " + outNow + " out (" + (NightTo - NightFrom >= 24f ? "at every hour" : Night ? "night" : "day") + "), " + chasing + " chasing" + (Peaceful ? " (peaceful)" : "") + (Present ? "" : " (no DinoControl: this PC runs them alone)");
+                State = dinos.Count + " dinosaurs, " + outNow + " out (" + (NightTo - NightFrom >= 24f ? "at every hour" : Night ? "night" : "day") + "), " + chasing + " chasing" + (ridden > 0 ? ", " + ridden + " ridden" + (riding >= 0 ? " (this player on " + riding + ")" : "") : "") + (Peaceful ? " (peaceful)" : "") + (Present ? "" : " (no DinoControl: this PC runs them alone)");
             }
             catch (Exception e)
             {

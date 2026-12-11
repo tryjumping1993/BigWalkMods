@@ -34,6 +34,7 @@ namespace WinterWalk
         public static bool Lifts => (M & TreeBit) != 0;
         public static bool Skis => (M & TreeBit) != 0;
         public static bool Teleports => (M & TreeBit) != 0;
+        public static bool Dinos => (M & TreeBit) != 0;      // riding the dinosaurs (DinoDriver.Ride.cs)
         public static bool Mantrips => (M & MineBit) != 0;
         public static bool Trains => (M & TrainBit) != 0;
         public static bool Hookshot => (M & HookBit) != 0;

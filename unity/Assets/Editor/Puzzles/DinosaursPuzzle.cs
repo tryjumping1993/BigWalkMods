@@ -4,7 +4,8 @@
 // player they catch drops everything they carry where they stand and wakes at the last tower they visited.
 // Each dinosaur is "Dino <n> <Species>" with child parts that the driver animates: "Body", "Head" (neck and head,
 // pivoting at the shoulders), "Tail" (pivoting at the hips), "Leg FL/FR/BL/BR" (pivoting at the hip), and "Angry Eyes"
-// (glowing red, hidden until it chases). "Dino Control" carries the DinoControl script (host orders, players' reports).
+// (glowing red, hidden until it chases), "Saddle" (a seat for a rider: see Saddle below). "Dino Control" carries the
+// DinoControl script (host orders, players' reports); "Dino Sounds" (switched off) the snort and bellow.
 // The homes are on open lowland away from puzzle sites; each dinosaur wanders within its home's radius.
 using System.Collections.Generic;
 using Bwm;
@@ -53,7 +54,7 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
             dino.transform.position = new Vector3(at.x, y, at.y);
             Color skin = skins[(i + kind) % skins.Length], belly = Color.Lerp(skin, B(230, 220, 190), 0.55f), dark = skin * 0.6f;
             dark.a = 1f;
-            DinoParts parts = kind == 0 ? Longneck(skin, belly, dark) : kind == 1 ? Plated(skin, belly, dark) : Horned(skin, belly, dark);
+            DinoParts parts = kind == 0 ? Longneck(skin, belly, dark) : kind == 1 ? Plated(skin, belly, dark, true) : Horned(skin, belly, dark);
             Part(b, dino, "Body", parts.body, Vector3.zero, bare);
             Part(b, dino, "Head", parts.head, parts.headPivot, bare);
             Part(b, dino, "Tail", parts.tail, parts.tailPivot, bare);
@@ -61,15 +62,60 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
             for (int l = 0; l < 4; l++) Part(b, dino, legs[l], parts.leg[l], parts.hips[l], bare);
             GameObject eyes = Part(b, dino.transform.Find("Head").gameObject, "Angry Eyes", parts.eyes, Vector3.zero, glowMat);
             eyes.SetActive(false);
+            Saddle(b, dino, RideSeat[kind]);
             dino.transform.rotation = Quaternion.Euler(0f, i * 47f, 0f);
         }
         var control = new Piece(new GameObject("Dino Control"));
         control.Transform.SetParent(b.Root.transform, false);
         Component script = b.AddCustomScript(control, "DinoControl");
         CrossbowRack(b, bare, script);
+        DinoSounds(b);
         Debug.Log("[BWM] Dinosaurs: " + Homes.Length + " at their homes");
         Monster(b, bare, glowMat);
         Moth(b, bare, glowMat);
+    }
+
+    // Riding (2026-12-10; the user: "make the wild dinosaurs rideable by players who sneak up to them and use the action
+    // button"). Each dinosaur carries one of the game's seats, "Saddle", on its back, in the carousel pony's pose (the
+    // game's own straddling pose). Nobody clicks it: its click box is a speck inside the body, and Winter Walk
+    // (DinoDriver.Ride.cs) sits a player in it when they press use looking at a dinosaur that has not noticed them. No
+    // saddle is drawn: they are wild. Where each species' back is, at the seat (its top, local to the dinosaur): the
+    // long-neck's over its shoulders behind the neck, the plated one's ahead of its plates (it has five, not seven), the
+    // three-horned one's in the middle of its back.
+    public static readonly Vector3[] RideSeat = { new Vector3(0f, 4.05f, 0.55f), new Vector3(0f, 2.55f, 1.0f), new Vector3(0f, 2.55f, 0.1f) };
+    public static float RideUp = Kit.SeatUp;      // the sitting point over the back's top (set from the game: see CLAUDE.md)
+
+    static void Saddle(PuzzleBuilder b, GameObject dino, Vector3 at)
+    {
+        var seat = new Piece(new GameObject("Saddle"));
+        seat.Transform.SetParent(dino.transform, false);
+        seat.Transform.localPosition = at;
+        seat.Transform.localRotation = Quaternion.identity;
+        b.AddScript(seat, "PuzzleSeat");
+        seat.Set("PuzzleSeat", "pose", (int)BigPuzzleSDK.PuzzleSeatPose.CarouselPony);
+        seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, RideUp, 0f));
+        seat.Set("PuzzleSeat", "clickCenter", new Vector3(0f, -0.6f, 0f));      // (inside the body: not clicked)
+        seat.Set("PuzzleSeat", "clickSize", new Vector3(0.02f, 0.02f, 0.02f));
+    }
+
+    // a dinosaur's snort when it notices someone creeping up, and its bellow (tools\fightsound.py's, the fight club's too),
+    // on sources Winter Walk copies and plays at the level the game's sliders give
+    static void DinoSounds(PuzzleBuilder b)
+    {
+        var store = new GameObject("Dino Sounds");
+        store.transform.SetParent(b.Root.transform, false);
+        foreach (string name in new[] { "Snort", "Bellow" })
+        {
+            var clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Fight/Fight" + name + ".wav");
+            if (clip == null) throw new System.Exception("Dinosaurs: Assets/Audio/Fight/Fight" + name + ".wav is missing (python tools/fightsound.py makes it)");
+            var go = new GameObject("Dino Sound " + name);
+            go.transform.SetParent(store.transform, false);
+            var source = go.AddComponent<AudioSource>();
+            source.clip = clip; source.loop = false; source.playOnAwake = false; source.volume = 1f;
+            source.spatialBlend = 1f; source.dopplerLevel = 0f; source.spread = 40f; source.priority = 100;
+            source.rolloffMode = AudioRolloffMode.Logarithmic; source.minDistance = 5f; source.maxDistance = 120f;
+        }
+        store.SetActive(false);
     }
 
     static void CrossbowRack(PuzzleBuilder b, Material bare, Component control)
@@ -220,11 +266,12 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
         return p;
     }
 
-    internal static DinoParts Plated(Color skin, Color belly, Color dark)
+    // (roomForRider: the two plates over the shoulders left out, where a rider sits)
+    internal static DinoParts Plated(Color skin, Color belly, Color dark, bool roomForRider = false)
     {
         var p = new DinoParts();
         Blob(p.body, new Vector3(0f, 1.75f, 0f), new Vector3(0.95f, 0.95f, 1.8f), skin, belly, 12, 8);
-        for (int k = 0; k < 7; k++)
+        for (int k = 0; k < (roomForRider ? 5 : 7); k++)
         {
             float z = -1.3f + k * 0.42f, h = 0.45f + 0.35f * Mathf.Sin(Mathf.PI * (k + 0.5f) / 7f);
             Vector3 foot = new Vector3(0f, 2.55f + 0.1f * Mathf.Sin(Mathf.PI * (k + 0.5f) / 7f), z);

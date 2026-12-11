@@ -43,11 +43,12 @@ namespace WinterWalk
         readonly List<Vector3> players = new List<Vector3>();
         bool wasOff;
 
-        // under a "Plane Stand" (the Airfield pack's planes): its place here is only where the plane was parked
+        // under a "Plane Stand" (the Airfield pack's planes) or a "Dino " (a dinosaur's saddle, 2026-12-10): its place here is
+        // only where the plane was parked or the dinosaur was built
         static bool OnAPlane(Transform t)
         {
             for (int up = 0; up < 4 && t != null; up++, t = t.parent)
-                if (t.name.StartsWith("Plane Stand", StringComparison.Ordinal)) return true;
+                if (t.name.StartsWith("Plane Stand", StringComparison.Ordinal) || t.name.StartsWith("Dino ", StringComparison.Ordinal)) return true;
             return false;
         }
 

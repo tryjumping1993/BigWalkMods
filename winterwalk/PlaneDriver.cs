@@ -388,16 +388,26 @@ namespace WinterWalk
             Seats(best);
             PlayerPose pose = front ? best.front : best.back;
             if (pose == null || Occupied(pose)) { Last = "test: that seat is not free"; return; }
-            PlayerNetworking net = pc.playerNetworking;
-            if (net == null) return;
+            if (!EnterPose(pc, pose, out string why)) { Last = "test: " + why; return; }
+            Last = "test: sat in plane " + best.k + "'s " + (front ? "front" : "back") + " seat";
+        }
+
+        // sits this PC's player in a seat (its PlayerPose), wherever they are, by the game's own command (what a click sends);
+        // the dinosaurs' saddles use it too (DinoDriver.Ride.cs)
+        internal static bool EnterPose(PlayerCharacter pc, PlayerPose pose, out string why)
+        {
+            why = "";
+            PlayerNetworking net = pc != null ? pc.playerNetworking : null;
+            if (net == null || pose == null) { why = "no player or seat"; return false; }
             if (enterPose == null)
                 foreach (MethodInfo m in typeof(PlayerNetworking).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
                     if (m.Name == "CmdEnterPose" && m.GetParameters().Length == 2) { enterPose = m; break; }
-            if (enterPose == null) { Last = "test: the game has no CmdEnterPose"; return; }
+            if (enterPose == null) { why = "the game has no CmdEnterPose"; return false; }
             int action = 1;
             try { action = net.poseReference.actionNumber + 1; } catch (Exception) { }
-            enterPose.Invoke(net, new object[] { pose.shellReference, action });
-            Last = "test: sat in plane " + best.k + "'s " + (front ? "front" : "back") + " seat";
+            try { enterPose.Invoke(net, new object[] { pose.shellReference, action }); }
+            catch (Exception e) { why = (e.InnerException ?? e).Message; return false; }
+            return true;
         }
 
         // ---- the test copy ----
