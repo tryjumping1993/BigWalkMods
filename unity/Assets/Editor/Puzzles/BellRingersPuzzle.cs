@@ -351,4 +351,26 @@ public sealed class BellRingersPuzzle : PuzzleDef
         }
         AddMesh("Churchyard Fence", fence, snowy, false);
     }
+
+    // ---- drawn by hand (2026-12-11): the belfry's walls and its tower of fieldstone, the doorways clear of their
+    // frames, a slate fascia and icicles round the flat roof ----
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        h.Frame(new Vector3(0f, 0f, Z0), 0f);
+        float wd0 = -DoorX - DoorW / 2f, wd1 = -DoorX + DoorW / 2f, ed0 = DoorX - DoorW / 2f, ed1 = DoorX + DoorW / 2f;
+        h.Stones('z', OutZ, 1, -OutX, OutX, 0f, WallH, new Vector4(wd0 - 0.22f, wd1 + 0.22f, 0f, DoorH + 0.16f));
+        h.Stones('z', -OutZ, -1, -OutX, OutX, 0f, WallH, new Vector4(ed0 - 0.22f, ed1 + 0.22f, 0f, DoorH + 0.16f));
+        h.Stones('x', -OutX, -1, -OutZ, OutZ, 0f, WallH);
+        h.Stones('x', OutX, 1, -OutZ, OutZ, 0f, WallH);
+        h.Fascia(-OutX - Eave, OutX + Eave, -OutZ - Eave, OutZ + Eave, WallH + RoofT, Slate);
+        float roofTop = WallH + RoofT;
+        foreach (int s in new[] { -1, 1 })
+        {
+            h.Stones('x', s * TowerHalf, s, -TowerHalf, TowerHalf, roofTop, 5.88f);
+            h.Stones('z', s * TowerHalf, s, -TowerHalf, TowerHalf, roofTop, 5.88f);
+            h.Stones('x', s * TowerHalf, s, -TowerHalf, TowerHalf, 7.5f, 8.5f);
+            h.Stones('z', s * TowerHalf, s, -TowerHalf, TowerHalf, 7.5f, 8.5f);
+        }
+    }
 }

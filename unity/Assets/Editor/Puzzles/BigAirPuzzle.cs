@@ -86,6 +86,8 @@ public sealed class BigAirPuzzle : PuzzleDef
     // ground height (world) from the island's land grid; the build stops if there is none
     float G(Vector2 w)
     {
+        float drawn = ClipCheck.DrawnSurface(w.x, w.y);      // (the ground as drawn: its steps stood in the snow, the clipping check of 2026-12-11)
+        if (!float.IsNaN(drawn)) return drawn;
         if (!b.Ground.At(w.x, w.y, out float y)) throw new Exception("BigAir: no ground at (" + Sdk.F(w.x) + ", " + Sdk.F(w.y) + ")");
         return y;
     }
@@ -369,6 +371,7 @@ public sealed class BigAirPuzzle : PuzzleDef
             }
         }
         b.MeshPiece("Start Hut", hut.ToMesh(), snowy, true);
+        hutDrawn = (AtAbs(HW(0f, 6.5f), deck - 0.05f), AtAbs(HW(0f, 5f), deck + 3f), hutYaw);
         Vector2 hutLocal = HW(0f, 5f) - new Vector2(site.x, site.z);
         b.ClearGround(10f, 10f, hutLocal.x, hutLocal.y);
         const float WallFace = 6.425f;      // the back wall's inner face, from the run's edge
@@ -416,5 +419,18 @@ public sealed class BigAirPuzzle : PuzzleDef
         Debug.Log("[BWM] Big Air: Calm Air from " + Sdk.F(calmBottom) + " to " + Sdk.F(calmTop) + " m (ground " + Sdk.F(lowest) + " to " + Sdk.F(highestG)
             + "); gantry at along " + Sdk.F(gAlong) + ", masts " + Sdk.F(mastU) + " m out (run half-width " + Sdk.F(gHalf) + "), lamps at "
             + Sdk.F(trussTop + LampBoard / 2f) + " m; hut deck at " + Sdk.F(deck) + " m; site " + Sdk.F(site.x) + ", " + Sdk.F(site.z));
+    }
+
+    // ---- drawn by hand (2026-12-11): the start hut's back wall of logs, a red tin gable over its roof ----
+    (Vector3 back, Vector3 roof, float yaw)? hutDrawn;
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        if (hutDrawn == null) return;
+        var (back, roof, yaw) = hutDrawn.Value;
+        h.Frame(back, yaw);
+        h.Logs('z', -0.075f, -1, -2f, 2f, 0f, 3.05f);
+        h.Frame(roof, yaw);
+        h.Gable('x', -2.3f, 2.3f, -1.95f, 1.95f, 0.15f, 0.6f, new Color(0.55f, 0.12f, 0.1f), IsleKit.Cream, IsleKit.Wood, 0.15f);
     }
 }

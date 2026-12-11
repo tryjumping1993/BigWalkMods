@@ -191,7 +191,7 @@ public sealed class SlalomPuzzle : PuzzleDef
     float MidHeight(float along)
     {
         Vector2 m = RunAt(along, out _, out _, out _);
-        return b.Ground.At(m.x, m.y, out float y) ? y : float.NaN;
+        return b.SurfaceAt(m.x, m.y, out float y) ? y : float.NaN;
     }
     // mean pitch (degrees, positive downhill) of the run's middle from a0 down to a1
     float Slope(float a0, float a1)
@@ -298,10 +298,24 @@ public sealed class SlalomPuzzle : PuzzleDef
         for (int end = -1; end <= 1; end += 2)
         {
             Vector2 mid = centre + dir * (end * LaneLong / 2f);
+            float lift = BannerLift(mid, side, width), top = GroundY(mid) + lift + BannerLow + BannerTall + 0.05f;
             for (int e = -1; e <= 1; e += 2)
-                Kit.AddBox(mb, V(origin, mid + side * (e * width / 2f), -0.1f), new Vector3(0.07f, 2.3f, 0.07f), colour, yaw);
-            Kit.AddBox(mb, V(origin, mid, BannerLow), new Vector3(width, BannerTall, BannerDeep), colour, yaw);
+            {
+                Vector2 at = mid + side * (e * width / 2f);
+                Kit.AddBox(mb, V(origin, at, -0.1f), new Vector3(0.07f, top - (GroundY(at) - 0.1f), 0.07f), colour, yaw);      // (each post from its own ground up to the banner's top)
+            }
+            Kit.AddBox(mb, V(origin, mid, BannerLow + lift), new Vector3(width, BannerTall, BannerDeep), colour, yaw);
         }
+    }
+
+    // How far a banner 'width' across at 'mid' is raised so that it clears the ground under it everywhere: the runs
+    // cross steep side slopes, and a banner set by its middle stood up to 0.9 m into the snow at its uphill end (the
+    // clipping check of 2026-12-11)
+    float BannerLift(Vector2 mid, Vector2 side, float width)
+    {
+        float g0 = GroundY(mid), m = 0f;
+        for (float s = -0.5f; s <= 0.51f; s += 0.125f) m = Mathf.Max(m, GroundY(mid + side * (s * width)) - g0);
+        return m;
     }
 
     // A gate's lamp: a dark board standing on a banner whose top edge is 'top' above the ground at 'mid' (added to the
@@ -426,8 +440,29 @@ public sealed class SlalomPuzzle : PuzzleDef
 
         // ======== the clearing (site frame): the start corner and Christmas lights round it ========
         // the start switch, its live lamp, the gourd's vice, the pillow and the confetti, on the side away from the run and facing it
+        // On the flattest ground of the clearing within 6 m of its middle, facing the middle: the clearing lies on the
+        // face's side slope (it and the corridor to the Start Board are levelled 20 m apart in height), and the corner
+        // 4.6 m up the bank stood 1.3 m in the snow, its switch under it (the clipping check, 2026-12-11).
         Vector2 corner = IsleKit.Turn(0f, 4.6f, siteYaw);
-        IsleKit.StartCorner(b, corner.x, corner.y, siteYaw + 180f, true, 0f, false);
+        float cornerYaw = siteYaw + 180f, cornerBase = 0f, cornerScore = float.MaxValue;
+        for (float r = 0f; r <= 6.01f; r += 1.5f)
+            for (int a = 0; a < (r == 0f ? 1 : 16); a++)
+            {
+                float th = a * 22.5f * Mathf.Deg2Rad;
+                Vector2 off = new Vector2(Mathf.Sin(th), Mathf.Cos(th)) * r, face = r == 0f ? new Vector2(0f, -1f) : -off / r, right = new Vector2(face.y, -face.x);
+                float lo = float.MaxValue, hi = float.MinValue;
+                for (float u = -2f; u <= 2.21f; u += 1.05f)
+                    for (float v = -1f; v <= 1.01f; v += 1f)
+                    {
+                        Vector2 q = off + right * u + face * v;
+                        float y = b.WorldPoint(q.x, q.y).y;
+                        lo = Mathf.Min(lo, y); hi = Mathf.Max(hi, y);
+                    }
+                float score = hi - lo + 0.02f * r;
+                if (score < cornerScore) { cornerScore = score; corner = off; cornerYaw = YawOf(face); cornerBase = lo - b.Root.transform.position.y; }
+            }
+        Debug.Log("[BWM] Slalom: start corner at (" + Sdk.F(corner.x) + ", " + Sdk.F(corner.y) + ") from the clearing's middle, its ground " + Sdk.F(cornerScore) + " m uneven");
+        IsleKit.StartCorner(b, corner.x, corner.y, cornerYaw, true, cornerBase, false);
         {
             var ring = new List<Vector3>();
             foreach (Vector2 q in new[] { new Vector2(-RingHalf, RingHalf), new Vector2(-RingHalf, 0f), new Vector2(-RingHalf, -RingHalf), new Vector2(0f, -RingHalf),
@@ -436,7 +471,7 @@ public sealed class SlalomPuzzle : PuzzleDef
                 Vector2 t = IsleKit.Turn(q.x, q.y, siteYaw);
                 ring.Add(new Vector3(t.x, 2.6f, t.y));
             }
-            Kit.LightString(b, "Clearing Lights", ring, 0.4f, 0.5f, false, true, 31);
+            Kit.LightString(b, "Clearing Lights", ring, 0.4f, 0.5f, true, true, 31);      // (each post on the ground: the clearing slopes)
         }
 
         // ======== the Start Board above the start lane, facing uphill: the switch, the rows-cleared bar, the course card ========
@@ -530,8 +565,8 @@ public sealed class SlalomPuzzle : PuzzleDef
                 string lane = (r + 1) + "." + LaneTag[k] + " " + ColourName[RowOrder[r][k]];
                 LaneMarks(mb, o, laneCentre[r, k], rowDir[r], rowSide[r], rowYaw[r], rowLane[r], FlagColour[RowOrder[r][k]], true);
                 Vector2 entry = laneCentre[r, k] - rowDir[r] * (LaneLong / 2f), exit = laneCentre[r, k] + rowDir[r] * (LaneLong / 2f);
-                lamps[r, k] = GateLamp(mb, o, "Lamp " + lane, entry, rowDir[r], rowYaw[r], BannerLow + BannerTall);
-                rowBars[r][k] = GateBar(mb, o, "Row Bar " + lane, exit, rowDir[r], rowYaw[r], BannerLow + BannerTall);
+                lamps[r, k] = GateLamp(mb, o, "Lamp " + lane, entry, rowDir[r], rowYaw[r], BannerLow + BannerTall + BannerLift(entry, rowSide[r], rowLane[r]));
+                rowBars[r][k] = GateBar(mb, o, "Row Bar " + lane, exit, rowDir[r], rowYaw[r], BannerLow + BannerTall + BannerLift(exit, rowSide[r], rowLane[r]));
             }
             b.MeshPiece("Row " + (r + 1) + " Lanes", mb.ToMesh(), bare, false).Transform.position = o;
         }

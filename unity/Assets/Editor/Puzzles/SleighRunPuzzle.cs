@@ -343,6 +343,7 @@ public sealed class SleighRunPuzzle : PuzzleDef
     void BuildRooms()
     {
         Color wall = SnowBlock, roof = IsleKit.Red;
+        Kit.Recording = new List<(Vector3 foot, Vector3 size, Color c, float yaw)>();
 
         // the workshop: x -11..-3, z -16..-10; its north wall is hatch 1's line, the hatch wall between its two parts
         var mb = new MeshBuilder();
@@ -397,6 +398,7 @@ public sealed class SleighRunPuzzle : PuzzleDef
         Block(mb, -6.3f, 0.5f, Ceil, RoofTop, 9f, 15.6f, roof);
         Porch(mb, SleighDoor, 90f);
         OnPad("Sleigh Bay Walls", mb, snowy);
+        roomsRecorded = Kit.Recording; Kit.Recording = null;
     }
 
     // What stands indoors, one mesh a room, of a material that takes no snow: each room's floorboards (to the walls' inner faces: the turnstiles stand on the pad), the workshop's benches and crates, the sleigh and its reindeer in the bay
@@ -482,5 +484,22 @@ public sealed class SleighRunPuzzle : PuzzleDef
         }
         OnPad("Shed Yard", mb, snowy);
         OnPad("Shed Pines", pines, snowy, false);
+    }
+
+    // ---- drawn by hand (2026-12-11): every wall of the workshop, the two chambers and the sleigh's room is cut snow
+    // blocks on both faces (the rooms are built of snow), every flat red roof edged with a fascia and icicles ----
+    List<(Vector3 foot, Vector3 size, Color c, float yaw)> roomsRecorded;
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        if (roomsRecorded == null) return;
+        var origin = new Vector3(0f, Floor, 0f);
+        var snow = new List<(Vector3, Vector3, Color, float)>();
+        foreach (var r in roomsRecorded) if (r.c == SnowBlock) snow.Add(r);
+        h.Boxes(snow, origin, 0f, 'n', SnowBlock);
+        h.Frame(origin, 0f);
+        foreach (var (foot, size, c, yaw) in roomsRecorded)
+            if (c == IsleKit.Red && size.y < 0.6f && Mathf.Abs(yaw) < 0.01f)
+                h.Fascia(foot.x - size.x / 2f, foot.x + size.x / 2f, foot.z - size.z / 2f, foot.z + size.z / 2f, foot.y + size.y, new Color(0.5f, 0.1f, 0.08f));
     }
 }

@@ -465,4 +465,29 @@ public sealed class SummitShotPuzzle : PuzzleDef
         Block(mb, 5.9f, 9.1f, Deck + 2.4f, Deck + 2.5f, 1.2f, 1.7f, dark);
         OnPad("Spotter Deck", mb, snowy);
     }
+
+    // ---- drawn by hand (2026-12-11): the Lob House of logs (the pen's south wall, its sides above the porches, the
+    // porches, the exit vestibule), the porches' doorways trimmed under small tin gables, a fascia and icicles round the
+    // pen's and the vestibule's flat roofs, a wreath over the pen ----
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Color tin = new Color(0.55f, 0.12f, 0.1f), cream = IsleKit.Cream;
+        h.Frame(new Vector3(OX, Floor, OZ), 0f);
+        h.Logs('z', -4.25f, -1, -5.25f, 5.25f, 0f, RoofH, false, false);
+        foreach (int s in new[] { -1, 1 })
+        {
+            h.Logs('x', s * 5.25f, s, -4.25f, 0.25f, PorchH + 0.2f, RoofH, false, false);
+            h.Logs('x', s * 9.25f, s, -4.25f, -0.25f, 0f, PorchH);
+            float d0 = Mathf.Min(s * 6.8f, s * 8.4f), d1 = Mathf.Max(s * 6.8f, s * 8.4f);
+            h.Logs('z', -4.25f, -1, Mathf.Min(s * 5.25f, s * 9.25f), Mathf.Max(s * 5.25f, s * 9.25f), 0f, PorchH, true, true, new Vector4(d0, d1, 0f, 2.35f));
+            h.Logs('z', -0.25f, 1, Mathf.Min(s * 5.25f, s * 9.25f), Mathf.Max(s * 5.25f, s * 9.25f), 0f, PorchH);
+            h.Gable('z', Mathf.Min(s * 5.25f, s * 9.4f), Mathf.Max(s * 5.25f, s * 9.4f), -4.4f, -0.1f, PorchH + 0.2f, 0.6f, tin, cream, Timber, 0.15f);
+        }
+        h.Fascia(-5.4f, 5.4f, -4.4f, 0.25f, RoofH + 0.2f, IsleKit.DarkWood);
+        h.Wreath('z', -4.25f, -1, 0f, RoofH - 1.0f, 0.45f, 0.25f);
+        h.Logs('z', 10.7f, 1, -1.6f, 4.85f, 0f, VestFloor + PorchH);
+        h.Logs('x', 4.85f, 1, 8.12f, 10.7f, 0f, VestFloor + PorchH);
+        h.Fascia(-1.75f, 5.0f, 8.12f, 10.85f, VestFloor + PorchH + 0.2f, IsleKit.DarkWood);
+    }
 }

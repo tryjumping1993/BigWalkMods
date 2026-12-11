@@ -275,6 +275,7 @@ public sealed class RadioSilencePuzzle : PuzzleDef
     // 'seal' holds just the door and the exit sensor (the Booth's, hidden in 2-player lobbies).
     Room BuildRoom(Post p, Piece group, Piece seal, float switchX)
     {
+        roomsDrawn.Add(p);
         float hx = p.Hx, hz = p.Hz, dx = p.DoorX, gz = p.GateZ;
         float vx0 = dx - 1.35f, vx1 = dx + 1.35f;
         var made = new List<Piece>();
@@ -450,7 +451,7 @@ public sealed class RadioSilencePuzzle : PuzzleDef
     float GroundRel(float x, float z)
     {
         Vector3 w = b.Root.transform.TransformPoint(new Vector3(x, 0f, z));
-        if (!b.Ground.At(w.x, w.z, out float y))
+        if (!b.SurfaceAt(w.x, w.z, out float y))
             throw new System.Exception("RadioSilence: nothing to stand on at local (" + x + ", " + z + ")");
         return y - b.Root.transform.position.y;
     }
@@ -530,5 +531,52 @@ public sealed class RadioSilencePuzzle : PuzzleDef
         }
         Vector2 centre = dir * (a0 + a1) / 2f + across * (c0 + c1) / 2f;
         IsleKit.CalmAir(b, "Radio Silence", centre.x, centre.y, new Vector3(c1 - c0, 160f, a1 - a0), yaw, lowest - 15f, false);
+    }
+
+    // ---- drawn by hand (2026-12-11): each room in its post's frame, its walls by what they are (the Hut's blue boards,
+    // the Booth's red boards, the Lookout's logs), the door and the gate trimmed, a tin gable roof over the room and a
+    // smaller one over its vestibule, shutters on the back; the Signal Box of logs under a tin roof laid over its own,
+    // the turnstile trimmed and a wreath over it ----
+    readonly List<Post> roomsDrawn = new List<Post>();
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Color tin = new Color(0.55f, 0.12f, 0.1f), cream = IsleKit.Cream, green = new Color(0.12f, 0.36f, 0.2f);
+        foreach (Post p in roomsDrawn)
+        {
+            h.Frame(new Vector3(p.At.x, p.Top, p.At.y), p.Yaw);
+            float hx = p.Hx, hz = p.Hz, dx = p.DoorX, gz = p.GateZ, vx0 = dx - 1.35f, vx1 = dx + 1.35f;
+            float o0 = dx - 0.62f, o1 = dx + 0.62f, g0 = dx - 1.06f, g1 = dx + 1.06f;
+            bool logs = p.Wall == IsleKit.Wood;
+            float proud = logs ? 0.25f : 0.06f;
+            void Face(char ax, float face, int sign, float a0, float a1, float y0, float y1, params Vector4[] gaps)
+            {
+                if (logs) h.Logs(ax, face, sign, a0, a1, y0, y1, true, true, gaps);
+                else h.Boards(ax, face, sign, a0, a1, y0, y1, p.Wall, gaps);
+            }
+            Face('z', hz + T, 1, -hx - T, hx + T, 0f, H);
+            Face('x', -hx - T, -1, -hz - T, hz + T, 0f, H);
+            Face('x', hx + T, 1, -hz - T, hz + T, 0f, H);
+            Face('z', -hz - T, -1, -hx - T, hx + T, 0f, H, new Vector4(o0, o1, 0f, 2.02f), new Vector4(vx0 - 0.05f, vx1 + 0.05f, 0f, H));
+            Face('x', vx0, -1, gz + 0.1f, -hz - T, 0f, 2.45f);
+            Face('x', vx1, 1, gz + 0.1f, -hz - T, 0f, 2.45f);
+            Face('z', gz - 0.1f, -1, vx0, vx1, 0f, 2.45f, new Vector4(g0, g1, 0f, 2.3f));
+            h.Trim('z', gz - 0.1f, -1, g0, g1, 0f, 2.3f, p.Trim, proud, false);
+            h.Shutters('z', hz + T, 1, 0f, 1.5f, 0.9f, 0.9f, green, proud);
+            h.Gable('x', -hx - T - 0.15f, hx + T + 0.15f, -hz - T - 0.15f, hz + T + 0.15f, H + 0.2f, 0.6f, tin, cream, p.Wall, 0.12f);
+            h.Gable('z', vx0 - 0.1f, vx1 + 0.1f, gz - 0.25f, -hz - T, 2.6f, 0.4f, tin, cream, p.Wall, 0.12f);
+        }
+        // the Signal Box (its frame is the root's, on the flat)
+        h.Frame(new Vector3(0f, Floor, 0f), 0f);
+        const float ridgeZ = 2.25f, ridgeY = 3.95f, wallY = 2.85f;
+        float eaveY = ridgeY - (ridgeY - wallY) / (ridgeZ + 0.1f) * (ridgeZ + 0.7f);
+        h.Logs('x', -4.0f, -1, -0.1f, 4.6f, 0f, wallY);
+        h.Logs('x', 4.0f, 1, -0.1f, 4.6f, 0f, wallY);
+        h.Logs('z', 4.6f, 1, -4.0f, 4.0f, 0f, wallY);
+        h.Logs('z', -0.1f, -1, -4.0f, 4.0f, 0f, wallY, true, true, new Vector4(-1.06f, 1.06f, 0f, 2.3f));
+        h.Trim('z', -0.1f, -1, -1.06f, 1.06f, 0f, 2.3f, IsleKit.Red, 0.25f, false);
+        h.Wreath('z', -0.1f, -1, 0f, 2.62f, 0.2f, 0.25f);
+        foreach (int s in new[] { -1, 1 }) h.Shutters('x', s * 4.0f, s, 2.25f, 1.5f, 1.0f, 0.9f, green, 0.25f);
+        h.Gable('x', -4.3f, 4.3f, -0.7f, 2f * ridgeZ + 0.7f, eaveY + 0.2f, ridgeY - eaveY, tin, cream, BoxWood, 0.27f);
     }
 }

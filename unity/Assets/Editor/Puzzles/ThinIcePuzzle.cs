@@ -341,4 +341,18 @@ public sealed class ThinIcePuzzle : PuzzleDef
         OnRoot("Watch Tower", mb, snowy);
     }
 
+
+    // ---- drawn by hand (2026-12-11): the basin's rim of fieldstone (clear of the entry landing and the jetty), the
+    // watch tower's rear wall in boards and battens, a tin gable roof over the tower ----
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        h.Frame(Vector3.zero, 0f);
+        h.Stones('x', -6.5f, -1, -2.5f, 10.5f, 0f, Deck);
+        h.Stones('x', 6.5f, 1, -2.5f, 10.5f, 0f, Deck);
+        h.Stones('z', -2.5f, -1, -6.5f, 6.5f, 0f, Deck, new Vector4(-5.8f, -3.0f, 0f, Deck), new Vector4(-0.9f, 0.9f, 0f, Deck));
+        h.Stones('z', 10.5f, 1, -6.5f, 6.5f, 0f, Deck, new Vector4(-0.9f, 0.9f, 0f, Deck));
+        h.Boards('z', -9.5f, -1, -1.6f, 0.6f, TowerDeck, TowerRoof, IsleKit.Wood);
+        h.Gable('x', -1.8f, 1.8f, -10.9f, -6.5f, TowerRoof + 0.2f, 0.8f, new Color(0.55f, 0.12f, 0.1f), IsleKit.Cream, IsleKit.Wood, 0.2f);
+    }
 }

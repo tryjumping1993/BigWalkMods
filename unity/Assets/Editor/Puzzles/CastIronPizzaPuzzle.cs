@@ -1643,7 +1643,7 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
         float GroundAt(float x, float z)
         {
             Vector3 w = S(x, 0f, z) + rootPos;
-            return b.Ground.At(w.x, w.z, out float gy) ? gy - rootPos.y : -60f;
+            return b.SurfaceAt(w.x, w.z, out float gy) ? gy - rootPos.y : -60f;
         }
         float top = -0.6f;
         // the bastion: coursed blocks under every 3 m cell where the drop is under 14 m, buttresses on its outer faces

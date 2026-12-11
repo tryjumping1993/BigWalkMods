@@ -165,6 +165,7 @@ public sealed class BlizzardWalkPuzzle : PuzzleDef
 
         // ================= the maze =================
         var maze = new MeshBuilder();
+        Kit.Recording = new List<(Vector3 foot, Vector3 size, Color c, float yaw)>();
         // perimeter, 21 x 21, with a 3 m archway in the south wall
         AddWall(maze, -10.5f, -10.5f, -10.5f, 10.5f, 0.2f, IsleKit.Cream);
         AddWall(maze, 10.5f, -10.5f, 10.5f, 10.5f, 0.2f, IsleKit.Cream);
@@ -191,6 +192,7 @@ public sealed class BlizzardWalkPuzzle : PuzzleDef
         Blk(maze, -1.6f, 1.6f, 3.5f, 3.62f, -10.8f, -10.75f, IsleKit.Gold);
         Kit.AddBall(maze, new Vector3(0f, 3.92f, -10.5f), 0.17f, IsleKit.Gold);
         b.MeshPiece("Maze Walls", maze.ToMesh(), snowy).Transform.position = b.WorldPoint(0f, 0f, 0f, false);
+        mazeRecorded = Kit.Recording; Kit.Recording = null;
 
         // pad markers (identical, unnumbered): eight red lantern stones round each alcove and a gold-capped post at its
         // closed end; painted (no snow), so they read from the nest
@@ -355,5 +357,27 @@ public sealed class BlizzardWalkPuzzle : PuzzleDef
         Kit.LightString(b, "Nest Lights", new List<Vector3> { new Vector3(-2.45f, 16.45f, -2.45f), new Vector3(2.45f, 16.45f, -2.45f), new Vector3(2.45f, 16.45f, 2.45f), new Vector3(-2.45f, 16.45f, 2.45f), new Vector3(-2.45f, 16.45f, -2.45f) }, 0.05f, 0.4f, false, false, 114);
         Kit.LightString(b, "Tower Lights", new List<Vector3> { new Vector3(-1.85f, 16.5f, 10.85f), new Vector3(1.85f, 16.5f, 10.85f), new Vector3(1.85f, 16.5f, 20.95f), new Vector3(-1.85f, 16.5f, 20.95f), new Vector3(-1.85f, 16.5f, 10.85f) }, 0.05f, 0.4f, false, false, 115);
         Kit.LightRing(b, "Site Lights", 0f, 2.5f, 34f, 44f, 2.6f, true, 116);
+    }
+
+    // ---- drawn by hand (2026-12-11): the maze's walls cut blocks of snow and ice on both faces (the red-and-gold arch
+    // as it is); the stair tower of logs, its doorway trimmed, a red tin gable roof over its cage ----
+    List<(Vector3 foot, Vector3 size, Color c, float yaw)> mazeRecorded;
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        if (mazeRecorded != null)
+        {
+            var walls = new List<(Vector3, Vector3, Color, float)>();
+            foreach (var r in mazeRecorded) if (r.c == IsleKit.Ice || r.c == IsleKit.Cream) walls.Add((r.foot, r.size, new Color(0.9f, 0.93f, 0.97f), r.yaw));
+            h.Boxes(walls, Vector3.zero, 0f, 'n', IsleKit.Ice);
+        }
+        h.Frame(Vector3.zero, 0f);
+        const float t0 = 11.0f, t1 = 20.8f;
+        h.Logs('x', -1.7f, -1, t0, t1, 0f, CageTop);
+        h.Logs('x', 1.7f, 1, t0, t1, 0f, CageTop);
+        h.Logs('z', t1, 1, -1.7f, 1.7f, 0f, CageTop, true, true, new Vector4(-1.45f, -0.25f, 0f, 2.3f));
+        h.Logs('z', t0, -1, -1.7f, 1.7f, 0f, Deck);
+        h.Trim('z', t1, 1, -1.45f, -0.25f, 0f, 2.3f, IsleKit.Red, 0.25f, false);
+        h.Gable('z', -1.85f, 1.85f, t0 - 0.15f, t1 + 0.15f, CageTop + 0.2f, 0.9f, new Color(0.55f, 0.12f, 0.1f), IsleKit.Cream, IsleKit.Wood, 0.15f);
     }
 }

@@ -265,4 +265,25 @@ public sealed class FootprintsPuzzle : PuzzleDef
         }
         return mb;
     }
+
+    // ---- drawn by hand (2026-12-11): the Signal Cab of logs on its fieldstone platform, the slatted window and the
+    // door left open, the door trimmed, a red tin gable roof, a wreath over the window ----
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Color red = new Color(0.55f, 0.12f, 0.1f), cream = IsleKit.Cream;
+        Vector3 at = b.Root.transform.InverseTransformPoint(b.WorldPoint(0f, -6f));
+        h.Frame(new Vector3(0f, at.y, 0f), 0f);
+        const float f = CabFloor, top = CabFloor + 2.7f;
+        foreach (int s in new[] { -1, 1 }) h.Stones('x', s * 2.2f, s, -7.6f, -4.4f, 0f, f);
+        h.Stones('z', -4.4f, 1, -2.2f, 2.2f, 0f, f);
+        h.Stones('z', -7.6f, -1, -2.2f, 2.2f, 0f, f, new Vector4(-0.9f, 0.9f, 0f, f));
+        h.Logs('z', -4.4f, 1, -2.2f, 2.2f, f, top, true, true, new Vector4(-1.8f, 1.8f, f + 0.4f, f + 2.2f));
+        h.Logs('z', -7.6f, -1, -2.2f, 2.2f, f, top, true, true, new Vector4(-0.62f, 0.62f, f, f + 2.02f));
+        h.Logs('x', -2.2f, -1, -7.6f, -4.4f, f, top);
+        h.Logs('x', 2.2f, 1, -7.6f, -4.4f, f, top);
+        h.Trim('z', -7.6f, -1, -0.62f, 0.62f, f, f + 2.02f, IsleKit.DarkWood, 0.25f, false);
+        h.Gable('x', -2.4f, 2.4f, -7.8f, -4.2f, f + 2.8f, 0.75f, red, cream, IsleKit.Wood, 0.2f);
+        h.Wreath('x', 2.4f, 1, -6.0f, f + 3.15f, 0.24f, 0.02f);
+    }
 }

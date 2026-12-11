@@ -220,6 +220,7 @@ public sealed class LightTheTreePuzzle : PuzzleDef
     // wall carries the lamps and pictures of next(X), and its left wall X's own buttons under copies of those pictures
     void BuildRing(Piece group, string tag, float[] angles, float[] slotX, float[] buttonZ, int rounds, Component mainBar)
     {
+        ringsDrawn.Add((group, tag, angles));
         int n = angles.Length, slots = slotX.Length;
         var displays = new Component[n, slots];     // Display Xk: the picture over Lamp Xk, on prev(X)'s back wall
         var lamps = new Component[n, slots];
@@ -326,5 +327,28 @@ public sealed class LightTheTreePuzzle : PuzzleDef
         Sdk.Set(pio, "rounds", rounds);
         Sdk.Set(pio, "holdAtEnd", false);      // no clock: the lit lantern waits for its button
         pios.Add(pio);
+    }
+
+    // ---- drawn by hand (2026-12-11): each shelter of logs (its back and sides), a small tin gable over it whose gable
+    // looks out over its mouth, a wreath on the gable; each ring's shelters under its lobby's group ----
+    readonly List<(Piece group, string tag, float[] angles)> ringsDrawn = new List<(Piece, string, float[])>();
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Color red = new Color(0.55f, 0.12f, 0.1f), cream = IsleKit.Cream;
+        foreach (var (group, tag, angles) in ringsDrawn)
+        {
+            foreach (float theta in angles)
+            {
+                Vector2 o = At(0f, 0f, theta);
+                h.Frame(new Vector3(o.x, Floor, o.y), theta);
+                h.Logs('z', -0.2f, -1, -1.6f, 1.6f, 0f, 3.0f);
+                h.Logs('x', -1.6f, -1, -0.2f, 2.6f, 0f, 3.0f, true, false);
+                h.Logs('x', 1.6f, 1, -0.2f, 2.6f, 0f, 3.0f, true, false);
+                h.Gable('z', -1.75f, 1.75f, -0.35f, 3.0f, 3.15f, 0.75f, red, cream, IsleKit.Wood, 0.12f);
+                h.Wreath('z', 2.9f, 1, 0f, 3.45f, 0.22f, 0.02f);
+            }
+            h.Flush("Ring " + tag + " Shelters Dressing", group);
+        }
     }
 }

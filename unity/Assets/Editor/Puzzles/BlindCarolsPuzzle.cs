@@ -18,6 +18,7 @@
 //
 // Coordinates: X east, Z north, h above the levelled pad (every part is placed on one plane, the ground at the
 // centre). Walls are 0.24 thick and centred on the room's lines (Z 6 and 11, X -1.5, 5.5 and 9.5).
+using System.Collections.Generic;
 using Bwm;
 using UnityEngine;
 
@@ -223,5 +224,25 @@ public sealed class BlindCarolsPuzzle : PuzzleDef
         // ================= the start corner and the lights =================
         IsleKit.StartCorner(b, -5f, 0.5f, 90f, true, baseH, false);
         Kit.LightRing(b, "Site Lights", 0f, 0f, 28f, 24f, 2.6f, true, 91);
+    }
+
+    // ---- drawn by hand (2026-12-11): the vestry and its porch of logs, the slits and the hatch left open (the hatch's
+    // own dark frame kept clear), the gates' bays left open; a red tin gable roof over both, a chimney, a wreath over
+    // the hatch ----
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Color red = new Color(0.55f, 0.12f, 0.1f), cream = IsleKit.Cream;
+        h.Frame(new Vector3(0f, baseH, 0f), 0f);
+        float xw = -1.5f - T, xe = 9.5f + T;
+        var south = new List<Vector4> { new Vector4(HatchX0 - 0.2f, HatchX1 + 0.2f, HatchSill - 0.12f, HatchTop + 0.14f) };
+        foreach (float slit in new[] { -0.3f, 0.7f, 3.3f, 4.3f }) south.Add(new Vector4(slit - SlitHalf, slit + SlitHalf, SlitSill, SlitTop));
+        h.Logs('z', 6f - T, -1, xw, xe, 0f, WallH, true, true, south.ToArray());
+        h.Logs('z', 11f + T, 1, xw, xe, 0f, WallH);
+        h.Logs('x', xw, -1, 6f - T, 11f + T, 0f, WallH);
+        h.Logs('x', xe, 1, 6f - T, 11f + T, 0f, WallH, true, true, new Vector4(6.0f, 8.16f, 0f, 2.3f), new Vector4(8.84f, 11.0f, 0f, 2.3f));
+        h.Gable('x', -1.7f, 9.7f, 5.7f, 11.3f, WallH + 0.24f, 1.1f, red, cream, IsleKit.Wood, 0.2f);
+        h.Chimney(0.6f, 10.2f, WallH + 0.5f, 0.6f, 0.6f, 1.5f);
+        h.Wreath('z', 6f - T, -1, (HatchX0 + HatchX1) / 2f, HatchTop + 0.75f, 0.28f, 0.25f);
     }
 }

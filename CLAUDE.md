@@ -1089,25 +1089,24 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   `Buildings.Huts.cs` (`LogFace`: log courses over an outer face, with gaps for openings; `OpeningFrame`, `Shutters`,
   `Chimney`) drew Santa's List's Long Hall and Stocking Sort's Parlour by hand (pieces "Long Hall Dressing", "Parlour
   Dressing"; Stocking Sort's eaves lights moved out to z -3.84, in front of the logs). **Every other puzzle's buildings
-  are dressed by one rule at the end of its build** (`Buildings.Dress.cs`, `Buildings.DressPuzzle`, called from
-  `Cli.BuildOne` when `PuzzleDef.DressBuildings`, by default every puzzle that is not scenery or underground;
-  `DressSkip` names pieces to leave alone). It reads the built pieces that are still blocky (a MeshCollider on the
-  drawn mesh itself, material "Snowy", no name in `DressNever`: pads, pistes, ice, snow, glass, mazes, the site
-  pieces...), rebuilds their faces' rectangles from the triangle pairs, and draws into one piece with no collider
-  ("Buildings Dressing", in the root's frame): a wall face 0.8 x 1.6 m or more that looks out (from three points of it,
-  rays 45 and 70 degrees up and out meet none of the puzzle's colliders within 15 m; with its own roof over it, it is
-  inside a room and left alone; one with the puzzle's own wall within 0.6 m in front too) gets, by its colour
-  (`Style`): log courses on a fieldstone footing (wood), boards and battens with rails (paint), fieldstones in a warm
-  grey (grey), mortar courses (brick); white, cream, ice and the display boards' blue-grey are left alone. A roof face
-  2 m up or more gets standing seams (sloping), a fascia (along its lower edge, or round a flat one) and icicles.
-  Logs cross at a corner where two log faces meet. **Whatever else of the puzzle's stands within the dressing's depth in
-  front of a face** (any other renderer under the root not 7 m across both ways: SDK parts, glass, light strings,
-  pictures) cuts a gap round itself, so nothing hung on a wall is covered. The build logs a line a puzzle ("buildings
-  dressed: N faces (logs, boards, stone, brick; gaps), roof faces; inside faces left alone; vertices").
-  Cream faces are half-timbered (dark sill, rail, top plate, posts about every 1.4 m, braces in the end bays); blue-white
-  ice and snow walls (Sleigh Run's snow blocks, Whiteout Maze's walls) are left alone. On 2026-12-11 it dressed 23
-  puzzles (none in the open-air ones: Advent Trail, Fairy Lights, Hold the Star, Slalom, Snow Bridge, Snowman); every
-  one still starts, stops and wins. **The gear players carry** (`ItemModels.cs`): skis (sidecut, turned tips, a stripe,
+  are drawn by hand** (the user, 2026-12-11: "Craft the buildings by hand"; until then one rule dressed them,
+  `Buildings.Dress.cs`, which is kept for its drawing helpers and off: `PuzzleDef.DressBuildings` false). Each puzzle
+  overrides `PuzzleDef.DrawBuildings(b, h)` (called by `Cli.BuildOne` after `Build`) and names its faces with
+  `Buildings.Hand` (`unity\Assets\Editor\Puzzles\Buildings.Hand.cs`): `h.Frame(origin, yaw)` (a turned frame for a turned
+  building), a face by its axis and the plane's coordinate (`'x'`: the plane x = face, looking +x or -x by `sign`; `'z'`
+  likewise), its run a0..a1, heights y0..y1 and gaps (from, to, y0, y1) for doorways and windows, in `Logs`, `Boards`,
+  `Timbers` (half-timbering), `Stones`, `SnowBlocks`; and `Trim`, `Shutters`, `Wreath`, `Garland`, `Gable`, `Chimney`,
+  `Fascia`, `Doors`; `Boxes` / `BoxesByColour` dress the boxes a puzzle laid while `Kit.Recording` was on (mazes, snow
+  walls, forts: a style for the puzzle's own walls, not a face-by-face design); `Flush(name, group)` puts a building in a
+  lobby group's dressing. All drawn, no colliders ("Buildings Dressing"). **Whatever else of the puzzle's stands within a
+  face's depth in front of it** (any other renderer under the root not 7 m across both ways) cuts a gap round itself, and
+  a gap that takes over a fifth of a face is logged with its part's name. **Each face is checked for open air behind
+  it** (`Behind`: rays from 0.4 m outside it every 0.5 m, inward 0.8 m; a face with over a tenth of its points open is a
+  warning naming where): the first version drew every face looking -x or -z on the opposite wall, inside the building,
+  and only the +x and +z walls showed (a sign in `Face`). The build's line: "buildings drawn by hand: N faces, gaps, pieces;
+  rays behind its faces met nothing". On 2026-12-11 every island puzzle was looked at from four sides by day and two at
+  midnight (`toolseview\handshots.py`: contact sheets into `Z:\Temp\claude\BigWalkMods\hand\`), and every one starts, stops and wins.
+  **The gear players carry** (`ItemModels.cs`): skis (sidecut, turned tips, a stripe,
   toe and heel pieces, brakes), the snowboard (highbacks, straps), the hookshot (rings, collar, wooden grip, trigger, a
   reel of line, a flared emitter and lens, a three-pronged claw), the disc golf basket (wire tray, chains in links, a
   yellow band) and the discs, each at the old model's size, pivot and facing; the ski stands are trestle tables over
@@ -1513,10 +1512,31 @@ tops** (WinterIsleSeams L2: the ground coming up through sheds' roofs and lying 
 openings** (L6): each island build writes the tops it found (`Land\WinterIsle.tops`: 0.5 m cells, and which side the ground
 lies on, decided once and kept) and the mouths' openings (`Land\WinterIsle.openings`), and the next build draws each ground
 vertex near a top 0.32 m over it or 0.12 m under it, never within 3 m of a cut, and in an opening (0.75 m round it) under
-its floor (`KeepOffTops`). So **build the island twice** after its structures move. Seams that day: L1 103 (103), L2 38
-(68), L4 38 facets and 30 spikes (38, 33), L6 0 (1); the mine's bore audit clean; the mouths' sweep clean. Left by
-design: the cabins' doorstep ramps end 0.4 m under the settled snow (a ramp meeting the ground), foundations, stilts and
-pylon feet going into slopes, the pizzeria's bastion standing into the mountain.
+its floor (`KeepOffTops`). So **build the island twice** after its structures move. Seams after all of it: L1 102 (103 before), L2 38 (68), L4 38 facets and 30 spikes (38, 33), L6 0 (1).
+**Inside the mine's mouths** (the sweep, `toolsugs\sweep.py`, and pictures from just outside each opening): the tube and
+its wall begin at the line's last open point, so the 2 m from there to the first tunnel point is inside the tunnel, and
+`MarkCuts` skipped it as "in front of the wall": a wedge of ground stood beside the track inside mouths 6 and 8
+(-851, -924; -889, -1067). Its cells are now left out where the ground stands in the bore, from 1.1 m behind the face
+(a 1.5 m cell reaches 1.06 m from its middle). Cutting wider beside the bore (to 3.3 m) opened holes behind the walls and
+was taken back. In a mine opening's inner part `KeepOffTops` puts ground in the bore's height 0.15 m under the tunnel's
+floor (the opening's band starts 0.3 m over it, and ground let down to that lay as a slab across the rails in mouth 0); not
+in the railway's openings. All twelve mine mouths are clean inside (2026-12-11, pictures), the bore audit clean, the
+dressing and its check's cache unchanged. **Left:** behind mouths 9 and 11 the bank leaves the end of the shed's roof
+showing (ground missing, not ground through anything; older than this work); Downhill's row 3 stands beside a crag of the
+mountain 3 m high in the run (the crags under the pistes, noted under Skiing; smoothing them changes the ground under the
+runs and with it the mine's route); the cabins' doorstep ramps end 0.4 to 1 m under the settled snow (they read as a
+ramp down into the snow); foundations, pylon and gondola feet, the airstrip's stilts, the warehouse's plinth and the
+pizzeria's bastion going into slopes; gate posts and stakes sunk 0.1 to 0.3 m on purpose. **Also fixed that day:**
+Slalom's start corner stood 1.3 m in the snow (its clearing lies on the run's side slope: the clearing and its corridor
+to the Start Board are levelled 20 m apart in height and the corridor's blends pull the clearing up), so the corner goes on
+the flattest ground within 6 m of the clearing's middle (the build logs where) and the clearing's lights stand on the
+ground; Slalom's and Downhill's gate banners are raised to clear the ground across their width (`BannerLift`, `Lift`:
+up to 0.9 m buried at their uphill ends on the runs' side slopes), each post from its own ground; the ski tables stand
+on the flattest spot within 6 m out and 4 m aside of their place, each leg to its own ground (the lift top's stood on a
+crag falling 4 m across it). **Tried and taken back:** "a point inside a flat keeps that flat's level whatever flats come
+after" made Slalom a 316 m knob ringed by pits and moved the mine's route and its tower (any change to how flats
+overlap moves ground across the island): a change to the flats needs its `.land` diffed against the old one before
+anything is built on it.
 
 ## Edges where the ground meets what is built (visual bugs)
 

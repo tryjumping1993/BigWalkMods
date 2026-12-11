@@ -97,6 +97,7 @@ public sealed class MidnightFinalePuzzle : PuzzleDef
 
         // ---- lobby groups: the fourth crew's bay and console units, and each lobby's own Press In Order ----
         Piece fourth = IsleKit.Lobby(b, "Fourth Crew", false, false, true);
+        fourthDrawn = fourth;
         Piece three = IsleKit.Lobby(b, "Three Crew", true, true, false);
 
         // ---- the Firing Room: inside x -1.8..1.8, z -1.6..1.2, 2.8 m high; walls and roof 0.2 thick ----
@@ -387,4 +388,29 @@ public sealed class MidnightFinalePuzzle : PuzzleDef
         b.Part("Glass", -6f, -8.79f, Floor + 1.15f, 0f, false).Named("Spare Shells Glass").Pane(3.2f, 1.1f)
             .Set("PuzzleGlass", "style", 2).Set("PuzzleGlass", "sound", 0);
     }
+
+    // ---- drawn by hand (2026-12-11): the Firing Room's red walls in boards and battens, its door trimmed; each firing
+    // bay's red back wall in boards, its sides of logs, a red tin gable roof across it (the North bay under the fourth
+    // crew's group) ----
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Color tin = new Color(0.55f, 0.12f, 0.1f);
+        h.Frame(new Vector3(0f, Floor, 0f), 0f);
+        h.Boards('x', -2.0f, -1, -1.8f, 1.4f, 0f, 2.7f, IsleKit.Red);
+        h.Boards('x', 2.0f, 1, -1.8f, 1.4f, 0f, 2.7f, IsleKit.Red);
+        h.Boards('z', 1.4f, 1, -2.0f, 2.0f, 0f, 2.7f, IsleKit.Red);
+        h.Boards('z', -1.8f, -1, -2.0f, 2.0f, 0f, 2.7f, IsleKit.Red, new Vector4(-0.62f, 0.62f, 0f, 2.02f));
+        h.Trim('z', -1.8f, -1, -0.62f, 0.62f, 0f, 2.02f, IsleKit.Gold, 0.06f, false);
+        foreach (var (centre, yaw, group) in new[] { (new Vector2(20f, 0f), 90f, (Piece)null), (new Vector2(-20f, 0f), -90f, null), (new Vector2(0f, 22f), 0f, fourthDrawn) })
+        {
+            h.Frame(new Vector3(centre.x, Floor, centre.y), yaw);
+            h.Boards('z', -1.4f, -1, -1.8f, 1.8f, 0f, 2.7f, IsleKit.Red);
+            h.Logs('x', -1.8f, -1, -1.4f, 1.4f, 0f, 2.7f, true, false);
+            h.Logs('x', 1.8f, 1, -1.4f, 1.4f, 0f, 2.7f, true, false);
+            h.Gable('x', -2.2f, 2.2f, -1.8f, 1.8f, 2.85f, 0.55f, tin, IsleKit.Gold, IsleKit.Wood, 0.4f);
+            if (group != null) h.Flush("North Bay Dressing", group);
+        }
+    }
+    Piece fourthDrawn;
 }

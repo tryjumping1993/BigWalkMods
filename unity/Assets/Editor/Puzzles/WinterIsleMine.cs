@@ -724,7 +724,32 @@ public static class WinterIsleMine
             if (lineKind[i] != 1 && lineKind[j] != 1) continue;
             // (nothing on the stretch from the open track to the mouth: those rows lay in front of the mouth's wall, where
             // nothing covers a cut; the island heaps its bank behind the wall and the station's flat lies in front)
-            if (lineKind[i] == 0 || lineKind[j] == 0) continue;
+            if (lineKind[i] == 0 || lineKind[j] == 0)
+            {
+                // ...but the tube and its wall begin at the open point, so the stretch from it to the first tunnel point is
+                // inside the tunnel: the ground left there ran from the floor up into the lining as a white wedge inside
+                // two station mouths (-851, -924 and -889, -1067; the sweep of 2026-12-11). Its cells are left out where the
+                // ground stands in the bore, from 1.1 m behind the wall's face (a 1.5 m cell reaches 1.06 m from its middle,
+                // so none of them shows in front of the wall).
+                if (lineKind[i] == 1 || lineKind[j] == 1)
+                {
+                    Vector3 face = lineKind[i] == 0 ? line[i] : line[j], deep = lineKind[i] == 0 ? line[j] : line[i];
+                    Vector2 f2 = new Vector2(face.x, face.z), d2 = new Vector2(deep.x, deep.z);
+                    float len = (d2 - f2).magnitude;
+                    if (len < 0.01f) continue;
+                    Vector2 into = (d2 - f2) / len, across = new Vector2(into.y, -into.x);
+                    for (float cx = Mathf.Floor((Mathf.Min(f2.x, d2.x) - 3f) / 1.5f) * 1.5f; cx <= Mathf.Max(f2.x, d2.x) + 3f; cx += 1.5f)
+                        for (float cz = Mathf.Floor((Mathf.Min(f2.y, d2.y) - 3f) / 1.5f) * 1.5f; cz <= Mathf.Max(f2.y, d2.y) + 3f; cz += 1.5f)
+                        {
+                            Vector2 c = new Vector2(cx + 0.75f, cz + 0.75f);
+                            float al = Vector2.Dot(c - f2, into), ac = Mathf.Abs(Vector2.Dot(c - f2, across));
+                            if (al < 1.1f || al > len + 0.75f || ac > 2.2f) continue;
+                            float g = heightAt(c);
+                            if (!float.IsNaN(g) && g > face.y - 0.6f && g < face.y + Crown + 0.6f) { groundCuts.Add(CutKey(c)); rows++; }
+                        }
+                }
+                continue;
+            }
             bool shed = false;
             for (int o = -1; o <= 2; o++) if (lineCut[(i + o + count) % count]) shed = true;
             // (every 0.35 m: at 0.7 m a ground that rises steeply from a mouth's apron to the hill passed into the bore

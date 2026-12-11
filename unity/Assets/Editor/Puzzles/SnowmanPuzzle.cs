@@ -318,6 +318,7 @@ public sealed class SnowmanPuzzle : PuzzleDef
     // each in its plot's scarf
     void BuildFort(Material snowy, MeshBuilder paint, float fortBase)
     {
+        fortBaseDrawn = fortBase;
         var mb = new MeshBuilder();
         Func<int, bool> gateway = k => k == 8;          // segment centres from 90 deg: k = 8 is 270, the south
         Ring(mb, Vector3.zero, fortBase - 0.8f, fortBase + FortHigh, FortIn, FortOut, 16, 90f, gateway, IsleKit.Cream);
@@ -464,6 +465,26 @@ public sealed class SnowmanPuzzle : PuzzleDef
             Face4(mb, i0 + lo, i1 + lo, i1 + hi, i0 + hi, -radial, color);
             if (Skipped(k - 1)) Face4(mb, i0 + lo, o0 + lo, o0 + hi, i0 + hi, -tangent, color);
             if (Skipped(k + 1)) Face4(mb, i1 + lo, o1 + lo, o1 + hi, i1 + hi, tangent, color);
+        }
+    }
+
+    // ---- drawn by hand (2026-12-11): the snow fort's sixteen-sided wall cut snow blocks outside and in (the board on
+    // the north wall's inner face, and the gateway, left clear) ----
+    float fortBaseDrawn = float.NaN;
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        if (float.IsNaN(fortBaseDrawn)) return;
+        const float step = 22.5f;
+        float half = step / 2f * Mathf.Deg2Rad;
+        for (int k = 0; k < 16; k++)
+        {
+            if (k == 8) continue;      // the gateway, to the south
+            float mid = (90f + k * step) * Mathf.Deg2Rad;
+            h.Frame(new Vector3(0f, fortBaseDrawn, 0f), Mathf.Atan2(Mathf.Cos(mid), Mathf.Sin(mid)) * Mathf.Rad2Deg);
+            float lo = FortOut * Mathf.Tan(half), li = FortIn * Mathf.Tan(half);
+            h.SnowBlocks('z', FortOut, 1, -lo, lo, 0f, FortHigh);
+            if (k != 0) h.SnowBlocks('z', FortIn, -1, -li, li, 0f, FortHigh);
         }
     }
 }

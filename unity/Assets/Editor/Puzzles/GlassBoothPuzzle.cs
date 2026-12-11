@@ -322,4 +322,39 @@ public sealed class GlassBoothPuzzle : PuzzleDef
         Block(mb, 9.595f, 11.005f, y0, 2.3f, -3.79f, -3.7f, IsleKit.Red);
         OnPad("Hut", mb, snowy);
     }
+
+    // ---- drawn by hand (2026-12-11): the booth plastered and half-timbered with a red tin gable roof over it and over
+    // its vestibule, its windows trimmed; the Keeper's hut and its porch of logs under a green tin roof with a chimney,
+    // closed shutters on its blind north wall, a wreath on the porch's gable. Pad-top coordinates, as the walls'.
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        h.Origin = new Vector3(0f, Floor, 0f);
+        Color red = new Color(0.6f, 0.11f, 0.09f), green = new Color(0.16f, 0.34f, 0.22f), cream = IsleKit.Cream, dark = IsleKit.DarkWood;
+        // the booth: south with its two windows, west, east, north either side of the vestibule; the vestibule's sides
+        h.Timbers('z', 0.6f, -1, -10.2f, -1.8f, 0f, Wall, new Vector4(-9.5f, -6.5f, 0.5f, 1.7f), new Vector4(-5.5f, -2.5f, 0.5f, 1.7f));
+        h.Timbers('x', -10.2f, -1, 0.6f, 3.8f, 0f, Wall);
+        h.Timbers('x', -1.8f, 1, 0.6f, 3.8f, 0f, Wall);
+        h.Timbers('z', 3.8f, 1, -10.2f, -7.4f, 0f, Wall);
+        h.Timbers('z', 3.8f, 1, -4.6f, -1.8f, 0f, Wall);
+        h.Timbers('x', -7.4f, -1, 3.8f, 9.75f, 0f, Wall);
+        h.Timbers('x', -4.6f, 1, 3.8f, 9.75f, 0f, Wall);
+        foreach (float wx in new[] { -9.5f, -5.5f }) h.Trim('z', 0.6f, -1, wx, wx + 3f, 0.5f, 1.7f, dark, 0.05f, false);
+        h.Gable('x', -10.35f, -1.65f, 0.45f, 3.8f, RoofTop, 0.95f, red, cream, cream);
+        h.Gable('z', -7.55f, -4.45f, 3.8f, 9.9f, RoofTop, 0.75f, red, cream, cream);
+        h.Wreath('z', 9.9f, 1, -6f, RoofTop + 0.3f, 0.3f);
+        // the hut: west (the board's wall), north, south round the hatch's collar, east either side of the porch; the porch
+        h.Logs('x', 1.0f, -1, -8.4f, -1.4f, 0f, Wall);
+        h.Logs('z', -1.4f, 1, 1.0f, 8.0f, 0f, Wall);
+        h.Logs('z', -8.4f, -1, 1.0f, 8.0f, 0f, Wall, true, true, new Vector4(6.1f, 7.5f, 0.6f, 1.7f));
+        h.Logs('x', 8.0f, 1, -8.4f, -6.3f, 0f, Wall, true, false);
+        h.Logs('x', 8.0f, 1, -3.5f, -1.4f, 0f, Wall, false, true);
+        h.Logs('z', -6.3f, -1, 8.0f, 11.05f, 0f, Wall, false, true);
+        h.Logs('z', -3.5f, 1, 8.0f, 11.05f, 0f, Wall, false, true);
+        foreach (float sx in new[] { 2.6f, 5.4f }) h.Shutters('z', -1.4f, 1, sx, 1.45f, 0.9f, 0.9f, green, 0.25f);
+        h.Gable('x', 0.85f, 8.0f, -8.55f, -1.25f, RoofTop, 1.1f, green, cream, IsleKit.Wood);
+        h.Gable('x', 8.0f, 11.2f, -6.45f, -3.35f, RoofTop, 0.7f, green, cream, IsleKit.Wood);
+        h.Chimney(2.6f, -3.0f, RoofTop + 0.3f, 0.6f, 0.6f, 1.4f);
+        h.Wreath('x', 11.2f, 1, -4.9f, RoofTop + 0.3f, 0.26f);
+    }
 }

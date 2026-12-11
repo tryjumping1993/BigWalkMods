@@ -187,6 +187,7 @@ public sealed class WhisperingChimneyPuzzle : PuzzleDef
     // under "Listening Hut", then the chimney stacks and the chairs' colour plaques
     void BuildHut(Material snowy, Material bare, Piece fourth)
     {
+        fourthDrawn = fourth;
         const float y0 = -0.1f;
         var pad = new MeshBuilder();
         Block(pad, -5f, 5f, -1.75f, 0f, 10.45f, 19.95f, IsleKit.Stone);
@@ -250,5 +251,40 @@ public sealed class WhisperingChimneyPuzzle : PuzzleDef
         Block(mb, -4.15f, 4.15f, Wall, Wall + 0.24f, -16.15f, -10.85f, IsleKit.Green);      // the roof, closed
         Block(mb, -2.4f, 2.4f, 0f, 0.9f, -13.75f, -13.05f, IsleKit.DarkWood);  // the bench, top at 0.9 m
         OnPad("Shed Shell", mb, snowy, ShedFloor);
+    }
+
+    // ---- drawn by hand (2026-12-11): the Hut and the Tile Shed of logs under tin gable roofs, their doorways trimmed;
+    // the four chimney stacks of fieldstone (the fourth under the fourth player's group) ----
+    Piece fourthDrawn;
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Color red = new Color(0.55f, 0.12f, 0.1f), green = new Color(0.16f, 0.34f, 0.22f), cream = IsleKit.Cream;
+        h.Frame(new Vector3(0f, HutFloor, 0f), 0f);
+        var stacks = new List<Vector4>();
+        foreach (float x in StackX) stacks.Add(new Vector4(x - 0.66f, x + 0.66f, 0f, Wall));
+        h.Logs('z', 10.96f, -1, -4.64f, 4.64f, 0f, Wall, true, true, new Vector4(-1.1f, 1.1f, 0f, 2.3f));
+        h.Logs('z', 19.44f, 1, -4.64f, 4.64f, 0f, Wall, true, true, stacks.ToArray());
+        h.Logs('x', -4.64f, -1, 10.96f, 19.44f, 0f, Wall);
+        h.Logs('x', 4.64f, 1, 10.96f, 19.44f, 0f, Wall);
+        h.Trim('z', 10.96f, -1, -1.1f, 1.1f, 0f, 2.3f, IsleKit.DarkWood, 0.25f, false);
+        h.Wreath('z', 10.81f, -1, 0f, Wall + 0.55f, 0.3f, 0.05f);
+        h.Gable('x', -4.79f, 4.79f, 10.81f, 19.53f, Wall + 0.24f, 1.0f, red, cream, IsleKit.Wood, 0.15f);
+        for (int k = 0; k < 4; k++)
+        {
+            float x = StackX[k];
+            h.Stones('z', 20.75f, 1, x - 0.6f, x + 0.6f, 0f, 3.6f);
+            h.Stones('x', x - 0.6f, -1, 19.55f, 20.75f, 0f, 3.6f);
+            h.Stones('x', x + 0.6f, 1, 19.55f, 20.75f, 0f, 3.6f);
+            h.Stones('z', 20.75f, 1, x - 0.6f, x + 0.6f, 3.85f, StackTop);
+            if (k == 3) h.Flush("Chimney Blue Dressing", fourthDrawn);
+        }
+        h.Frame(new Vector3(0f, ShedFloor, 0f), 0f);
+        h.Logs('z', -16f, -1, -4f, 4f, 0f, Wall);
+        h.Logs('z', -11f, 1, -4f, 4f, 0f, Wall, true, true, new Vector4(-1.1f, 1.1f, 0f, 2.3f));
+        h.Logs('x', -4f, -1, -16f, -11f, 0f, Wall);
+        h.Logs('x', 4f, 1, -16f, -11f, 0f, Wall);
+        h.Trim('z', -11f, 1, -1.1f, 1.1f, 0f, 2.3f, IsleKit.DarkWood, 0.25f, false);
+        h.Gable('x', -4.15f, 4.15f, -16.15f, -10.85f, Wall + 0.24f, 0.8f, green, cream, IsleKit.Wood, 0.15f);
     }
 }

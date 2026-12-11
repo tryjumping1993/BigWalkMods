@@ -995,4 +995,30 @@ public sealed class ReindeerCountPuzzle : PuzzleDef
     }
 
     // ==== PURE END ====
+
+    // ---- drawn by hand (2026-12-11): the shed as a red barn in boards and battens (logs would cut into the galleries'
+    // decks along its sides), the window bands left clear; a tin gable roof laid over its own low ridge, a cupola on
+    // the ridge, painted barn doors on its blank south wall ----
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Color barn = new Color(0.56f, 0.12f, 0.09f), white = new Color(0.92f, 0.9f, 0.85f), tin = new Color(0.3f, 0.32f, 0.36f);
+        h.Frame(new Vector3(0f, Floor, 0f), 0f);
+        foreach (int s in new[] { -1, 1 })
+            h.Boards('x', s * ShedOut, s, ShedZ0, ShedZ1, 0f, Eaves, barn, new Vector4(WinZ0, WinZ1, Sill, Head));
+        h.Boards('z', ShedZ1, 1, -ShedOut, ShedOut, 0f, Eaves, barn, new Vector4(-NWinX, NWinX, Sill, Head));
+        h.Boards('z', ShedZ0, -1, -ShedOut, ShedOut, 0f, Eaves, barn);
+        h.Doors('z', ShedZ0, -1, -2.6f, 2.6f, 0f, 3.8f, barn, white);
+        h.Gable('x', -ShedOut - 0.15f, ShedOut + 0.15f, ShedZ0 - 0.15f, ShedZ1 + 0.15f, RoofTop + 0.04f, Ridge - RoofTop + 0.02f, tin, white, barn, 0.15f);
+        // the cupola on the ridge
+        float top = Ridge + 0.06f;
+        Shapes.Bevel(h.M, new Vector3(0f, Floor + top + 0.5f, HZ), new Vector3(1.8f, 1.2f, 1.8f), 0.02f, barn, Quaternion.identity);
+        for (int k = -2; k <= 2; k++)
+            foreach (int s in new[] { -1, 1 })
+            {
+                Shapes.Bevel(h.M, new Vector3(k * 0.3f, Floor + top + 0.55f, HZ + s * 0.92f), new Vector3(0.22f, 0.04f, 0.06f), 0f, white, Quaternion.Euler(s * 30f, 0f, 0f));
+                Shapes.Bevel(h.M, new Vector3(s * 0.92f, Floor + top + 0.55f, HZ + k * 0.3f), new Vector3(0.06f, 0.04f, 0.22f), 0f, white, Quaternion.Euler(0f, 0f, s * -30f));
+            }
+        h.Gable('x', -1.1f, 1.1f, HZ - 1.1f, HZ + 1.1f, top + 1.1f, 0.6f, tin, white, barn, 0.2f);
+    }
 }

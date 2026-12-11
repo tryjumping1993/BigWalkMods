@@ -236,4 +236,15 @@ public sealed class SnowballRangePuzzle : PuzzleDef
         // ---- wiring: a stop (and the spawn) clears the lamps and the bar ----
         b.RootPiece.On("PuzzleSDK", "onPuzzleStop", tally, "Clear");
     }
+
+    // ---- drawn by hand (2026-12-11): a red tin gable roof over the snowball stall's own roof, and a little one over
+    // the score board ----
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Color tin = new Color(0.55f, 0.12f, 0.1f), cream = IsleKit.Cream;
+        h.Frame(new Vector3(0f, Floor, 0f), 0f);
+        h.Gable('x', BinX - 1.95f, BinX + 1.95f, BinZ - 1.45f, BinZ + 1.45f, 2.76f, 0.55f, tin, cream, IsleKit.Wood, 0.2f);
+        h.Gable('x', -2.45f, 2.45f, 5.65f, 6.35f, 4.74f, 0.25f, tin, cream, IsleKit.DarkWood, 0.25f);
+    }
 }

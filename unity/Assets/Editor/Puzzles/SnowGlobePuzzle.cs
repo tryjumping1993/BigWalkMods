@@ -350,6 +350,7 @@ public sealed class SnowGlobePuzzle : PuzzleDef
     Piece BuildShop(string tag, float cx, int sizeIndex, Piece group, Material snowy, int seed)
     {
         float sb = GroundAt(cx, ShopCentreZ);
+        shopsDrawn.Add((cx, sb, group));
         float x0 = cx - 1.6f, x1 = cx + 1.6f, t0 = cx - 1.2f, t1 = cx + 1.2f;
         var mb = new MeshBuilder();
         Color wood = IsleKit.Wood;
@@ -647,5 +648,24 @@ public sealed class SnowGlobePuzzle : PuzzleDef
             }
         }
         return lines;
+    }
+
+    // ---- drawn by hand (2026-12-11): each toy shop's sides and back of logs (its painted mouth and its own red gable
+    // roof as they were), a wreath on its back's gable; the East shop under the fourth watch's group ----
+    readonly List<(float cx, float sb, Piece group)> shopsDrawn = new List<(float, float, Piece)>();
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        int k = 0;
+        foreach (var (cx, sb, group) in shopsDrawn)
+        {
+            h.Frame(new Vector3(0f, sb, 0f), 0f);
+            float x0 = cx - 1.6f, x1 = cx + 1.6f;
+            h.Logs('x', x0, -1, MouthZ, BackZ + 0.4f, 0f, ShopTop, false, true);
+            h.Logs('x', x1, 1, MouthZ, BackZ + 0.4f, 0f, ShopTop, false, true);
+            h.Logs('z', BackZ + 0.4f, 1, x0, x1, 0f, ShopTop);
+            h.Wreath('z', BackZ + 0.6f, 1, cx, ShopTop + 0.45f, 0.26f, 0.02f);
+            h.Flush("Toy Shop Dressing " + (++k), group);
+        }
     }
 }

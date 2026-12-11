@@ -357,7 +357,12 @@ public sealed class WinterIslePuzzle : PuzzleDef
             float dx = p.x - o[0], dz = p.y - o[2];
             float al = dx * o[3] + dz * o[4], ac = Mathf.Abs(dx * o[4] - dz * o[3]);
             if (al < -o[8] - 0.4f || al > o[9] + 0.75f || ac > o[5] + 0.75f) continue;
-            if (y > o[6] - 0.08f && y < o[7]) y = o[6] - 0.08f;
+            // (behind the wall's face, inside the tube, under its floor: the band starts 0.3 m over the floor, and ground let
+            // down only to the band's foot lay as a snow slab across the rails inside a station mouth, -1455, -841; in
+            // front, the station's flat at the floor is left as it is)
+            float floorY = o[6] - 0.3f;
+            if (al >= 0f && o[5] < 2f) { if (y < o[7]) y = Mathf.Min(y, floorY - 0.15f); }      // (a mine mouth, whose tube has a floor; only ground in the bore's height: the hill over the tube stays)
+            else if (y > o[6] - 0.08f && y < o[7]) y = o[6] - 0.08f;
         }
         if (prevTops.Count == 0) return y;
         float raise = float.MinValue, lower = float.MaxValue;
@@ -4449,17 +4454,28 @@ public sealed class WinterIslePuzzle : PuzzleDef
             Vector2 sideDir = new Vector2(outDir.y, -outDir.x);
             for (int which = 0; which < 2; which++)
             {
-                Vector2 at = centre + sideDir * (which == 0 ? -5f : 5f);
-                // on the highest of its corners, its legs down to the lowest (one stood half in the slope by the ski
-                // lift's top station: the clipping check of 2026-12-11)
-                float ground = HeightAt(at), lowest = ground;
-                foreach (int sa in new[] { -1, 1 })
-                    foreach (int sb in new[] { -1, 1 })
+                // on the highest of its corners, each leg down to the ground under it, at the flattest spot up to 6 m out
+                // from its place and 4 m to its outer side (one stood half in the slope by the ski lift's top station, on
+                // a crag falling 4 m across the table: the clipping check of 2026-12-11)
+                Vector2 nominal = centre + sideDir * (which == 0 ? -5f : 5f), outer = sideDir * (which == 0 ? -1f : 1f);
+                Vector2 at = nominal;
+                float ground = 0f, lowest = 0f, bestScore = float.MaxValue;
+                for (float da = 0f; da <= 6.01f; da += 2f)
+                    for (float ds = 0f; ds <= 4.01f; ds += 2f)
                     {
-                        float h = HeightAt(at + sideDir * (sa * 1.3f) + outDir * (sb * 0.9f));
-                        ground = Mathf.Max(ground, h); lowest = Mathf.Min(lowest, h);
+                        Vector2 c = nominal + outDir * da + outer * ds;
+                        float hi = HeightAt(c), lo = hi;
+                        foreach (int sa in new[] { -1, 1 })
+                            foreach (int sb in new[] { -1, 1 })
+                            {
+                                float h = HeightAt(c + sideDir * (sa * 1.3f) + outDir * (sb * 0.9f));
+                                hi = Mathf.Max(hi, h); lo = Mathf.Min(lo, h);
+                            }
+                        float score = hi - lo + 0.04f * (da + ds);
+                        if (score < bestScore) { bestScore = score; at = c; ground = hi; lowest = lo; }
                     }
                 float legDrop = ground - lowest;
+                if (legDrop > 0.6f) Debug.Log("[BWM] Winter Isle: ski table " + index + "/" + which + " at " + Sdk.F(at.x) + ", " + Sdk.F(at.y) + " stands on ground falling " + Sdk.F(legDrop) + " m under it");
                 var foot = new Vector3(at.x - root.x, ground - root.y, at.y - root.z);
                 float standYaw = Mathf.Atan2(outDir.x, outDir.y) * Mathf.Rad2Deg;      // its long side across the way out
                 var along = new Vector3(sideDir.x, 0f, sideDir.y);
@@ -4477,7 +4493,11 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     foreach (int sz in new[] { -1, 1 }) Shapes.Bevel(rackLook, fr.P(0f, 0.33f, sz * 0.75f), new Vector3(2.3f, 0.18f, 0.05f), 0.008f, new Color(0.7f, 0.12f, 0.1f), q);
                     foreach (int sx in new[] { -1, 1 })
                         foreach (int sz in new[] { -1, 1 })
-                            Shapes.Beam(rackLook, fr.P(sx * 1.08f, 0.42f, sz * 0.66f), fr.P(sx * 1.16f, -0.25f - legDrop, sz * 0.74f), fr.f, 0.08f, 0.08f, dark);
+                        {
+                            Vector3 legFoot = fr.P(sx * 1.16f, 0f, sz * 0.74f);
+                            float under = HeightAt(new Vector2(legFoot.x + root.x, legFoot.z + root.z)) - ground;      // (the ground under this leg, from the top corner's)
+                            Shapes.Beam(rackLook, fr.P(sx * 1.08f, 0.42f, sz * 0.66f), fr.P(sx * 1.16f, under - 0.25f, sz * 0.74f), fr.f, 0.08f, 0.08f, dark);
+                        }
                     if (legDrop < 0.15f) foreach (int sx in new[] { -1, 1 }) Shapes.Bevel(rackLook, fr.P(sx * 1.1f, 0.05f, 0f), new Vector3(0.05f, 0.05f, 1.4f), 0.005f, dark, q);
                 }
                 int count = which == 0 ? 3 : 2;

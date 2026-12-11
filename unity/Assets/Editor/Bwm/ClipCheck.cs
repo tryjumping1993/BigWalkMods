@@ -86,7 +86,7 @@ namespace Bwm
                         if (col.isTrigger) continue;
                         if (col is MeshCollider && col.GetComponent<Renderer>() == null && !col.transform.parent.name.StartsWith("Cabin")) continue;      // (collider only: nothing drawn)
                         string p = PathOf(col.transform);
-                        if (Skip.Any(w => p.Contains(w))) continue;
+                        if (Skip.Any(w => p.Contains(w)) || p.EndsWith("/Ice") || p.Contains("Jetpack Models")) continue;      // (sea ice floes meet the beach; the jetpacks' worn models are parked out of sight)
                         Check(col, name, p, hits);
                     }
                 // what is drawn but not solid (the detailed looks over their old blocky colliders, the buildings' dressings):
@@ -100,7 +100,7 @@ namespace Bwm
                         var own = mf.GetComponent<MeshCollider>();
                         if (own != null && own.sharedMesh == mf.sharedMesh) continue;      // (checked as a collider)
                         string p = PathOf(mf.transform);
-                        if (Skip.Any(w => p.Contains(w))) continue;
+                        if (Skip.Any(w => p.Contains(w)) || p.EndsWith("/Ice") || p.Contains("Jetpack Models")) continue;      // (sea ice floes meet the beach; the jetpacks' worn models are parked out of sight)
                         CheckMesh(mf.sharedMesh, mf.transform, name, "drawn " + p, hits);
                     }
                 Debug.Log("[BWM] clipcheck " + name + ": " + (hits.Count - before) + " things");

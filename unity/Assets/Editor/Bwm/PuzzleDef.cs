@@ -40,7 +40,9 @@ namespace Bwm
         public virtual bool Underground => false;
         // Whether the build dresses the puzzle's own buildings in detail at its end (Buildings.DressPuzzle: logs, boards,
         // stone on outward wall faces, seams and icicles on roofs), and which pieces it leaves alone by name
-        public virtual bool DressBuildings => PuzzleType != 2 && !Underground;
+        public virtual bool DressBuildings => false;      // (retired 2026-12-11: every puzzle's buildings are drawn by hand, DrawBuildings)
+        // the puzzle's buildings drawn by hand at the end of its build (Buildings.Hand: Buildings.Hand.cs)
+        public virtual void DrawBuildings(PuzzleBuilder b, global::Buildings.Hand h) { }
         public virtual string[] DressSkip => System.Array.Empty<string>();
         public virtual float? FixedHeight => null;
 
@@ -136,6 +138,15 @@ namespace Bwm
                     throw new Exception("Nothing to stand on at local (" + x + ", " + z + "): that spot is a hole in the terrain");
             }
             return new Vector3(world.x, baseY + height, world.z);
+        }
+
+        // The ground's height at a world point (x, z) as drawn where the island draws it, else the ground's own: for
+        // puzzle code that works out its own heights (lanterns, gates, posts)
+        public bool SurfaceAt(float x, float z, out float y)
+        {
+            y = ClipCheck.DrawnSurface(x, z);
+            if (!float.IsNaN(y)) return true;
+            return Ground.At(x, z, out y);
         }
 
         // Where a local point is in the world (see Place); for kit code that builds its own geometry

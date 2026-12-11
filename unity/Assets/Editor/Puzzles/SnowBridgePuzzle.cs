@@ -74,6 +74,7 @@ public sealed class SnowBridgePuzzle : PuzzleDef
 
         Material snowy = IsleKit.Snowy(b), bare = IsleKit.Bare(b);
         var works = new MeshBuilder();      // snow lies on its tops
+        Kit.Recording = new List<(Vector3 foot, Vector3 size, Color c, float yaw)>();
         var paint = new MeshBuilder();      // planks, the cradles' floors, the signs' squares: never under snow
         BuildNearBank(works, paint);
         BuildPier(works, paint);
@@ -81,6 +82,7 @@ public sealed class SnowBridgePuzzle : PuzzleDef
         Cradle(works, paint, Cradle1Z);
         Cradle(works, paint, Cradle2Z);
         b.MeshPiece("Snow Bridge Works", works.ToMesh(), snowy);
+        worksRecorded = Kit.Recording; Kit.Recording = null;
         b.MeshPiece("Snow Bridge Paint", paint.ToMesh(), bare);
 
         // ---- the spans: switched off in the built scene, and only their cradles switch them ----
@@ -314,5 +316,14 @@ public sealed class SnowBridgePuzzle : PuzzleDef
         Kit.LightString(b, "Far Lip West Lights", new List<Vector3> { new Vector3(-4.8f, h, lip), new Vector3(-3.05f, h, lip), new Vector3(-1.3f, h, lip) }, 0.4f, 0.5f, false, true, 36);
         Kit.LightString(b, "Far Lip East Lights", new List<Vector3> { new Vector3(1.3f, h, lip), new Vector3(3.05f, h, lip), new Vector3(4.8f, h, lip) }, 0.4f, 0.5f, false, true, 37);
         Kit.LightRing(b, "Site Lights", 0f, -2f, 28f, 34f, 2.6f, false, 21);
+    }
+
+    // ---- drawn by hand (2026-12-11): the bridge's works in the stuff they are built of (snow walls as cut blocks,
+    // timber as logs, stone as fieldstone) ----
+    List<(Vector3 foot, Vector3 size, Color c, float yaw)> worksRecorded;
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        if (worksRecorded != null) h.BoxesByColour(worksRecorded, Vector3.zero, 0f, 1.2f);
     }
 }

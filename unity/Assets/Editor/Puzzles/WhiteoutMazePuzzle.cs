@@ -441,6 +441,7 @@ public sealed class WhiteoutMazePuzzle : PuzzleDef
     // end in gables. A corridor is 2.15 m wide and a door 1.24, so the walls' stubs close the rest of a gate's passage.
     void BuildWalls(Material snowy, List<Vector2>[] h, List<Vector2>[] v)
     {
+        Kit.Recording = new List<(Vector3 foot, Vector3 size, Color c, float yaw)>();
         var mb = new MeshBuilder();
         var caps = new HashSet<Vector2Int>();
         for (int pass = 0; pass < 2; pass++)
@@ -486,6 +487,7 @@ public sealed class WhiteoutMazePuzzle : PuzzleDef
             Frame(mb, o, LintelTop);
             Prism(mb, o.At(o.U - DoorHalf - 0.13f, LintelTop, 0f), o.At(o.U + DoorHalf + 0.13f, LintelTop, 0f), 0.5f, 0.3f, IsleKit.DarkWood);
         }
+        mazeRecorded = Kit.Recording; Kit.Recording = null;
         AddMesh("Maze Walls", mb, snowy);
     }
 
@@ -611,6 +613,7 @@ public sealed class WhiteoutMazePuzzle : PuzzleDef
     // 2.6 m), arriving on the top floor over the west lane at 9.5 m, beside the deck doorway.
     void BuildTower(Material snowy)
     {
+        Kit.Recording = new List<(Vector3 foot, Vector3 size, Color c, float yaw)>();
         var mb = new MeshBuilder();
         const float W0 = 13.8f, W1 = 16.8f, S0 = -0.2f, S1 = 2.8f, Th = 0.2f, Top = DeckH + 4.2f;
         float ix0 = W0 + Th, ix1 = W1 - Th, iz0 = S0 + Th, iz1 = S1 - Th;      // inside: x 14.0..16.6, z 0..2.6
@@ -662,6 +665,7 @@ public sealed class WhiteoutMazePuzzle : PuzzleDef
         // the top floor over the west lane (the last rise lands on it at the NW corner), a rail along its open edge
         Blk(mb, ix0, wellX0, DeckH - 0.2f, DeckH, iz0, iz1, IsleKit.DarkWood);
         Blk(mb, wellX0, wellX0 + 0.06f, DeckH, DeckH + 1.0f, iz0, wellZ1, IsleKit.Wood);
+        towerRecorded = Kit.Recording; Kit.Recording = null;
         AddMesh("Stair Tower", mb, snowy);
     }
 
@@ -731,5 +735,21 @@ public sealed class WhiteoutMazePuzzle : PuzzleDef
             mb.Tri(front, rim[i], rim[(i + 1) % 10], color);
             mb.Tri(back, rim[(i + 1) % 10], rim[i], color * 0.85f);
         }
+    }
+
+    // ---- drawn by hand (2026-12-11): the maze's walls cut snow blocks on both faces; the stair tower's walls by their
+    // colours (its timber as logs) ----
+    List<(Vector3 foot, Vector3 size, Color c, float yaw)> mazeRecorded, towerRecorded;
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Vector3 o = b.Root.transform.InverseTransformPoint(b.WorldPoint(OffX, OffZ));
+        if (mazeRecorded != null)
+        {
+            var snow = new List<(Vector3, Vector3, Color, float)>();
+            foreach (var r in mazeRecorded) if (r.c == SnowBlock) snow.Add(r);
+            h.Boxes(snow, o, 0f, 'n', SnowBlock);
+        }
+        if (towerRecorded != null) h.BoxesByColour(towerRecorded, o, 0f, 1.6f);
     }
 }

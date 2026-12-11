@@ -291,6 +291,7 @@ namespace Bwm
                 foreach (Vector3 extra in other.ExtraSites) builder.OtherSites.Add(extra);
             }
             def.Build(builder);
+            { var hand = new global::Buildings.Hand(builder, root); def.DrawBuildings(builder, hand); hand.Finish(); }
             if (def.DressBuildings) global::Buildings.DressPuzzle(builder, root, def.DressSkip);
             {
                 // the top of the puzzle's pad, if it is built on one, over its root (for the island: PuzzleBuilder.PadTops)

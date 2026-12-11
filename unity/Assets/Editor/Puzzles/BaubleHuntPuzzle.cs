@@ -80,6 +80,7 @@ public sealed class BaubleHuntPuzzle : PuzzleDef
 
         Material snowy = IsleKit.Snowy(b), bare = IsleKit.Bare(b);
         var works = new MeshBuilder();      // everything solid: pad, palisade, tower, racks, lectern, the walkie's stump
+        Kit.Recording = new List<(Vector3 foot, Vector3 size, Color c, float yaw)>();
         var trim = new MeshBuilder();       // painted bits that take no snow
 
         // ---- the pad: one level slab for the whole site, sunk 1.5 m ----
@@ -91,6 +92,7 @@ public sealed class BaubleHuntPuzzle : PuzzleDef
         BuildStandFurniture(works, trim);
 
         b.MeshPiece("Bauble Hunt Works", works.ToMesh(), snowy);
+        worksRecorded = Kit.Recording; Kit.Recording = null;
         b.MeshPiece("Bauble Hunt Trim", trim.ToMesh(), bare);
 
         BuildFirs(snowy, bare);
@@ -586,5 +588,14 @@ public sealed class BaubleHuntPuzzle : PuzzleDef
         float side = (p1.x - p0.x) * (q.y - p0.y) - (p1.y - p0.y) * (q.x - p0.x);
         float origin = (p1.x - p0.x) * (0f - p0.y) - (p1.y - p0.y) * (0f - p0.x);
         return side * origin >= 0f;
+    }
+
+    // ---- drawn by hand (2026-12-11): the palisade and the tower in the stuff they are built of (timber as logs and
+    // boards, snow as cut blocks) ----
+    List<(Vector3 foot, Vector3 size, Color c, float yaw)> worksRecorded;
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        if (worksRecorded != null) h.BoxesByColour(worksRecorded, Vector3.zero, 0f, 1.2f);
     }
 }

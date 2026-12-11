@@ -405,8 +405,11 @@ namespace Bwm
             }
         }
 
+        // the boxes AddBox lays while a puzzle records them (null: not recording)
+        public static List<(Vector3 foot, Vector3 size, Color c, float yaw)> Recording;
         public static void AddBox(MeshBuilder mb, Vector3 foot, Vector3 size, Color color, float yaw = 0f)
         {
+            if (Recording != null) Recording.Add((foot, size, color, yaw));      // (Buildings.Hand.Boxes: a puzzle's walls as it laid them)
             Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
             float hx = size.x / 2f, hz = size.z / 2f;
             var low = new[]

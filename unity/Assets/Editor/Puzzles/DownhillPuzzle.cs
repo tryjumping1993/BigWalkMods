@@ -180,6 +180,7 @@ public sealed class DownhillPuzzle : PuzzleDef
         WinterIslePuzzle.PisteFinish(out Vector2 direction, out _);
         float runYaw = Mathf.Atan2(direction.x, direction.y) * Mathf.Rad2Deg;
         var finish = new Frame(b, Vector2.zero, runYaw, GroundAt(Vector2.zero) + PadTop);
+        finishDrawn = (GroundAt(Vector2.zero) + PadTop, runYaw);
         Vector2 startLocal = StartSite - site;
         float startAlong = (StartSite - WinterIslePuzzle.Peak).magnitude, startYaw = FallYaw(startAlong);
         var start = new Frame(b, startLocal, startYaw, GroundAt(startLocal) + PadTop);
@@ -457,7 +458,7 @@ public sealed class DownhillPuzzle : PuzzleDef
             row.lanes[p] = Zone(sensor, new Vector3(width, LaneTall, LaneLong), Pack);
             // the gate, and the lamp on its board's uphill face
             AddGate(mb, entry, down, width, colour);
-            float lampHigh = BannerLow + BannerTall + LampBoardTall / 2f + LampDrop;
+            float lampHigh = BannerLow + BannerTall + LampBoardTall / 2f + LampDrop + Lift(entry, side, width);
             Vector2 lampOn = entry - down * (SignDeep / 2f + LampOut);
             row.lamps[p] = GoLamp(b.Part("Light 6", lampOn.x, lampOn.y, lampHigh + GroundAt(entry) - GroundAt(lampOn), yaw + 180f).Named("Lamp " + tag));
             row.lampAt[p] = new Vector3(entry.x, GroundAt(entry) + lampHigh, entry.y);
@@ -470,7 +471,7 @@ public sealed class DownhillPuzzle : PuzzleDef
                     Kit.AddBox(mb, Foot(at + down * 0.16f) + Vector3.up * 0.66f, new Vector3(0.02f, 0.22f, 0.3f), GateColour[colour], yaw);
                 }
             // the lower end: a strip between two poles, the board on it and the result bar on the board's uphill face
-            Vector3 foot = Foot(exit);
+            Vector3 foot = Foot(exit) + Vector3.up * Lift(exit, side, width);
             for (int e = -1; e <= 1; e += 2) Pole(mb, exit + side * (e * width / 2f), foot.y + ExitLow + ExitTall, 0.07f, GateColour[colour], yaw);
             Kit.AddBox(mb, foot + Vector3.up * ExitLow, new Vector3(width, ExitTall, 0.04f), GateColour[colour], yaw);
             Kit.AddBox(mb, foot + Vector3.up * (ExitLow + ExitTall), new Vector3(BarBoardWide, BarBoardTall, SignDeep), IsleKit.Board, yaw);
@@ -565,13 +566,23 @@ public sealed class DownhillPuzzle : PuzzleDef
         var fwd = new Vector3(down.x, 0f, down.y);
         var right = new Vector3(side.x, 0f, side.y);
         float yaw = Mathf.Atan2(down.x, down.y) * Mathf.Rad2Deg;
-        Vector3 foot = Foot(at);
+        Vector3 foot = Foot(at) + Vector3.up * Lift(at, side, width);      // (clear of the ground across its width)
         Color c = GateColour[colour];
         for (int e = -1; e <= 1; e += 2) Pole(mb, at + side * (e * width / 2f), foot.y + BannerLow + BannerTall, 0.08f, c, yaw);
         Kit.AddBox(mb, foot + Vector3.up * BannerLow, new Vector3(width, BannerTall, 0.05f), c, yaw);
         AddShape(mb, foot + Vector3.up * (BannerLow + BannerTall / 2f) - fwd * 0.035f, right, Vector3.up, colour, 0.3f, White);
         AddShape(mb, foot + Vector3.up * (BannerLow + BannerTall / 2f) + fwd * 0.035f, right, Vector3.up, colour, 0.3f, White);
         Kit.AddBox(mb, foot + Vector3.up * (BannerLow + BannerTall), new Vector3(LampBoardWide, LampBoardTall, SignDeep), IsleKit.Board, yaw);
+    }
+
+    // How far a gate 'width' across at 'at' is raised so that its banner clears the ground under it everywhere: the
+    // runs cross steep side slopes, and gates set by their middle stood up to 0.6 m into the snow at their uphill end (the
+    // clipping check of 2026-12-11)
+    float Lift(Vector2 at, Vector2 side, float width)
+    {
+        float g0 = GroundAt(at), m = 0f;
+        for (float s = -0.5f; s <= 0.51f; s += 0.125f) m = Mathf.Max(m, GroundAt(at + side * (s * width)) - g0);
+        return m;
     }
 
     // A pole standing on its own ground at a root-local point, its top at 'top' above the root's level: a gate's two
@@ -606,7 +617,7 @@ public sealed class DownhillPuzzle : PuzzleDef
     float GroundOr(Vector2 local, float otherwise)
     {
         Vector3 world = b.Root.transform.TransformPoint(new Vector3(local.x, 0f, local.y));
-        return b.Ground.At(world.x, world.z, out float y) ? y - root.y : otherwise;
+        return b.SurfaceAt(world.x, world.z, out float y) ? y - root.y : otherwise;
     }
 
     // a root-local point on the ground, as a mesh's vertex (y above the root's level)
@@ -618,4 +629,18 @@ public sealed class DownhillPuzzle : PuzzleDef
     // A box between x0..x1, y0..y1, z0..z1
     static void Block(MeshBuilder mb, float x0, float x1, float y0, float y1, float z0, float z1, Color color)
         => Kit.AddBox(mb, new Vector3((x0 + x1) / 2f, y0, (z0 + z1) / 2f), new Vector3(x1 - x0, y1 - y0, z1 - z0), color);
+
+    // ---- drawn by hand (2026-12-11): the finish shelter's back and sides of logs on its frame by the run, a tin gable
+    // roof over its own ----
+    (float baseH, float yaw)? finishDrawn;
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        if (finishDrawn == null) return;
+        h.Frame(new Vector3(0f, finishDrawn.Value.baseH, 0f), finishDrawn.Value.yaw);
+        h.Logs('z', 1.5f, 1, -2f, 2f, 0f, 2.6f);
+        h.Logs('x', -2f, -1, -1.5f, 1.5f, 0f, 2.6f, false, true);
+        h.Logs('x', 2f, 1, -1.5f, 1.5f, 0f, 2.6f, false, true);
+        h.Gable('x', -2.3f, 2.3f, -1.8f, 1.8f, 2.8f, 0.6f, new Color(0.55f, 0.12f, 0.1f), IsleKit.Cream, IsleKit.Wood, 0.3f);
+    }
 }

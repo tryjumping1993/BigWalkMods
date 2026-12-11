@@ -326,4 +326,19 @@ public sealed class BlindSculptorPuzzle : PuzzleDef
         mb.Tri(high[0], high[3], high[2], color); mb.Tri(high[0], high[2], high[1], color);
         mb.Tri(low[0], low[1], low[2], color); mb.Tri(low[0], low[2], low[3], color);
     }
+
+    // ---- drawn by hand (2026-12-11): the court's three walls of fieldstone, outside and in (it has no roof), the two
+    // turnstiles' openings and the letterbox left open, every part hung on them kept clear ----
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        h.Frame(new Vector3(0f, Floor, 0f), 0f);
+        var gates = new[] { new Vector4(-4.1f, -1.9f, 0f, 2.35f), new Vector4(1.9f, 4.1f, 0f, 2.35f), new Vector4(SlotX - 0.4f, SlotX + 0.4f, 0.8f, 1.65f) };
+        h.Stones('x', -6.3f, -1, -4.3f, 8.3f, 0f, WallTop);
+        h.Stones('x', -6.0f, 1, -4.0f, 8.0f, 0f, WallTop);
+        h.Stones('z', 8.3f, 1, -6.3f, 5.85f, 0f, WallTop);
+        h.Stones('z', 8.0f, -1, -6.0f, 5.85f, 0f, WallTop);
+        h.Stones('z', -4.3f, -1, -6.3f, 6.15f, 0f, WallTop, gates);
+        h.Stones('z', -4.0f, 1, -6.0f, 5.85f, 0f, WallTop, gates);
+    }
 }

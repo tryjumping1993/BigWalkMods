@@ -95,6 +95,7 @@ public sealed class LookoutsPuzzle : PuzzleDef
         float th = Bearing(new Vector2(site.x, site.z), at);      // faces away from the Observatory
         if (!b.Ground.At(at.x, at.y, out float gy)) throw new System.Exception("Lookouts: no ground under the " + Names[i] + " station");
         float baseH = gy + 0.3f - site.y;
+        stationsDrawn.Add((c, baseH, th, group));
         var pieces = new List<Piece>();
         Piece Keep(Piece p) { if (p != null) pieces.Add(p); return p; }
 
@@ -315,5 +316,33 @@ public sealed class LookoutsPuzzle : PuzzleDef
         // 10, 11: each booth's stop-only knob (in Station)
 
         Debug.Log("[BWM] Lookouts: " + string.Join(", ", Stations.Select((s, i) => Names[i] + " at " + Sdk.F(s.x) + ", " + Sdk.F(s.y) + " (" + Sdk.F((s - new Vector2(site.x, site.z)).magnitude) + " m)")));
+    }
+
+    // ---- drawn by hand (2026-12-11): each station's booth of fieldstone under a tin gable roof, in its own frame and
+    // under its lobby's group; the Keeper's hut of fieldstone under a tin gable roof with a chimney, its door trimmed ----
+    readonly List<(Vector2 c, float baseH, float th, Piece group)> stationsDrawn = new List<(Vector2, float, float, Piece)>();
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Color tin = new Color(0.55f, 0.12f, 0.1f), cream = IsleKit.Cream;
+        int k = 0;
+        foreach (var (c, baseH, th, group) in stationsDrawn)
+        {
+            h.Frame(new Vector3(c.x, baseH, c.y), th);
+            h.Stones('z', 0.32f, -1, -1.6f, 1.6f, 0f, 2.9f);
+            h.Stones('x', -1.6f, -1, 0.32f, 3.0f, 0f, 2.9f);
+            h.Stones('x', 1.6f, 1, 0.32f, 3.0f, 0f, 2.9f);
+            h.Gable('z', -1.8f, 1.8f, 0.2f, 3.2f, 3.08f, 0.6f, tin, cream, IsleKit.DarkWood, 0.1f);
+            h.Flush("Lookout Dressing " + (++k), group);
+        }
+        h.Frame(Vector3.zero, 0f);
+        float top = Floor + 3.6f;
+        h.Stones('x', -3.85f, -1, -2.05f, 4.15f, Floor, top);
+        h.Stones('z', 4.15f, 1, -3.85f, 3.85f, Floor, top);
+        h.Stones('z', -2.05f, -1, -3.85f, 3.85f, Floor, top);
+        h.Stones('x', 3.85f, 1, -2.05f, 4.15f, Floor, top, new Vector4(-1.42f, -0.18f, Floor, Floor + 2.04f));
+        h.Trim('x', 3.85f, 1, -1.42f, -0.18f, Floor, Floor + 2.04f, IsleKit.DarkWood, 0.08f, false);
+        h.Gable('x', -4.15f, 4.15f, -2.35f, 4.45f, top + 0.2f, 1.0f, tin, cream, IsleKit.Wood, 0.3f);
+        h.Chimney(-2.4f, 2.4f, top + 0.4f, 0.7f, 0.7f, 1.5f);
     }
 }

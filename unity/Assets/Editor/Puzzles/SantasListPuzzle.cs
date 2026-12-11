@@ -423,4 +423,24 @@ public sealed class SantasListPuzzle : PuzzleDef
         // the lights round the yard and the Post Office (west of the hall, which has its own on its eaves)
         Kit.LightRing(b, "Site Lights", -2.4f, -4.25f, 13.6f, 22.5f, Floor + 2.6f, false, 88);
     }
+
+    // ---- drawn by hand (2026-12-11), beside the Long Hall (Buildings.SantasHall): the sorting room on its north end
+    // of logs, its doorway clear of its red posts, a tin roof over its own; the Post Office in red boards and battens,
+    // its hatch, its sign and its door left clear, a tin gable roof, a wreath over the door ----
+    public override bool DressBuildings => false;
+    public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
+    {
+        Color tin = new Color(0.55f, 0.12f, 0.1f), cream = IsleKit.Cream;
+        h.Frame(new Vector3(0f, Floor, 0f), 0f);
+        h.Logs('x', 4.7f, -1, 16.7f, 20.6f, 0f, 2.6f, false, true);
+        h.Logs('z', 20.6f, 1, 4.7f, 8.3f, 0f, 2.6f);
+        h.Logs('x', 8.3f, 1, 16.7f, 20.6f, 0f, 2.6f, false, true, new Vector4(18.0f, 19.6f, 0f, 2.2f));
+        h.Gable('x', 4.45f, 8.55f, 16.8f, 20.8f, 2.68f, 0.96f, tin, cream, IsleKit.Wood, 0.25f);
+        h.Boards('x', -3.2f, -1, -13.7f, -10.3f, 0f, 2.9f, IsleKit.Red);
+        h.Boards('x', 0.2f, 1, -13.7f, -10.3f, 0f, 2.9f, IsleKit.Red);
+        h.Boards('z', -10.3f, 1, -3.2f, 0.2f, 0f, 2.9f, IsleKit.Red, new Vector4(-2.8f, -0.2f, HatchSill - 0.15f, HatchTop + 0.15f), new Vector4(-2.4f, -0.6f, 2.15f, 2.8f));
+        h.Boards('z', -13.7f, -1, -3.2f, 0.2f, 0f, 2.9f, IsleKit.Red, new Vector4(-2.55f, -0.95f, 0f, 2.25f));
+        h.Gable('x', -3.35f, 0.35f, -13.85f, -10.15f, 3.1f, 0.6f, tin, cream, IsleKit.Red, 0.15f);
+        h.Wreath('z', -13.7f, -1, -1.75f, 2.55f, 0.22f, 0.06f);
+    }
 }
