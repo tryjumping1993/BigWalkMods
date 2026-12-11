@@ -178,7 +178,10 @@ public sealed class AdventTrailPuzzle : PuzzleDef
         for (int band = 0; band < 8; band++)
             Kit.AddBox(mb, L(0f, 1.83f + 0.3f * band, -0.36f), new Vector3(0.1f, 0.3f, 0.1f), band % 2 == 0 ? IsleKit.Red : IsleKit.Cream, yaw);
         Kit.AddStar(mb, L(0f, 4.45f, -0.36f), 0.3f, 0.06f, IsleKit.Gold);
-        Piece box = b.MeshPiece("Post Box " + place, mb.ToMesh(), snowy);
+        var look = new MeshBuilder();      // (drawn in detail, 2026-12-11: Buildings.PostBoxLook; the blocks above are its collider)
+        Buildings.PostBoxLook(look, new Buildings.Frame(Vector3.zero, turn * Vector3.forward), 300 + k);
+        Piece box = b.MeshPiece("Post Box " + place, look.ToMesh(), snowy, false);
+        box.Go.AddComponent<MeshCollider>().sharedMesh = b.SaveMesh("Post Box " + place + " Collider", mb.ToMesh());
         box.Transform.position = b.WorldPoint(lx, lz);
         Vector3 shelf = L(0f, 0f, 0.02f);
         // the parcel: a Peg Tile, picture k of the Shapes set, standing on the shelf facing out

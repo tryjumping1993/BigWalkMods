@@ -135,4 +135,30 @@ public static partial class Buildings
         Shapes.Ball(m, fr.P(0f, 2.0f, 0f), 0.05f, GearGold, 8, 5);
         Box(m, fr, 0f, 0.9f, 0f, 0.2f, 0.05f, 0.2f, GearRed, 0.006f);
     }
+
+    // ---- Advent Trail's post box: a red pillar cabinet on a plinth (0.7 x 0.95 x 0.55 m, its front +z), a brass letter
+    // slot with a hood at 0.42 m, a door panel with a keyhole, a gold band and star; the parcel's shelf at 0.95 m between
+    // boarded sides and back, a little tin roof at 1.75 m, a candy-striped mast behind with a gold star ----
+    public static void PostBoxLook(MeshBuilder m, Frame fr, int seed)
+    {
+        Color red = new Color(0.72f, 0.08f, 0.07f), wood = SiteWood, dark = SiteDark, cream = new Color(0.9f, 0.86f, 0.76f);
+        Box(m, fr, 0f, 0.06f, 0f, 0.8f, 0.12f, 0.65f, S(GearStone, 0.9f), 0.02f);
+        Box(m, fr, 0f, 0.53f, 0f, 0.7f, 0.84f, 0.55f, red, 0.04f);
+        Box(m, fr, 0f, 0.86f, 0f, 0.73f, 0.04f, 0.58f, GearGold, 0.008f);
+        Box(m, fr, 0f, 0.92f, 0f, 0.74f, 0.06f, 0.59f, S(red, 0.85f), 0.015f);
+        Box(m, fr, 0f, 0.45f, 0.278f, 0.34f, 0.04f, 0.01f, new Color(0.05f, 0.04f, 0.04f));      // the slot
+        Box(m, fr, 0f, 0.495f, 0.29f, 0.4f, 0.025f, 0.035f, GearGold, 0.004f);                    // its hood
+        Box(m, fr, 0f, 0.25f, 0.28f, 0.46f, 0.26f, 0.012f, S(red, 0.85f), 0.004f);               // the door's panel
+        Shapes.Ball(m, fr.P(0.17f, 0.25f, 0.29f), 0.015f, GearGold, 6, 4);
+        Star(m, fr.P(0f, 0.68f, 0.28f), fr.f, Vector3.up, 0.08f, 0.012f, GearGold);
+        Box(m, fr, 0f, 0.975f, 0f, 0.8f, 0.05f, 0.65f, Kit.Dry(dark), 0.01f);                    // the parcel's shelf
+        Box(m, fr, 0f, 1.375f, -0.3f, 0.8f, 0.75f, 0.05f, wood);
+        for (float x = -0.3f; x < 0.31f; x += 0.2f) Box(m, fr, x, 1.375f, -0.33f, 0.04f, 0.73f, 0.015f, S(wood, 0.8f));
+        foreach (int sx in new[] { -1, 1 }) Box(m, fr, sx * 0.38f, 1.375f, -0.05f, 0.04f, 0.75f, 0.5f, wood);
+        LittleRoof(m, fr, -0.55f, 0.55f, -0.02f, 1.77f, 0.44f, 0.2f, new Color(0.62f, 0.1f, 0.08f), seed);
+        Vector3 mast = fr.P(0f, 1.83f, -0.36f);
+        BandedPole(m, mast, 2.45f, 0.05f, 0.3f, GearRed, cream);
+        Star(m, fr.P(0f, 4.45f, -0.36f), fr.f, Vector3.up, 0.3f, 0.06f, GearGold);
+        Wreath(m, fr.P(0f, 1.42f, -0.27f), fr.f, Vector3.up, 0.17f, 0.05f, seed + 1, true);
+    }
 }

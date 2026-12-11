@@ -1112,6 +1112,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   reel of line, a flared emitter and lens, a three-pronged claw), the disc golf basket (wire tray, chains in links, a
   yellow band) and the discs, each at the old model's size, pivot and facing; the ski stands are trestle tables over
   their old blocks ("Gear Racks Collider"). Locked gear is hidden on the test save: `Unlocks.ForceAll` to look at it.
+  Advent Trail's post boxes are red pillar boxes (`Buildings.PostBoxLook`; the old blocks their collider). With all 23
+  dressings on or off the plaza's viewpoint w1 read the same (110.7 against 110.6 fps, 108.7 against 108.9).
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if
