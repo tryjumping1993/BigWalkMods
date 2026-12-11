@@ -46,6 +46,7 @@ namespace WinterWalk
         public static bool TestFire, TestDry, TestEcho;              // TestEcho: the host's word of this PC's own shot is drawn too, as a friend's would be; a dry shot only says what it would take (the log, Last) and moves nobody
         public static float TestX, TestY, TestZ;                     // aim here (world) instead of along the camera
         public static string State = "not loaded", Last = "";
+        public static bool InHand;                                   // read-only: this PC's player holds a hookshot (DinoDriver.Ride does not mount on use then)
         public static bool Pulling;                                  // read by the jetpack, which does not fire during a pull
         public static int Phase;                                     // 0 idle, 1 beam out, 2 pulling, 3 beam going
         internal static HookshotDriver Instance;
@@ -350,7 +351,7 @@ namespace WinterWalk
                 bool usePressed = use && !useWas, jumpPressed = jump && !jumpWas;
                 useWas = use; jumpWas = jump;
 
-                if (now >= nextHeldCheck) { nextHeldCheck = now + 0.1f; holding = Holds(pc); }
+                if (now >= nextHeldCheck) { nextHeldCheck = now + 0.1f; holding = Holds(pc); InHand = holding; }
                 bool test = TestFire; TestFire = false;
                 bool seated = false;
                 try { seated = pc.poser != null && pc.poser.currentPose != null; } catch (Exception) { }

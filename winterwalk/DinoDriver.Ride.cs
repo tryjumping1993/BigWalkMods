@@ -190,12 +190,11 @@ namespace WinterWalk
         {
             Dino d = dinos[i];
             Saddle(d);
-            string held = "";
-            try { if (me.hands != null && me.hands.heldProp != null) held = me.hands.heldProp.gameObject.name; } catch (Exception) { }
+            bool fires = HookshotDriver.InHand || HoldsLightGun(me);      // (use fires what they hold)
             string no = d.pose == null ? "it has no saddle (the Dinosaurs pack is older than this plugin)"
                 : RideOff ? "riding is switched off (RideOff)"
                 : !test && !Unlocks.Dinos ? "not yet: The Tree's tower is not complete"
-                : !test && (held.StartsWith("Crossbow") || held.StartsWith("Hookshot")) ? "" // (use fires what they hold)
+                : !test && fires ? ""
                 : !test && !CalmMode(d.mode) ? "it is busy (mode " + d.mode + ")"
                 : !test && now < d.wary ? "it is wary of this player for " + (d.wary - now).ToString("0") + " s more"
                 : Occupant(d) != null ? "someone rides it"
@@ -206,6 +205,30 @@ namespace WinterWalk
             RideLast = "got on dinosaur " + i + (test ? " (test)" : "");
             Diag.Event("dinosaurs: " + RideLast);
             Report("ride " + myId + " " + i);
+        }
+
+        // whether this player holds one of the light guns ("Crossbow n": a held SDK item's prop is "VanillaItem", so by its prop)
+        readonly List<Prop> gunProps = new List<Prop>();
+        bool HoldsLightGun(PlayerCharacter me)
+        {
+            Prop held = null;
+            try { held = me.hands != null ? me.hands.heldProp : null; } catch (Exception) { }
+            if (held == null || packRoot == null) return false;
+            bool stale = gunProps.Count == 0;
+            foreach (Prop p in gunProps) if (p == null) stale = true;
+            if (stale)
+            {
+                gunProps.Clear();
+                for (int i = 0; i < 8; i++)
+                {
+                    Transform marker = packRoot.transform.Find("Crossbow " + i);
+                    BigPuzzleSDK.PuzzleItem item = marker != null ? marker.GetComponent<BigPuzzleSDK.PuzzleItem>() : null;
+                    Prop prop = item != null ? DiscGolf.PropOf(item) : null;
+                    if (prop != null) gunProps.Add(prop);
+                }
+            }
+            foreach (Prop p in gunProps) if (p != null && p.Pointer == held.Pointer) return true;
+            return false;
         }
 
         // ---- riding (the rider's PC) ----

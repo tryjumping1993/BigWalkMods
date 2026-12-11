@@ -916,7 +916,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   missiles) looking at it within `MountReach` 3.4 m (the camera's ray against its parts' boxes; the body's box reaches 2.5 m
   below its feet, since from lower ground behind it a crouched camera is below them) sits the player in its "Saddle" (one
   of the game's seats in the carousel pony's pose, a click box of 2 cm inside the body, switched off) by the game's own
-  `CmdEnterPose` (`PlaneDriver.EnterPose`); not while holding a light gun or hookshot, not while falling (the game does
+  `CmdEnterPose` (`PlaneDriver.EnterPose`); not while holding a light gun or hookshot (use fires them: known by the held
+  prop, the guns' through `DiscGolf.PropOf` and `HookshotDriver.InHand`; a held SDK item's prop is "VanillaItem", so a
+  name test never matched), not while falling (the game does
   not seat a falling player), and **not before The Tree's tower is complete** (`Unlocks.Dinos`; Claude's choice of tower).
   The seat is on the long-neck's shoulders behind the neck, ahead of the plated one's plates (it has five, not seven), in
   the horned one's middle (`DinosaursPuzzle.RideSeat`, `RideUp` = `Kit.SeatUp`: looked at from outside on all three).
@@ -928,7 +930,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   "rpose" ten times a second through DinoControl's reports; the host publishes it in the orders (each entry now carries a
   heading, field 9; `OrdersCheck` "the dinosaurs"); the host also takes whoever sits in a saddle as its rider. The rider is
   out of reach of the other dinosaurs. **Off:** jump; the player is set down beside it (the clear side) with no fall
-  daze, and nothing is noticed for 4 s (the dismount jump startled it). A stunned (light gun) or knocked-out (monster)
+  daze, and nothing is noticed for 4 s (the dismount jump startled it). **A seated player is not "sitting" to the game**
+  (`sitter.isSittingLocal` is false in a pose seat): Unstuck and the debug log's floating check now also ask
+  `poser.currentPose` (a rider holding forward against a trunk was otherwise "stuck" and would have been teleported). A stunned (light gun) or knocked-out (monster)
   dinosaur throws its rider; a rider's own light gun passes its dinosaur. After a ride it walks home if its calm path is
   within 80 m and the way is dry; otherwise it stays where it was left, grazing and still rideable (mode 7), until nobody
   is within `LeftNobody` 70 m of it or its home, then it is home again. Sounds: "Dino Sounds" in the pack (the fight
@@ -941,7 +945,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   The Tree's tower was not complete, mounted with only its bit; ridden with the real stick (5.3 m/s, A/D turning, a look
   aside no longer turning it), 120 m through the lowland woods in 24 s stepping round a trunk, stopped by firs; off with
   jump beside it, not dazed; thrown by a stun; left 130 m from home it stayed, and went home once the test player was
-  gone. Not tested: a second player (a friend riding, as the host and other PCs see it), the snort and bellow heard.
+  gone; use with a light gun in hand fired it (and stunned the dinosaur) without mounting; a rider stopped at the lake's
+  edge holding forward 5 s left Unstuck "watching". Not tested: a second player (a friend riding, as the host and other PCs see it), the snort and bellow heard.
 - **The Dino Fight Club** (release S, reworked 2026-12-10; the user: "re-work the fight club so that the dinosaurs have
   actually combat animations, damage indicators, and interact in a semi-realistic fashion rather than just ramming into each
   other repeatedly. You can make the arena bigger, and make the betting more intuitive with actual rewards i.e. items, and if

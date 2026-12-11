@@ -144,6 +144,7 @@ namespace WinterWalk
                 PlayerGround ground = pc.ground;
                 Rigidbody rb = pc.rb;
                 bool sitting = pc.sitter != null && pc.sitter.isSittingLocal;
+                try { if (pc.poser != null && pc.poser.currentPose != null) sitting = true; } catch (Exception) { }      // (in a seat: the sitter does not say so; a dinosaur's rider pushing against a trunk is not stuck)
                 Under(pc, pos, sitting);
                 bool asleep = pc.sleeper != null && pc.sleeper.localIsSleeping;
                 bool swimming = ground != null && ground.isSwimming;
