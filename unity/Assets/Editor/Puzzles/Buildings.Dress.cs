@@ -25,8 +25,8 @@ public static partial class Buildings
 
     const float LogCourse = 0.3f, LogProud = 0.22f;
 
-    static readonly string[] DressNever = { "Piste", "Kicker", "Ice", "Snow", "Pad", "Ramp", "Floor", "Ground", "Bank", "Drift", "Glass", "Dressing",
-        "Start Corner", "How To", "Teleporter", "Blindfold", "Collider", "Maze", "Globe", "Lane", "Track", "Course", "Mound", "Rock", "Tree", "Fir" };
+    static readonly string[] DressNever = { "Piste", "Kicker", "Ice", "Soft Snow", "Snowfall", "Pad", "Ramp", "Floor", "Ground", "Bank", "Drift", "Glass", "Dressing",
+        "Start Corner", "How To", "Teleporter", "Blindfold", "Collider", "Globe", "Lane", "Track", "Course", "Mound", "Rock", "Tree", "Fir" };
 
     public static void DressPuzzle(PuzzleBuilder b, GameObject root, IEnumerable<string> skip)
     {
@@ -127,7 +127,7 @@ public static partial class Buildings
                 {
                     float lowY = pts.Min(p => p.y);
                     if (lowY < 2.0f) continue;
-                    if (Style(c) == -2) continue;      // (snow and ice)
+                    if (Style(c) == -2 || Style(c) == 5) continue;      // (snow and ice)
                     roofs.Add((pts.ToArray(), n, c));
                 }
             }
@@ -154,7 +154,7 @@ public static partial class Buildings
         }
 
         var look = new MeshBuilder();
-        int[] count = new int[5];
+        int[] count = new int[6];
         int gapCount = 0, seed = 7;
         foreach (char ch in b.Name) seed = seed * 31 + ch;
         var random = new System.Random(seed & 0xffff);
@@ -184,11 +184,12 @@ public static partial class Buildings
                 case 2: DressStones(look, f, gaps, s); break;
                 case 3: DressBricks(look, f, gaps); break;
                 case 4: DressTimbers(look, f, gaps); break;
+                case 5: DressSnowBlocks(look, f, gaps, s); break;
             }
         }
         foreach (var (q, n, c) in roofs) DressRoof(look, q, n, c, random.Next(1, 100000));
         Debug.Log("[BWM] " + b.Name + ": buildings dressed: " + faces.Count + " faces (" + count[0] + " logs, " + count[1] + " boards, " + count[2] + " stone, " + count[3]
-            + " brick, " + count[4] + " half-timbered; " + gapCount + " gaps round parts), " + roofs.Count + " roof faces; " + inner + " inside faces and " + blocked + " faces with a wall in front left alone; " + look.VertexCount + " vertices");
+            + " brick, " + count[4] + " half-timbered, " + count[5] + " snow or ice blocks; " + gapCount + " gaps round parts), " + roofs.Count + " roof faces; " + inner + " inside faces and " + blocked + " faces with a wall in front left alone; " + look.VertexCount + " vertices");
         if (look.VertexCount == 0) return;
         Piece piece = b.MeshPiece("Buildings Dressing", look.ToMesh(), IsleKit.Snowy(b), false);
         piece.Transform.localPosition = Vector3.zero;
@@ -200,8 +201,9 @@ public static partial class Buildings
     static int Style(Color c)
     {
         Color.RGBToHSV(c, out float h, out float s, out float v);
-        if (v > 0.6f && s < 0.4f && h > 0.42f && h < 0.72f) return -2;      // ice, and snow's blue whites
-        if (v > 0.8f && s < 0.1f) return -2;                        // snow
+        if (c.a < 0.5f && c.r > 0.9f && c.g < 0.1f) return -2;      // (loose snow's marker colour for BWM/Snow)
+        if (v > 0.6f && s < 0.4f && h > 0.42f && h < 0.72f) return 5;       // walls of snow or ice: cut blocks
+        if (v > 0.8f && s < 0.1f) return 5;
         if (v > 0.68f && s < 0.35f) return h > 0.04f && h < 0.2f ? 4 : -1;      // cream: plaster, half-timbered
         if (h > 0.5f && h < 0.7f && s < 0.4f && v < 0.35f) return -1;      // the display boards' blue-grey
         if (s < 0.16f) return v > 0.25f ? 2 : 1;
@@ -289,6 +291,39 @@ public static partial class Buildings
         for (float y = f.y0 + 0.15f; y < f.y1 - 0.05f; y += 0.15f)
             foreach (var (s0, s1) in OpenSpans(f.a0, f.a1, y - 0.01f, y + 0.01f, gaps))
                 if (s1 - s0 > 0.1f) Shapes.Bevel(m, f.o + f.along * ((s0 + s1) / 2f) + Vector3.up * y + f.n * 0.006f, new Vector3(s1 - s0, 0.018f, 0.012f), 0f, mortar, q);
+    }
+
+    // a wall of snow or ice: courses of cut blocks, staggered, their edges rounded, a little proud of the face, each a
+    // shade lighter or bluer than the next; the joints are the wall behind
+    static void DressSnowBlocks(MeshBuilder m, DressFace f, List<Gap> gaps, int seed)
+    {
+        var random = new System.Random(seed);
+        Quaternion q = Quaternion.LookRotation(f.n, Vector3.up);
+        int row = 0;
+        for (float y = f.y0; y < f.y1 - 0.1f; y += 0.36f, row++)
+        {
+            float top = Mathf.Min(f.y1, y + 0.36f), h = top - y - 0.035f;
+            if (h < 0.08f) break;
+            foreach (var (s0, s1) in OpenSpans(f.a0, f.a1, y, top, gaps))
+            {
+                float a = s0 + (row % 2 == 0 ? 0f : 0.4f) * (float)random.NextDouble();
+                if (a > s0 + 0.05f) { float w0 = a - s0 - 0.035f; if (w0 > 0.1f) Block(s0, a - 0.035f); }
+                while (a < s1 - 0.1f)
+                {
+                    float w = Mathf.Min(0.6f + 0.4f * (float)random.NextDouble(), s1 - a);
+                    if (s1 - (a + w) < 0.15f) w = s1 - a;
+                    Block(a, a + w - 0.035f);
+                    a += w;
+                }
+                void Block(float b0, float b1)
+                {
+                    float k = 0.95f + 0.07f * (float)random.NextDouble();
+                    Color c = new Color(Mathf.Min(1f, f.c.r * k), Mathf.Min(1f, f.c.g * k), Mathf.Min(1f, f.c.b * (k + 0.03f)), f.c.a);
+                    float d = 0.035f + 0.02f * (float)random.NextDouble();
+                    Shapes.Bevel(m, f.o + f.along * ((b0 + b1) / 2f) + Vector3.up * (y + 0.0175f + h / 2f) + f.n * (d / 2f - 0.005f), new Vector3(b1 - b0, h, d), 0f, c, q);      // (square-edged: a rounded block is 104 vertices, this 24)
+                }
+            }
+        }
     }
 
     // a plaster face, half-timbered: a sill, a top plate and a middle rail, posts about every 1.4 m, braces in the end bays

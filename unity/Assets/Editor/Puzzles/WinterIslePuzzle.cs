@@ -314,6 +314,73 @@ public sealed class WinterIslePuzzle : PuzzleDef
         else Debug.LogWarning("[BWM] Winter Isle: build these again, their ground has moved: " + string.Join("; ", stale));
     }
 
+    // The tops of the sheds, platforms, hoods and ice as the last build found them (WinterIsleSeams writes
+    // Land/WinterIsle.tops): a drawn vertex within 1.5 m of a top cell keeps out of the band where the ground and the top
+    // would cut through each other, over it by 0.32 m where the ground lies mostly over that top, under it by 0.12 m
+    // where it lies mostly under (WinterIsleSeams L2: 68 such cells on 2026-12-11, the ground coming up through sheds'
+    // roofs and lying flush with platforms)
+    static Dictionary<long, (float top, bool over)> prevTops;
+    static List<float[]> prevOpenings;
+    static float KeepOffTops(Vector2 p, float y)
+    {
+        if (prevTops == null)
+        {
+            prevTops = new Dictionary<long, (float, bool)>();
+            string file = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Land", "WinterIsle.tops"));
+            if (System.IO.File.Exists(file))
+                foreach (string line in System.IO.File.ReadAllLines(file))
+                {
+                    string[] w = line.Split(' ');
+                    if (w.Length < 4) continue;
+                    long key = ((long)int.Parse(w[0]) << 32) ^ (uint)int.Parse(w[1]);
+                    prevTops[key] = (float.Parse(w[2], System.Globalization.CultureInfo.InvariantCulture), w[3] == "over");
+                }
+            Debug.Log("[BWM] Winter Isle: " + prevTops.Count + " top cells from the last build to keep the ground off");
+        }
+        // in a mouth's opening (and 1.5 m round it), under its floor
+        if (prevOpenings == null)
+        {
+            prevOpenings = new List<float[]>();
+            string of = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Land", "WinterIsle.openings"));
+            if (System.IO.File.Exists(of))
+                foreach (string line in System.IO.File.ReadAllLines(of))
+                {
+                    string[] w = line.Split(' ');
+                    if (w.Length < 10) continue;
+                    var v = new float[10];
+                    for (int k = 0; k < 10; k++) v[k] = float.Parse(w[k], System.Globalization.CultureInfo.InvariantCulture);
+                    prevOpenings.Add(v);
+                }
+        }
+        foreach (float[] o in prevOpenings)
+        {
+            float dx = p.x - o[0], dz = p.y - o[2];
+            float al = dx * o[3] + dz * o[4], ac = Mathf.Abs(dx * o[4] - dz * o[3]);
+            if (al < -o[8] - 0.4f || al > o[9] + 0.75f || ac > o[5] + 0.75f) continue;
+            if (y > o[6] - 0.08f && y < o[7]) y = o[6] - 0.08f;
+        }
+        if (prevTops.Count == 0) return y;
+        float raise = float.MinValue, lower = float.MaxValue;
+        for (float dx = -1.5f; dx <= 1.51f; dx += 0.5f)
+            for (float dz = -1.5f; dz <= 1.51f; dz += 0.5f)
+            {
+                long key = ((long)Mathf.FloorToInt((p.x + dx) / 0.5f) << 32) ^ (uint)Mathf.FloorToInt((p.y + dz) / 0.5f);
+                if (!prevTops.TryGetValue(key, out var t)) continue;
+                if (t.over) raise = Mathf.Max(raise, t.top + 0.32f); else lower = Mathf.Min(lower, t.top - 0.12f);
+            }
+        if (raise == float.MinValue && lower == float.MaxValue) return y;
+        // never by a cut (a tunnel's or a shed's mouth, a portal): moved there the ground stood in the openings and
+        // spiked at their edges (the first try: openings with ground in them 1 to 5, spikes 33 to 55)
+        for (float dx = -3f; dx <= 3.01f; dx += 1.5f)
+            for (float dz = -3f; dz <= 3.01f; dz += 1.5f)
+            {
+                var q = new Vector2(p.x + dx, p.y + dz);
+                if (WinterIsleMine.InCut(q) || WinterIsleRail.InCut(q)) return y;
+            }
+        if (raise > float.MinValue) return Mathf.Max(y, raise);
+        return Mathf.Min(y, lower);
+    }
+
     public static Vector2 HutAt, LodgeAt;
     public static float LodgeYaw = float.NaN, HutYaw = float.NaN;
     static string LodgeFile => System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Land", "WinterIsle.lodge"));
@@ -3106,6 +3173,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 float inside = Mathf.Min(Mathf.Min(u - CastIronPizzaPuzzle.TerraceFrom, CastIronPizzaPuzzle.TerraceTo - u), CastIronPizzaPuzzle.TerraceHalf - v);
                 if (inside >= 0f) y = Mathf.Min(y, pizzaLevel - 0.04f - 0.41f * Smooth(inside / 1.5f));
             }
+            y = KeepOffTops(p, y);
             verts.Add(new Vector3(p.x - root.x, y - root.y, p.y - root.z));
             uvs.Add(Vector2.Lerp(Vector2.Lerp(under[k], under[k + 1], tx), Vector2.Lerp(under[k + row], under[k + row + 1], tx), tz));
             colors.Add(Color.Lerp(Color.Lerp(tint[k], tint[k + 1], tx), Color.Lerp(tint[k + row], tint[k + row + 1], tx), tz));
@@ -4382,7 +4450,16 @@ public sealed class WinterIslePuzzle : PuzzleDef
             for (int which = 0; which < 2; which++)
             {
                 Vector2 at = centre + sideDir * (which == 0 ? -5f : 5f);
-                float ground = HeightAt(at);
+                // on the highest of its corners, its legs down to the lowest (one stood half in the slope by the ski
+                // lift's top station: the clipping check of 2026-12-11)
+                float ground = HeightAt(at), lowest = ground;
+                foreach (int sa in new[] { -1, 1 })
+                    foreach (int sb in new[] { -1, 1 })
+                    {
+                        float h = HeightAt(at + sideDir * (sa * 1.3f) + outDir * (sb * 0.9f));
+                        ground = Mathf.Max(ground, h); lowest = Mathf.Min(lowest, h);
+                    }
+                float legDrop = ground - lowest;
                 var foot = new Vector3(at.x - root.x, ground - root.y, at.y - root.z);
                 float standYaw = Mathf.Atan2(outDir.x, outDir.y) * Mathf.Rad2Deg;      // its long side across the way out
                 var along = new Vector3(sideDir.x, 0f, sideDir.y);
@@ -4400,8 +4477,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     foreach (int sz in new[] { -1, 1 }) Shapes.Bevel(rackLook, fr.P(0f, 0.33f, sz * 0.75f), new Vector3(2.3f, 0.18f, 0.05f), 0.008f, new Color(0.7f, 0.12f, 0.1f), q);
                     foreach (int sx in new[] { -1, 1 })
                         foreach (int sz in new[] { -1, 1 })
-                            Shapes.Beam(rackLook, fr.P(sx * 1.08f, 0.42f, sz * 0.66f), fr.P(sx * 1.16f, -0.25f, sz * 0.74f), fr.f, 0.08f, 0.08f, dark);
-                    foreach (int sx in new[] { -1, 1 }) Shapes.Bevel(rackLook, fr.P(sx * 1.1f, 0.05f, 0f), new Vector3(0.05f, 0.05f, 1.4f), 0.005f, dark, q);
+                            Shapes.Beam(rackLook, fr.P(sx * 1.08f, 0.42f, sz * 0.66f), fr.P(sx * 1.16f, -0.25f - legDrop, sz * 0.74f), fr.f, 0.08f, 0.08f, dark);
+                    if (legDrop < 0.15f) foreach (int sx in new[] { -1, 1 }) Shapes.Bevel(rackLook, fr.P(sx * 1.1f, 0.05f, 0f), new Vector3(0.05f, 0.05f, 1.4f), 0.005f, dark, q);
                 }
                 int count = which == 0 ? 3 : 2;
                 for (int n = 0; n < count; n++)

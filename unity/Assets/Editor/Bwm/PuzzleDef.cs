@@ -127,7 +127,12 @@ namespace Bwm
             float baseY = Root.transform.position.y;
             if (onGround)
             {
-                if (!Ground.At(world.x, world.z, out baseY))
+                // on the island, the ground as drawn (the smooth curve through its height grid, its crags, the ground kept
+                // off tops), not the 3 m grid: on rough slopes the two were up to a metre apart, and things put on the
+                // ground stood in it or over it (2026-12-11, the clipping check). Sites and roots keep the grid.
+                float drawn = ClipCheck.DrawnSurface(world.x, world.z);
+                if (!float.IsNaN(drawn)) baseY = drawn;
+                else if (!Ground.At(world.x, world.z, out baseY))
                     throw new Exception("Nothing to stand on at local (" + x + ", " + z + "): that spot is a hole in the terrain");
             }
             return new Vector3(world.x, baseY + height, world.z);

@@ -1493,6 +1493,31 @@ cached, see "Start-up" below). F8 (`MarkKey`) marks a moment with a screenshot a
 `game 'set?path=WinterWalk.DiagDriver.TestMark&value=true'` does it without a keyboard. Players send
 `Send-Logs.cmd` (in the zip) output: one zip on their Desktop. Config `[Debug]` in `bwm.winterwalk.cfg`.
 
+## Where the ground clips through things (2026-12-11)
+
+The user: "review the geometry such that there aren't any instances where the mountain clips through any buildings or
+other objects". **`bwm.ps1 clipcheck`** (`unity\Assets\Editor\Bwm\ClipCheck.cs`): reads the island's ground as drawn
+(`logs\WinterIsle.drawn`, the fine grid of its mesh with its triangles and holes, written by every island build) and opens
+every pack's scene; on every collider, and on every drawn mesh that is not its own collider (the detailed looks, the
+buildings' dressings), sampled every 0.25 m: an upward face the ground stands over by 4 cm to 4 m (snow through a floor, a
+deck, a table, a step), a ceiling or roof's underside more than 1 m over its thing's foot with the ground over it (ground up
+through a roof). Deeper is listed apart as wholly buried (unseen). Names buried by design are left out (`Skip`: pads, the
+mine, tunnels, sheds, drifts, vehicles placed as they run...). `logs\clipcheck.tsv`. What it found and what was done:
+**things placed on the ground stood in it or over it on rough slopes**, by up to a metre: puzzles placed them on the 3 m
+height grid (`Land\WinterIsle.land`, bilinear) and the ground is drawn as a smooth curve through it with crags. So
+`PuzzleBuilder.Place` (every `onGround` part and mesh) now reads the drawn ground (`ClipCheck.DrawnSurface`) where there is
+one; sites and roots keep the grid. **Build WinterIsle before any other pack** (and on a fresh checkout: `logs\` is not in
+the repo, and without the file placement falls back to the grid). The ski tables stand on their highest corner with legs to
+the lowest; the summit's stone floor is 0.22 m up (the plateau's snow came through its edge). **The ground keeps off the
+tops** (WinterIsleSeams L2: the ground coming up through sheds' roofs and lying flush with platforms) **and out of the
+openings** (L6): each island build writes the tops it found (`Land\WinterIsle.tops`: 0.5 m cells, and which side the ground
+lies on, decided once and kept) and the mouths' openings (`Land\WinterIsle.openings`), and the next build draws each ground
+vertex near a top 0.32 m over it or 0.12 m under it, never within 3 m of a cut, and in an opening (0.75 m round it) under
+its floor (`KeepOffTops`). So **build the island twice** after its structures move. Seams that day: L1 103 (103), L2 38
+(68), L4 38 facets and 30 spikes (38, 33), L6 0 (1); the mine's bore audit clean; the mouths' sweep clean. Left by
+design: the cabins' doorstep ramps end 0.4 m under the settled snow (a ramp meeting the ground), foundations, stilts and
+pylon feet going into slopes, the pizzeria's bastion standing into the mountain.
+
 ## Edges where the ground meets what is built (visual bugs)
 
 The players' F8 marks of 2026-11-28 were nearly all one kind of fault: the island's ground meeting something built

@@ -80,6 +80,9 @@ namespace Bwm
 
         public static void BuildAll() => Run(() => { foreach (PuzzleDef d in Defs()) BuildOne(d); });
 
+        // bwm.ps1 clipcheck: where the island's ground as drawn clips through anything of every pack (ClipCheck.cs)
+        public static void ClipCheckAll() => Run(() => ClipCheck.Run(RepoDir));
+
         public static void DumpWorld() => Run(() =>
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

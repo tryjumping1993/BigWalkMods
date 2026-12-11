@@ -10,7 +10,7 @@
 # is logs\unity-<command>.log. Exit code 0 means the command succeeded.
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('build', 'build-all', 'list', 'dump-world', 'part-metrics', 'survey', 'setup', 'launch', 'log', 'logs', 'companion', 'game', 'play', 'package', 'release')]
+    [ValidateSet('build', 'build-all', 'list', 'clipcheck', 'dump-world', 'part-metrics', 'survey', 'setup', 'launch', 'log', 'logs', 'companion', 'game', 'play', 'package', 'release')]
     [string]$Command,
     [Parameter(Position = 1)][string]$Puzzle,
     [switch]$Full,
@@ -198,6 +198,7 @@ switch ($Command) {
     }
     'build-all' { $out = Invoke-BwmUnity 'BuildAll' @() }
     'list' { $out = Invoke-BwmUnity 'List' @() }
+    'clipcheck' { $out = Invoke-BwmUnity 'ClipCheckAll' @() }
     'dump-world' { $out = Invoke-BwmUnity 'DumpWorld' @() }
     'part-metrics' { $out = Invoke-BwmUnity 'PartMetrics' @() }
     'survey' { $out = Invoke-BwmUnity 'Survey' @() }

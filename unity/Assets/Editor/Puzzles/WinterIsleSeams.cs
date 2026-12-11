@@ -14,6 +14,7 @@
 //      more than 1.5 m off its neighbours near a cut, or any height that is not a number (mark 5's spikes).
 //  L5  flat walls: big upright faces on our untextured snowy material, by piece (mark 4): listed, not failed.
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -31,6 +32,19 @@ public static class WinterIsleSeams
     {
         gx0 = x0; gz0 = z0; gstep = step; gcols = cols; grows = rows; gkept = kept; gcut = cut; gh = heights;
         found.Clear(); openings.Clear();
+        // the drawn ground for the clipping check (Bwm.ClipCheck, bwm.ps1 clipcheck): logs\WinterIsle.drawn
+        try
+        {
+            string file = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "..", "logs", "WinterIsle.drawn"));
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file));
+            using (var w = new System.IO.BinaryWriter(System.IO.File.Create(file)))
+            {
+                w.Write(x0); w.Write(z0); w.Write(step); w.Write(cols); w.Write(rows);
+                foreach (float h in heights) w.Write(h);
+                for (int k = 0; k < cols * rows; k++) w.Write((byte)((kept[k] ? 1 : 0) | (cut[k] ? 2 : 0)));
+            }
+        }
+        catch (System.Exception e) { Debug.LogWarning("[BWM] could not write the drawn ground: " + e.Message); }
     }
 
     struct Find { public string check; public Vector3 at; public string detail; }
@@ -207,6 +221,43 @@ public static class WinterIsleSeams
             }
         }
 
+        // The tops for the next build of the island (2026-12-11; the user: "review the geometry such that there aren't any
+        // instances where the mountain clips through any buildings or other objects"): each top cell with ground within
+        // 4 m of it, and which side of it the ground lies on mostly (the mean of its fine cell's corners). The ground's
+        // vertices near a top are then drawn clear of the band in which the two cut through each other
+        // (WinterIslePuzzle.KeepOffTops): over a top the ground goes on mostly over (a shed's heaped bank, a hood), and
+        // under it where it is mostly under (a platform, a shed in the open). The structures come out the same each
+        // build, so a second build of the island settles it; Land/WinterIsle.tops is kept in the repo.
+        {
+            var sbTops = new StringBuilder();
+            int written = 0;
+            // a cell already in the file keeps the side it was given (decided again from ground already moved, the
+            // decisions drifted from build to build)
+            var before = new Dictionary<long, bool>();
+            string topsFile = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Land", "WinterIsle.tops"));
+            if (File.Exists(topsFile))
+                foreach (string line in File.ReadAllLines(topsFile))
+                {
+                    string[] w = line.Split(' ');
+                    if (w.Length >= 4) before[((long)int.Parse(w[0]) << 32) ^ (uint)int.Parse(w[1])] = w[3] == "over";
+                }
+            foreach (var kv in tops)
+            {
+                float cx = ((int)(kv.Key >> 32) + 0.5f) * TopCell, cz = ((int)(uint)kv.Key + 0.5f) * TopCell;
+                int fi = Mathf.FloorToInt((cx - gx0) / gstep), fj = Mathf.FloorToInt((cz - gz0) / gstep);
+                if (!Kept(fi, fj)) continue;
+                float sum = 0f;
+                foreach (var (di, dj) in new[] { (0, 0), (1, 0), (0, 1), (1, 1) }) sum += gh[(fj + dj) * vcols + fi + di];
+                float mean = sum / 4f;
+                if (Mathf.Abs(mean - kv.Value) > 4f) continue;
+                sbTops.Append((int)(kv.Key >> 32)).Append(' ').Append((int)(uint)kv.Key).Append(' ').Append(kv.Value.ToString("0.000", CultureInfo.InvariantCulture))
+                    .Append((before.TryGetValue(kv.Key, out bool wasOver) ? wasOver : mean > kv.Value + 0.05f) ? " over" : " under").Append('\n');
+                written++;
+            }
+            File.WriteAllText(topsFile, sbTops.ToString());
+            Debug.Log("[BWM] seams: " + written + " top cells written to Land/WinterIsle.tops for the next build");
+        }
+
         // L4: slivers on cuts, spikes near them, heights that are not numbers
         int slivers = 0, spikes = 0, bad = 0;
         for (int fj = 0; fj < grows; fj++)
@@ -247,6 +298,14 @@ public static class WinterIsleSeams
 
         // L6: drawn ground standing in an opening (sampled every half metre; the ground's height bilinear in its cell)
         int inOpenings = 0;
+        // the openings for the next build of the island: the ground there is drawn under their floors
+        // (WinterIslePuzzle.KeepOffTops), so no snow stands in a mouth ("Snow in two station mouths", open since 2026-11-29)
+        {
+            var sbo = new StringBuilder();
+            foreach (Gate o in openings)
+                sbo.Append(string.Join(" ", new[] { o.front.x, o.front.y, o.front.z, o.inward.x, o.inward.z, o.half, o.low, o.high, o.outLen, o.inLen }.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)))).Append('\n');
+            File.WriteAllText(Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Land", "WinterIsle.openings")), sbo.ToString());
+        }
         foreach (Gate o in openings)
         {
             Vector3 r = new Vector3(o.inward.z, 0f, -o.inward.x);

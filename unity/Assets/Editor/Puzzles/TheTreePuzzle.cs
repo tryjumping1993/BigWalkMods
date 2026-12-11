@@ -485,7 +485,7 @@ public sealed class TheTreePuzzle : PuzzleDef
         var built = new MeshBuilder();
         Vector3 Here(float x, float z, float up) => b.WorldPoint(c.x + x, c.y + z, up) - b.Root.transform.position;
         // a round stone floor, two steps, the column and the star
-        Kit.AddDisc(built, Here(0f, 0f, -0.3f), SummitRing + 2.2f, 0.45f, Stone, 40);
+        Kit.AddDisc(built, Here(0f, 0f, -0.3f), SummitRing + 2.2f, 0.52f, Stone, 40);      // (its top 0.22 m up: at 0.15 the plateau's snow came through it at its edge, the clipping check of 2026-12-11)
         Kit.AddDisc(built, Here(0f, 0f, 0.15f), 3.2f, 0.35f, Stone * 0.92f, 28);
         Kit.AddDisc(built, Here(0f, 0f, 0.5f), 1.6f, 4.5f, Stone * 0.85f, 16);
         b.MeshPiece("Summit Floor", built.ToMesh(), stone);

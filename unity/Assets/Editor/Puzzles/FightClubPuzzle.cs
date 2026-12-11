@@ -268,10 +268,19 @@ public sealed class FightClubPuzzle : PuzzleDef
                 float yaw = Mathf.Atan2(-dir.z, dir.x) * Mathf.Rad2Deg;
                 Kit.AddBox(mb, mid, new Vector3(dir.magnitude + 0.03f, 1.15f, 0.1f), k % 2 == 0 ? wood : wood * 0.9f, yaw);
                 Kit.AddBox(mb, mid + Vector3.up * 1.1f, new Vector3(dir.magnitude + 0.05f, 0.08f, 0.2f), darkWood, yaw);
+                // (detail, 2026-12-11: the boards' joints on both faces, a rounded handrail on the rail, a kick board)
+                Vector3 along = dir.normalized;
+                foreach (float f in new[] { -0.17f, 0.17f })
+                    Kit.AddBox(mb, mid + along * (dir.magnitude * f) + Vector3.up * 0.06f, new Vector3(0.014f, 1.02f, 0.104f), darkWood * 0.75f, yaw);
+                Shapes.Cyl(mb, a + Vector3.up * 1.2f - along * 0.02f, c + Vector3.up * 1.2f + along * 0.02f, 0.045f, 0.045f, darkWood * 1.15f, 8, false, false);
+                Kit.AddBox(mb, mid, new Vector3(dir.magnitude + 0.03f, 0.16f, 0.13f), darkWood * 0.85f, yaw);
                 if (k % 4 == 0)
                 {
                     Vector3 post = E(t0, 0.16f);
                     Kit.AddBox(mb, post, new Vector3(0.18f, 1.36f, 0.18f), darkWood, yaw);
+                    Shapes.Cyl(mb, post, post + Vector3.up * 0.12f, 0.15f, 0.14f, darkWood * 0.75f, 10);
+                    Shapes.Cyl(mb, post + Vector3.up * 1.18f, post + Vector3.up * 1.22f, 0.12f, 0.12f, gold, 10);
+                    Shapes.Cyl(mb, post + Vector3.up * 1.34f, post + Vector3.up * 1.37f, 0.13f, 0.13f, gold, 10);
                     Glow(bulbMesh, post + Vector3.up * 1.45f, new Vector3(0.13f, 0.17f, 0.13f), bulbCols[(k / 4) % 3], 0f, k * 0.7f);
                 }
             }
@@ -288,6 +297,15 @@ public sealed class FightClubPuzzle : PuzzleDef
         Kit.AddBox(mb, new Vector3(x, 0f, z), new Vector3(1.0f, 0.92f, 0.86f), darkWood);                         // the podium
         Kit.AddBox(mb, new Vector3(x, 0.92f, z), new Vector3(1.1f, 0.06f, 0.96f), brass);                          // its brass top
         Kit.AddBox(mb, new Vector3(x, 0.05f, z + 0.44f), new Vector3(0.9f, 0.6f, 0.02f), colour * 0.75f);          // a panel of the team's colour
+        // (detail, 2026-12-11: a plinth, panels on the sides and back, brass corners; a gold frame round the name board,
+        // gold finials on its posts)
+        Kit.AddBox(mb, new Vector3(x, 0f, z), new Vector3(1.06f, 0.1f, 0.92f), darkWood * 0.7f);
+        foreach (int s in new[] { -1, 1 })
+        {
+            Kit.AddBox(mb, new Vector3(x + s * 0.505f, 0.2f, z), new Vector3(0.012f, 0.55f, 0.62f), darkWood * 0.75f);
+            foreach (int t in new[] { -1, 1 }) Kit.AddBox(mb, new Vector3(x + s * 0.49f, 0.1f, z + t * 0.42f), new Vector3(0.04f, 0.82f, 0.04f), brass);
+        }
+        Kit.AddBox(mb, new Vector3(x, 0.2f, z - 0.435f), new Vector3(0.75f, 0.55f, 0.012f), darkWood * 0.75f);
         // the name board behind it, on two posts, with four pips under it
         float bz = z - 0.75f;
         foreach (int s in new[] { -1, 1 }) Kit.AddBox(mb, new Vector3(x + s * 0.95f, 0f, bz), new Vector3(0.12f, 3.0f, 0.12f), darkWood);
@@ -295,6 +313,13 @@ public sealed class FightClubPuzzle : PuzzleDef
         for (int k = 0; k < 4; k++) Socket(mb, new Vector3(x - 0.48f + k * 0.32f, 1.78f, bz - 0.02f), 0.1f);
         Socket(mb, new Vector3(x, 3.05f, bz - 0.02f), 0.2f);
         Kit.AddBox(mb, new Vector3(x, 2.9f, bz - 0.05f), new Vector3(0.6f, 0.32f, 0.06f), darkWood);
+        Kit.AddBox(mb, new Vector3(x, 2.85f, bz - 0.05f), new Vector3(2.1f, 0.05f, 0.09f), gold);
+        Kit.AddBox(mb, new Vector3(x, 1.55f, bz - 0.05f), new Vector3(2.1f, 0.05f, 0.09f), gold);
+        foreach (int s in new[] { -1, 1 })
+        {
+            Kit.AddBox(mb, new Vector3(x + s * 1.03f, 1.55f, bz - 0.05f), new Vector3(0.05f, 1.35f, 0.09f), gold);
+            Shapes.Ball(mb, new Vector3(x + s * 0.95f, 3.07f, bz), 0.075f, gold, 10, 6);
+        }
         // the prize tray before the podium
         Kit.AddBox(mb, new Vector3(x, 0f, z + 1.5f), new Vector3(1.3f, 0.12f, 0.9f), wood);
         foreach (int s in new[] { -1, 1 }) Kit.AddBox(mb, new Vector3(x + s * 0.62f, 0.12f, z + 1.5f), new Vector3(0.06f, 0.1f, 0.9f), darkWood);
@@ -332,6 +357,13 @@ public sealed class FightClubPuzzle : PuzzleDef
         foreach (int s in new[] { -1, 1 }) Kit.AddBox(mb, new Vector3(s * 2.5f, 0f, z - 0.12f), new Vector3(0.18f, 5.0f, 0.18f), darkWood);
         Kit.AddBox(mb, new Vector3(0f, 2.25f, z - 0.08f), new Vector3(4.9f, 2.75f, 0.08f), darkWood);
         Kit.AddBox(mb, new Vector3(0f, 4.98f, z - 0.06f), new Vector3(5.0f, 0.08f, 0.22f), wood);
+        // (detail, 2026-12-11: a gold edge under the board, gold finials, a crest with a star, a garland along the top)
+        Kit.AddBox(mb, new Vector3(0f, 2.2f, z - 0.06f), new Vector3(4.96f, 0.06f, 0.12f), gold);
+        foreach (int s in new[] { -1, 1 }) Shapes.Ball(mb, new Vector3(s * 2.5f, 5.1f, z - 0.12f), 0.1f, gold, 10, 6);
+        Kit.AddBox(mb, new Vector3(0f, 5.06f, z - 0.08f), new Vector3(1.2f, 0.16f, 0.06f), darkWood);
+        Buildings.Star(mb, new Vector3(0f, 5.42f, z - 0.08f), Vector3.forward, Vector3.up, 0.2f, 0.05f, gold);
+        Shapes.Cyl(mb, new Vector3(-2.4f, 4.93f, z + 0.06f), new Vector3(2.4f, 4.93f, z + 0.06f), 0.035f, 0.035f, new Color(0.1f, 0.3f, 0.14f), 7);
+        for (int k = 0; k < 16; k++) Shapes.Ball(mb, new Vector3(-2.25f + k * 0.3f, 4.88f, z + 0.06f), 0.025f, Kit.BulbColors[k % Kit.BulbColors.Length], 5, 3);
         // the bars' troughs, the numbers' and pips' sockets
         foreach (int s in new[] { -1, 1 })
         {
@@ -395,6 +427,10 @@ public sealed class FightClubPuzzle : PuzzleDef
         }
         Kit.AddBox(mb, V(Off(0f, 0.35f), 2.6f), new Vector3(3.9f, 0.08f, 0.66f), wood, yaw);
         Kit.AddBox(mb, V(Off(0f, 0.6f), 2.62f), new Vector3(1.62f, 0.58f, 0.05f), darkWood, yaw);
+        // (detail, 2026-12-11: a moulded cornice, brass pilasters at its front edges, a plinth)
+        Kit.AddBox(mb, V(Off(0f, 0.36f), 2.68f), new Vector3(4.0f, 0.06f, 0.72f), darkWood * 0.8f, yaw);
+        Kit.AddBox(mb, V(Off(0f, 0.36f), 0f), new Vector3(3.9f, 0.12f, 0.66f), darkWood * 0.7f, yaw);
+        foreach (int s in new[] { -1, 1 }) Kit.AddBox(mb, V(Off(s * 1.9f, 0.66f), 0.12f), new Vector3(0.1f, 2.48f, 0.03f), brass, yaw);
         Put("Prize Wall", mb, bare, true);
         Vector2 sign = Off(0f, 0.68f);
         IsleKit.PaintedWords(b, "Prize Words", "FightPrizes", sign.x, sign.y, yaw, 1.5f, 2.66f, 0.48f, false, 0f, true);
