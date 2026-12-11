@@ -272,6 +272,48 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // the island levels each house's ground to its lowest point with a bank round it, so the hut's levelling (after the
     // lodge's) cut away half the lodge's ground, and the shelf left standing came up through the lodge's floor as a
     // slanted bank of snow in its back room. Up the run it stood in Stocking Sort's site.
+    // Every puzzle stands at the height its own build found the island's ground at its middle (its site.json's y), and
+    // the island levels each site to the ground's height there at the time of its build, rounded to half a metre. When
+    // the island's shape changes that height changes, and a puzzle not built again stands in the air or under the snow:
+    // from the build of 2026-12-09 (the summit's third lobe) until 2026-12-11 Big Air stood 7 m under the snow, Stocking
+    // Sort 4.5 m, Downhill and Light the Tree 3 m and Santa's List 1.5 m, in every release. So the island's build reads
+    // the height grid it has just written and names every puzzle that must be built again.
+    static void CheckSiteHeights()
+    {
+        string landFile = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Land", "WinterIsle.land"));
+        if (!System.IO.File.Exists(landFile)) return;
+        byte[] d = System.IO.File.ReadAllBytes(landFile);
+        float x0 = System.BitConverter.ToSingle(d, 0), z0 = System.BitConverter.ToSingle(d, 4), cell = System.BitConverter.ToSingle(d, 8);
+        int nx = System.BitConverter.ToInt32(d, 12), nz = System.BitConverter.ToInt32(d, 16);
+        var stale = new List<string>();
+        int looked = 0;
+        foreach (string dir in System.IO.Directory.GetDirectories(System.IO.Path.Combine(Application.dataPath, "Puzzles")))
+        {
+            string file = System.IO.Path.Combine(dir, "site.json");
+            if (!System.IO.File.Exists(file)) continue;
+            string text = System.IO.File.ReadAllText(file);
+            float Field(string key)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(text, "\"" + key + "\"" + @"\s*:\s*([-0-9.eE]+)");
+                return m.Success ? float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : float.NaN;
+            }
+            float x = Field("x"), z = Field("z"), y = Field("y");
+            string name = System.IO.Path.GetFileName(dir);
+            if (name == "WinterIsle" || System.Text.RegularExpressions.Regex.IsMatch(text, @"""fixedHeight""\s*:\s*true")) continue;      // (the island itself; a cavern)
+            float fx = (x - x0) / cell, fz = (z - z0) / cell;      // (between the grid's points as the puzzles' builds read it: World.Ground.At)
+            if (float.IsNaN(x) || fx < 0f || fz < 0f || fx >= nx || fz >= nz) continue;      // (not on the island)
+            int i = (int)fx, j = (int)fz;
+            float H(int ii, int jj) => System.BitConverter.ToSingle(d, 20 + 4 * (jj * (nx + 1) + ii));
+            float ground = Mathf.Lerp(Mathf.Lerp(H(i, j), H(i + 1, j), fx - i), Mathf.Lerp(H(i, j + 1), H(i + 1, j + 1), fx - i), fz - j);
+            if (float.IsNaN(ground)) continue;
+            looked++;
+            if (float.IsNaN(y)) { stale.Add(name + " (no height recorded: built before 2026-12-11)"); continue; }
+            if (Mathf.Abs(ground - y) > 0.05f) stale.Add(name + " (built at " + Sdk.F(y) + " m, its ground is now " + Sdk.F(ground) + " m)");
+        }
+        if (stale.Count == 0) Debug.Log("[BWM] Winter Isle: every puzzle's site (" + looked + ") is at the height its puzzle was built at");
+        else Debug.LogWarning("[BWM] Winter Isle: build these again, their ground has moved: " + string.Join("; ", stale));
+    }
+
     public static Vector2 HutAt, LodgeAt;
     public static float LodgeYaw = float.NaN, HutYaw = float.NaN;
     static string LodgeFile => System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Land", "WinterIsle.lodge"));
@@ -4921,6 +4963,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         }
 
         WinterIsleSeams.Run(b.Root.transform);      // the checks of where the ground meets what is built into it
+        CheckSiteHeights();
 
         // Meshes that are only drawn are kept on the graphics card alone. A mesh left "readable" also stays in main
         // memory in the game, a second copy. Colliders and particle systems read theirs, so those stay as they are.

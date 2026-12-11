@@ -206,7 +206,11 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   snap to it. Rebuild every island puzzle after changing the island's shape. To put a puzzle on the island,
   give it a `FixedSite` on the lowland, 70 m or more from the others (the island now marks its woods, rocks and
   paths as taken, so the site search finds nothing there, or a spot on the sea floor); the island's build levels
-  and clears it, so build the puzzle, then `WinterIsle`, then the puzzle again. The editor previews do not show
+  and clears it, so build the puzzle, then `WinterIsle`, then the puzzle again. **Every island build ends by naming the
+  puzzles whose ground has moved** ("build these again, their ground has moved: ..."; `CheckSiteHeights`, from each
+  site.json's `y`, the root's height as last built, and `fixedHeight`): the island levels a site to the ground's height
+  there at the time, so any change to its shape can move a site, and from 2026-12-09 to 2026-12-11 five puzzles were
+  released under the snow (Big Air 7 m, Stocking Sort 4.5, Downhill and Light the Tree 3, Santa's List 1.5). The editor previews do not show
   the island (puzzles there look as if they float over the sea); use game screenshots.
 - **Island puzzles share `IsleKit.cs`:** the colours, `StartCorner` (start switch, live lamp, gourd vice, pillow,
   confetti), `BoardOnPosts`, `Lobby` (a Hider group), `Sensor` (a sized presence sensor), `BlindfoldHook` and

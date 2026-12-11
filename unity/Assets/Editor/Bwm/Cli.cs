@@ -212,7 +212,7 @@ namespace Bwm
         // ---- building ----
 
         [Serializable]
-        sealed class Site { public float x, z, yaw; public float padTop; }      // (padTop: a piece named "Pad"'s top over the root, 0 with none)
+        sealed class Site { public float x, z, yaw; public float padTop; public float y; public bool fixedHeight; }      // (padTop: a piece named "Pad"'s top over the root, 0 with none; y: the root's height as built)
 
         static void BuildOne(PuzzleDef def)
         {
@@ -293,6 +293,7 @@ namespace Bwm
                 Transform pad = root.transform.Find("Pad") ?? root.transform.Find("Ground Pad");
                 Renderer padRenderer = pad != null ? pad.GetComponent<Renderer>() : null;
                 site.padTop = padRenderer != null ? padRenderer.bounds.max.y - root.transform.position.y : 0f;
+                site.y = y; site.fixedHeight = def.FixedHeight.HasValue;      // (the island's build warns when its ground here is no longer y)
                 File.WriteAllText(siteFile, JsonUtility.ToJson(site, true));
             }
             Debug.Log("[BWM] Built " + root.GetComponentsInChildren<Transform>(true).Length + " objects");
