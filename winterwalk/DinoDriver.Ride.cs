@@ -13,8 +13,9 @@
 // Mounting. A press of use looking at a dinosaur (the camera's ray against its parts' boxes, within MountReach) whose
 // Alert is under 1 sits the player in its "Saddle" (the Dinosaurs pack: one of the game's seats in the carousel pony's
 // pose, its click box a speck inside the body) by the game's own command (PlaneDriver.EnterPose). The seat moves with the
-// dinosaur, so the game carries the rider on every PC. Not while holding a light gun or a hookshot (use fires them), and
-// not before The Tree's tower is complete (Unlocks.Dinos: riding is a way of getting around, like the skis and lifts).
+// dinosaur, so the game carries the rider on every PC. Not while holding a light gun or a hookshot (use fires them).
+// Open from the start, no tower needed (the user, 2026-12-10: "Riding the dinosaurs can be available by default,
+// ungated"; the first release had it wait for The Tree's tower).
 //
 // Riding. The rider's PC walks the dinosaur: the move stick forward walks then runs it (up to Top: the long-neck 5.5 m/s,
 // the plated one 5, the three-horned 7.5; the game's sprint is 3.5), back stops it; the stick's sideways axis (A and D)
@@ -193,7 +194,6 @@ namespace WinterWalk
             bool fires = HookshotDriver.InHand || HoldsLightGun(me);      // (use fires what they hold)
             string no = d.pose == null ? "it has no saddle (the Dinosaurs pack is older than this plugin)"
                 : RideOff ? "riding is switched off (RideOff)"
-                : !test && !Unlocks.Dinos ? "not yet: The Tree's tower is not complete"
                 : !test && fires ? ""
                 : !test && !CalmMode(d.mode) ? "it is busy (mode " + d.mode + ")"
                 : !test && now < d.wary ? "it is wary of this player for " + (d.wary - now).ToString("0") + " s more"

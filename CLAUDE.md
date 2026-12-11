@@ -919,7 +919,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   `CmdEnterPose` (`PlaneDriver.EnterPose`); not while holding a light gun or hookshot (use fires them: known by the held
   prop, the guns' through `DiscGolf.PropOf` and `HookshotDriver.InHand`; a held SDK item's prop is "VanillaItem", so a
   name test never matched), not while falling (the game does
-  not seat a falling player), and **not before The Tree's tower is complete** (`Unlocks.Dinos`; Claude's choice of tower).
+  not seat a falling player). **Open from the start, no tower** (the user, 2026-12-10: "Riding the dinosaurs can be
+  available by default, ungated"; release 9c2b244 and 5ff95ba had it wait for The Tree's tower).
   The seat is on the long-neck's shoulders behind the neck, ahead of the plated one's plates (it has five, not seven), in
   the horned one's middle (`DinosaursPuzzle.RideSeat`, `RideUp` = `Kit.SeatUp`: looked at from outside on all three).
   **Riding** (mode 5): the rider's PC walks it, the move stick forward to `Top` (long-neck 5.5 m/s, plated 5, horned
@@ -941,8 +942,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   `DinoDriver.TestRide` k, `TestIdle` k (host: stands where it is; it goes home at once if nobody is within 70 m),
   `TestStun` k, `TestRideStick`, `TestRideYaw`, `RideOff`; `RideState`, `RideLast`, `SneakState`, `Alert`;
   `get?path=DinoControl.Orders`. Tested alone on 2026-12-10: crept up crouched behind a grazing long-neck with the game's
-  crouch, move and use and got on (alert 0 all the way); upright it was seen at 12.5 m and heard at 6 m; refused while
-  The Tree's tower was not complete, mounted with only its bit; ridden with the real stick (5.3 m/s, A/D turning, a look
+  crouch, move and use and got on (alert 0 all the way); upright it was seen at 12.5 m and heard at 6 m; ridden with the real stick (5.3 m/s, A/D turning, a look
   aside no longer turning it), 120 m through the lowland woods in 24 s stepping round a trunk, stopped by firs; off with
   jump beside it, not dazed; thrown by a stun; left 130 m from home it stayed, and went home once the test player was
   gone; use with a light gun in hand fired it (and stunned the dinosaur) without mounting; a rider stopped at the lake's
@@ -1868,7 +1868,7 @@ These replace what the older notes above say of the same things.
   players until they unlock the appropriate towers"; they chose that the gates follow the towers). Airport tower complete:
   planes (the hangar, and every plane's seats can be clicked; PlaneDriver flies nothing before). The Tree complete: the
   gondola and the ski lift, skis and boards, the pads to Cast Iron Pizza (`Teleporter`; the training hall's pad to the
-  bridge stays open), riding the dinosaurs (since 2026-12-10, `Unlocks.Dinos`). Mine tower complete: the mantrips run (until then they stand where they were built; from 2026-11-24
+  bridge stays open). Riding the dinosaurs is not gated (the user, 2026-12-10). Mine tower complete: the mantrips run (until then they stand where they were built; from 2026-11-24
   they ran whatever the towers held). Train tower complete: trains. The summit's shown plinths half full: the hookshot.
   Every shown plinth of every tower full: jetpacks. A tower is complete when every plinth of it shown in this walk holds a
   gourd (`Towers.Filled`; the summit shows what is left after the other four's twenty: 11 on the test save since the Fight Club became a puzzle on 2026-12-10, 10 before). Every PC
