@@ -27,9 +27,21 @@ UNINSTALL
   (Steam's "Verify integrity of game files" does NOT remove mods: use Uninstall.cmd.)
 
 NOTES
-  - With the mod installed, Big Walk always starts with it. Mod progress belongs to your walk. Snow is saved separately alongside it. The island is
-    best kept on its own save slot.
+  - With the mod installed, Big Walk always starts with it. Mod progress belongs to your walk; snow is saved
+    separately alongside it. The island is best kept on its own save slot.
   - Everyone in a walk must have the same version, or the island's puzzles will not match up.
+
+WORKS WITH
+  Made for and tested with:   Big Walk 1.6.0 on Steam, Windows 11 (64-bit)
+  Included in the download:   BepInEx 6 (IL2CPP, build 788), the Big Puzzle SDK 0.1.7, the .NET runtime it needs
+  Not tested:                 other BepInEx mods alongside it, Steam Deck or Linux (Proton), a Mac
+  Not supported:              copies of Big Walk not installed through Steam (the installer finds the game there)
+  A Big Walk update can break parts of the mod until a new version of it comes out.
+
+KNOWN ISSUES
+  - Seats are clicked from close up: within about 2 m, looking at the seat.
+  - Much of the mod has been tried by one player at a time. Each version's CHANGELOG.txt says what has not yet been
+    tried with others; if something works for one of you and not another, the F8 marks below help most.
 
 SOMETHING WRONG? (a crash, being stuck, slowness, something odd)
   - While playing, press F8 the moment you see it. That marks the moment in the mod's debug log, with a screenshot.

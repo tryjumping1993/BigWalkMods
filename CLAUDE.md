@@ -1117,7 +1117,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   "Four" lobby's and its dressing, drawn with the rest, stood as a log cabin with no walls in it in smaller lobbies; `find?name=Dressing`
   lists every dressing piece with its group and whether it is on. With the drawn buildings switched off the frame rate is
   the same (the plaza's w1, Sleigh Run, Whiteout Maze, Bauble Hunt, Very High). On 2026-12-11 every island puzzle was looked at from four sides by day and two at
-  midnight (`toolseview\handshots.py`: contact sheets into `Z:\Temp\claude\BigWalkMods\hand\`), and every one starts, stops and wins.
+  midnight (`tools\review\handshots.py`: contact sheets into `Z:\Temp\claude\BigWalkMods\hand\`), and every one starts, stops and wins.
   **The gear players carry** (`ItemModels.cs`): skis (sidecut, turned tips, a stripe,
   toe and heel pieces, brakes), the snowboard (highbacks, straps), the hookshot (rings, collar, wooden grip, trigger, a
   reel of line, a flared emitter and lens, a three-pronged claw), the disc golf basket (wire tray, chains in links, a
@@ -1526,7 +1526,7 @@ lies on, decided once and kept) and the mouths' openings (`Land\WinterIsle.openi
 vertex near a top 0.32 m over it or 0.12 m under it, never within 3 m of a cut, and in an opening (0.75 m round it) under
 its floor (`KeepOffTops`). So **build the island twice** after its structures move. Seams after all of it: L1 102 (103 before), L2 38 (68), L4 38 facets and 30 spikes (38, 33), L6 0 (1). After the shed lids and the caps (below): L1 14, L2 76 (73 of them within a mouth's cap's footprint, where
 the shed roof they meet lies under the cap: looked at from both sides of every mouth), L4 27 facets and 32 spikes, L6 0.
-**Inside the mine's mouths** (the sweep, `toolsugs\sweep.py`, and pictures from just outside each opening): the tube and
+**Inside the mine's mouths** (the sweep, `tools\bugs\sweep.py`, and pictures from just outside each opening): the tube and
 its wall begin at the line's last open point, so the 2 m from there to the first tunnel point is inside the tunnel, and
 `MarkCuts` skipped it as "in front of the wall": a wedge of ground stood beside the track inside mouths 6 and 8
 (-851, -924; -889, -1067). Its cells are now left out where the ground stands in the bore, from 1.1 m behind the face
