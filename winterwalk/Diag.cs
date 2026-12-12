@@ -571,7 +571,7 @@ namespace WinterWalk
 
         // ---- the start-up trace: every frame over TraceMs in the first TraceSeconds of a walk, unthrottled ----
         // (the [slow] lines above are one in five seconds; at a walk's start that hid most of the hitches)
-        public static float TraceSeconds = 40f, TraceMs = 40f;
+        public static float TraceSeconds = 90f, TraceMs = 40f;
         int traceWalk = -1, traceCount, traceAfterBuild;
         float buildAt = -1f, buildMs, lastHitchAt, worstAfterBuild;
         bool traceDone;

@@ -116,7 +116,7 @@ namespace WinterWalk
         bool Find()
         {
             dinos.Clear();
-            packRoot = GameObject.Find("Dinosaurs");
+            packRoot = WalkRuntime.Find("Dinosaurs");
             if (packRoot == null) { State = "no Dinosaurs pack loaded"; return false; }
             ResetCrossbows();
             seenVersion = -1;
@@ -311,8 +311,8 @@ namespace WinterWalk
             {
                 if (posts[i] == null)
                 {
-                    GameObject g = GameObject.Find(TowerPosts[i]);
-                    if (g == null && i == 0) { GameObject tree = GameObject.Find("TheTree"); if (tree != null) { Transform f = tree.transform.Find(TowerPosts[0]); if (f != null) g = f.gameObject; } }
+                    GameObject g = WalkRuntime.Find(TowerPosts[i]);
+                    if (g == null && i == 0) { GameObject tree = WalkRuntime.Find("TheTree"); if (tree != null) { Transform f = tree.transform.Find(TowerPosts[0]); if (f != null) g = f.gameObject; } }
                     if (g != null) posts[i] = g.transform;
                 }
                 if (posts[i] != null && (posts[i].position - me).sqrMagnitude < 16f * 16f) { lastPost = posts[i]; Tower = TowerNames[i]; }

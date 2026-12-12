@@ -247,7 +247,7 @@ namespace WinterWalk
                     }
                     // the island's pack was loaded, or loaded again: its models are new objects
                     if (models && (meshes.Length == 0 || Array.TrueForAll(meshes, m => m == null))) { models = false; Array.Clear(have, 0, have.Length); drawnCentre = new Vector3(1e9f, 0f, 0f); todoAt = -1; if (front != null) front.Clear(); }
-                    if (!models && places.Length > 0 && Time.unscaledTime >= nextSearch && Setup.Turn() && GameObject.Find("Material Store") != null)
+                    if (!models && places.Length > 0 && Time.unscaledTime >= nextSearch && Setup.Turn() && WalkRuntime.Find("Material Store") != null)
                     {
                         nextSearch = Time.unscaledTime + 5f;
                         FindModels();

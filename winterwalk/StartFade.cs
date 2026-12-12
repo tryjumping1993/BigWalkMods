@@ -10,10 +10,8 @@ namespace WinterWalk
     // (3.4 s on this PC), then each of our drivers looks for its puzzle on a frame of its own (30 to 120 ms each: twenty
     // hitches in two seconds) while the dressing is copied and switched on. The trace in the debug log ("[start]" lines,
     // DiagDriver.StartTrace) showed it frame by frame.
-    // From the moment the player appears until the puzzles are built, the dressing is drawn by distance and no frame has
-    // been over HitchMs for Quiet seconds (or Longest at most), the screen is held black, fading out over FadeOut. While it
-    // is held (Holding) the drivers set up all at once (Setup.Turn) and the dresser copies in bigger steps: a hitch nobody
-    // sees costs nothing, and the whole is done sooner. Config [General] StartFade switches it off.
+    // Show the current stage until the SDK and dressing are ready and setup work quiets down.
+    // Always time out. Slow display cadence alone must not trap a player behind the fade.
     public class StartFade : MonoBehaviour
     {
         public StartFade(IntPtr ptr) : base(ptr) { }
@@ -56,6 +54,7 @@ namespace WinterWalk
                 float now = Time.unscaledTime;
                 IntPtr me = IntPtr.Zero;
                 try { var id = Mirror.NetworkClient.localPlayer; if (id != null) me = id.Pointer; } catch (Exception) { }
+                WalkRuntime.Tick(me, now);
                 if (me == IntPtr.Zero) { meAt = IntPtr.Zero; Release("not in a walk", now, false); return; }
                 if (me != meAt || TestHold)
                 {
@@ -65,6 +64,7 @@ namespace WinterWalk
                     if (fresh) built = false;
                     if (Plugin.StartFadeOn != null && !Plugin.StartFadeOn.Value) { State = "off (config)"; return; }
                     held = true; fading = false; Holding = true; alpha = 1f;
+                    Diag.Event("[entry] focused=" + Application.isFocused + " cap=" + Application.targetFrameRate + " vsync=" + QualitySettings.vSyncCount + " host=" + Mirror.NetworkServer.active);
                     since = now; builtAt = built ? now : -1f; lastHitch = now;
                     State = "holding: waiting for the puzzles";
                     return;
@@ -75,8 +75,17 @@ namespace WinterWalk
                     if (alpha <= 0f) fading = false;
                     return;
                 }
-                if (!held) return;
-                if (Time.unscaledDeltaTime * 1000f > HitchMs) lastHitch = now;
+                if (!held)
+                {
+                    if (WalkRuntime.Stage == WalkRuntime.Phase.SettingUp && (Dresser.Culling || Dresser.Count == 0))
+                        WalkRuntime.Finish(true);
+                    return;
+                }
+                // A frame limiter or an unfocused window can pace every frame above 40 ms.
+                // Wait on real stalls and setup work, never on a constant low refresh rate.
+                float ms = Time.unscaledDeltaTime * 1000f;
+                float cadence = Mathf.Clamp(Time.smoothDeltaTime * 1600f, HitchMs, 500f);
+                if (ms > cadence || Diag.LastFrameMs() > 12) lastHitch = now;
                 if (built && builtAt < 0f) builtAt = now;
                 bool dressed = Dresser.Culling || Dresser.Count == 0;
                 State = "holding " + (now - since).ToString("0.0", CultureInfo.InvariantCulture) + " s: " + (builtAt < 0f ? "waiting for the puzzles" : !dressed ? "dressing the island" : "waiting for a quiet " + Quiet.ToString("0.0", CultureInfo.InvariantCulture) + " s");
@@ -95,7 +104,11 @@ namespace WinterWalk
             held = false; Holding = false;
             fading = true; fadeFrom = now;
             State = why;
-            if (log) Plugin.L.LogInfo("Winter Walk: start fade " + why);
+            if (log)
+            {
+                WalkRuntime.Finish(why.StartsWith("released ", StringComparison.Ordinal) && !why.Contains("limit"));
+                Plugin.L.LogInfo("Winter Walk: start fade " + why);
+            }
         }
 
         void OnGUI()
@@ -115,6 +128,13 @@ namespace WinterWalk
                 GUI.color = new Color(1f, 1f, 1f, alpha);
                 GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), black);
                 GUI.color = was;
+                try
+                {
+                    GUI.color = new Color(1, 1, 1, alpha);
+                    string stage = !built ? "Loading puzzles" : !Dresser.Culling && Dresser.Count > 0 ? "Preparing the island" : "Starting the walk";
+                    GUI.Label(new Rect(36f, Screen.height - 66f, 340f, 30f), stage + "...");
+                }
+                finally { GUI.color = was; }
             }
             catch (Exception ex)
             {

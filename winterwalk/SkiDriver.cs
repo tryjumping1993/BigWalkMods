@@ -122,7 +122,7 @@ namespace WinterWalk
         // and jetpacks". The racks are stands of skis and boards to pick up now, as the summit's always was.)
         void Find()
         {
-            GameObject models = GameObject.Find("Gear Models");
+            GameObject models = WalkRuntime.Find("Gear Models");
             if (models != null)
             {
                 Transform s = models.transform.Find("Ski Model"), b = models.transform.Find("Board Model");
@@ -146,12 +146,31 @@ namespace WinterWalk
             worn.SetActive(true);
         }
 
+        int generation = -1;
+        void ResetRide()
+        {
+            Driven.Give("ski");
+            airborne = wasOn = wasJump = skiKnown = lastPlaceKnown = false;
+            Speed = 0; blocked = 0; velocity = Vector3.zero;
+        }
+
         void FixedUpdate()
         {
             using var diag = Diag.Time("ski");
             try
             {
                 Mirror.NetworkIdentity me = Mirror.NetworkClient.localPlayer;
+                if (generation != WalkRuntime.Generation)
+                {
+                    generation = WalkRuntime.Generation;
+                    ResetRide();
+                    if (hidden != null) GearItems.Show(hidden, true);
+                    hidden = null;
+                    if (worn != null) Destroy(worn);
+                    worn = modelBoard = modelSki = null;
+                    nextLook = nextCarryCheck = 0;
+                    Gear = wornGear = 0; fromItem = false;
+                }
                 if (me == null) { State = "no player"; return; }
                 if (Time.unscaledTime >= nextLook && modelSki == null && Setup.Turn())
                 {
@@ -173,7 +192,7 @@ namespace WinterWalk
                 if (fromItem) offPisteSince = -1f;
                 if (TestMap) { TestMap = false; WriteMap(); }
                 Wear(t);
-                if (Gear == 0 || PlaneDriver.Flying) { Driven.Give("ski"); State = Gear == 0 ? "no gear" : "in a plane"; wasOn = false; airborne = false; return; }
+                if (Gear == 0 || !Driven.Available("ski")) { ResetRide(); State = Gear == 0 ? "no gear" : "another driver active"; return; }
 
                 // on a piste? (the nearest sheet below; far down it only counts while flying off a jump)
                 bool on = false;
@@ -235,7 +254,7 @@ namespace WinterWalk
                 offPisteSince = -1f;
                 PlayerCharacter pc = me.GetComponent<PlayerCharacter>();
                 Rigidbody body = pc != null ? pc.rb : null;
-                if (body == null) { State = "no body"; return; }
+                if (body == null) { ResetRide(); State = "no body"; return; }
                 if (!wasOn) { velocity = Vector3.ProjectOnPlane(body.linearVelocity, normal); skiKnown = false; }
                 wasOn = true;
                 // The game's mover is held off while the gear runs (see Driven.cs): it sets a standing player's speed

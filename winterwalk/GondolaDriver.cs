@@ -59,8 +59,8 @@ namespace WinterWalk
 
         bool Find()
         {
-            lineRoot = GameObject.Find(lineName);
-            GameObject cabinRoot = GameObject.Find(cabinsName);
+            lineRoot = WalkRuntime.Find(lineName);
+            GameObject cabinRoot = WalkRuntime.Find(cabinsName);
             if (lineRoot == null || cabinRoot == null) return false;
             var points = new List<Vector3>();
             for (int i = 0; ; i++)
@@ -153,7 +153,7 @@ namespace WinterWalk
                 treePlinths.Clear();
                 for (int i = 1; i <= 5; i++)
                 {
-                    GameObject p = GameObject.Find("Tree Plinth " + i);
+                    GameObject p = WalkRuntime.Find("Tree Plinth " + i);
                     if (p == null) continue;
                     BigPuzzleSDK.PuzzleGourdPlinth plinth = p.GetComponent<BigPuzzleSDK.PuzzleGourdPlinth>();
                     if (plinth != null) treePlinths.Add(plinth);

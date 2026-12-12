@@ -36,7 +36,7 @@ namespace WinterWalk
             // the packs' objects only (the markers are in the puzzles), not every object in the world: that took 145 ms of
             // the frame after joining a walk, and with the island dressed the world holds half a million more
             var marks = new List<Transform>();
-            foreach (BigPuzzleSDK.PuzzleSDK sdk in UnityEngine.Object.FindObjectsOfType<BigPuzzleSDK.PuzzleSDK>())
+            foreach (BigPuzzleSDK.PuzzleSDK sdk in WalkRuntime.Roots())
             {
                 if (sdk == null) continue;
                 foreach (Component c in sdk.transform.root.GetComponentsInChildren(Il2CppInterop.Runtime.Il2CppType.Of<Transform>(), false))

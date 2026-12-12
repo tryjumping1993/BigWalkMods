@@ -165,7 +165,7 @@ namespace WinterWalk
             // are left to Radios, which takes the host's ids itself and may still be making them now
             var roots = new List<Transform>();
             var seenRoots = new HashSet<IntPtr>();
-            foreach (BigPuzzleSDK.PuzzleSDK sdk in UnityEngine.Object.FindObjectsOfType<BigPuzzleSDK.PuzzleSDK>())
+            foreach (BigPuzzleSDK.PuzzleSDK sdk in WalkRuntime.Roots())
             {
                 if (sdk == null) continue;
                 Transform r = sdk.transform.root;

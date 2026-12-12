@@ -32,7 +32,7 @@ namespace WinterWalk
             {
                 if (stamp == null)
                 {
-                    GameObject overlay = GameObject.Find("Map Overlay");
+                    GameObject overlay = WalkRuntime.Find("Map Overlay");
                     Renderer r = overlay != null ? overlay.GetComponent<Renderer>() : null;
                     if (r == null || r.sharedMaterial == null) { State = "no close-up loaded (the Island Gear pack)"; return; }
                     stamp = r.sharedMaterial;

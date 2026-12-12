@@ -145,7 +145,7 @@ namespace WinterWalk
             // the marks, in the order of their paths (the same on every PC)
             var marks = new List<(string path, Transform t)>();
             var seen = new HashSet<IntPtr>();
-            foreach (BigPuzzleSDK.PuzzleSDK sdk in FindObjectsOfType<BigPuzzleSDK.PuzzleSDK>())
+            foreach (BigPuzzleSDK.PuzzleSDK sdk in WalkRuntime.Roots())
             {
                 if (sdk == null) continue;
                 foreach (Component c in sdk.transform.root.GetComponentsInChildren(Il2CppType.Of<Transform>(), true))

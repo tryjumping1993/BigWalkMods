@@ -177,9 +177,9 @@ namespace WinterWalk
 
         bool Find()
         {
-            tripRoot = GameObject.Find("Mine Trips");
-            gates = GameObject.Find("Mine Gates");
-            snowfall = GameObject.Find("Snowfall");
+            tripRoot = WalkRuntime.Find("Mine Trips");
+            gates = WalkRuntime.Find("Mine Gates");
+            snowfall = WalkRuntime.Find("Snowfall");
             if (tripRoot == null) return false;
             if (file == null) file = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "WinterIsle.mineline");
             if (!File.Exists(file)) { State = "no WinterIsle.mineline beside the plugin"; tripRoot = null; return false; }
@@ -268,7 +268,7 @@ namespace WinterWalk
                 plinths.Clear();
                 for (int i = 1; i <= 5; i++)
                 {
-                    GameObject p = GameObject.Find("Mine Plinth " + i);
+                    GameObject p = WalkRuntime.Find("Mine Plinth " + i);
                     if (p == null) continue;
                     BigPuzzleSDK.PuzzleGourdPlinth plinth = p.GetComponent<BigPuzzleSDK.PuzzleGourdPlinth>();
                     if (plinth != null) plinths.Add(plinth);
@@ -436,7 +436,7 @@ namespace WinterWalk
                 nextRoomLook = Time.unscaledTime + 5f;
                 foreach (string roomName in new[] { "Indoors Pizzeria", "Indoors Crystal Cavern", "Indoors Crystal Passage", "Indoors Crystal Descent", "Indoors Warehouse" })
                 {
-                    GameObject room = GameObject.Find(roomName);
+                    GameObject room = WalkRuntime.Find(roomName);
                     if (room != null) rooms.Add(room.transform);
                 }
             }

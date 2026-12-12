@@ -38,7 +38,7 @@ namespace WinterWalk
         void Scan()
         {
             boards.Clear();
-            foreach (BigPuzzleSDK.PuzzleSDK sdk in FindObjectsOfType<BigPuzzleSDK.PuzzleSDK>())
+            foreach (BigPuzzleSDK.PuzzleSDK sdk in WalkRuntime.Roots())
             {
                 if (sdk == null) continue;
                 Transform root = sdk.transform.root;
@@ -119,7 +119,7 @@ namespace WinterWalk
                 float now = Time.unscaledTime;
                 bool stale = false;
                 foreach (Board b in boards) if (b.plate == null || b.rules == null) { stale = true; break; }
-                if (stale || (boards.Count == 0 && now >= nextScan)) { nextScan = now + 5f; Scan(); }
+                if ((stale || (boards.Count == 0 && now >= nextScan)) && Setup.Turn()) { nextScan = now + 5f; Scan(); }
                 if (boards.Count == 0) { State = "no boards in the loaded packs"; return; }
 
                 bool use = UseDown(), test = TestRead;

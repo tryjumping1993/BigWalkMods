@@ -116,7 +116,7 @@ namespace WinterWalk
                 // (only the puzzles' own top-level objects, where IsleKit.CalmAir puts its boxes, and one level under
                 // them: searching every transform in the world took 180-290 ms, a hitch each time a jetpack went on)
                 var found = new System.Collections.Generic.List<Transform>();
-                foreach (BigPuzzleSDK.PuzzleSDK sdk in UnityEngine.Object.FindObjectsOfType<BigPuzzleSDK.PuzzleSDK>())
+                foreach (BigPuzzleSDK.PuzzleSDK sdk in WalkRuntime.Roots())
                 {
                     if (sdk == null) continue;
                     Transform root = sdk.transform.root;
@@ -192,7 +192,7 @@ namespace WinterWalk
         // it is looked for beside the opened presents' mesh, "Jetpack Presents")
         internal static GameObject FindModel()
         {
-            GameObject first = GameObject.Find("Jetpack Presents");
+            GameObject first = WalkRuntime.Find("Jetpack Presents");
             Transform root = first != null ? first.transform.parent : null;
             Transform models = root != null ? root.Find("Jetpack Models") : null;
             Transform m = models != null ? models.Find("Jetpack Model") : null;
@@ -445,7 +445,7 @@ namespace WinterWalk
             try
             {
                 Mirror.NetworkIdentity me = Mirror.NetworkClient.localPlayer;
-                if (me == null) { State = "no player"; return; }
+                if (me == null) { Firing = false; State = "no player"; return; }
                 float now = Time.unscaledTime;
                 if (now >= nextLook && model == null && Setup.Turn())
                 {
@@ -488,9 +488,9 @@ namespace WinterWalk
                 NoDaze(me_pc);
                 if (TestPockets) { TestPockets = false; LogPockets(me_pc); }
                 Wear(t);
-                if (!Worn) { State = "no jetpack"; InCalmAir = false; return; }
+                if (!Worn) { Firing = false; State = "no jetpack"; InCalmAir = false; return; }
 
-                if (HookshotDriver.Pulling) { armed = false; firing = false; Firing = false; State = "jetpack: the hookshot is pulling"; return; }      // (the hookshot has the player)
+                if (!Driven.Available("jetpack")) { armed = false; firing = false; Firing = false; State = "jetpack: another driver active"; return; }      // (the hookshot has the player)
                 bool held = JumpHeld() || TestFire;
                 float gap = 99f;
                 foreach (RaycastHit hit in Physics.RaycastAll(p + Vector3.up * 0.3f, Vector3.down, 3f, ~0, QueryTriggerInteraction.Ignore))
@@ -503,6 +503,7 @@ namespace WinterWalk
                 else if (!held) armed = true;      // let go after the jump (or walked off an edge): the next press fires
                 firing = (armed || TestFire) && held && Unlocks.Jetpacks;      // (no fuel: it never runs out; every tower complete: Unlocks.cs)
                 Firing = firing;
+                if (firing) Driven.Give("ski");
                 // (Calm Air is gone: the user, 2026-12-08, "remove the calm skies regions". Until then a jetpack did not
                 // fire inside a puzzle's "Calm Air ..." box and kept only a sprint's speed there. The packs still carry
                 // the boxes; nothing reads them.)
@@ -584,6 +585,7 @@ namespace WinterWalk
             }
             catch (Exception e)
             {
+                Firing = false;
                 if (State.StartsWith("stopped")) return;
                 State = "stopped: " + e.GetType().Name + ": " + e.Message;
                 Plugin.L.LogWarning("Winter Walk: jetpack stopped: " + e.GetType().Name + ": " + e.Message);

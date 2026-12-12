@@ -25,12 +25,29 @@ namespace WinterWalk
         static PlayerCharacter held;
         static bool sat;
 
+        internal static void Reset()
+        {
+            if (By != "") Give(By);
+            Riders.MovingAt = -1f;
+            JetpackDriver.Firing = HookshotDriver.Pulling = false;
+        }
+
+        internal static bool Available(string driver)
+        {
+            if (PlaneDriver.Flying) return false;
+            if (driver == "riding") return true;
+            if (By == "riding" || UnityEngine.Time.unscaledTime - Riders.MovingAt < 0.4f) return false;
+            if (driver == "hookshot") return true;
+            if (HookshotDriver.Pulling || By == "hookshot") return false;
+            return driver != "ski" || !JetpackDriver.Firing;
+        }
+
         internal static void Take(PlayerCharacter pc, string who, bool sit)
         {
             if (pc == null) return;
             if (By != who || held == null || held.Pointer != pc.Pointer)
             {
-                if (By != "" && By != who) Give(By);
+                if (By != "") Give(By);
                 By = who; held = pc; sat = false;
                 Diag.Event(who + ": the game's mover is held off while Winter Walk moves the player");
             }
@@ -39,14 +56,14 @@ namespace WinterWalk
                 PlayerMover mover = pc.mover;
                 if (mover != null && mover.bypassFixedUpdate == NoBypass) mover.bypassFixedUpdate = !NoBypass;
             }
-            catch (Exception) { }
+            catch (Exception e) { WalkRuntime.Warn("movement " + who, e); }
             if (!sit) return;
             try
             {
                 PlayerSitter sitter = pc.sitter;
                 if (sitter != null && !sitter.isSittingLocal) { sitter.SetSittingLocal(true); sat = true; }
             }
-            catch (Exception) { }
+            catch (Exception e) { WalkRuntime.Warn("movement " + who, e); }
         }
 
         internal static void Give(string who)
@@ -56,8 +73,8 @@ namespace WinterWalk
             PlayerCharacter pc = held;
             held = null;
             if (pc == null) return;
-            try { if (pc.mover != null) pc.mover.bypassFixedUpdate = false; } catch (Exception) { }
-            if (sat) try { if (pc.sitter != null && pc.sitter.isSittingLocal) pc.sitter.SetSittingLocal(false); } catch (Exception) { }
+            try { if (pc.mover != null) pc.mover.bypassFixedUpdate = false; } catch (Exception e) { WalkRuntime.Warn("movement " + who, e); }
+            if (sat) try { if (pc.sitter != null && pc.sitter.isSittingLocal) pc.sitter.SetSittingLocal(false); } catch (Exception e) { WalkRuntime.Warn("movement " + who, e); }
             sat = false;
             Diag.Event(who + ": the player's movement is the game's again");
         }

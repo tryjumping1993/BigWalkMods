@@ -493,7 +493,7 @@ namespace WinterWalk
 
         bool FindPack()
         {
-            GameObject root = GameObject.Find("FightClub");
+            GameObject root = WalkRuntime.Find("FightClub");
             if (root == null) { State = "no FightClub pack loaded"; return false; }
             club = root.transform;
             store = club.Find("Fight Store");

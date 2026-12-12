@@ -255,7 +255,7 @@ namespace WinterWalk
         // A child of the island's root (the parent of its "Material Store", WinterIslePuzzle.cs), or null
         internal static Transform IslandChild(string name)
         {
-            GameObject store = GameObject.Find("Material Store");
+            GameObject store = WalkRuntime.Find("Material Store");
             Transform root = store != null ? store.transform.parent : null;
             return root != null ? root.Find(name) : null;
         }
@@ -263,7 +263,7 @@ namespace WinterWalk
         // The rocks' snow material: the one the island's "Material Store" carries
         static Material StoreMaterial()
         {
-            GameObject store = GameObject.Find("Material Store");
+            GameObject store = WalkRuntime.Find("Material Store");
             MeshRenderer r = store != null ? store.GetComponent<MeshRenderer>() : null;
             Material m = r != null ? r.sharedMaterial : null;
             return m != null && m.name.StartsWith("SnowOverlay", StringComparison.Ordinal) ? m : null;
@@ -291,7 +291,7 @@ namespace WinterWalk
         void Wake()
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            float budget = Time.realtimeSinceStartup + (StartFade.Holding ? 0.25f : WakeMs / 1000f);
+            float budget = Time.realtimeSinceStartup + (StartFade.Holding ? 0.018f : WakeMs / 1000f);
             while (wakeAt < wakeOrder.Count)
             {
                 int k = wakeOrder[wakeAt++].Value;
@@ -766,7 +766,7 @@ namespace WinterWalk
                     // Dress when the island is here (its pack carries our material) and not yet dressed
                     bool due = next < 0 && wakeAt < 0 && (holder == null || dirty) && entries.Count > 0;
                     if (due && !Setup.Turn()) nextCheck = 0f;      // another driver set up this frame: try the next
-                    else if (due && GameObject.Find("Material Store") != null)
+                    else if (due && WalkRuntime.Find("Material Store") != null)
                     {
                         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                         overlay = StoreMaterial() ?? FindMaterial("SnowOverlay");
@@ -904,7 +904,7 @@ namespace WinterWalk
         void Step()
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            float budget = Time.realtimeSinceStartup + (StartFade.Holding ? 0.05f : 0.012f);      // about 12 ms of copying per frame (50 while the screen is held dark)
+            float budget = Time.realtimeSinceStartup + (StartFade.Holding ? 0.009f : 0.012f);
             while (next < entries.Count && Time.realtimeSinceStartup < budget)
             {
                 int before = made, index = next;

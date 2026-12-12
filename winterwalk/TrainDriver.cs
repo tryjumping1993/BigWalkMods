@@ -124,7 +124,7 @@ namespace WinterWalk
         // ---- loading ----
         bool Find()
         {
-            root = GameObject.Find("Trains");
+            root = WalkRuntime.Find("Trains");
             if (root == null) return false;
             if (file == null) file = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "WinterIsle.railline");
             if (!File.Exists(file)) { State = "no WinterIsle.railline beside the plugin"; root = null; return false; }
@@ -479,7 +479,7 @@ namespace WinterWalk
                 plinths.Clear();
                 for (int i = 1; i <= 5; i++)
                 {
-                    GameObject p = GameObject.Find("Train Plinth " + i);
+                    GameObject p = WalkRuntime.Find("Train Plinth " + i);
                     BigPuzzleSDK.PuzzleGourdPlinth plinth = p != null ? p.GetComponent<BigPuzzleSDK.PuzzleGourdPlinth>() : null;
                     if (plinth != null) plinths.Add(plinth);
                 }

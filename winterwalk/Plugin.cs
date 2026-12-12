@@ -55,6 +55,7 @@ namespace WinterWalk
             JoinVersion.Apply();      // a friend whose copy does not match is told which version the host has
             SnowTrails.ApplySaveHooks();      // the snow's tracks are saved with the game's saves (and deleted with them)
             Radios.Apply();           // the SDK's Intercom Mic copies the lookouts' fixed radio, which every lobby has
+            PackTrace.Apply();
             StartFade.Apply();        // the start of a walk is held dark until it is set up
             SharedIds.Apply();        // every puzzle part's network id checked against the host's (SharedIds.cs)
             ClassInjector.RegisterTypeInIl2Cpp<DiagDriver>();
@@ -102,6 +103,7 @@ namespace WinterWalk
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.hideFlags = HideFlags.HideAndDontSave;
             go.AddComponent<DiagDriver>();
+            go.AddComponent<StartFade>();
             go.AddComponent<SkyDriver>();
             go.AddComponent<Dresser>();
             go.AddComponent<Scatter>();
@@ -142,7 +144,6 @@ namespace WinterWalk
             go.AddComponent<Session>();      // the walk's own random seed, picked by the host as each walk starts
             go.AddComponent<PropHunt>();     // prop hunt in the summit's warehouse
             go.AddComponent<Unlocks>();      // what the towers have unlocked: planes, lifts, gear, mantrips, trains, jetpacks     // every puzzle part's network id checked against the host's
-            go.AddComponent<StartFade>();     // the screen held dark at a walk's start until it is set up
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));
         }
     }
@@ -154,6 +155,8 @@ namespace WinterWalk
     {
         public static bool Off;      // live, for tests: every driver sets up when it is due
         static int frame = -1;
+        static float deadline;
+        public static float BudgetMs = 18f;
         // who had the turn, and in which frame (the debug log's start-up trace names it): the last two
         internal static string Who = "", PrevWho = "";
         internal static int WhoFrame = -1, PrevWhoFrame = -1;
@@ -161,8 +164,10 @@ namespace WinterWalk
         {
             if (Off) return true;
             int f = Time.frameCount;
-            // (while the start of a walk is held dark, every driver sets up when it is due: nobody sees the hitch, StartFade.cs)
-            if (f == frame && !StartFade.Holding) return false;
+            if (!WalkRuntime.CanDiscover) return false;
+            // Cooperative budget between drivers. A single Unity call can still overrun.
+            if (f == frame && (!StartFade.Holding || Time.realtimeSinceStartup >= deadline)) return false;
+            if (f != frame) deadline = Time.realtimeSinceStartup + BudgetMs * 0.001f;
             frame = f;
             PrevWho = Who; PrevWhoFrame = WhoFrame;
             Who = System.IO.Path.GetFileNameWithoutExtension(caller); WhoFrame = f;

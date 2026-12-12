@@ -116,7 +116,7 @@ namespace WinterWalk
             {
                 roots.Clear();
                 fx.Clear(); fy.Clear(); fz.Clear(); fvx.Clear(); fvy.Clear(); fvz.Clear(); fr.Clear(); fg.Clear(); fb.Clear(); fLength.Clear(); fBulbs.Clear(); fMark.Clear();
-                foreach (BigPuzzleSDK.PuzzleSDK sdk in UnityEngine.Object.FindObjectsOfType<BigPuzzleSDK.PuzzleSDK>())
+                foreach (BigPuzzleSDK.PuzzleSDK sdk in WalkRuntime.Roots())
                 {
                     if (sdk == null) continue;
                     Transform root = sdk.transform.root;

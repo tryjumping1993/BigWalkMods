@@ -33,7 +33,7 @@ namespace WinterWalk
         void Scan()
         {
             pads.Clear(); arrivals.Clear();
-            foreach (BigPuzzleSDK.PuzzleSDK sdk in FindObjectsOfType<BigPuzzleSDK.PuzzleSDK>())
+            foreach (BigPuzzleSDK.PuzzleSDK sdk in WalkRuntime.Roots())
             {
                 if (sdk == null) continue;
                 foreach (Component c in sdk.transform.root.GetComponentsInChildren(Il2CppType.Of<Transform>(), false))
@@ -85,7 +85,7 @@ namespace WinterWalk
                 float now = Time.unscaledTime;
                 bool stale = false;
                 foreach (Pad p in pads) if (p.mark == null) { stale = true; break; }
-                if (stale || (pads.Count == 0 && now >= nextScan)) { nextScan = now + 5f; Scan(); }
+                if ((stale || (pads.Count == 0 && now >= nextScan)) && Setup.Turn()) { nextScan = now + 5f; Scan(); }
                 if (pads.Count == 0) { State = "no pads in the loaded packs"; return; }
 
                 PlayerCharacter pc = null;

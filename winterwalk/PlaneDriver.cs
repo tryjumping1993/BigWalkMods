@@ -68,6 +68,7 @@ namespace WinterWalk
         GameObject gates, ghost; Transform ghostProp; int ghostOf;
         bool found, towerComplete;
         float nextLook, nextAlive, nextPlinthCheck, nextPublish;
+        int generation = -1;
         readonly List<BigPuzzleSDK.PuzzleGourdPlinth> plinths = new List<BigPuzzleSDK.PuzzleGourdPlinth>();
         static int jumpAction = -2, forwardAction = -2;
         static MethodInfo enterPose;
@@ -87,7 +88,7 @@ namespace WinterWalk
             plinths.Clear(); towerComplete = false; nextPlinthCheck = 0f;
             gates = null; seenVersion = -1;
             DropGhost();
-            GameObject root = GameObject.Find("Planes");
+            GameObject root = WalkRuntime.Find("Planes");
             if (root == null) return;
             for (int i = 0; i < root.transform.childCount; i++)
             {
@@ -101,14 +102,14 @@ namespace WinterWalk
                 planes.Add(p);
             }
             planes.Sort((a, b) => a.k.CompareTo(b.k));
-            gates = GameObject.Find("Airport Gates");
+            gates = WalkRuntime.Find("Airport Gates");
             found = planes.Count > 0;
             if (found) Plugin.L.LogInfo("Winter Walk: planes: " + planes.Count + " at the airfield");
         }
 
         static void Seats(Plane p)
         {
-            if (p.front != null && p.back != null) return;
+            if (p.model == null || (p.front != null && p.back != null)) return;
             Transform front = p.model.Find("Seat Front"), back = p.model.Find("Seat Back");
             if (front != null)
             {
@@ -163,7 +164,7 @@ namespace WinterWalk
                 plinths.Clear();
                 for (int i = 1; i <= 5; i++)
                 {
-                    GameObject p = GameObject.Find("Airport Plinth " + i);
+                    GameObject p = WalkRuntime.Find("Airport Plinth " + i);
                     BigPuzzleSDK.PuzzleGourdPlinth plinth = p != null ? p.GetComponent<BigPuzzleSDK.PuzzleGourdPlinth>() : null;
                     if (plinth != null) plinths.Add(plinth);
                 }
@@ -472,6 +473,14 @@ namespace WinterWalk
                 float now = Time.unscaledTime;
                 Mirror.NetworkIdentity me = Mirror.NetworkClient.localPlayer;
                 if (me == null) { State = "no player"; Flying = Piloting = false; return; }
+                if (generation != WalkRuntime.Generation)
+                {
+                    generation = WalkRuntime.Generation;
+                    planes.Clear();
+                    found = Flying = Piloting = false;
+                    PilotedModel = null;
+                    nextLook = 0;
+                }
                 if (found && now >= nextAlive)
                 {
                     nextAlive = now + 1f;

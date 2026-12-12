@@ -57,7 +57,7 @@ namespace WinterWalk
             WakeAll();
             puzzles.Clear();
             Managed = 0;
-            foreach (BigPuzzleSDK.PuzzleSDK sdk in FindObjectsOfType<BigPuzzleSDK.PuzzleSDK>())
+            foreach (BigPuzzleSDK.PuzzleSDK sdk in WalkRuntime.Roots())
             {
                 if (sdk == null) continue;
                 var p = new Puzzle { sdk = sdk, root = sdk.transform.root.Pointer, x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue };
@@ -90,7 +90,7 @@ namespace WinterWalk
         void SkyLit()
         {
             int n = 0;
-            foreach (BigPuzzleSDK.PuzzleSDK sdk in FindObjectsOfType<BigPuzzleSDK.PuzzleSDK>())
+            foreach (BigPuzzleSDK.PuzzleSDK sdk in WalkRuntime.Roots())
             {
                 if (sdk == null) continue;
                 foreach (Component c in sdk.transform.root.GetComponentsInChildren(Il2CppType.Of<Renderer>(), true))
@@ -122,12 +122,13 @@ namespace WinterWalk
                 if (Off) { if (!wasOff) { WakeAll(); wasOff = true; State = "off"; } return; }
                 wasOff = false;
                 float now = Time.unscaledTime;
+                if (!WalkRuntime.CanDiscover) return;
                 if (now >= nextScan)
                 {
                     nextScan = now + 5f;
                     // the packs were loaded or reloaded: the puzzles are new objects
                     int roots = 0;
-                    foreach (BigPuzzleSDK.PuzzleSDK sdk in FindObjectsOfType<BigPuzzleSDK.PuzzleSDK>()) if (sdk != null) roots++;
+                    foreach (BigPuzzleSDK.PuzzleSDK sdk in WalkRuntime.Roots()) if (sdk != null) roots++;
                     bool stale = roots != rootsSeen;
                     foreach (Puzzle p in puzzles) if (p.sdk == null) { stale = true; break; }
                     if (stale) { if (Setup.Turn()) { rootsSeen = roots; Scan(); } else nextScan = now; }      // (one driver's set-up a frame)

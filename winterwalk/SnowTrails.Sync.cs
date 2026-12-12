@@ -97,6 +97,11 @@ namespace WinterWalk
         void Session()
         {
             using var diag = Diag.Time("snow sync");
+            if (sceneGeneration != WalkRuntime.Generation)
+            {
+                sceneGeneration = WalkRuntime.Generation;
+                snowCollider.Clear();
+            }
             string now = null, u = null;
             try
             {
@@ -112,6 +117,7 @@ namespace WinterWalk
                 saveFile = null;
                 if (session == "client") JoinVersion.HostSnow = 0;      // (what the last lobby said is no guide to the next host: unknown means no hello)
                 ClearStore();
+                changedSince.Clear(); lastChanged = null;
                 SnowClimate.Reset();
                 session = now; uid = u; sessionStart = Time.unscaledTime;
                 SnowClimate.Paused = session == null;
@@ -139,6 +145,7 @@ namespace WinterWalk
         }
         bool toldSync;
 
+        int sceneGeneration = -1;
         void ClearStore()
         {
             tiles.Clear(); Tiles = 0; Blocks = 0;
@@ -279,7 +286,9 @@ namespace WinterWalk
             public volatile bool closed, busy;
             public string result = "";
             public SaveFile(string u) { uid = u; path = FileFor(u); }
-            public void Close() { closed = true; }
+            public System.Threading.Tasks.Task pending;
+            public void Drain() { pending?.GetAwaiter().GetResult(); pending = null; }
+            public void Close() { closed = true; Drain(); }
         }
         sealed class Checkpointing
         {
@@ -331,7 +340,10 @@ namespace WinterWalk
         void Checkpoint(bool now)
         {
             if (!Hosting || uid == null || !SnowClimate.Loaded || saveFile == null) return;
-            if (saveFile.busy && !now) return;      // the last is still being written: next frame
+            // A queued checkpoint may not have taken its lock yet. Finish it before the
+            // final snapshot or its dirty blocks could be lost or overwrite newer changes.
+            if (now) saveFile.Drain();
+            if (saveFile.closed || saveFile.busy) return;      // the last is still being written: next frame
             var job = new Checkpointing { file = saveFile };
             using (var ms = new MemoryStream())
             using (var w = new BinaryWriter(ms))
@@ -359,7 +371,7 @@ namespace WinterWalk
             }
             saveDirty.Clear();
             saveFile.busy = true;
-            if (now) job.Run(); else ThreadPool.QueueUserWorkItem(_ => job.Run());
+            if (now) job.Run(); else saveFile.pending = System.Threading.Tasks.Task.Run(job.Run);
         }
 
         // The host's save read back (a new walk on it): the snowpack, the weather's clock and every block whose ground is
@@ -398,12 +410,15 @@ namespace WinterWalk
             try { net = NetworkTime.time; } catch (Exception) { }
             SnowClimate.WeatherOffset = clock - net;
             int count = r.ReadInt32(), kept = 0, moved = 0;
+            if (count < 0 || count > (r.BaseStream.Length - r.BaseStream.Position) / 16)
+                throw new InvalidDataException("invalid snow block count");
             for (int i = 0; i < count; i++)
             {
                 int bx = r.ReadInt32(), bz = r.ReadInt32();
                 uint print = r.ReadUInt32();
                 int len = r.ReadInt32();
                 long pos = r.BaseStream.Position;
+                if (len <= 0 || len > r.BaseStream.Length - pos) throw new InvalidDataException("truncated snow block");
                 r.BaseStream.Position = pos + len;
                 long key = Key(bx, bz);
                 if (print != SnowClimate.FingerprintAt(BlockCentreX(key), BlockCentreZ(key))) { moved++; continue; }      // the island's ground changed here
@@ -452,7 +467,7 @@ namespace WinterWalk
 
         void OnApplicationQuit()
         {
-            try { if (Hosting) Checkpoint(true); } catch (Exception) { }
+            try { if (Hosting) Checkpoint(true); } catch (Exception e) { WalkRuntime.Warn("final snow checkpoint", e); }
         }
 
         // ---- the network ----

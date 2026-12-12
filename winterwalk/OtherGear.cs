@@ -26,6 +26,12 @@ namespace WinterWalk
         internal static readonly List<string> Names = new List<string>();
         static float nextLook;
 
+        internal static void Reset()
+        {
+            Props.Clear(); Kinds.Clear(); Names.Clear();
+            nextLook = nextGroups = 0f;
+        }
+
         internal static int KindOf(string n)
         {
             if (n.StartsWith("Skis", StringComparison.Ordinal)) return 1;
@@ -260,7 +266,7 @@ namespace WinterWalk
         {
             if (ski == null || board == null)
             {
-                GameObject models = GameObject.Find("Gear Models");
+                GameObject models = WalkRuntime.Find("Gear Models");
                 if (models != null)
                 {
                     Transform s = models.transform.Find("Ski Model"), b = models.transform.Find("Board Model");
