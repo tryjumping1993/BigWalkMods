@@ -1,0 +1,42 @@
+BIG CHRISTMAS WALK: WHAT'S NEW
+==============================
+
+This version (after 2026.12.12-538d39e)
+
+Skiing and snowboarding
+  - The three ski runs are groomed: no more humps to stall on (the middle run had three of about 3 m) and no stretch
+    steeper than about 40 degrees (it had drops of over 50). The Slalom's gates moved to suit the smoother run.
+  - A ski lift tower no longer stands in Big Air's green lane.
+  - New, and switched off for now: a different way for skis and the snowboard to handle. The edges bite as you lean
+    into a turn, holding forward at speed tucks, pulling back brakes hard enough to hold your speed on the island's
+    steep runs (the skis turn across as you do), deep fresh snow slows you, and a bad landing costs speed. Skis turn
+    quicker; the board carves wider. You hear the snow under your edges. To try it, close Big Walk and set
+    PrototypeRiding = true in BepInEx\config\bwm.winterwalk.cfg in the game's folder (the file appears after the first
+    start). Please say which you prefer, on keyboard and controller.
+
+The monster
+  - Houses and other buildings catch fire when the monster breathes on them: flames over the roof and out of the
+    windows, then smoke, and they stand charred, their snow gone, until they are repaired about 12 minutes later (as the
+    burnt trees grow back). Everyone in the walk sees the same buildings burn.
+
+Fixed
+  - Getting off a dinosaur or a ski lift chair no longer leaves you sitting in the snow until you jump.
+  - Two short hitches in the first minute of a walk (one 25 s in, one about 45 s in).
+  - Entering a walk is quicker to reach control, and the black screen shows a small snowflake while the island is set up.
+
+The download
+  - The installer checks every file against the release's list before copying, keeps a copy of everything it replaces
+    until it has finished, and puts things back if it is interrupted (run Install.cmd again). Uninstall.cmd does the same.
+  - Send-Logs.cmd asks before adding your F8 screenshots, and says what the zip may contain.
+
+Not yet tried with more than one player: everything above with friends in the same walk, and the new handling on a
+controller. The new handling's sound was set by a meter, not by ear.
+
+Compatibility
+  Windows x64, the Steam edition of Big Walk. Built with Unity 6000.3.17f1, BepInEx IL2CPP 6.0.0-be.788 and BigPuzzleSDK
+  0.1.7. Everyone in a walk needs the same version. Your saves keep their puzzles.
+
+Known limitations
+  - The first start after installing needs the internet once (BepInEx prepares itself).
+  - Building the puzzles still takes a few seconds behind the black screen when a walk starts.
+  - Uninstall keeps your settings and BepInEx's generated caches.

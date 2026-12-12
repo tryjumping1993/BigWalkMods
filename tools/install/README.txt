@@ -4,34 +4,45 @@ BIG CHRISTMAS WALK  (version: see version.txt)
 A winter island for Big Walk: puzzles, a railway, a mine, skiing, planes, and more. It is a mod, so everyone you walk
 with needs it installed, at the same version.
 
-You need: Big Walk on Steam, on Windows, and about 2 GB of free disk space.
+You need: Big Walk on Steam, on Windows, and at least 4 GB of free disk space during updates.
 
 INSTALL
   1. Close Big Walk.
   2. Unzip this whole download somewhere (right-click the zip > Extract All). Do not run it from inside the zip.
   3. Double-click Install.cmd. It finds Big Walk through Steam and copies the mod into the game's folder.
-     If Windows SmartScreen warns about it: More info > Run anyway.
+     Use a trusted download. If Windows warns you, verify the source before continuing.
   4. Start Big Walk from Steam as usual. The FIRST start takes a few minutes and needs the internet (the mod loader
      prepares itself; a black console window may flash). Later starts are quick.
   The island lies off the coast near the start of the walk; follow the causeway.
 
 UPDATE
-  Download the new version and run its Install.cmd. It replaces the old one (no need to uninstall first).
+  Close Big Walk, extract the new ZIP to a fresh folder and run Install.cmd.
+  The installer checks all files and keeps a rollback copy until it finishes.
+  If interrupted, run Install.cmd again before starting Big Walk.
+  To return to a previous release, run its installer with the game closed.
+  Keep everyone on the same version. Avoid combining independent mod loaders.
 
 UNINSTALL
-  Double-click Uninstall.cmd. It removes exactly what Install.cmd added and puts back anything it replaced.
+  Double-click Uninstall.cmd to remove the mod and restore replaced files. Settings and caches remain.
   (Steam's "Verify integrity of game files" does NOT remove mods: use Uninstall.cmd.)
 
 NOTES
-  - With the mod installed, Big Walk always starts with it. Your saves are not changed, but a walk on the island is
+  - With the mod installed, Big Walk always starts with it. Mod progress belongs to your walk. Snow is saved separately alongside it. The island is
     best kept on its own save slot.
   - Everyone in a walk must have the same version, or the island's puzzles will not match up.
 
 SOMETHING WRONG? (a crash, being stuck, slowness, something odd)
   - While playing, press F8 the moment you see it. That marks the moment in the mod's debug log, with a screenshot.
-  - Afterwards, close Big Walk and double-click Send-Logs.cmd (in this folder). It puts the logs in one zip on your
-    Desktop: send that file along, with a line on what happened and roughly when.
-  - The mod keeps a debug log of each of your last 12 game starts (in AppData\LocalLow\House House\Big Walk\
+  - Close Big Walk and double-click Send-Logs.cmd to make a ZIP on your Desktop.
+    Screenshots are optional. Nothing is uploaded. Review names, paths and reports before sharing.
+  - Entering a walk, the screen stays black for a few seconds with a small snowflake pulsing in the corner while the
+    island is set up. If the walk cannot start, check that everyone has the same version and that the download was
+    fully extracted.
+  - A new way for the skis and the snowboard to handle is in this version, switched off. To try it, set
+    PrototypeRiding = true in BepInEx\config\bwm.winterwalk.cfg in the game's folder (edit it with the game closed; the
+    file appears after the first start). Look where you want to go, push forward to pole or tuck, pull back to brake,
+    jump as usual.
+  - The mod keeps a debug log of each of your last 40 game starts (in AppData\LocalLow\House House\Big Walk\
     WinterWalk-logs). It holds no saves; it does name you and your PC. Turn it off with DebugLog = false in
     BepInEx\config\bwm.winterwalk.cfg in the game's folder.
 

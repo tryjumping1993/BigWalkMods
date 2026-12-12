@@ -4,11 +4,12 @@
 #   - the game's own logs (Player.log, bigwalk-1..5.log) and the mod loader's (BepInEx\LogOutput.log)
 #   - which version is installed, and Winter Walk's settings
 #   - what Windows recorded about Big Walk in the last two weeks (crashes, hangs) and this PC's CPU, GPU and memory
-param([switch]$Yes)
+param([switch]$Yes, [switch]$IncludeScreenshots)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Install-Common.ps1')
 
-Say 'Big Christmas Walk: collecting logs' Cyan
+Say 'The ZIP can contain your Steam name, PC name, paths and crash reports. Review it before sharing. Nothing is uploaded.' Yellow
+if (-not $Yes -and -not $IncludeScreenshots) { $IncludeScreenshots = Ask 'Include F8 screenshots? Leave these out for privacy if unsure.' }
 $local = Join-Path $env:USERPROFILE 'AppData\LocalLow\House House\Big Walk'
 $stage = Join-Path $env:TEMP ('BigChristmasWalk-logs-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
@@ -25,7 +26,7 @@ function Take($from, $to) {
 $wl = Join-Path $local 'WinterWalk-logs'
 $sessions = @(Get-ChildItem -Path $wl -Filter 'session-*.log' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 5)
 foreach ($f in $sessions) { Take $f.FullName $f.Name }
-foreach ($f in @(Get-ChildItem -Path $wl -Filter '*-mark*.png' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 10)) { Take $f.FullName $f.Name }
+if ($IncludeScreenshots) { foreach ($f in @(Get-ChildItem -Path $wl -Filter '*-mark*.png' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 10)) { Take $f.FullName $f.Name } }
 Say ("  " + $sessions.Count + " debug log(s)")
 # the game's own logs
 foreach ($n in 'Player.log', 'Player-prev.log', 'bigwalk-1.log', 'bigwalk-2.log', 'bigwalk-3.log', 'bigwalk-4.log', 'bigwalk-5.log') { Take (Join-Path $local $n) $n }
