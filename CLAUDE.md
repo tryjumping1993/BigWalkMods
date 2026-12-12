@@ -1553,12 +1553,20 @@ showed beside mouth 9's wall from the side), back as far as they stay out of the
 turns 90 degrees within 10 m and a side carried straight back stood in it: the build logs how many stop short, 2). The lids
 are walked on (a test player set down behind mouths 8 and 9 stood on "Shed Lids"), but they are not "Island ...", so SnowTrails
 records no tracks on them. **The ski lift's stations** (`Chairlift`'s `DeckOver`): each deck is as high as the ground under
-any of it plus 0.3 m, its stone base down to the lowest ground under it, its step left out where the slope has already
-risen past its foot; the chairs' way (the line's markers and the cable) runs level through each station to 0.7 m past its
+any of it plus 0.3 m, its stone base down to the lowest ground under it, its step (snow, level with the deck, 3.2 m) down
+to the lowest ground under that (2.96 m at the top, where the slope falls 0.7 to 3 m below the deck's uphill end before
+rising past it); the chairs' way (the line's markers and the cable) runs level through each station to 0.7 m past its
 deck's far edge. The top station stands on a 37 degree face: its deck was 0.5 m over the ground at its middle, so the slope
 stood 3 m over the deck's back and 5 m over its step with a canopy post in the snow; it is now 4.6 m higher on a base 10.3 m
 deep at its downhill end. (Straight from the station's middle to the first tower, a chair's footrest crossed the top deck's
 downhill edge 1.1 m below it, 0.7 m before the deck was raised, and the cable left the bottom station through its roof.)
+Walked with the game's input (`walk.ps1`) from the top deck onto its step and up the slope: no drop, stuck three times
+where the step meets the 37 degree slope, then on up 7 m (the mountainside's own steepness). The trail maps stand as high
+as the ground under either end of the board, each post down to its own ground (the lift top's board stood 0.8 m in the
+slope), and the middle run's gate flags hang 1.2 m over the higher pole's ground. The ground under the lodge's deck (Piste
+Furniture, 9.25 to 14.75 m in front of it) is lowered to the lodge's settled level and falls away as `Settle`'s does: it
+reached past the lodge's 12.5 m and the snow came up 0.2 m through its middle (this changed the dressing's key; the check's
+cache was written again and takes away the same 7 copies).
 **Left:**
 foundations, pylon and gondola feet, the airstrip's stilts, the warehouse's plinth and the pizzeria's bastion going into
 slopes; gate posts and stakes sunk 0.1 to 0.3 m on purpose. **Also fixed that day:**

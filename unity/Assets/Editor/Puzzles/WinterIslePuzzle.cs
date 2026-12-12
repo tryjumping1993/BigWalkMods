@@ -2777,7 +2777,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             }
             // A house's ground is lowered to its lowest point, so none of it stands above the floor inside (a cabin's
             // floor is 0.3 m over its foot, which is the lowest ground under it: a mound of snow lay in every room).
-            void Settle(Vector2 at, float radius, Vector2 keepAt = default, float keepRadius = 0f)
+            float Settle(Vector2 at, float radius, Vector2 keepAt = default, float keepRadius = 0f)
             {
                 int r = Mathf.CeilToInt((radius + 7f) / Cell), centre = Cell_(at);
                 float low = float.MaxValue;
@@ -2793,9 +2793,34 @@ public sealed class WinterIslePuzzle : PuzzleDef
                             if (pass == 0) { if (d <= radius) low = Mathf.Min(low, height[k]); }
                             else if (low < float.MaxValue && !(keepRadius > 0f && (At(k) - keepAt).magnitude < keepRadius)) height[k] = Mathf.Min(height[k], low - 0.1f + Mathf.Max(0f, d - radius) * 0.5f);
                         }
+                return low;
             }
             foreach (var c in cabins) Settle(c.at, c.size.magnitude * 0.5f + 2.2f);      // (out past the doorstep ramp's end)
-            { var (lodgeAt, hutAt) = LodgeSpots(); Settle(lodgeAt, 12.5f); Settle(hutAt, 6.2f, lodgeAt, 12.5f); }
+            {
+                var (lodgeAt, hutAt) = LodgeSpots();
+                float lodgeLow = Settle(lodgeAt, 12.5f);
+                // ...and under the deck in front of it (Piste Furniture: 14 x 5.5 m, 9.25 to 14.75 m out, at the lodge's
+                // level), 1 m past its edges and falling away as Settle's does: it reached past the lodge's 12.5 m and the
+                // ground came up 0.2 m through its middle, in sight from the door (the clip check, 2026-12-11)
+                if (lodgeLow < float.MaxValue && !float.IsNaN(LodgeYaw))
+                {
+                    Vector2 deckFwd = new Vector2(Mathf.Sin(LodgeYaw * Mathf.Deg2Rad), Mathf.Cos(LodgeYaw * Mathf.Deg2Rad)), deckSide = new Vector2(deckFwd.y, -deckFwd.x);
+                    int dr = Mathf.CeilToInt(24f / Cell), dc = Cell_(lodgeAt);
+                    for (int oj = -dr; oj <= dr; oj++)
+                        for (int oi = -dr; oi <= dr; oi++)
+                        {
+                            int i = dc % row + oi, j = dc / row + oj;
+                            if (i < 0 || j < 0 || i > nx || j > nz) continue;
+                            int k = j * row + i;
+                            if (float.IsNaN(height[k])) continue;
+                            Vector2 q = At(k) - lodgeAt;
+                            float along = Vector2.Dot(q, deckFwd) - 12f, across = Vector2.Dot(q, deckSide);
+                            float outside = Mathf.Max(0f, Mathf.Max(Mathf.Abs(along) - 3.75f, Mathf.Abs(across) - 8f));
+                            height[k] = Mathf.Min(height[k], lodgeLow - 0.1f + outside * 0.5f);
+                        }
+                }
+                Settle(hutAt, 6.2f, lodgeAt, 12.5f);
+            }
             // where the tunnel runs in a shed, the ground is heaped over its roof: a low bank of snow with gentle sides
             // ...but not into the stations: the banks ran 10 m out from each tunnel mouth and met over the 16 m of open
             // track between them, so every station lay buried under 1.5 to 2.5 m of ground (found 2026-11-24)
@@ -4206,7 +4231,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             // ground at its middle: the ski lift's top station is on a 37 degree face, and the slope stood 3 m over the deck's
             // back and 5 m over its step, with a canopy post in the snow (the clip check, and a look from the deck).
             const float StationW = 2f * SkiLiftSide + 3.4f, StationD = 9f;
-            (float deck, float baseDepth, bool step) DeckOver(Vector2 at, bool atBottom)
+            (float deck, float baseDepth, float stepDepth) DeckOver(Vector2 at, bool atBottom)
             {
                 float hi = HeightAt(at), lo = hi;
                 for (float fx = -0.5f; fx <= 0.501f; fx += 0.125f)
@@ -4217,10 +4242,13 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     }
                 float deckY = Mathf.Max(HeightAt(at) + 0.5f, hi + 0.3f);
                 Vector2 stepAt = at - dir3 * (StationD * 0.5f + 1.6f) * (atBottom ? 1f : -1f);
-                bool stepHere = true;
-                for (float fz = -1.6f; fz <= 1.61f; fz += 0.8f)
-                    if (HeightAt(stepAt + dir3 * fz * (atBottom ? -1f : 1f)) > deckY - 0.3f) stepHere = false;      // (any of it under the snow: the slope is the step)
-                return (deckY, Mathf.Max(1.6f, deckY - lo + 0.4f), stepHere);
+                // (the step's top is the deck's level, and it reaches down to the lowest ground under it: at the top the slope
+                // falls 0.7 to 3 m below the deck's uphill end before it rises past it, and without the step that was a drop)
+                float stepLow = deckY;
+                for (float fz = -1.6f; fz <= 1.61f; fz += 0.4f)
+                    for (float fx = -0.5f; fx <= 0.501f; fx += 0.25f)
+                        stepLow = Mathf.Min(stepLow, HeightAt(stepAt + dir3 * fz + side3 * ((StationW - 1f) * fx)));
+                return (deckY, Mathf.Max(1.6f, deckY - lo + 0.4f), Mathf.Max(0.9f, deckY - stepLow + 0.3f));
             }
             var (bottomDeck, bottomBase, bottomStep) = DeckOver(liftFrom, true);
             var (topDeck, topBase, topStep) = DeckOver(liftTo, false);
@@ -4285,13 +4313,13 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     Kit.AddBox(lm, L(p + side3 * SkiLiftSide * sgn, towerTop - 0.35f), new Vector3(0.35f, 0.3f, 2.4f), yellow * 0.85f, yaw3);
             }
             // stations: a deck with a ramp down at the boarding end, posts and a flat roof over the bullwheel
-            void Station(Vector2 at, float deck, bool bottom, float baseDepth, bool step)
+            void Station(Vector2 at, float deck, bool bottom, float baseDepth, float stepDepth)
             {
                 float w = 2f * SkiLiftSide + 3.4f, d = 9f, roofY = deck + CableOver + 1f;
                 Kit.AddBox(lm, L(at, deck - baseDepth), new Vector3(w + 0.6f, baseDepth, d + 0.6f), cream * 0.75f, yaw3);
                 Kit.AddBox(lm, L(at, deck), new Vector3(w, 0.2f, d), timber, yaw3);
                 Vector2 rampAt = at - dir3 * (d * 0.5f + 1.6f) * (bottom ? 1f : -1f);
-                if (step) Kit.AddBox(lm, L(rampAt, deck - 0.9f), new Vector3(w - 1f, 0.9f, 3.2f), cream * 0.7f, yaw3);      // a ramp of snow up to the deck
+                Kit.AddBox(lm, L(rampAt, deck - stepDepth), new Vector3(w - 1f, stepDepth, 3.2f), cream * 0.7f, yaw3);      // a ramp of snow up to the deck
                 for (int cx = -1; cx <= 1; cx += 2)
                     for (int cz = -1; cz <= 1; cz += 2)
                         Kit.AddBox(lm, L(at + side3 * (w * 0.5f - 0.25f) * cx + dir3 * (d * 0.5f - 0.3f) * cz, deck + 0.2f), new Vector3(0.35f, roofY - deck - 0.2f, 0.35f), steel, yaw3);
@@ -4375,7 +4403,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
                 }
             }
-            Debug.Log("[BWM] Winter Isle " + liftName.ToLowerInvariant() + ": " + Sdk.F(length) + " m from " + Sdk.F(bottomDeck) + " to " + Sdk.F(topDeck) + " m, " + "bases " + Sdk.F(bottomBase) + " and " + Sdk.F(topBase) + " m deep" + (bottomStep ? "" : ", no step at the bottom") + (topStep ? "" : ", no step at the top") + ", " + (spans - 1) + " towers, " + chairCount + " chairs");
+            Debug.Log("[BWM] Winter Isle " + liftName.ToLowerInvariant() + ": " + Sdk.F(length) + " m from " + Sdk.F(bottomDeck) + " to " + Sdk.F(topDeck) + " m, " + "bases " + Sdk.F(bottomBase) + " and " + Sdk.F(topBase) + " m deep, steps " + Sdk.F(bottomStep) + " and " + Sdk.F(topStep) + " m, " + (spans - 1) + " towers, " + chairCount + " chairs");
         }
         Chairlift("Ski Lift", SkiLiftBottom, SkiLiftTop, SkiLiftChairs);
         if (rail && WinterIsleRail.HasSummitLine)      // the summit lift: from beyond the end of the railway, up the summit's last 60 m to the crest
@@ -4703,8 +4731,19 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 Quaternion bt = Quaternion.Euler(0f, boardYaw, 0f);
                 Vector3 boardFoot = Ground3(boardAt);
                 var post = new Color(0.36f, 0.24f, 0.15f);
-                Kit.AddBox(furniture, boardFoot + bt * new Vector3(-1.7f, 0f, 0f), new Vector3(0.18f, 3.4f, 0.18f), post, boardYaw);
-                Kit.AddBox(furniture, boardFoot + bt * new Vector3(1.7f, 0f, 0f), new Vector3(0.18f, 3.4f, 0.18f), post, boardYaw);
+                // (as high as the ground under either end, each post down to its own ground: on the slope by the ski lift's
+                // top the board's low edge stood 0.8 m in the snow)
+                foreach (float ex in new[] { -1.85f, 1.85f })
+                {
+                    Vector3 off = bt * new Vector3(ex, 0f, 0f);
+                    boardFoot.y = Mathf.Max(boardFoot.y, Ground3(boardAt + new Vector2(off.x, off.z)).y);
+                }
+                foreach (float ex in new[] { -1.7f, 1.7f })
+                {
+                    Vector3 off = bt * new Vector3(ex, 0f, 0f);
+                    Vector3 postFoot = Ground3(boardAt + new Vector2(off.x, off.z)) - Vector3.up * 0.2f;
+                    Kit.AddBox(furniture, postFoot, new Vector3(0.18f, boardFoot.y + 3.4f - postFoot.y, 0.18f), post, boardYaw);
+                }
                 Kit.AddBox(furniture, boardFoot + bt * new Vector3(0f, 1.3f, 0.12f), new Vector3(3.6f, 2.1f, 0.1f), new Color(0.93f, 0.93f, 0.9f), boardYaw);
                 Kit.AddBox(furniture, boardFoot + bt * new Vector3(0f, 3.4f, 0.12f), new Vector3(4.0f, 0.3f, 0.5f), post, boardYaw);      // a little roof
                 Kit.AddBox(furniture, boardFoot + bt * new Vector3(0f, 2.75f, 0.19f), new Vector3(0.5f, 0.35f, 0.04f), new Color(0.55f, 0.6f, 0.7f), boardYaw);
@@ -4749,9 +4788,13 @@ public sealed class WinterIslePuzzle : PuzzleDef
                         Vector2 g0 = runMid + runSide * (flip * runHalf * 0.4f), g1 = g0 + runSide * (flip * 2.4f);
                         if (!(HeightAt(g0) > 3f)) continue;
                         float gateYaw = Mathf.Atan2(runSide.x, runSide.y) * Mathf.Rad2Deg;
-                        Kit.AddBox(furniture, Ground3(g0), new Vector3(0.1f, 2.4f, 0.1f), flag);
-                        Kit.AddBox(furniture, Ground3(g1), new Vector3(0.1f, 2.4f, 0.1f), flag);
-                        Kit.AddBox(furniture, Ground3((g0 + g1) * 0.5f) + Vector3.up * 1.2f, new Vector3(0.05f, 1.1f, 2.4f), flag, gateYaw);
+                        // (the flag 1.2 m over the higher pole's ground and each pole up to its top: hung from the ground at its middle,
+                        // on the run's side slope its uphill end stood 0.45 m in the snow; the clip check, 2026-12-11)
+                        Vector3 gm = Ground3((g0 + g1) * 0.5f);
+                        float flagLow = Mathf.Max(gm.y, Mathf.Max(Ground3(g0).y, Ground3(g1).y)) + 1.2f;
+                        foreach (Vector2 gp in new[] { g0, g1 })
+                            Kit.AddBox(furniture, Ground3(gp), new Vector3(0.1f, Mathf.Max(2.4f, flagLow + 1.2f - Ground3(gp).y), 0.1f), flag);
+                        Kit.AddBox(furniture, new Vector3(gm.x, flagLow, gm.z), new Vector3(0.05f, 1.1f, 2.4f), flag, gateYaw);
                         gates++;
                     }
                 }

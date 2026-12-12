@@ -209,7 +209,7 @@ public static partial class Buildings
 
     // A station: a stone plinth, a plank deck, a snow ramp up to it, four steel posts, a flat roof with a gold band and
     // icicles, the bullwheel, a sign board with a chair on it, railings
-    public static void LiftStation(MeshBuilder m, Frame fr, float w, float d, float roofY, bool bottom, float cableOver, float cableSide, Color red, Color green, Color gold, Color timber, Color steel, Color cream, int seed, float baseDepth = 1.6f, bool step = true)
+    public static void LiftStation(MeshBuilder m, Frame fr, float w, float d, float roofY, bool bottom, float cableOver, float cableSide, Color red, Color green, Color gold, Color timber, Color steel, Color cream, int seed, float baseDepth = 1.6f, float stepDepth = 0.9f)
     {
         var random = new System.Random(seed);
         float Rn(float lo, float hi) => lo + (hi - lo) * (float)random.NextDouble();
@@ -219,7 +219,7 @@ public static partial class Buildings
         BoxStones(m, fr, 0f, 0f, (w + 0.6f) / 2f, (d + 0.6f) / 2f, -(baseDepth - 0.6f), 0f, new Color(0.5f, 0.5f, 0.52f), seed);
         Box(m, fr, 0f, 0.1f, 0f, w, 0.2f, d, Kit.Dry(timber), 0.02f);
         for (float z = -d / 2f + 0.3f; z < d / 2f; z += 0.3f) Box(m, fr, 0f, 0.202f, z, w - 0.1f, 0.004f, 0.02f, Kit.Dry(S(timber, 0.55f)));
-        if (step) Box(m, fr, 0f, -0.45f, boardEnd * (d * 0.5f + 1.6f), w - 1f, 0.9f, 3.2f, new Color(0.93f, 0.95f, 0.98f), 0.12f);      // a step of snow up to the deck
+        Box(m, fr, 0f, -stepDepth / 2f, boardEnd * (d * 0.5f + 1.6f), w - 1f, stepDepth, 3.2f, new Color(0.93f, 0.95f, 0.98f), 0.12f);      // a step of snow up to the deck, down to the ground under it
         foreach (int cx in new[] { -1, 1 })
             foreach (int cz in new[] { -1, 1 })
             {
