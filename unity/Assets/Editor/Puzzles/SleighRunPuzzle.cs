@@ -497,6 +497,7 @@ public sealed class SleighRunPuzzle : PuzzleDef
         var snow = new List<(Vector3, Vector3, Color, float)>();
         foreach (var r in roomsRecorded) if (r.c == SnowBlock) snow.Add(r);
         h.Boxes(snow, origin, 0f, 'n', SnowBlock);
+        h.WallDetails(snow, origin, 0f, 1.0f, false);      // (its rooms are roofed: no coping)
         h.Frame(origin, 0f);
         foreach (var (foot, size, c, yaw) in roomsRecorded)
             if (c == IsleKit.Red && size.y < 0.6f && Mathf.Abs(yaw) < 0.01f)

@@ -370,6 +370,7 @@ public sealed class BlizzardWalkPuzzle : PuzzleDef
             var walls = new List<(Vector3, Vector3, Color, float)>();
             foreach (var r in mazeRecorded) if (r.c == IsleKit.Ice || r.c == IsleKit.Cream) walls.Add((r.foot, r.size, new Color(0.9f, 0.93f, 0.97f), r.yaw));
             h.Boxes(walls, Vector3.zero, 0f, 'n', IsleKit.Ice);
+            h.WallDetails(walls, Vector3.zero, 0f);
         }
         h.Frame(Vector3.zero, 0f);
         const float t0 = 11.0f, t1 = 20.8f;

@@ -276,6 +276,7 @@ public sealed class RadioSilencePuzzle : PuzzleDef
     Room BuildRoom(Post p, Piece group, Piece seal, float switchX)
     {
         roomsDrawn.Add(p);
+        if (group != null) roomGroups[p] = group;
         float hx = p.Hx, hz = p.Hz, dx = p.DoorX, gz = p.GateZ;
         float vx0 = dx - 1.35f, vx1 = dx + 1.35f;
         var made = new List<Piece>();
@@ -538,12 +539,17 @@ public sealed class RadioSilencePuzzle : PuzzleDef
     // smaller one over its vestibule, shutters on the back; the Signal Box of logs under a tin roof laid over its own,
     // the turnstile trimmed and a wreath over it ----
     readonly List<Post> roomsDrawn = new List<Post>();
+    readonly Dictionary<Post, Piece> roomGroups = new Dictionary<Post, Piece>();      // (a room in a lobby group: its dressing goes in the group too)
     public override bool DressBuildings => false;
     public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
     {
         Color tin = new Color(0.55f, 0.12f, 0.1f), cream = IsleKit.Cream, green = new Color(0.12f, 0.36f, 0.2f);
         foreach (Post p in roomsDrawn)
         {
+            // (the Lookout cabin is the "Four" lobby's: its dressing drawn with the rest stood as a cabin of logs with no walls
+            // in it in smaller lobbies; seen 2026-12-11)
+            roomGroups.TryGetValue(p, out Piece roomGroup);
+            if (roomGroup != null) h.Flush("Rooms Dressing");
             h.Frame(new Vector3(p.At.x, p.Top, p.At.y), p.Yaw);
             float hx = p.Hx, hz = p.Hz, dx = p.DoorX, gz = p.GateZ, vx0 = dx - 1.35f, vx1 = dx + 1.35f;
             float o0 = dx - 0.62f, o1 = dx + 0.62f, g0 = dx - 1.06f, g1 = dx + 1.06f;
@@ -565,6 +571,7 @@ public sealed class RadioSilencePuzzle : PuzzleDef
             h.Shutters('z', hz + T, 1, 0f, 1.5f, 0.9f, 0.9f, green, proud);
             h.Gable('x', -hx - T - 0.15f, hx + T + 0.15f, -hz - T - 0.15f, hz + T + 0.15f, H + 0.2f, 0.6f, tin, cream, p.Wall, 0.12f);
             h.Gable('z', vx0 - 0.1f, vx1 + 0.1f, gz - 0.25f, -hz - T, 2.6f, 0.4f, tin, cream, p.Wall, 0.12f);
+            if (roomGroup != null) h.Flush(p.Name + " Dressing", roomGroup);
         }
         // the Signal Box (its frame is the root's, on the flat)
         h.Frame(new Vector3(0f, Floor, 0f), 0f);

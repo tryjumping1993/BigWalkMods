@@ -324,6 +324,6 @@ public sealed class SnowBridgePuzzle : PuzzleDef
     public override bool DressBuildings => false;
     public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)
     {
-        if (worksRecorded != null) h.BoxesByColour(worksRecorded, Vector3.zero, 0f, 1.2f);
+        if (worksRecorded != null) { h.BoxesByColour(worksRecorded, Vector3.zero, 0f, 1.2f); h.WallDetails(worksRecorded, Vector3.zero, 0f, 1.2f); }
     }
 }

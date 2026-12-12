@@ -749,6 +749,7 @@ public sealed class WhiteoutMazePuzzle : PuzzleDef
             var snow = new List<(Vector3, Vector3, Color, float)>();
             foreach (var r in mazeRecorded) if (r.c == SnowBlock) snow.Add(r);
             h.Boxes(snow, o, 0f, 'n', SnowBlock);
+            h.WallDetails(snow, o, 0f);
         }
         if (towerRecorded != null) h.BoxesByColour(towerRecorded, o, 0f, 1.6f);
     }

@@ -1969,7 +1969,9 @@ public sealed class WinterIslePuzzle : PuzzleDef
         //     sweep the grid gives (the plaza, the puzzle sites and gentle ground are left alone)
         {
             var craggy = new float[count];
-            for (int k = 0; k < count; k++) craggy[k] = float.IsNaN(height[k]) ? 0f : Smooth((Slope(k) - 0.75f) / 0.5f);
+            // (not on the groomed runs: a crag 3 m high stood in Downhill's run beside its third row of gates, and skiers were
+            // popped over the lumps; the clipping check of 2026-12-11)
+            for (int k = 0; k < count; k++) craggy[k] = float.IsNaN(height[k]) ? 0f : Smooth((Slope(k) - 0.75f) / 0.5f) * (1f - Groomed(At(k)));
             for (int k = 0; k < count; k++)
             {
                 if (craggy[k] <= 0f || height[k] < 1f) continue;
@@ -4449,6 +4451,22 @@ public sealed class WinterIslePuzzle : PuzzleDef
             Color[] skiColours = { new Color(0.85f, 0.12f, 0.1f), new Color(0.95f, 0.75f, 0.1f), new Color(0.15f, 0.6f, 0.3f) };
             Color[] boardColours = { new Color(0.1f, 0.45f, 0.8f), new Color(0.6f, 0.2f, 0.7f) };
             int standSkis = 0, standBoards = 0;
+            // where the piste furniture's marker poles will stand (the same rule as below): a run-edge pole stood at the
+            // corner of the ski table by Big Air's hut
+            var poleSpots = new List<Vector2>();
+            for (int run = 0; run < 3; run++)
+                for (float d = 90f; d < SkiRadius - 90f; d += d < 560f ? 22.5f : 11.25f)
+                {
+                    if (d < 560f && run != 1) continue;
+                    Vector2 runMid = RunCentre(run, d, out float runHalf), runNext = RunCentre(run, d + 6f, out _);
+                    Vector2 runDir = (runNext - runMid).normalized, runSide = new Vector2(runDir.y, -runDir.x);
+                    for (int sgn = -1; sgn <= 1; sgn += 2)
+                    {
+                        Vector2 q = runMid + runSide * (sgn * (runHalf + 4f));
+                        if (!(HeightAt(q) > 3f) || Groomed(q) > 0.3f) continue;
+                        poleSpots.Add(q);
+                    }
+                }
             void Racks(Vector2 centre, Vector2 outDir, int index)
             {
             Vector2 sideDir = new Vector2(outDir.y, -outDir.x);
@@ -4466,10 +4484,12 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 bool NearStation(Vector2 q)
                 {
                     foreach (Vector2 st in new[] { GondolaTop, GondolaBottom, SkiLiftTop, SkiLiftBottom }) if ((q - st).magnitude < 10f) return true;
+                    foreach (var l in Lamps) if ((new Vector2(l.at.x, l.at.z) - q).magnitude < 2.2f) return true;
+                    foreach (Vector2 ps in poleSpots) if ((ps - q).magnitude < 1.9f) return true;
                     return false;
                 }
                 for (int pass = 0; pass < 2 && bestScore == float.MaxValue; pass++)
-                    for (float da = 0f; da <= maxDa + 0.01f; da += 2f)
+                    for (float da = index >= 3 ? -6f : 0f; da <= maxDa + 0.01f; da += 2f)      // (by a piste, away from the run up to 6 m: Downhill's boards stood over a 2.5 m fall)
                         for (float ds = 0f; ds <= maxDs + 0.01f; ds += 2f)
                         {
                             Vector2 c = nominal + outDir * da + outer * ds;
@@ -4481,7 +4501,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                                     float h = HeightAt(c + sideDir * (sa * 1.3f) + outDir * (sb * 0.9f));
                                     hi = Mathf.Max(hi, h); lo = Mathf.Min(lo, h);
                                 }
-                            float score = hi - lo + 0.04f * (da + ds);
+                            float score = hi - lo + 0.04f * (Mathf.Abs(da) + ds);
                             if (score < bestScore) { bestScore = score; at = c; ground = hi; lowest = lo; }
                         }
                 if (NearStation(at)) Debug.Log("[BWM] Winter Isle: ski table " + index + "/" + which + " found no place clear of the stations");

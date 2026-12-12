@@ -1104,7 +1104,14 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   it** (`Behind`: rays from 0.4 m outside it every 0.5 m, inward 0.8 m; a face with over a tenth of its points open is a
   warning naming where): the first version drew every face looking -x or -z on the opposite wall, inside the building,
   and only the +x and +z walls showed (a sign in `Face`). The build's line: "buildings drawn by hand: N faces, gaps, pieces;
-  rays behind its faces met nothing". On 2026-12-11 every island puzzle was looked at from four sides by day and two at
+  rays behind its faces met nothing". `h.WallDetails(boxes, ...)` gives the walls a puzzle laid as boxes their
+  kind's details: snow and ice a rounded coping of packed snow (`coping` false under a roof: Sleigh Run) and bigger blocks
+  at their ends, logs a round post at each end and a capping log, boards posts every 1.8 m with caps, a top rail and a
+  kick board, stone a capstone course (Sleigh Run, Whiteout Maze, Blizzard Walk, Snow Bridge, Bauble Hunt). **A building
+  in a lobby group has its dressing flushed into that group** (`h.Flush(name, group)`): Radio Silence's Lookout cabin is the
+  "Four" lobby's and its dressing, drawn with the rest, stood as a log cabin with no walls in it in smaller lobbies; `find?name=Dressing`
+  lists every dressing piece with its group and whether it is on. With the drawn buildings switched off the frame rate is
+  the same (the plaza's w1, Sleigh Run, Whiteout Maze, Bauble Hunt, Very High). On 2026-12-11 every island puzzle was looked at from four sides by day and two at
   midnight (`toolseview\handshots.py`: contact sheets into `Z:\Temp\claude\BigWalkMods\hand\`), and every one starts, stops and wins.
   **The gear players carry** (`ItemModels.cs`): skis (sidecut, turned tips, a stripe,
   toe and heel pieces, brakes), the snowboard (highbacks, straps), the hookshot (rings, collar, wooden grip, trigger, a
@@ -1521,12 +1528,17 @@ its wall begin at the line's last open point, so the 2 m from there to the first
 was taken back. In a mine opening's inner part `KeepOffTops` puts ground in the bore's height 0.15 m under the tunnel's
 floor (the opening's band starts 0.3 m over it, and ground let down to that lay as a slab across the rails in mouth 0); not
 in the railway's openings. All twelve mine mouths are clean inside (2026-12-11, pictures), the bore audit clean, the
-dressing and its check's cache unchanged. **Left:** behind mouths 9 and 11 the bank leaves the end of the shed's roof
-showing (ground missing, not ground through anything; older than this work); Downhill's row 3 stands beside a crag of the
-mountain 3 m high in the run (the crags under the pistes, noted under Skiing; smoothing them changes the ground under the
-runs and with it the mine's route); the cabins' doorstep ramps end 0.4 to 1 m under the settled snow (they read as a
-ramp down into the snow); foundations, pylon and gondola feet, the airstrip's stilts, the warehouse's plinth and the
-pizzeria's bastion going into slopes; gate posts and stakes sunk 0.1 to 0.3 m on purpose. **Also fixed that day:**
+dressing and its check's cache unchanged. **Then (the same day):** every mine mouth's wall carries a stone cap at its own top, at least 7.5 m back and on until the
+bank is higher (to 10 m): MarkCuts takes the ground out over the first two segments behind a mouth wherever it dips into
+the bore's height, and the tube's lining is drawn from inside only, so the tunnel showed through a trench behind mouths
+8, 9 and 11; where the bank is higher the cap is in it, elsewhere it reads as the shed's stone roof (cutting point by point
+instead left a wedge across a rail inside mouth 9 and was taken back). The crags (island step 3a) leave the groomed runs
+alone (`Groomed`): a crag 3 m high stood in Downhill's run by its third row and skiers were popped over the lumps; this
+re-routed the paths over the changed slopes and moved ground over much of the island (16,000 cells, up to 1.6 m away from
+the runs) but not the mine, the lodge or any site, so every pack was built again. **Left:** the cabins' doorstep ramps end
+0.4 to 1 m under the settled snow (they read as a ramp down into the snow); foundations, pylon and gondola feet, the
+airstrip's stilts, the warehouse's plinth and the pizzeria's bastion going into slopes; gate posts and stakes sunk 0.1 to
+0.3 m on purpose; a glimpse under the edge of mouth 9's cap where the bank rises past it. **Also fixed that day:**
 Slalom's start corner stood 1.3 m in the snow (its clearing lies on the run's side slope: the clearing and its corridor
 to the Start Board are levelled 20 m apart in height and the corridor's blends pull the clearing up), so the corner goes on
 the flattest ground within 6 m of the clearing's middle (the build logs where) and the clearing's lights stand on the
@@ -1534,8 +1546,9 @@ ground; Slalom's and Downhill's gate banners are raised to clear the ground acro
 up to 0.9 m buried at their uphill ends on the runs' side slopes), each post from its own ground; the ski tables stand
 on the flattest spot within 12 m out and 8 m aside of their place (by a piste only along its edge), never within 10 m of
 a lift's or the gondola's station, each leg to its own ground (the lift top's stood on a crag falling 4 m across it, the
-summit's inside the gondola's top station). Left: one of Big Air's masts stands at a corner of the table beside its hut,
-and Downhill's boards table stands over a 2.5 m fall on long legs (nothing flatter within 8 m along the run's edge). **Tried and taken back:** "a point inside a flat keeps that flat's level whatever flats come
+summit's inside the gondola's top station). They keep 2.2 m from every lamp and 1.9 m from
+where the runs' marker poles stand (`poleSpots`, the same rule as the piste furniture: one stood at the corner of Big
+Air's skis), and by a piste may also go up to 6 m away from the run (Downhill's boards stood over a 2.5 m fall, now 1 m). **Tried and taken back:** "a point inside a flat keeps that flat's level whatever flats come
 after" made Slalom a 316 m knob ringed by pits and moved the mine's route and its tower (any change to how flats
 overlap moves ground across the island): a change to the flats needs its `.land` diffed against the old one before
 anything is built on it.

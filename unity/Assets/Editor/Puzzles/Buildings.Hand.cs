@@ -156,6 +156,72 @@ public static partial class Buildings
             Origin = o0; Turn = t0;
         }
 
+        // ---- details on walls built of boxes (mazes, snow walls, palisades, fences): what each kind of wall carries besides
+        // its face, on every box 'minHigh' or more high: snow and ice a rounded coping of packed snow and bigger blocks at its
+        // ends; logs a round post at each end and a capping log; boards posts every 1.8 m with caps, a top rail and a kick
+        // board; stone a capstone course ----
+        public int Detailed;
+        public void WallDetails(IEnumerable<(Vector3 foot, Vector3 size, Color c, float yaw)> boxes, Vector3 origin, float frameYaw, float minHigh = 1.0f, bool coping = true)      // (coping false: walls under a roof)
+        {
+            foreach (var (foot, size, c, yaw) in boxes)
+            {
+                float y0 = Mathf.Max(0f, foot.y), y1 = foot.y + size.y;
+                if (y1 - y0 < minHigh) continue;
+                bool alongZ = size.z >= size.x;
+                float len = alongZ ? size.z : size.x, thick = alongZ ? size.x : size.z;
+                if (len < 0.8f || thick > 3f) continue;
+                Quaternion q = Quaternion.Euler(0f, frameYaw + yaw + (alongZ ? 0f : 90f), 0f);      // (its long axis the local z)
+                Vector3 at = origin + Quaternion.Euler(0f, frameYaw, 0f) * new Vector3(foot.x, 0f, foot.z);
+                Vector3 P(float x, float y, float z) => at + q * new Vector3(x, y, z);
+                switch (Style(c))
+                {
+                    case 5:
+                    {
+                        Color packed = new Color(0.95f, 0.97f, 1f), ice = new Color(0.84f, 0.9f, 0.97f);
+                        if (coping)
+                        {
+                            Shapes.Bevel(M, P(0f, y1 + 0.07f, 0f), new Vector3(thick + 0.12f, 0.14f, len + 0.08f), 0.06f, packed, q);
+                            Shapes.Bevel(M, P(0f, y1 + 0.17f, 0f), new Vector3(Mathf.Max(0.1f, thick - 0.06f), 0.1f, len - 0.06f), 0.045f, packed, q);
+                        }
+                        for (int e = -1; e <= 1; e += 2)
+                            for (float y = y0; y + 0.3f <= y1; y += 0.72f)
+                                Shapes.Bevel(M, P(0f, y + 0.18f, e * (len / 2f - 0.32f)), new Vector3(thick + 0.08f, 0.34f, 0.66f), 0.03f, ice, q);
+                        Detailed++;
+                        break;
+                    }
+                    case 0:
+                    {
+                        Color log = new Color(0.42f, 0.29f, 0.18f);
+                        for (int e = -1; e <= 1; e += 2)
+                            Shapes.Cyl(M, P(0f, y0 - 0.1f, e * (len / 2f)), P(0f, y1 + 0.25f, e * (len / 2f)), thick * 0.62f, thick * 0.58f, log, 10);
+                        Shapes.Cyl(M, P(0f, y1 + 0.12f, -len / 2f), P(0f, y1 + 0.12f, len / 2f), 0.16f, 0.16f, Shapes.Shade(log, 0.9f), 10);
+                        Detailed++;
+                        break;
+                    }
+                    case 1:
+                    {
+                        Color post = new Color(0.36f, 0.25f, 0.16f);
+                        int n = Mathf.Max(1, Mathf.RoundToInt(len / 1.8f));
+                        for (int i = 0; i <= n; i++)
+                        {
+                            float z = -len / 2f + len * i / n;
+                            Shapes.Bevel(M, P(0f, (y0 + y1 + 0.15f) / 2f, z), new Vector3(thick + 0.1f, y1 + 0.15f - y0, 0.14f), 0.02f, post, q);
+                            Shapes.Bevel(M, P(0f, y1 + 0.19f, z), new Vector3(thick + 0.16f, 0.08f, 0.2f), 0.02f, Shapes.Shade(post, 0.85f), q);
+                        }
+                        Shapes.Bevel(M, P(0f, y1 - 0.05f, 0f), new Vector3(thick + 0.06f, 0.1f, len), 0.015f, post, q);
+                        Shapes.Bevel(M, P(0f, y0 + 0.13f, 0f), new Vector3(thick + 0.05f, 0.26f, Mathf.Max(0.1f, len - 0.12f)), 0.015f, Shapes.Shade(post, 0.9f), q);
+                        Detailed++;
+                        break;
+                    }
+                    case 2:
+                    case 3:
+                        Shapes.Bevel(M, P(0f, y1 + 0.07f, 0f), new Vector3(thick + 0.14f, 0.14f, len + 0.1f), 0.02f, new Color(0.6f, 0.6f, 0.62f), q);
+                        Detailed++;
+                        break;
+                }
+            }
+        }
+
         // ---- faces ----
         public void Logs(char axis, float face, int sign, float a0, float a1, float y0, float y1, bool cornerA = true, bool cornerB = true, params Vector4[] gaps)
         {
@@ -347,7 +413,7 @@ public static partial class Buildings
         {
             int left = M.VertexCount;
             Flush("Buildings Dressing");
-            Debug.Log("[BWM] " + b.Name + ": buildings drawn by hand: " + Faces + " faces, " + Gaps + " gaps round parts, " + pieces + " pieces" + "; " + RaysOpen + " of " + RaysCast + " rays behind its faces met nothing" + (OpenFaces > 0 ? ", " + OpenFaces + " faces with open air behind them" : ""));
+            Debug.Log("[BWM] " + b.Name + ": buildings drawn by hand: " + Faces + " faces, " + Gaps + " gaps round parts, " + pieces + " pieces" + "; " + RaysOpen + " of " + RaysCast + " rays behind its faces met nothing" + (Detailed > 0 ? "; " + Detailed + " walls given their details" : "") + (OpenFaces > 0 ? ", " + OpenFaces + " faces with open air behind them" : ""));
         }
     }
 }

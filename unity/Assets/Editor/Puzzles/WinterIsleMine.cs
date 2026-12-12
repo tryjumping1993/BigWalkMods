@@ -1247,6 +1247,42 @@ public static class WinterIsleMine
                     // drew black in daylight, a dark slab over every mouth, a player's F8 mark at -1084, -1268)
                     Bulkhead(shed, line[end] - outwards * 0.04f, Side(end), main, 4.4f, top, Stone * 1.05f, 1f, line[end] + outwards * 3f + Vector3.up, 2.5f, true);
                     WinterIsleSeams.Opening("mine mouth", line[end], -outwards, HalfWidth - 0.15f, line[end].y + 0.3f, line[end].y + Crown - 0.2f, 6f, 4f);
+                    {
+                        // a stone cap on the wall, 3 m back over the tube, as wide as the wall and up to its top: the bank is
+                        // not heaped over the first 1.5 m behind a station's mouth (the apron), and where the shed's bore cut
+                        // the ground a hole stood there with the shed's roof in it, behind mouths 8, 9 and 11 (the sweep of
+                        // 2026-12-11). Where the bank is higher the cap is in the ground.
+                        Vector3 capO = line[end] - outwards * 0.04f, capR = Side(end), capBack = -outwards;
+                        float capY0 = Crown + 0.3f, capY1 = top;
+                        if (capY1 - capY0 > 0.1f)
+                        {
+                            Vector3 CapP(float lat, float d, float y) => capO + capR * lat + capBack * d + Vector3.up * y;
+                            void CapF(Vector3 a0, Vector3 a1, Vector3 a2, Vector3 a3, Vector3 from) { Q(shed, a0, a1, a2, a3, Stone * 1.05f, 1f, from, false, true); Solid(a0, a1, a2, a3); }
+                            float capMid = (capY0 + capY1) / 2f;
+                            // (back as far as the bank stays under the cap's top anywhere across it, to 10 m: behind mouths 9
+                            // and 11 the hole ran on 4 to 7 m behind the wall)
+                            // (at least 7.5 m: MarkCuts takes the ground out over the first two segments behind a mouth wherever it
+                            // dips into the bore's height, and the tube's lining is drawn from inside only, so from above the
+                            // tunnel showed through a trench 5 m long behind mouths 9 and 11)
+                            float capD = 7.5f;
+                            for (float dd = 8f; dd <= 10.01f; dd += 0.5f)
+                            {
+                                bool under = false;
+                                for (float lat = -4.4f; lat <= 4.41f; lat += 1.1f)
+                                {
+                                    Vector3 cq = CapP(lat, dd, 0f);
+                                    float cg = heightAt(new Vector2(cq.x, cq.z));
+                                    if (!float.IsNaN(cg) && cg < cq.y + capY1 - 0.05f) under = true;
+                                }
+                                if (!under) break;
+                                capD = dd;
+                            }
+                            CapF(CapP(-4.4f, 0f, capY1), CapP(4.4f, 0f, capY1), CapP(4.4f, capD, capY1), CapP(-4.4f, capD, capY1), CapP(0f, capD / 2f, capY1 + 6f));      // top
+                            CapF(CapP(-4.4f, capD, capY0), CapP(4.4f, capD, capY0), CapP(4.4f, capD, capY1), CapP(-4.4f, capD, capY1), CapP(0f, capD + 6f, capMid));      // back
+                            CapF(CapP(-4.4f, 0f, capY0), CapP(-4.4f, capD, capY0), CapP(-4.4f, capD, capY1), CapP(-4.4f, 0f, capY1), CapP(-10f, capD / 2f, capMid));      // sides
+                            CapF(CapP(4.4f, 0f, capY0), CapP(4.4f, capD, capY0), CapP(4.4f, capD, capY1), CapP(4.4f, 0f, capY1), CapP(10f, capD / 2f, capMid));
+                        }
+                    }
                     foreach (int side in new[] { -1, 1 })
                         Box(mouths, line[end] + outwards * 0.25f + Side(end) * (side * (HalfWidth + 0.12f)), new Vector3(0.3f, WallHeight + 0.35f, 0.3f), new Vector2(outwards.x, outwards.z), Timber, 1f);
                     Box(mouths, line[end] + outwards * 0.25f + Vector3.up * (WallHeight + 0.35f), new Vector3(HalfWidth * 2f + 0.9f, 0.32f, 0.34f), new Vector2(outwards.x, outwards.z), Timber * 0.9f, 1f);
