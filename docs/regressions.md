@@ -54,7 +54,8 @@ pass of 2026-12-12", says what each is.
 
 ### Known problems
 
-- The uninstaller leaves empty folders behind (the plugin folders, `dotnet`, the backup folder); the old one removed them.
+- The uninstaller in this release leaves empty folders behind (the plugin folders, `dotnet`, the backup folder); the old one
+  removed them. Fixed after the release (in the next): it removes the mod's own folders once empty.
 
 - Downhill's lamps are seen late from up the run at rows 2, 3 and 6 (14, 6 and 14 m: "too late to steer for" in the
   build's log): the rows' windows do not consider sight. Rows 2, 3, 4 and 6 were short before the grooming too.

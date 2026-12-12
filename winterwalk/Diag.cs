@@ -678,7 +678,9 @@ namespace WinterWalk
             // (the shader check walks every renderer, 80 to 140 ms: it takes a set-up turn while the start fade still holds the
             // screen dark once the packs are built, as the drivers do; 25 s in only when there was no fade. At 25 s it was
             // the one frame over 100 ms of ours in a walk's first minute, after the player had been given control)
-            if (renderCheckAt > 0f && ((StartFade.Holding && WalkRuntime.CanDiscover && Setup.Turn()) || now >= renderCheckAt))
+            // (and only once the SDK has built this walk's puzzles: CanDiscover also opens 8 s into a wait for them, and a joiner
+            // whose build is late would have logged a census with none of our renderers in it)
+            if (renderCheckAt > 0f && ((StartFade.Holding && (WalkRuntime.Stage == WalkRuntime.Phase.SettingUp || WalkRuntime.Stage == WalkRuntime.Phase.Ready) && Setup.Turn()) || now >= renderCheckAt))
             {
                 renderCheckAt = 0f;
                 try { Diag.Event(Census.Shaders()); } catch (Exception e) { Diag.Warn("shader check failed: " + e.Message); }

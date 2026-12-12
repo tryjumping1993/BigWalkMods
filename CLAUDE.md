@@ -2369,7 +2369,9 @@ not; `docs\engineering.md` is Codex's engineering guide.
   did not: this PC was near its memory limit). The release's own Install.ps1 over this PC's 538d39e: all 283 files as its
   manifest says, `BepInEx.cfg` left as it was, the `CpuAffinity` line kept, the menu 9.6 s after a Steam start; its
   Uninstall.ps1 on a copy of the folder put back the three files from before the first install, kept settings and caches,
-  and left empty folders (the old uninstaller removed them).
+  and left empty folders (the old uninstaller removed them; fixed after the release: Uninstall.ps1 removes the mod's own folders
+  once empty). The debug log's shader check waits for this walk's puzzles to be built (WalkRuntime's stage), not just for
+  CanDiscover, which opens 8 s into a wait and would have caught a slow joiner before its packs.
 - **Memory on this PC:** the game died loading with "Could not allocate memory: System out of memory!" at 7 GB of its own,
   with Windows' commit at 41 of 52 GB (the processes' private bytes came to 20 GB; the kernel's non-paged pool was 5.2 GB).
   Stopping Unity's lingering compiler server (`VBCSCompiler`, 0.8 GB) and `dotnet build-server shutdown` was enough for the
