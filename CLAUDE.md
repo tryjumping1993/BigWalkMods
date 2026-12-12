@@ -1587,6 +1587,12 @@ highest point at the top's own level. The highest buried point's place is in the
 the gondola's top station, the pizzeria's terrace and the airstrip's deck have theirs at 600.5 m where their edges meet the
 plateau's snow, level with it (looked at from three sides each, 2026-12-12); the warehouse's is its plinth's foot, the
 ski lift's its base and its step's far end under the slope.
+**The buildings at each lobby size** (2026-12-12): hosted at 2, 3 and 4 players (`host?players=N`, the game's own
+player-count menu, which the SDK's lobby groups follow; a fresh game start each, since the companion will not host from
+inside a walk), `find?name=Dressing` and pictures of the six puzzles with grouped buildings: Light the Tree's ring 2
+shelters at 2, ring 3 at 3 and 4; the Lookouts' south post from 3, its summit post at 4; Midnight Finale's north bay, Snow
+Globe's second toy shop, Whispering Chimney's blue chimney and Radio Silence's Lookout cabin (-803, -647) at 4 only, each
+with its dressing, and nothing standing in their places in smaller lobbies. `play` hosts at 2.
 **Left:**
 foundations, pylon and gondola feet, the airstrip's stilts, the warehouse's plinth and the pizzeria's bastion going into
 slopes; gate posts and stakes sunk 0.1 to 0.3 m on purpose. **Also fixed that day:**
