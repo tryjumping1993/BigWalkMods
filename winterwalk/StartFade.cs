@@ -10,7 +10,7 @@ namespace WinterWalk
     // (3.4 s on this PC), then each of our drivers looks for its puzzle on a frame of its own (30 to 120 ms each: twenty
     // hitches in two seconds) while the dressing is copied and switched on. The trace in the debug log ("[start]" lines,
     // DiagDriver.StartTrace) showed it frame by frame.
-    // Show the current stage until the SDK and dressing are ready and setup work quiets down.
+    // Held until the SDK and the dressing are ready and the set-up work quiets down, with a snowflake pulsing in a corner.
     // Always time out. Slow display cadence alone must not trap a player behind the fade.
     public class StartFade : MonoBehaviour
     {
@@ -128,19 +128,81 @@ namespace WinterWalk
                 GUI.color = new Color(1f, 1f, 1f, alpha);
                 GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), black);
                 GUI.color = was;
-                try
+                // While the screen is held dark, a small snowflake in the lower right corner pulses slowly: something is
+                // happening, in no words (the user, 2026-12-12, chose it over Codex's "Loading puzzles...", "Preparing the
+                // island...", "Starting the walk...": the game's own style has no helper text). It fades out with the black.
+                if (!markFailed)
                 {
-                    GUI.color = new Color(1, 1, 1, alpha);
-                    string stage = !built ? "Loading puzzles" : !Dresser.Culling && Dresser.Count > 0 ? "Preparing the island" : "Starting the walk";
-                    GUI.Label(new Rect(36f, Screen.height - 66f, 340f, 30f), stage + "...");
+                    try
+                    {
+                        if (flake == null) flake = Snowflake(96);
+                        float t = Time.unscaledTime;
+                        float pulse = 0.5f + 0.5f * Mathf.Sin(t * (6.2831853f / MarkPeriod));
+                        float size = Screen.height * MarkSize * (1f + 0.04f * pulse), margin = Screen.height * 0.045f;
+                        GUI.color = new Color(0.94f, 0.97f, 1f, alpha * (0.35f + 0.5f * pulse));
+                        GUI.DrawTexture(new Rect(Screen.width - margin - size, Screen.height - margin - size, size, size), flake);
+                    }
+                    catch (Exception ex)
+                    {
+                        markFailed = true;
+                        Plugin.L.LogWarning("Winter Walk: start fade cannot draw its snowflake (" + ex.GetType().Name + ": " + ex.Message + ")");
+                    }
+                    finally { GUI.color = was; }
                 }
-                finally { GUI.color = was; }
             }
             catch (Exception ex)
             {
                 guiFailed = true;
                 Plugin.L.LogWarning("Winter Walk: start fade cannot draw (" + ex.GetType().Name + ": " + ex.Message + ")");
             }
+        }
+
+        // the loading screen's snowflake (live: its size as a share of the screen's height, its pulse in seconds)
+        public static float MarkSize = 0.055f, MarkPeriod = 2.4f;
+        bool markFailed;
+        Texture2D flake;
+
+        // A six-armed snowflake, white on clear, drawn once into a small texture: six arms, each with two pairs of
+        // branches, round a small hexagonal heart. Each pixel's cover is how far it lies inside the nearest stroke, eased
+        // over a pixel, so the edges are smooth at any size it is drawn.
+        static Texture2D Snowflake(int px)
+        {
+            var strokes = new System.Collections.Generic.List<(float ax, float ay, float bx, float by, float half)>();
+            for (int arm = 0; arm < 6; arm++)
+            {
+                float a = arm * MathF.PI / 3f + MathF.PI / 2f, ux = MathF.Cos(a), uy = MathF.Sin(a);
+                strokes.Add((ux * 0.1f, uy * 0.1f, ux * 0.9f, uy * 0.9f, 0.05f));
+                foreach (var (at, length) in new[] { (0.44f, 0.27f), (0.66f, 0.19f) })
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        float b = a + side * 0.9f, bx = MathF.Cos(b), by = MathF.Sin(b);
+                        strokes.Add((ux * at, uy * at, ux * at + bx * length, uy * at + by * length, 0.038f));
+                    }
+            }
+            var tex = new Texture2D(px, px);      // (the two-number constructor, as the black's: the game calls it, so IL2CPP kept it)
+            tex.hideFlags = HideFlags.HideAndDontSave;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            float pixel = 2f / px;
+            for (int y = 0; y < px; y++)
+                for (int x = 0; x < px; x++)
+                {
+                    float qx = (x + 0.5f) / px * 2f - 1f, qy = (y + 0.5f) / px * 2f - 1f;
+                    float cover = 0f;
+                    // the heart: a hexagon of radius 0.16
+                    float r = MathF.Sqrt(qx * qx + qy * qy), ang = MathF.Atan2(qy, qx);
+                    float hex = 0.16f * MathF.Cos(MathF.PI / 6f) / MathF.Cos(((ang % (MathF.PI / 3f)) + MathF.PI / 3f) % (MathF.PI / 3f) - MathF.PI / 6f);
+                    cover = Math.Max(cover, Math.Clamp((hex - r) / pixel + 0.5f, 0f, 1f));
+                    foreach (var s in strokes)
+                    {
+                        float dx = s.bx - s.ax, dy = s.by - s.ay;
+                        float t = Math.Clamp(((qx - s.ax) * dx + (qy - s.ay) * dy) / (dx * dx + dy * dy), 0f, 1f);
+                        float ex = qx - (s.ax + dx * t), ey = qy - (s.ay + dy * t);
+                        cover = Math.Max(cover, Math.Clamp((s.half - MathF.Sqrt(ex * ex + ey * ey)) / pixel + 0.5f, 0f, 1f));
+                    }
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, cover));
+                }
+            tex.Apply();
+            return tex;
         }
     }
 }
