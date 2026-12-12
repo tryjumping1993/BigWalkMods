@@ -66,7 +66,7 @@ namespace Bwm
             return u + v <= 1f ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1f - u) + (b - d) * (1f - v);
         }
 
-        sealed class Hit { public string scene, path, kind; public int count; public float depth; public Vector3 at; public float highest = float.MinValue, top = float.NaN; }
+        sealed class Hit { public string scene, path, kind; public int count; public float depth; public Vector3 at; public float highest = float.MinValue, top = float.NaN; public Vector3 highestAt; }
 
         public static void Run(string repoDir)
         {
@@ -107,9 +107,9 @@ namespace Bwm
             }
             using (var w = new StreamWriter(Path.Combine(repoDir, "logs", "clipcheck.tsv")))
             {
-                w.WriteLine("scene\tthing\tkind\tpoints\tdepth\tx\ty\tz\thighest\ttop");
+                w.WriteLine("scene\tthing\tkind\tpoints\tdepth\tx\ty\tz\thighest\ttop\thx\thz");
                 foreach (Hit h in hits.OrderByDescending(h => h.depth))
-                    w.WriteLine(h.scene + "\t" + h.path + "\t" + h.kind + "\t" + h.count + "\t" + h.depth.ToString("0.00") + "\t" + h.at.x.ToString("0.0") + "\t" + h.at.y.ToString("0.0") + "\t" + h.at.z.ToString("0.0") + "\t" + h.highest.ToString("0.00") + "\t" + h.top.ToString("0.00"));
+                    w.WriteLine(h.scene + "\t" + h.path + "\t" + h.kind + "\t" + h.count + "\t" + h.depth.ToString("0.00") + "\t" + h.at.x.ToString("0.0") + "\t" + h.at.y.ToString("0.0") + "\t" + h.at.z.ToString("0.0") + "\t" + h.highest.ToString("0.00") + "\t" + h.top.ToString("0.00") + "\t" + h.highestAt.x.ToString("0.0") + "\t" + h.highestAt.z.ToString("0.0"));
             }
             foreach (Hit h in hits.Where(h => h.kind.StartsWith("ground")).OrderByDescending(h => h.depth).Take(80))
                 Debug.Log("[BWM] clip: " + h.scene + "/" + h.path + " (" + h.kind + "): " + h.count + " points, up to " + h.depth.ToString("0.00") + " m under the ground at " + h.at.x.ToString("0.0") + ", " + h.at.y.ToString("0.0") + ", " + h.at.z.ToString("0.0"));
@@ -221,7 +221,7 @@ namespace Bwm
             if (h == null) { h = new Hit { scene = scene, path = path, kind = kind }; hits.Add(h); }
             h.count++;
             if (depth > h.depth) { h.depth = depth; h.at = at; }
-            if (at.y > h.highest) h.highest = at.y;
+            if (at.y > h.highest) { h.highest = at.y; h.highestAt = at; }
         }
     }
 }

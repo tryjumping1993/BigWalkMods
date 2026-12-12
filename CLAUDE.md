@@ -1583,7 +1583,10 @@ over its first marks. The island's build logs each of the middle run's 12 slalom
 check's `logs\clipcheck.tsv` also gives each entry's highest buried point and the thing's own top (its highest upward
 face): a foundation's highest buried point lies well under its top (the summit's gondola station, airstrip, pizzeria and
 warehouse plinth: about the plateau's 600.5 m, under tops 3 to 43 m higher), while ground on a deck or a floor shows as a
-highest point at the top's own level.
+highest point at the top's own level. The highest buried point's place is in the tsv too (`hx`, `hz`): at the summit
+the gondola's top station, the pizzeria's terrace and the airstrip's deck have theirs at 600.5 m where their edges meet the
+plateau's snow, level with it (looked at from three sides each, 2026-12-12); the warehouse's is its plinth's foot, the
+ski lift's its base and its step's far end under the slope.
 **Left:**
 foundations, pylon and gondola feet, the airstrip's stilts, the warehouse's plinth and the pizzeria's bastion going into
 slopes; gate posts and stakes sunk 0.1 to 0.3 m on purpose. **Also fixed that day:**
