@@ -295,7 +295,7 @@ namespace Bwm
                 Shapes.Torus(mb, hinge + dA * (dw - 0.13f) + U * 1.0f + dN * 0.05f, dN, 0.04f, 0.007f, iron, 10, 4);
             }
             {
-                const float Run = 2.8f, Rise = 0.7f;
+                const float Run = 1.8f, Rise = 0.25f;      // (ending on the snow: at 2.8 and 0.7 its end lay 0.4 m under the settled ground, more on a slope; the clipping check of 2026-12-11)
                 float len = Mathf.Sqrt(Run * Run + Rise * Rise), tilt = Mathf.Atan2(Rise, Run) * Mathf.Rad2Deg;
                 inside.boxes.Add(new CabinBox { centre = P(doorX, FloorY - Rise / 2f - 0.05f, d / 2f + Run / 2f), size = new Vector3(1.5f, 0.1f, len), turn = turn * Quaternion.Euler(tilt, 0f, 0f) });
                 Quaternion rt = turn * Quaternion.Euler(tilt, 0f, 0f);

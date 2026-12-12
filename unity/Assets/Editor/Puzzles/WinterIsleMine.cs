@@ -1248,7 +1248,7 @@ public static class WinterIsleMine
                     Bulkhead(shed, line[end] - outwards * 0.04f, Side(end), main, 4.4f, top, Stone * 1.05f, 1f, line[end] + outwards * 3f + Vector3.up, 2.5f, true);
                     WinterIsleSeams.Opening("mine mouth", line[end], -outwards, HalfWidth - 0.15f, line[end].y + 0.3f, line[end].y + Crown - 0.2f, 6f, 4f);
                     {
-                        // a stone cap on the wall, 3 m back over the tube, as wide as the wall and up to its top: the bank is
+                        // a stone cap on the wall, 3 m back over the tube, 0.6 m wider than the wall each side (a coping's overhang: at the wall's width a glimpse under its corner showed behind mouth 9) and up to its top: the bank is
                         // not heaped over the first 1.5 m behind a station's mouth (the apron), and where the shed's bore cut
                         // the ground a hole stood there with the shed's roof in it, behind mouths 8, 9 and 11 (the sweep of
                         // 2026-12-11). Where the bank is higher the cap is in the ground.
@@ -1268,7 +1268,7 @@ public static class WinterIsleMine
                             for (float dd = 8f; dd <= 10.01f; dd += 0.5f)
                             {
                                 bool under = false;
-                                for (float lat = -4.4f; lat <= 4.41f; lat += 1.1f)
+                                for (float lat = -5f; lat <= 5.01f; lat += 1.25f)
                                 {
                                     Vector3 cq = CapP(lat, dd, 0f);
                                     float cg = heightAt(new Vector2(cq.x, cq.z));
@@ -1277,10 +1277,15 @@ public static class WinterIsleMine
                                 if (!under) break;
                                 capD = dd;
                             }
-                            CapF(CapP(-4.4f, 0f, capY1), CapP(4.4f, 0f, capY1), CapP(4.4f, capD, capY1), CapP(-4.4f, capD, capY1), CapP(0f, capD / 2f, capY1 + 6f));      // top
-                            CapF(CapP(-4.4f, capD, capY0), CapP(4.4f, capD, capY0), CapP(4.4f, capD, capY1), CapP(-4.4f, capD, capY1), CapP(0f, capD + 6f, capMid));      // back
-                            CapF(CapP(-4.4f, 0f, capY0), CapP(-4.4f, capD, capY0), CapP(-4.4f, capD, capY1), CapP(-4.4f, 0f, capY1), CapP(-10f, capD / 2f, capMid));      // sides
-                            CapF(CapP(4.4f, 0f, capY0), CapP(4.4f, capD, capY0), CapP(4.4f, capD, capY1), CapP(4.4f, 0f, capY1), CapP(10f, capD / 2f, capMid));
+                            CapF(CapP(-5f, 0f, capY1), CapP(5f, 0f, capY1), CapP(5f, capD, capY1), CapP(-5f, capD, capY1), CapP(0f, capD / 2f, capY1 + 6f));      // top
+                            CapF(CapP(-5f, capD, capY0), CapP(5f, capD, capY0), CapP(5f, capD, capY1), CapP(-5f, capD, capY1), CapP(0f, capD + 6f, capMid));      // back
+                            CapF(CapP(-5f, 0f, capY0), CapP(-5f, capD, capY0), CapP(-5f, capD, capY1), CapP(-5f, 0f, capY1), CapP(-10f, capD / 2f, capMid));      // sides
+                            CapF(CapP(5f, 0f, capY0), CapP(5f, capD, capY0), CapP(5f, capD, capY1), CapP(5f, 0f, capY1), CapP(10f, capD / 2f, capMid));
+                            foreach (float cs in new[] { -1f, 1f })      // (the overhangs' fronts and undersides)
+                            {
+                                CapF(CapP(cs * 4.4f, 0f, capY0), CapP(cs * 5f, 0f, capY0), CapP(cs * 5f, 0f, capY1), CapP(cs * 4.4f, 0f, capY1), CapP(cs * 4.7f, -6f, capMid));
+                                CapF(CapP(cs * 4.4f, 0f, capY0), CapP(cs * 5f, 0f, capY0), CapP(cs * 5f, capD, capY0), CapP(cs * 4.4f, capD, capY0), CapP(cs * 4.7f, capD / 2f, capY0 - 6f));
+                            }
                         }
                     }
                     foreach (int side in new[] { -1, 1 })

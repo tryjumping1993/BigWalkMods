@@ -2778,8 +2778,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
                             else if (low < float.MaxValue && !(keepRadius > 0f && (At(k) - keepAt).magnitude < keepRadius)) height[k] = Mathf.Min(height[k], low - 0.1f + Mathf.Max(0f, d - radius) * 0.5f);
                         }
             }
-            foreach (var c in cabins) Settle(c.at, c.size.magnitude * 0.5f + 1.5f);
-            { var (lodgeAt, hutAt) = LodgeSpots(); Settle(lodgeAt, 12.5f); Settle(hutAt, 5.5f, lodgeAt, 12.5f); }
+            foreach (var c in cabins) Settle(c.at, c.size.magnitude * 0.5f + 2.2f);      // (out past the doorstep ramp's end)
+            { var (lodgeAt, hutAt) = LodgeSpots(); Settle(lodgeAt, 12.5f); Settle(hutAt, 6.2f, lodgeAt, 12.5f); }
             // where the tunnel runs in a shed, the ground is heaped over its roof: a low bank of snow with gentle sides
             // ...but not into the stations: the banks ran 10 m out from each tunnel mouth and met over the 16 m of open
             // track between them, so every station lay buried under 1.5 to 2.5 m of ground (found 2026-11-24)

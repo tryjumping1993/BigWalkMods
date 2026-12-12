@@ -1535,10 +1535,12 @@ the bore's height, and the tube's lining is drawn from inside only, so the tunne
 instead left a wedge across a rail inside mouth 9 and was taken back). The crags (island step 3a) leave the groomed runs
 alone (`Groomed`): a crag 3 m high stood in Downhill's run by its third row and skiers were popped over the lumps; this
 re-routed the paths over the changed slopes and moved ground over much of the island (16,000 cells, up to 1.6 m away from
-the runs) but not the mine, the lodge or any site, so every pack was built again. **Left:** the cabins' doorstep ramps end
-0.4 to 1 m under the settled snow (they read as a ramp down into the snow); foundations, pylon and gondola feet, the
+the runs) but not the mine, the lodge or any site, so every pack was built again. The cabins' doorstep ramps run 1.8 m and fall
+0.25 m (`Kit.Cabin`; they ran 2.8 m, fell 0.7 and ended 0.4 to 1 m under the snow) and the ground is settled 2.2 m past a
+cabin's half-diagonal (it was 1.5), so they end on the snow. The caps overhang the wall 0.6 m each side. **Left:** foundations, pylon and gondola feet, the
 airstrip's stilts, the warehouse's plinth and the pizzeria's bastion going into slopes; gate posts and stakes sunk 0.1 to
-0.3 m on purpose; a glimpse under the edge of mouth 9's cap where the bank rises past it. **Also fixed that day:**
+0.3 m on purpose; behind mouth 9, where the tunnel curves on past the cap, a gap in the bank over its shed shows the tunnel (one of
+the island's uncovered cut edges, L1, about 100, which are older than this work: the banks over the sheds need reworking). **Also fixed that day:**
 Slalom's start corner stood 1.3 m in the snow (its clearing lies on the run's side slope: the clearing and its corridor
 to the Start Board are levelled 20 m apart in height and the corridor's blends pull the clearing up), so the corner goes on
 the flattest ground within 6 m of the clearing's middle (the build logs where) and the clearing's lights stand on the
