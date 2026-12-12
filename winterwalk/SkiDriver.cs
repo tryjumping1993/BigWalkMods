@@ -160,6 +160,7 @@ namespace WinterWalk
         internal static float Cut;
         readonly RideAudio audio = new RideAudio();
         RideModel model;
+        float brakeSide = 1f;
         int generation = -1;
         bool lastPrototype;
         int ridingGear;
@@ -422,9 +423,13 @@ namespace WinterWalk
                 {
                     if (Prototype)
                     {
-                        blocked = 1;
-                        speed = Mathf.Min(speed, went.magnitude);
-                        model.Edge = 0;
+                        // (held back for two steps in a row, not one: a single step that went short, as at a seam between two
+                        // sheets, cut a rider's speed to nothing; a trunk or a wall holds them every step and still stops them)
+                        if (++blocked >= 2)
+                        {
+                            speed = Mathf.Min(speed, went.magnitude);
+                            model.Edge = 0;
+                        }
                     }
                     else if (++blocked >= 5)
                     {
@@ -473,7 +478,11 @@ namespace WinterWalk
                 if (Prototype) audio.Update(t.gameObject, speed, Cut);
                 // The skis point the way they run. They hung under the player at the body's own facing, so a skier who
                 // looked across the slope went down it with the skis sideways (seen in the recording of 2026-11-28).
-                if (worn != null && skiDir.sqrMagnitude > 0.5f) { worn.transform.rotation = Quaternion.LookRotation(skiDir, normal) * Quaternion.AngleAxis(Prototype ? -Edge*(board ? 14f : 8f) : 0f,Vector3.forward); turned = true; }      // (the skis, not the path: a skid shows them across it)
+                // (pulled back, the new handling's edge brake turns them across the run, a board further: the side is the
+                // last turn's, kept while the brake is on)
+                if (Prototype && model.Brake < .05f) brakeSide = Edge >= 0f ? 1f : -1f;
+                float braced = Prototype ? brakeSide * model.Brake * (board ? 70f : 48f) : 0f;
+                if (worn != null && skiDir.sqrMagnitude > 0.5f) { worn.transform.rotation = Quaternion.LookRotation(skiDir, normal) * Quaternion.AngleAxis(braced, Vector3.up) * Quaternion.AngleAxis(Prototype ? -Edge*(board ? 14f : 8f) : 0f,Vector3.forward); turned = true; }      // (the skis, not the path: a skid shows them across it)
                 // keep to the snow: close the gap to the sheet a little each step
                 Diag.Touched("ski");
                 body.linearVelocity = velocity + Vector3.down * Mathf.Clamp(gap * 6f, -2f, 6f);

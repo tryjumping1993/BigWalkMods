@@ -16,6 +16,9 @@ namespace WinterWalk
     internal struct RideModel
     {
         internal float Edge, Brake, Tuck, Recovery, Slip, Lateral;
+        // of the edges' grip a full brake uses: skis hold their speed on up to about 42 degrees of piste, a board on 38, and
+        // stop from 20 m/s on the flat in under 3 s (live, for tuning)
+        internal static float BrakeShare = .55f;
         static float Saturate(float x) => Math.Clamp(x,0f,1f);
         static float Ease(float value, float goal, float dt, float tau) =>
             value + (goal-value)*(1f-MathF.Exp(-dt/tau));
@@ -36,7 +39,9 @@ namespace WinterWalk
         {
             forward += gravityF*dt;
             sideways += gravityS*dt;
-            if (input>.3f && forward < 4) forward=MathF.Min(4, forward+3*dt);
+            // (poling, under 4 m/s: 5 m/s2 works a skier up a short rise of up to about 30 degrees; at 3 a test skier
+            // slowed by the edge brake stood for good at the foot of a 0.5 m rise where run 0 joins run 1)
+            if (input>.3f && forward < 4) forward=MathF.Min(4, forward+5*dt);
             float load = MathF.Max(.4f,cosSlope);
             float powder = Saturate(fresh/100);
             float grip = p.Grip*load*(.76f+.24f*MathF.Abs(Edge))*(1-.36f*Recovery)*(1-.12f*powder);
@@ -45,8 +50,14 @@ namespace WinterWalk
             Lateral = held/dt;
             float v = MathF.Sqrt(forward*forward+sideways*sideways);
             Slip = MathF.Abs(sideways)/MathF.Max(1,v);
-            float mu = (loose ? .09f : p.Friction) + (.028f + (loose ? .1f : 0))*powder + p.Brake*Brake + .08f*Slip;
-            float loss = (mu*9.81f*cosSlope + .004f*(1-.22f*Tuck)*v*v)*dt;
+            float mu = (loose ? .09f : p.Friction) + (.028f + (loose ? .1f : 0))*powder + .08f*Slip;
+            // Pulled back, the edges are set against the run (a parallel skid or snowplough on skis, a heel or toe slide on a
+            // board) and brake by a share of what they can hold, as a hockey stop does. As friction alone (p.Brake times the
+            // weight) a full brake held no speed on a slope over 27 degrees, and the half-size island's Slalom and Downhill
+            // stand on 25 to 40 (2026-12-12). Loose snow holds less.
+            float bite = p.Grip*load*BrakeShare*(1-.36f*Recovery)*(1-.12f*powder)*(loose ? .5f : 1f);
+            float braking = Brake*MathF.Max(p.Brake*9.81f*cosSlope, bite);
+            float loss = (mu*9.81f*cosSlope + braking + .004f*(1-.22f*Tuck)*v*v)*dt;
             float scale = Math.Clamp(v-loss,0,40)/MathF.Max(v,.000001f);
             forward *= scale;
             sideways *= scale;

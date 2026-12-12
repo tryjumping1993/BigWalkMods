@@ -26,6 +26,9 @@ foreach (var p in new[]{RideProfile.Skis,RideProfile.Board})
     Check(Run(p,20,5,1,0,.02f)>coast,"tuck");
     Check(Run(p,20,5,0,90,.02f)<coast,"powder");
     Check(Run(p,0,24,-1,0,.02f)==0,"brake");
+    // a full brake holds a steep run's speed (the half-size island's Slalom and Downhill stand on 25 to 40 degrees)
+    Check(Run(p,36,12,-1,0,.02f)<12,"edge brake on 36 degrees");
+    Check(Run(p,30,12,-1,0,.02f)==0,"edge brake stops on 30 degrees");
     Check(MathF.Abs(coast-Run(p,20,5,0,0,.01f))<.1f,"step independence");
     var m=new RideModel();
     Check(m.Land(2,1)>m.Land(11,.4f),"landing reward");
