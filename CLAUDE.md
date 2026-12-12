@@ -362,8 +362,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
      within its own bore at N places" (`SelfCrossings`: 0).
   5. **The posts of the mouths' timber frames.** A gate and its frame ("Mine Portals") stand 4 m inside each mouth and
      were turned as the mouth is: on a curve a post came through the lining. They are now square to the tunnel where
-     they stand, the posts 0.4 m clear of the lining. (The frames, with their name boards and light strings, are inside
-     the rock where nobody sees them: they were meant for the mouths. Not put right.)
+     they stand, the posts 0.4 m clear of the lining. (The frames, with their name boards, stood in the rock where
+     nobody saw them, and as the floor behind a mouth climbs, their lintels and hoods came up through the mouths' caps as a
+     slab: since 2026-12-11 there are none, and their light strings, "Portal Lights n", hang along each mouth's own lintel.)
   6. **The dressing.** The Dresser's check always runs: it switches off every rock whose box touches a tunnel's wall, every
      copy inside the bore (`MineDriver.InBore`), and at the end, while every copy is still switched on, every copy the
      bore's rays meet (125 in all; `Dresser.removed`, `KeepTunnelRocks`). The first renderer's box alone missed three. **Its result is cached** (2026-12-09): it is the same
@@ -1519,8 +1520,8 @@ tops** (WinterIsleSeams L2: the ground coming up through sheds' roofs and lying 
 openings** (L6): each island build writes the tops it found (`Land\WinterIsle.tops`: 0.5 m cells, and which side the ground
 lies on, decided once and kept) and the mouths' openings (`Land\WinterIsle.openings`), and the next build draws each ground
 vertex near a top 0.32 m over it or 0.12 m under it, never within 3 m of a cut, and in an opening (0.75 m round it) under
-its floor (`KeepOffTops`). So **build the island twice** after its structures move. Seams after all of it: L1 102 (103 before), L2 38 (68), L4 38 facets and 30 spikes (38, 33), L6 0 (1). After the shed lids and the caps (below): L1 14, L2 76 (nearly all where the bank meets a mouth's cap, which
-it is meant to: looked at from both sides of every mouth), L4 27 facets and 32 spikes, L6 0.
+its floor (`KeepOffTops`). So **build the island twice** after its structures move. Seams after all of it: L1 102 (103 before), L2 38 (68), L4 38 facets and 30 spikes (38, 33), L6 0 (1). After the shed lids and the caps (below): L1 14, L2 76 (73 of them within a mouth's cap's footprint, where
+the shed roof they meet lies under the cap: looked at from both sides of every mouth), L4 27 facets and 32 spikes, L6 0.
 **Inside the mine's mouths** (the sweep, `toolsugs\sweep.py`, and pictures from just outside each opening): the tube and
 its wall begin at the line's last open point, so the 2 m from there to the first tunnel point is inside the tunnel, and
 `MarkCuts` skipped it as "in front of the wall": a wedge of ground stood beside the track inside mouths 6 and 8
@@ -1549,7 +1550,16 @@ first try lifted the ground mesh's own shared vertices: a corner next to an uncu
 through the opening, L6 11 of 14.) **The mouths' caps** are as wide as their wall (overhanging it, they left dark pockets
 under their ends where the bank lay lower), and their sides reach 0.5 m under the floor (stopping over the crown, a black slot
 showed beside mouth 9's wall from the side), back as far as they stay out of the bore (behind the mouth at -848, -941 the line
-turns 90 degrees within 10 m and a side carried straight back stood in it: the build logs how many stop short, 2). **Left:**
+turns 90 degrees within 10 m and a side carried straight back stood in it: the build logs how many stop short, 2). The lids
+are walked on (a test player set down behind mouths 8 and 9 stood on "Shed Lids"), but they are not "Island ...", so SnowTrails
+records no tracks on them. **The ski lift's stations** (`Chairlift`'s `DeckOver`): each deck is as high as the ground under
+any of it plus 0.3 m, its stone base down to the lowest ground under it, its step left out where the slope has already
+risen past its foot; the chairs' way (the line's markers and the cable) runs level through each station to 0.7 m past its
+deck's far edge. The top station stands on a 37 degree face: its deck was 0.5 m over the ground at its middle, so the slope
+stood 3 m over the deck's back and 5 m over its step with a canopy post in the snow; it is now 4.6 m higher on a base 10.3 m
+deep at its downhill end. (Straight from the station's middle to the first tower, a chair's footrest crossed the top deck's
+downhill edge 1.1 m below it, 0.7 m before the deck was raised, and the cable left the bottom station through its roof.)
+**Left:**
 foundations, pylon and gondola feet, the airstrip's stilts, the warehouse's plinth and the pizzeria's bastion going into
 slopes; gate posts and stakes sunk 0.1 to 0.3 m on purpose. **Also fixed that day:**
 Slalom's start corner stood 1.3 m in the snow (its clearing lies on the run's side slope: the clearing and its corridor

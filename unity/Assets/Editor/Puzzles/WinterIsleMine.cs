@@ -858,6 +858,7 @@ public static class WinterIsleMine
     public static void Build(PuzzleBuilder b, Vector3 root, Func<Vector2, float> heightAt)
     {
         int capShort = 0;
+        int portalLights = 0;
         int count = line.Count;
         var lamps = new List<Vector3>();
         var solid = new MeshBuilder();
@@ -1314,6 +1315,12 @@ public static class WinterIsleMine
                     foreach (int side in new[] { -1, 1 })
                         Box(mouths, line[end] + outwards * 0.25f + Side(end) * (side * (HalfWidth + 0.12f)), new Vector3(0.3f, WallHeight + 0.35f, 0.3f), new Vector2(outwards.x, outwards.z), Timber, 1f);
                     Box(mouths, line[end] + outwards * 0.25f + Vector3.up * (WallHeight + 0.35f), new Vector3(HalfWidth * 2f + 0.9f, 0.32f, 0.34f), new Vector2(outwards.x, outwards.z), Timber * 0.9f, 1f);
+                    {
+                        // a string of lights along the frame's lintel
+                        Vector3 sl = line[end] + outwards * 0.47f + Side(end) * (HalfWidth + 0.4f) + Vector3.up * (WallHeight + 0.6f) - root;
+                        Vector3 sr = line[end] + outwards * 0.47f - Side(end) * (HalfWidth + 0.4f) + Vector3.up * (WallHeight + 0.6f) - root;
+                        Kit.LightString(b, "Portal Lights " + (++portalLights), new List<Vector3> { sl, sr }, 0.12f, 0.3f, false, false, 400 + portalLights);
+                    }
                     int gateAt = Wrap(atStart ? from + 2 : to - 2);
                     // (square to the tunnel at the gate, which stands 4 m inside: turned as the mouth is, on a curve the
                     // frame's post came through the lining into the bore, a pale slab beside the track at -2973, -2329)
@@ -1530,26 +1537,9 @@ public static class WinterIsleMine
             }
         }
 
-        // ---- the portals: a heavy timber frame round every mouth that opens to the air, a little roof over it, and a
-        //      string of Christmas lights along its lintel ----
-        {
-            var portal = new MeshBuilder();
-            for (int k = 0; k < gatePlaces.Count; k++)
-            {
-                Vector3 at = gatePlaces[k].at - root;
-                Quaternion turn = Quaternion.Euler(0f, gatePlaces[k].yaw, 0f);
-                Vector3 right = turn * Vector3.right, back = turn * Vector3.forward;
-                float postH = Crown + 0.5f;
-                foreach (int side in new[] { -1, 1 })
-                    Kit.AddBox(portal, at + right * (side * (HalfWidth + 0.62f)) - back * 0.2f, new Vector3(0.45f, postH, 0.45f), Timber * 0.85f, gatePlaces[k].yaw);      // (0.4 m clear of the lining: at 0.08 m a post showed inside it)
-                Kit.AddBox(portal, at + Vector3.up * postH - back * 0.2f, new Vector3(HalfWidth * 2f + 1.3f, 0.45f, 0.5f), Timber * 0.75f, gatePlaces[k].yaw);      // the lintel
-                Kit.AddBox(portal, at + Vector3.up * (postH + 0.45f) + back * 0.3f, new Vector3(HalfWidth * 2f + 1.9f, 0.14f, 1.5f), Timber * 0.6f, gatePlaces[k].yaw);      // the hood
-                Kit.AddBox(portal, at + Vector3.up * (postH + 0.05f) + back * 0.08f, new Vector3(1.4f, 0.35f, 0.04f), new Color(0.9f, 0.86f, 0.76f), gatePlaces[k].yaw);      // a name board
-                Vector3 l = gatePlaces[k].at + right * (HalfWidth + 0.55f) + back * 0.2f + Vector3.up * (postH + 0.3f), r = gatePlaces[k].at - right * (HalfWidth + 0.55f) + back * 0.2f + Vector3.up * (postH + 0.3f);
-                Kit.LightString(b, "Portal Lights " + (k + 1), new List<Vector3> { new Vector3(l.x - root.x, l.y - root.y, l.z - root.z), new Vector3(r.x - root.x, r.y - root.y, r.z - root.z) }, 0.25f, 0.3f, false, false, 400 + k);
-            }
-            b.MeshPiece("Mine Portals", portal.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), true);
-        }
+        // (No timber portal 4 m inside each mouth any more: its posts stood outside the lining and its lintel over the crown,
+        // so nothing of it showed from the tunnel, and its lintel and hood came up through the mouths' caps as a slab;
+        // its string of lights hangs on the mouth's own frame now, below.)
 
         Piece walls = b.MeshPiece("Mine Walls", solid.ToMesh(), mineMaterial);
         walls.Go.GetComponent<MeshRenderer>().enabled = false;
