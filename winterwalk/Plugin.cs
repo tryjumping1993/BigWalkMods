@@ -36,8 +36,12 @@ namespace WinterWalk
         {
             L = Log;
             Enabled = Config.Bind("General", "WinterSky", true, "Blend the sky and light towards winter near the Winter Isle.");
-            SkiDriver.Prototype = Config.Bind("General", "PrototypeRiding", false,
-                "Try weight transfer, edge braking, tucking and momentum-based landings. Controls are unchanged.").Value;
+            // (the riding model of 2026-12-12 is everyone's handling: the user, 2026-12-12, "Switch it on for everyone in the
+            // next release". A new setting rather than PrototypeRiding's default turned round: every player's file kept
+            // PrototypeRiding = false from the release before, which would have held them on the old handling. PrototypeRiding
+            // is no longer read)
+            SkiDriver.Prototype = !Config.Bind("General", "OldRiding", false,
+                "Ride skis and the snowboard as before 2026-12-12 (no edge braking, tuck, weight transfer or landing recovery). False: the handling of 2026-12-12.").Value;
             Tracks = Config.Bind("General", "SnowTracks", true, "Players leave tracks in the Winter Isle's snow.");
             EffectsQuality = Config.Bind("General", "SnowEffectsQuality", 2, "Snow falling from trees, spindrift and powder from boots and skis, on this PC only: 0 off, 1 low, 2 normal, 3 high. (The snow itself, its tracks and its weather are the same for everyone.)");
             MonsterOn = Config.Bind("General", "Monster", true, "The host's setting: a giant fire-breathing monster comes out of the sea to roam the Winter Isle until the players defeat it (crossbows), and comes back later. False keeps it away.");

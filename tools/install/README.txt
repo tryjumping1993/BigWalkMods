@@ -38,10 +38,10 @@ SOMETHING WRONG? (a crash, being stuck, slowness, something odd)
   - Entering a walk, the screen stays black for a few seconds with a small snowflake pulsing in the corner while the
     island is set up. If the walk cannot start, check that everyone has the same version and that the download was
     fully extracted.
-  - A new way for the skis and the snowboard to handle is in this version, switched off. To try it, set
-    PrototypeRiding = true in BepInEx\config\bwm.winterwalk.cfg in the game's folder (edit it with the game closed; the
-    file appears after the first start). Look where you want to go, push forward to pole or tuck, pull back to brake,
-    jump as usual.
+  - Skis and the snowboard handle in a new way since this version: look where you want to go, push forward to pole or
+    tuck, pull back to brake (hard enough to hold your speed on the steep runs), jump as usual. To ride as before, set
+    OldRiding = true in BepInEx\config\bwm.winterwalk.cfg in the game's folder (edit it with the game closed; the file
+    appears after the first start).
   - The mod keeps a debug log of each of your last 40 game starts (in AppData\LocalLow\House House\Big Walk\
     WinterWalk-logs). It holds no saves; it does name you and your PC. Turn it off with DebugLog = false in
     BepInEx\config\bwm.winterwalk.cfg in the game's folder.
