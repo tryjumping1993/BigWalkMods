@@ -6,6 +6,10 @@ community [BigPuzzleSDK](https://github.com/markviews/BigPuzzleSDK) (MIT), pinne
 
 The long-term goal is a Christmas edition: see `docs\winter-edition-plan.md`.
 
+This file is the short version. `CLAUDE.md` holds the full, current notes (every system, what was tested, what failed
+and why, kept by Claude); `docs\regressions.md` is the regression ledger, one entry a release; `docs\engineering.md`
+the engineering guide and the multiplayer audit. Where they disagree, `CLAUDE.md` is the newer.
+
 ## Commands
 
 All through `tools\bwm.ps1` (Windows PowerShell):

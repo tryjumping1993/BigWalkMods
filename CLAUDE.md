@@ -2286,8 +2286,11 @@ not; `docs\engineering.md` is Codex's engineering guide.
   dinosaurs 83). **The loading screen** is black with a small snowflake pulsing in its lower right corner
   (`StartFade.Snowflake`, drawn into a texture in code; `MarkSize`, `MarkPeriod`; `shots\startfade-flake.png`): Codex wrote
   "Loading puzzles...", "Preparing the island...", "Starting the walk..." there and the user chose a wordless mark.
-- **The riding model** (Codex; `winterwalk\RideModel.cs`, `RideProfile.Skis` / `Board`; `SkiDriver.Prototype`, config
-  `[General] PrototypeRiding`, off by default until the user's A/B playtest): the skis turn towards the look with an edge that
+- **The riding model** (Codex; `winterwalk\RideModel.cs`, `RideProfile.Skis` / `Board`; `SkiDriver.Prototype`, live) is
+  **everyone's handling** since the release after 2026.12.12-8a663c4 (the user, 2026-12-12: "Switch it on for everyone in the
+  next release"); config `[General] OldRiding = true` rides as before. (A new setting: every player's file kept
+  `PrototypeRiding = false`, the old opt-in, from the release before, and would have held them on the old handling; it is no
+  longer read.) The skis turn towards the look with an edge that
   builds over `Transfer` (95 ms skis, 170 ms board), a grip budget that bends the path or scrubs speed, the stick forward
   poles to 4 m/s and tucks at speed, a landing costs speed by its impact and its alignment (`Land`), deep fresh snow drags.
   It adds no energy anywhere (the old handling's pop over a lump does). `RideAudio.cs`: a snow-edge loop made in code
@@ -2372,6 +2375,23 @@ not; `docs\engineering.md` is Codex's engineering guide.
   and left empty folders (the old uninstaller removed them; fixed after the release: Uninstall.ps1 removes the mod's own folders
   once empty). The debug log's shader check waits for this walk's puzzles to be built (WalkRuntime's stage), not just for
   CanDiscover, which opens 8 s into a wait and would have caught a slow joiner before its packs.
+- **Lighter frames** (the plan's P2, 2026-12-12). Winter Walk's own time a frame (`Diag.AllShares`, every timed driver's
+  average over the last heartbeat; there were 35 timed drivers and 24 slots, so the last slot's name took eleven others'
+  time: now 64) is about 0.9 ms settled at the 30 fps cap: the dinosaurs 0.18, the skis 0.14, the snow tracks 0.07 to 0.12,
+  the scatter, disc golf and the dresser 0.05 to 0.09 each. The first heartbeat after a walk begins carries the drivers'
+  set-up (the gondola's searches read as 0.34 ms at the plaza, measured first). Cut that day: `PhysicsSync` (the scene-wide
+  `Physics.SyncTransforms` after moving vehicles, 0.2 to 0.3 ms) only when a moved vehicle is within `Near` 40 m of the
+  camera (each driver passes `NearSq` of its nearest); TowerLog searches the scene for plinths only when one has gone or
+  the walk has changed (`WalkRuntime.Generation`), not every 10 s; the gear items' and disc golf's checks for destroyed
+  items once a second, not every physics step or 0.2 s.
+- **Prebaked collision meshes, evaluated** (the plan's Phase 2, 2026-12-12): with `bakeCollisionMeshes` on, the island's
+  pack built in the game in 533 ms instead of 867 (its prefab loaded in 460 ms, not 772) but grew from 164.6 MB to 187.8
+  (+14 %), and the fade released 9.3 s into the walk against 9.5. Left off: it is behind the black screen, and a player on a
+  hard disk reads the extra 23 MB at a cold start at about 35 MB/s, which costs what the baking saves.
+- **Silent failures** (Phase 3): SharedIds' asks and publishes and Riders' holding and giving back of the player now say
+  when they fail (`WalkRuntime.Warn`, once a place every 30 s); the other 160 or so empty catches are reads of optional
+  values. **The multiplayer audit** is in `docs\engineering.md`: every shared feature, who decides, its channel, how a
+  joiner catches up, its weak spot, and what one PC could check (no feature has been tried with two PCs).
 - **Memory on this PC:** the game died loading with "Could not allocate memory: System out of memory!" at 7 GB of its own,
   with Windows' commit at 41 of 52 GB (the processes' private bytes came to 20 GB; the kernel's non-paged pool was 5.2 GB).
   Stopping Unity's lingering compiler server (`VBCSCompiler`, 0.8 GB) and `dotnet build-server shutdown` was enough for the

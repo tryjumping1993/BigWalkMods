@@ -1,7 +1,27 @@
 BIG CHRISTMAS WALK: WHAT'S NEW
 ==============================
 
-This version (after 2026.12.12-538d39e)
+This version (after 2026.12.12-8a663c4)
+
+Skiing and snowboarding
+  - The new handling is now everyone's: the edges bite as you lean into a turn, holding forward at speed tucks, pulling
+    back brakes hard enough to hold your speed on the steep runs (the skis turn across as you do), deep fresh snow slows
+    you, and a bad landing costs speed. Skis turn quicker; the board carves wider. To ride as before, close Big Walk and
+    set OldRiding = true in BepInEx\config\bwm.winterwalk.cfg in the game's folder. (The PrototypeRiding setting of the
+    last version is no longer used.)
+
+Smoother
+  - A little less work each frame while you walk: moving vehicles far from you, and the towers' and gear's checks,
+    cost less (the towers no longer search the whole island every 10 seconds).
+
+The download
+  - Uninstall.cmd also removes the mod's folders once they are empty.
+
+Not yet tried with more than one player.
+
+------------------------------------------------------------------------------------------------------------------------
+
+2026.12.12-8a663c4 (after 2026.12.12-538d39e)
 
 Skiing and snowboarding
   - The three ski runs are groomed: no more humps to stall on (the middle run had three of about 3 m) and no stretch
