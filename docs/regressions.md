@@ -43,6 +43,10 @@ pass of 2026-12-12", says what each is.
   `BepInEx.cfg` and the `CpuAffinity` line kept, the menu 9.6 s after a Steam start with 41 packs; its uninstaller on a copy of
   the folder restored the three files from before the first install and kept settings and caches.
 - The zip's 53 packs and plugin files are byte for byte the tested profile's.
+- After the grooming: the mine's bore audit with every dressing cell on (`MineDriver.TestAudit`: 1150 spans, 24150 rays,
+  nothing in the bore); the clip check (`bwm.ps1 clipcheck`: 79 things the ground shows through, 106 wholly buried parts; the
+  deepest are the ones already accepted: the ski lift's top-station base in its 37 degree slope, the gondola's feet, the
+  summit airstrip's stilts, the pizzeria's bastion).
 
 ### Not checked
 
