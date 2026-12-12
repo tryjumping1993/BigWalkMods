@@ -9,6 +9,7 @@ namespace WinterWalk
         AudioClip clip;
         AudioSource voice;
         bool failed;
+        internal static float Level = 1f;     // live, for tests and tuning
         internal void Stop()
         {
             if (voice != null) { voice.Stop(); UnityEngine.Object.Destroy(voice); voice = null; }
@@ -41,7 +42,8 @@ namespace WinterWalk
                     voice.Play();
                 }
                 voice.pitch=.68f+.46f*Mathf.Clamp01(speed/26)+.18f*cut;
-                voice.volume=Mathf.Lerp(voice.volume, (.018f+.095f*cut)*Mathf.Clamp01(speed/14), .22f);
+                // (at the game's Master x Sound Effects: a bare source follows no slider; FireSound reads the product)
+                voice.volume=Mathf.Lerp(voice.volume, (.018f+.095f*cut)*Mathf.Clamp01(speed/14)*FireSound.SliderLevel*Level, .22f);
             }
             catch (Exception e) { failed=true; WalkRuntime.Warn("ride audio",e); Stop(); }
         }

@@ -42,9 +42,11 @@ namespace WinterWalk
             {
                 if (sdk == null) continue;
                 Transform root = sdk.transform.root;
-                foreach (Component c in root.GetComponentsInChildren(Il2CppType.Of<Transform>(), true))
+                // (the boards are the packs' roots' own children: IsleKit.HowTo's MeshPiece. Walking every transform of every
+                // pack for them was a 110 ms frame, 47 s into a walk: Codex's start-up trace of 2026-12-12)
+                for (int ci = 0; ci < root.childCount; ci++)
                 {
-                    Transform t = c != null ? c.TryCast<Transform>() : null;
+                    Transform t = root.GetChild(ci);
                     if (t == null || t.name != "How To Board") continue;
                     Transform parent = t.parent, rules = null;
                     for (int i = 0; parent != null && i < parent.childCount; i++)

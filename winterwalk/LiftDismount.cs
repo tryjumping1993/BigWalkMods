@@ -36,7 +36,7 @@ namespace WinterWalk
                 if (fallBackAt >= 0f && Time.unscaledTime >= fallBackAt)
                 {
                     fallBackAt = -1f;
-                    try { if (pc.faller != null && fallSaved) pc.faller.ignoreFalling = JetpackDriver.Worn || HookshotDriver.Pulling ? pc.faller.ignoreFalling : fallWas; } catch (Exception) { }
+                    try { if (pc.faller != null && fallSaved) { pc.faller.ClearNextFall(); pc.faller.ignoreFalling = JetpackDriver.Worn || HookshotDriver.Pulling ? pc.faller.ignoreFalling : fallWas; } } catch (Exception) { }
                     fallSaved = false;
                 }
                 PlayerPose cur = null;
@@ -85,7 +85,10 @@ namespace WinterWalk
                     if (o != null && !o.transform.IsChildOf(self)) { clear = false; break; }
                 if (!clear) continue;
                 Vector3 at = foot + Vector3.up * 1.0f;
+        // (ClearNextFall: the game's faller keeps where the player last stood; off a saddle or a chair that was metres up, and
+        // once the 1.5 s of ignoring falls ran out it sat them down, for good until a jump: tried on 2026-12-12)
                 if (pc.faller != null) { if (!fallSaved) { fallWas = pc.faller.ignoreFalling; fallSaved = true; } pc.faller.ignoreFalling = true; fallBackAt = Time.unscaledTime + 1.5f; }
+                try { if (pc.faller != null) pc.faller.ClearNextFall(); } catch (Exception) { }
                 Diag.Touched("lift dismount");
                 self.position = at;
                 if (pc.rb != null) { pc.rb.position = at; pc.rb.linearVelocity = Vector3.zero; pc.rb.angularVelocity = Vector3.zero; }

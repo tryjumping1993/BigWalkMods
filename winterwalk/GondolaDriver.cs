@@ -196,8 +196,8 @@ namespace WinterWalk
                     if (isLift) Say(open ? "running" : "waiting for the gondola");
                     else
                     {
-                        Open = open = ForceOpen || (isLift ? Unlocks.Lifts : Unlocks.Lifts);      // (The Tree complete: Unlocks.cs)
-                        if (ForceOpen) State = "running (forced open for testing)";
+                        Open = open = ForceOpen || Unlocks.Lifts;      // (The Tree complete: Unlocks.cs)
+                        State = ForceOpen ? "running (forced open for testing)" : open ? "running" : "shut: The Tree's tower is not complete";
                     }
                 }
                 if (open) parked = false;

@@ -55,6 +55,7 @@ namespace WinterWalk
         static readonly List<Emitter> emitters = new List<Emitter>();
         static readonly Dictionary<long, double> caught = new Dictionary<long, double>();
         static float gain = 1f, nextGain, lx, ly, lz;
+        internal static float SliderLevel = 1f;     // Master x Sound Effects, as the SDK leaves it on the pack's sources (RideAudio's level too)
         static double lastJet = -1e9, lastHit = -1e9, lastCatch = -1e9;
         static int nextBurst, nextCatch, plays;
         static bool failed, meterFailed;
@@ -185,7 +186,7 @@ namespace WinterWalk
                 if (Time.unscaledTime >= nextGain)
                 {
                     nextGain = Time.unscaledTime + 1f;
-                    gain = sliders != null ? Mathf.Clamp01(sliders.volume) : 1f;
+                    gain = SliderLevel = sliders != null ? Mathf.Clamp01(sliders.volume) : 1f;
                     if (Plugin.MonsterVolume != null) gain *= Mathf.Clamp01(Plugin.MonsterVolume.Value);
                 }
                 if (TestBurst) { TestBurst = false; Burst(cx, cy, cz + 12f, 1f, 1f); }

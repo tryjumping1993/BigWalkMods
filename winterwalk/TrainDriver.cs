@@ -550,6 +550,7 @@ namespace WinterWalk
                 }
                 if (ForceOpen) State = "open (forced open for testing)";
                 else if (Open) State = "open";
+                else State = "shut: the train tower is not complete";
                 if (!RailPresent) State += " (no RailControl in the loaded packs: this PC runs the trains alone)";
                 for (int i = 0; i < trains.Count; i++)
                 {

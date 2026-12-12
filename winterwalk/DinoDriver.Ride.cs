@@ -486,19 +486,25 @@ namespace WinterWalk
             {
                 Vector3 c = new Vector3(d.shown.x, d.ground + 1.2f, d.shown.y);
                 Quaternion turn = Quaternion.Euler(0f, d.heading, 0f);
-                Vector3 spot = Vector3.zero; bool found = false;
+                // (the clear side whose ground a player can walk on, else the first clear side: a dinosaur grazing on a 50 degree
+                // hillside set its rider down where the game gave them no grip, 2026-12-12)
+                Vector3 spot = Vector3.zero, firstClear = Vector3.zero; bool found = false, anyClear = false;
                 foreach (Vector3 way in new[] { turn * Vector3.left, turn * Vector3.right, turn * Vector3.back, turn * Vector3.forward })
                 {
                     float out_ = way == turn * Vector3.back || way == turn * Vector3.forward ? HalfLength[d.kind] + 1.0f : HalfWidth[d.kind] + 0.9f;
                     bool hit = false;
                     foreach (RaycastHit h in Physics.RaycastAll(c, way, out_ + 0.4f, ~0, QueryTriggerInteraction.Ignore)) if (h.rigidbody == null) { hit = true; break; }
                     if (hit) continue;
-                    spot = c + way * out_; found = true; break;
+                    Vector3 candidate = c + way * out_;
+                    if (!anyClear) { anyClear = true; firstClear = candidate; }
+                    if (Physics.Raycast(candidate + Vector3.up * 3f, Vector3.down, out RaycastHit below, 12f, ~0, QueryTriggerInteraction.Ignore) && below.normal.y >= 0.77f)
+                    { spot = candidate; found = true; break; }
                 }
-                if (!found) spot = c;
+                if (!found) spot = anyClear ? firstClear : c;
                 float gy = GroundBelow(spot + Vector3.up * 3f);
                 Vector3 at = new Vector3(spot.x, gy + 1.0f, spot.z);
                 if (me.faller != null) { if (!fallSaved) { fallWas = me.faller.ignoreFalling; fallSaved = true; } me.faller.ignoreFalling = true; fallBackAt = Time.unscaledTime + 1.5f; }
+                try { if (me.faller != null) me.faller.ClearNextFall(); } catch (Exception) { }
                 Diag.Touched("dinosaur ride");
                 me.transform.position = at;
                 if (me.rb != null) { me.rb.position = at; me.rb.linearVelocity = Vector3.zero; }
@@ -513,7 +519,7 @@ namespace WinterWalk
             if (fallBackAt >= 0f && Time.unscaledTime >= fallBackAt)
             {
                 fallBackAt = -1f;
-                try { if (me != null && me.faller != null && fallSaved) me.faller.ignoreFalling = JetpackDriver.Worn || HookshotDriver.Pulling ? me.faller.ignoreFalling : fallWas; } catch (Exception) { }
+                try { if (me != null && me.faller != null && fallSaved) { me.faller.ClearNextFall(); me.faller.ignoreFalling = JetpackDriver.Worn || HookshotDriver.Pulling ? me.faller.ignoreFalling : fallWas; } } catch (Exception) { }
                 fallSaved = false;
             }
             if (Time.unscaledTime >= nextClick)

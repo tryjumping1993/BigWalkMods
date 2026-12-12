@@ -606,7 +606,7 @@ namespace WinterWalk
                 {
                     nextOpenCheck = Time.unscaledTime + 0.25f;
                     Open = ForceOpen || Unlocks.Mantrips;      // (the mine tower complete: Unlocks.cs)
-                    if (ForceOpen) State = "open (forced open for testing)";
+                    State = ForceOpen ? "open (forced open for testing)" : Open ? "open" : "shut: the mine tower is not complete";
                     if (gates != null && gates.activeSelf == Open) gates.SetActive(!Open);
                     if (!Open) GatesForTrips();
                 }
