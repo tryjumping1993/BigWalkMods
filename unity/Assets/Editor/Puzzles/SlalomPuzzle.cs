@@ -82,7 +82,12 @@ public sealed class SlalomPuzzle : PuzzleDef
     // is under three seconds.
     // (release S: 30 and 34, from 26 and 26: the half-size island's run 0 falls in steps of 30 to 47 degrees between
     // gentler stretches, and no layout kept to 26; a skier there runs faster between rows. Not yet skied.)
-    const float PitchMin = 8f, PitchMax = 30f, GapPitchMax = 34f, GapMin = 36f, GapMax6 = 50f, GapMax5 = 56f;
+    // (2026-12-12: 34 and 36, from 30 and 34. The runs were groomed that day (WinterIslePuzzle.GroomRuns: no rise, nothing
+    // over 38 degrees), which spread run 0's steps of up to 47 degrees into long even pitches of 30 to 34, and no layout
+    // kept to 30. The brake the rule above was written for is gone: the riding model of 2026-12-12 brakes with the edges
+    // and holds a pace on 42 degrees on skis and 38 on a board, and in the old handling a hard look across the hill is a
+    // hockey stop at any pitch.)
+    const float PitchMin = 8f, PitchMax = 34f, GapPitchMax = 36f, GapMin = 36f, GapMax6 = 50f, GapMax5 = 56f;
     const float PitchSoft = 20f, PitchCost = 4f;
     const float WideLane = 4.5f, WidePitch = 5.5f, WideNeeds = 8.75f, NarrowLane = 4.0f, NarrowPitch = 4.75f, NarrowNeeds = 7.5f;
     const float FinishNeeds = 5f;
