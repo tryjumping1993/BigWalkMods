@@ -1519,7 +1519,8 @@ tops** (WinterIsleSeams L2: the ground coming up through sheds' roofs and lying 
 openings** (L6): each island build writes the tops it found (`Land\WinterIsle.tops`: 0.5 m cells, and which side the ground
 lies on, decided once and kept) and the mouths' openings (`Land\WinterIsle.openings`), and the next build draws each ground
 vertex near a top 0.32 m over it or 0.12 m under it, never within 3 m of a cut, and in an opening (0.75 m round it) under
-its floor (`KeepOffTops`). So **build the island twice** after its structures move. Seams after all of it: L1 102 (103 before), L2 38 (68), L4 38 facets and 30 spikes (38, 33), L6 0 (1).
+its floor (`KeepOffTops`). So **build the island twice** after its structures move. Seams after all of it: L1 102 (103 before), L2 38 (68), L4 38 facets and 30 spikes (38, 33), L6 0 (1). After the shed lids and the caps (below): L1 14, L2 76 (nearly all where the bank meets a mouth's cap, which
+it is meant to: looked at from both sides of every mouth), L4 27 facets and 32 spikes, L6 0.
 **Inside the mine's mouths** (the sweep, `toolsugs\sweep.py`, and pictures from just outside each opening): the tube and
 its wall begin at the line's last open point, so the 2 m from there to the first tunnel point is inside the tunnel, and
 `MarkCuts` skipped it as "in front of the wall": a wedge of ground stood beside the track inside mouths 6 and 8
@@ -1537,13 +1538,20 @@ alone (`Groomed`): a crag 3 m high stood in Downhill's run by its third row and 
 re-routed the paths over the changed slopes and moved ground over much of the island (16,000 cells, up to 1.6 m away from
 the runs) but not the mine, the lodge or any site, so every pack was built again. The cabins' doorstep ramps run 1.8 m and fall
 0.25 m (`Kit.Cabin`; they ran 2.8 m, fell 0.7 and ended 0.4 to 1 m under the snow) and the ground is settled 2.2 m past a
-cabin's half-diagonal (it was 1.5), so they end on the snow. The caps overhang the wall 0.6 m each side. **Left:** foundations, pylon and gondola feet, the
-airstrip's stilts, the warehouse's plinth and the pizzeria's bastion going into slopes; gate posts and stakes sunk 0.1 to
-0.3 m on purpose; behind mouth 9 the ground cut out over the tunnel (2 to 6 m behind the wall) has a rim 1 to 2.5 m over the cap's
-top, and at a shallow angle you see under the rim into the tunnel (the seam check's uncovered cut edges, L1, 99, nearly all at
-the mine mouths). Drawing those cells as a lid over the crown instead of leaving them out was tried and taken back: a lid's
-corner next to an uncut cell just inside the mouth made a slope of snow through the opening (L6 went from 0 to 11 of 14). A
-fix needs side faces drawn on the cut's edges down to the cap, or the bank and cap made to meet. **Also fixed that day:**
+cabin's half-diagonal (it was 1.5), so they end on the snow. **The ground cut out over a shed is drawn as a lid** (island step
+7a2, "Shed Lids", a mesh of its own with its collider, 101 cells on 2026-12-11): every cell `MarkCuts` left out over a shed
+(`WinterIsleMine.InShedCut`) is drawn on its own at the drawn ground's height, raised to at least 0.35 m over the tunnel's
+crown (`FloorNear` + `Crown`), with a side down to the ground wherever a kept neighbour lies lower (30), but no side that
+stands in the bore (`InBore`; two at mouths 2 and 11 did). Cells within 2.2 m behind a mouth's wall stay open (`ShedLid`),
+so nothing of it shows in an opening (L6 0 of 14). Until then a rim of ground 1 to 2.5 m over the cap's top stood round a trench
+behind mouth 9, and at a shallow angle the tunnel showed under it; the seams' uncovered cut edges (L1) went from 99 to 14. (The
+first try lifted the ground mesh's own shared vertices: a corner next to an uncut cell just inside a mouth made a slope of snow
+through the opening, L6 11 of 14.) **The mouths' caps** are as wide as their wall (overhanging it, they left dark pockets
+under their ends where the bank lay lower), and their sides reach 0.5 m under the floor (stopping over the crown, a black slot
+showed beside mouth 9's wall from the side), back as far as they stay out of the bore (behind the mouth at -848, -941 the line
+turns 90 degrees within 10 m and a side carried straight back stood in it: the build logs how many stop short, 2). **Left:**
+foundations, pylon and gondola feet, the airstrip's stilts, the warehouse's plinth and the pizzeria's bastion going into
+slopes; gate posts and stakes sunk 0.1 to 0.3 m on purpose. **Also fixed that day:**
 Slalom's start corner stood 1.3 m in the snow (its clearing lies on the run's side slope: the clearing and its corridor
 to the Start Board are levelled 20 m apart in height and the corridor's blends pull the clearing up), so the corner goes on
 the flattest ground within 6 m of the clearing's middle (the build logs where) and the clearing's lights stand on the

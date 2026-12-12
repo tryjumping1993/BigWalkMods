@@ -641,6 +641,15 @@ public static class WinterIsleMine
     // Whether the island's ground is left out at p: where it would stand inside a shed's bore (MarkCuts)
     // (...or in the Crystal Cavern's mouth: every place that asks about the mine's cuts wants that one too)
     public static bool InCut(Vector2 p) => groundCuts.Contains(CutKey(p)) || CrystalCavernPuzzle.InCut(p);
+    // ...the mine's own (not the cavern's): the ground over a shed's bore
+    public static bool InShedCut(Vector2 p) => groundCuts.Contains(CutKey(p));
+    // the line's floor nearest a point (in plan)
+    public static float FloorNear(Vector2 p)
+    {
+        float best = float.MaxValue, y = 0f;
+        foreach (Vector3 q in line) { float dx = q.x - p.x, dz = q.z - p.y, d = dx * dx + dz * dz; if (d < best) { best = d; y = q.y; } }
+        return y;
+    }
     // the middles of the cells left out (for keeping the dressing off the holes)
     public static IEnumerable<Vector2> CutCells()
     {
@@ -848,6 +857,7 @@ public static class WinterIsleMine
 
     public static void Build(PuzzleBuilder b, Vector3 root, Func<Vector2, float> heightAt)
     {
+        int capShort = 0;
         int count = line.Count;
         var lamps = new List<Vector3>();
         var solid = new MeshBuilder();
@@ -1248,7 +1258,7 @@ public static class WinterIsleMine
                     Bulkhead(shed, line[end] - outwards * 0.04f, Side(end), main, 4.4f, top, Stone * 1.05f, 1f, line[end] + outwards * 3f + Vector3.up, 2.5f, true);
                     WinterIsleSeams.Opening("mine mouth", line[end], -outwards, HalfWidth - 0.15f, line[end].y + 0.3f, line[end].y + Crown - 0.2f, 6f, 4f);
                     {
-                        // a stone cap on the wall, 3 m back over the tube, 0.6 m wider than the wall each side (a coping's overhang: at the wall's width a glimpse under its corner showed behind mouth 9) and up to its top: the bank is
+                        // a stone cap on the wall, 3 m back over the tube, as wide as the wall and up to its top (an overhang left dark pockets under its ends where the bank lay lower): the bank is
                         // not heaped over the first 1.5 m behind a station's mouth (the apron), and where the shed's bore cut
                         // the ground a hole stood there with the shed's roof in it, behind mouths 8, 9 and 11 (the sweep of
                         // 2026-12-11). Where the bank is higher the cap is in the ground.
@@ -1268,7 +1278,7 @@ public static class WinterIsleMine
                             for (float dd = 8f; dd <= 10.01f; dd += 0.5f)
                             {
                                 bool under = false;
-                                for (float lat = -5f; lat <= 5.01f; lat += 1.25f)
+                                for (float lat = -4.4f; lat <= 4.41f; lat += 1.1f)
                                 {
                                     Vector3 cq = CapP(lat, dd, 0f);
                                     float cg = heightAt(new Vector2(cq.x, cq.z));
@@ -1277,15 +1287,28 @@ public static class WinterIsleMine
                                 if (!under) break;
                                 capD = dd;
                             }
-                            CapF(CapP(-5f, 0f, capY1), CapP(5f, 0f, capY1), CapP(5f, capD, capY1), CapP(-5f, capD, capY1), CapP(0f, capD / 2f, capY1 + 6f));      // top
-                            CapF(CapP(-5f, capD, capY0), CapP(5f, capD, capY0), CapP(5f, capD, capY1), CapP(-5f, capD, capY1), CapP(0f, capD + 6f, capMid));      // back
-                            CapF(CapP(-5f, 0f, capY0), CapP(-5f, capD, capY0), CapP(-5f, capD, capY1), CapP(-5f, 0f, capY1), CapP(-10f, capD / 2f, capMid));      // sides
-                            CapF(CapP(5f, 0f, capY0), CapP(5f, capD, capY0), CapP(5f, capD, capY1), CapP(5f, 0f, capY1), CapP(10f, capD / 2f, capMid));
-                            foreach (float cs in new[] { -1f, 1f })      // (the overhangs' fronts and undersides)
+                            CapF(CapP(-4.4f, 0f, capY1), CapP(4.4f, 0f, capY1), CapP(4.4f, capD, capY1), CapP(-4.4f, capD, capY1), CapP(0f, capD / 2f, capY1 + 6f));      // top
+                            CapF(CapP(-4.4f, capD, capY0), CapP(4.4f, capD, capY0), CapP(4.4f, capD, capY1), CapP(-4.4f, capD, capY1), CapP(0f, capD + 6f, capMid));      // back
+                            // (the sides down to under the floor: from the side, under a side that stopped over the crown, the tunnel showed through
+                            // the ground left out behind the wall)
+                            // (only as far back as it stays out of the bore: behind the mouth at -848, -941 the line turns 90 degrees within
+                            // 10 m and a side carried straight back stood in it, which the bore audit found)
+                            foreach (float cs in new[] { -1f, 1f })
                             {
-                                CapF(CapP(cs * 4.4f, 0f, capY0), CapP(cs * 5f, 0f, capY0), CapP(cs * 5f, 0f, capY1), CapP(cs * 4.4f, 0f, capY1), CapP(cs * 4.7f, -6f, capMid));
-                                CapF(CapP(cs * 4.4f, 0f, capY0), CapP(cs * 5f, 0f, capY0), CapP(cs * 5f, capD, capY0), CapP(cs * 4.4f, capD, capY0), CapP(cs * 4.7f, capD / 2f, capY0 - 6f));
+                                float lowD = 0f;
+                                for (float dd = 0.25f; dd <= capD + 0.01f; dd += 0.25f)
+                                {
+                                    bool clear = true;
+                                    for (float yy = -0.5f; yy <= capY0 + 0.01f && clear; yy += 0.5f)
+                                        if (InBore(CapP(cs * 4.4f, dd, yy), 2.2f, 0.6f)) clear = false;
+                                    if (!clear) break;
+                                    lowD = dd;
+                                }
+                                if (lowD > 0.2f) CapF(CapP(cs * 4.4f, 0f, -0.5f), CapP(cs * 4.4f, lowD, -0.5f), CapP(cs * 4.4f, lowD, capY0), CapP(cs * 4.4f, 0f, capY0), CapP(cs * 10f, lowD / 2f, capY0 / 2f));
+                                CapF(CapP(cs * 4.4f, 0f, capY0), CapP(cs * 4.4f, capD, capY0), CapP(cs * 4.4f, capD, capY1), CapP(cs * 4.4f, 0f, capY1), CapP(cs * 10f, capD / 2f, capMid));
+                                if (lowD < capD - 0.2f) capShort++;
                             }
+                            
                         }
                     }
                     foreach (int side in new[] { -1, 1 })
@@ -1615,6 +1638,7 @@ public static class WinterIsleMine
 
         lampPlaces.Clear(); lampPlaces.AddRange(lamps);
         Save();
+        Debug.Log("[BWM] Winter Isle mine: the mouths' caps' sides stop short of the bore at " + capShort + " sides");
         Debug.Log("[BWM] Winter Isle mine: " + Stations.Count + " stations and the hall on a round of " + Sdk.F(trackLength) + " m (" + Sdk.F(tunnelLength) + " m of it in " + runs + " tunnels, "
             + (sheds * Step).ToString("0") + " m under sheds), floor from " + Sdk.F(lowest) + " m to " + Sdk.F(Floor) + " m, least rock overhead " + Sdk.F(leastCover) + " m; " + crossCuts + " cross-cuts, "
             + sets + " timber sets, " + lamps.Count + " lamps, " + gatePlaces.Count + " gates, " + Trips + " mantrips");

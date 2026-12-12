@@ -321,6 +321,22 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // roofs and lying flush with platforms)
     static Dictionary<long, (float top, bool over)> prevTops;
     static List<float[]> prevOpenings;
+    // a cell of the ground over a shed's bore, left out (WinterIsleMine.InShedCut), that is drawn again as a lid (below): not
+    // within 2.2 m behind a mine mouth's wall, which the wall's cap covers
+    static bool ShedLid(Vector2 cellMid)
+    {
+        if (!WinterIsleMine.InShedCut(cellMid)) return false;
+        KeepOffTops(cellMid, 0f);      // (loads the openings)
+        foreach (float[] o in prevOpenings)
+        {
+            if (o[5] >= 2f) continue;      // (the railway's)
+            float dx = cellMid.x - o[0], dz = cellMid.y - o[2];
+            float al = dx * o[3] + dz * o[4], ac = Mathf.Abs(dx * o[4] - dz * o[3]);
+            if (al > -o[8] && al < 2.2f && ac < o[5] + 3f) return false;
+        }
+        return true;
+    }
+
     static float KeepOffTops(Vector2 p, float y)
     {
         if (prevTops == null)
@@ -3263,6 +3279,72 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 b.MeshPiece("Island " + ti + "-" + tj, tile, groundMaterial);
                 tiles++;
             }
+
+        // 7a2. Lids over the sheds: the ground left out over a shed's bore (MarkCuts) is drawn again as a mesh of its own,
+        //      its corners at the ground's own heights but never under 0.35 m over the tube's crown, with a side down to the
+        //      ground wherever a corner was lifted next to ground that is drawn. Left out, the bank stood round a trench
+        //      behind mine mouths 8, 9 and 11 whose rim stood over the wall's cap, and the tunnel showed under it (the seam
+        //      check's uncovered cut edges). As its own mesh it moves no corner of the ground itself: lifting the ground's
+        //      corners instead made a slope of snow through the openings. Not named "Island": Unstuck takes "Island ..."
+        //      over a player's head for the ground.
+        {
+            var lv = new List<Vector3>(); var lu = new List<Vector2>(); var lc = new List<Color>(); var lt = new List<int>();
+            int lidCells = 0, skirtEdges = 0;
+            for (int sfj = 0; sfj < fineRows; sfj++)
+                for (int sfi = 0; sfi < fineCols; sfi++)
+                {
+                    if (!fineCut[sfj * fineCols + sfi]) continue;
+                    var shedMid = new Vector2(X0 + (sfi + 0.5f) * Cell / Sub, Z0 + (sfj + 0.5f) * Cell / Sub);
+                    if (!ShedLid(shedMid)) continue;
+                    int sci = sfi / Sub, scj = sfj / Sub;
+                    if (!Whole(sci, scj)) continue;
+                    int[] shedG = { Vertex(sfi, sfj, sci, scj), Vertex(sfi + 1, sfj, sci, scj), Vertex(sfi, sfj + 1, sci, scj), Vertex(sfi + 1, sfj + 1, sci, scj) };
+                    var drawnY = new float[4]; var lidY = new float[4];
+                    for (int sq = 0; sq < 4; sq++)
+                    {
+                        var shedCp = new Vector2(X0 + (sfi + (sq & 1)) * Cell / Sub, Z0 + (sfj + (sq >> 1)) * Cell / Sub);
+                        drawnY[sq] = verts[shedG[sq]].y;
+                        lidY[sq] = Mathf.Max(drawnY[sq], WinterIsleMine.FloorNear(shedCp) + WinterIsleMine.Crown + 0.35f - root.y);
+                    }
+                    int l0 = lv.Count;
+                    for (int sq = 0; sq < 4; sq++) { lv.Add(new Vector3(verts[shedG[sq]].x, lidY[sq], verts[shedG[sq]].z)); lu.Add(uvs[shedG[sq]]); lc.Add(colors[shedG[sq]]); }
+                    lt.Add(l0); lt.Add(l0 + 2); lt.Add(l0 + 1);
+                    lt.Add(l0 + 1); lt.Add(l0 + 2); lt.Add(l0 + 3);
+                    lidCells++;
+                    void Skirt(int sk0, int sk1, int snfi, int snfj)
+                    {
+                        if (snfi < 0 || snfj < 0 || snfi >= fineCols || snfj >= fineRows || !fineKept[snfj * fineCols + snfi]) return;
+                        if (lidY[sk0] - drawnY[sk0] < 0.02f && lidY[sk1] - drawnY[sk1] < 0.02f) return;
+                        // (none in the bore: at a mouth the ground just behind the wall lies at the floor, and a side down to it
+                        // hung across the tunnel; that edge is under the wall's cap and over the lining)
+                        for (float sf = 0.1f; sf < 1f; sf += 0.4f)
+                        {
+                            Vector3 wa = new Vector3(verts[shedG[sk0]].x, Mathf.Lerp(drawnY[sk0], lidY[sk0], sf), verts[shedG[sk0]].z) + root;
+                            Vector3 wb = new Vector3(verts[shedG[sk1]].x, Mathf.Lerp(drawnY[sk1], lidY[sk1], sf), verts[shedG[sk1]].z) + root;
+                            if (WinterIsleMine.InBore(wa, 2.6f, 0.5f) || WinterIsleMine.InBore(wb, 2.6f, 0.5f)) return;
+                        }
+                        int s0 = lv.Count;
+                        lv.Add(new Vector3(verts[shedG[sk0]].x, lidY[sk0], verts[shedG[sk0]].z)); lv.Add(new Vector3(verts[shedG[sk1]].x, lidY[sk1], verts[shedG[sk1]].z));
+                        lv.Add(new Vector3(verts[shedG[sk1]].x, drawnY[sk1], verts[shedG[sk1]].z)); lv.Add(new Vector3(verts[shedG[sk0]].x, drawnY[sk0], verts[shedG[sk0]].z));
+                        foreach (int sq in new[] { sk0, sk1, sk1, sk0 }) { lu.Add(uvs[shedG[sq]]); lc.Add(colors[shedG[sq]]); }
+                        lt.Add(s0); lt.Add(s0 + 1); lt.Add(s0 + 2); lt.Add(s0); lt.Add(s0 + 2); lt.Add(s0 + 3);      // (both ways round)
+                        lt.Add(s0); lt.Add(s0 + 2); lt.Add(s0 + 1); lt.Add(s0); lt.Add(s0 + 3); lt.Add(s0 + 2);
+                        skirtEdges++;
+                    }
+                    Skirt(0, 1, sfi, sfj - 1);
+                    Skirt(2, 3, sfi, sfj + 1);
+                    Skirt(0, 2, sfi - 1, sfj);
+                    Skirt(1, 3, sfi + 1, sfj);
+                }
+            if (lt.Count > 0)
+            {
+                var lidMesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                lidMesh.SetVertices(lv); lidMesh.SetUVs(0, lu); lidMesh.SetColors(lc); lidMesh.SetTriangles(lt, 0);
+                lidMesh.RecalculateNormals(); lidMesh.RecalculateBounds();
+                b.MeshPiece("Shed Lids", lidMesh, groundMaterial);
+            }
+            Debug.Log("[BWM] Winter Isle: the ground over the sheds drawn as lids: " + lidCells + " cells, " + skirtEdges + " sides down to the ground");
+        }
 
         // 7b. Scatter: what breaks the snow's surface at the height of a walker's eye (60 cm above it). Drift lumps
         //     and sharp-crested ridges lying with the wind, tussocks of dry grass, fallen sticks, stones and pebbles.
