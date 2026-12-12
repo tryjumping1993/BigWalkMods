@@ -4264,9 +4264,39 @@ public sealed class WinterIslePuzzle : PuzzleDef
             float length = (liftTo - liftFrom).magnitude;
             int spans = Mathf.Max(2, Mathf.CeilToInt(length / 55f));
             var line = new List<Vector3>();
+            // The towers stand off the runs where they can: each may move along the line up to 0.4 of a span from its even
+            // place, to the least groomed ground there. At their even places one stood in Big Air's Green lane, at its
+            // kicker's foot, and the old handling only got a rider past it by popping them over it as if it were a lump of
+            // the mountain (the prototype handling stopped dead there: found riding Big Air's lanes, 2026-12-12).
+            float GroomedNear(Vector2 q)
+            {
+                float most = 0f;
+                for (float gx = -2.5f; gx <= 2.51f; gx += 2.5f)
+                    for (float gz = -2.5f; gz <= 2.51f; gz += 2.5f) most = Mathf.Max(most, Groomed(q + new Vector2(gx, gz)));
+                return most;
+            }
+            var towerAt = new Vector2[spans + 1];
+            int onRunsBefore = 0, onRunsAfter = 0;
             for (int i = 0; i <= spans; i++)
             {
-                Vector2 p = Vector2.Lerp(liftFrom, liftTo, (float)i / spans);
+                float t0 = (float)i / spans;
+                towerAt[i] = Vector2.Lerp(liftFrom, liftTo, t0);
+                if (i == 0 || i == spans) continue;
+                if (GroomedNear(towerAt[i]) > 0.05f) onRunsBefore++;
+                float bestCost = float.MaxValue;
+                for (float dt = -0.4f / spans; dt <= 0.4f / spans + 1e-6f; dt += 1f / length)
+                {
+                    Vector2 q = Vector2.Lerp(liftFrom, liftTo, t0 + dt);
+                    float cost = GroomedNear(q) * 100f + Mathf.Abs(dt) * length * 0.02f;
+                    if (cost < bestCost) { bestCost = cost; towerAt[i] = q; }
+                }
+                if (GroomedNear(towerAt[i]) > 0.05f) onRunsAfter++;
+            }
+            if (onRunsBefore > 0 || onRunsAfter > 0)
+                Debug.Log("[BWM] Winter Isle " + liftName.ToLowerInvariant() + ": towers on a groomed run " + onRunsBefore + " at even spacing, " + onRunsAfter + " as placed");
+            for (int i = 0; i <= spans; i++)
+            {
+                Vector2 p = towerAt[i];
                 float y = i == 0 ? bottomDeck + CableOver : i == spans ? topDeck + CableOver : HeightAt(p) + 11f;
                 line.Add(new Vector3(p.x, y, p.y));
             }
