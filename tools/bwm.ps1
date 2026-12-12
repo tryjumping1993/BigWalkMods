@@ -10,9 +10,12 @@
 # is logs\unity-<command>.log. Exit code 0 means the command succeeded.
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('build', 'build-all', 'list', 'clipcheck', 'dump-world', 'part-metrics', 'survey', 'setup', 'launch', 'log', 'logs', 'companion', 'game', 'play', 'package', 'release')]
+    [ValidateSet('build', 'build-all', 'list', 'clipcheck', 'dump-world', 'part-metrics', 'survey', 'setup', 'launch', 'log', 'logs', 'companion', 'game', 'play', 'package', 'release', 'doctor', 'build-changed', 'validate', 'test', 'bench', 'compare', 'verify-package', 'report')]
     [string]$Command,
     [Parameter(Position = 1)][string]$Puzzle,
+    [switch]$DryRun,
+    [string]$Baseline,
+    [string]$Label = 'latest',
     [switch]$Full,
     [string]$Notes,
     [switch]$Resite,
@@ -22,6 +25,11 @@ param(
 )
 
 $Repo = Split-Path $PSScriptRoot -Parent
+if (Test-Path "$Repo\.venv\Scripts\python.exe") { $env:PATH = "$Repo\.venv\Scripts;" + $env:PATH }
+$pipeline = Join-Path $PSScriptRoot 'pipeline.py'
+if ($Command -in 'build','build-all','build-changed','bench','test','companion','doctor','package','verify-package','report','compare','validate') {
+    New-Item -ItemType Directory -Force -Path "$Repo\logs" | Out-Null
+}
 $Unity = 'Z:\Unity\6000.3.17f1\Editor\Unity.exe'
 $HubApp = 'shell:AppsFolder\UnityTechnologies.UnityHub_2vrhnee42bhxm!UnityHub'
 
@@ -147,6 +155,7 @@ function Update-BwmHowTo {
 }
 
 function Invoke-BwmUnity([string]$Method, [string[]]$Extra) {
+    if (Get-Process 'Big Walk' -ErrorAction SilentlyContinue) { Write-Output 'Close Big Walk before opening Unity.'; return 2 }
     if (-not (Test-Path $Unity)) { Write-Output "Unity editor not found at $Unity"; return 2 }
     if ($Method -like 'Build*') { Update-BwmSnowMaps; Update-BwmTreeMaps; Update-BwmStoneMaps; Update-BwmPizzeriaArt; Update-BwmWarehouseArt; Update-BwmHowTo }
     # (a build lane, BWM_LANE set, is its own copy of the project, so another editor on another copy is no conflict;
@@ -187,6 +196,45 @@ function Invoke-BwmUnity([string]$Method, [string[]]$Extra) {
 
 $code = 0
 switch ($Command) {
+    { $_ -in 'bench','report','compare' } {
+        if ($Command -eq 'bench' -and $Puzzle -in 'startup','menu','vanilla' -and (Get-Process 'Big Walk' -ErrorAction SilentlyContinue)) { throw 'Close the game before measuring startup.' }
+        if ($Command -eq 'bench' -and (Get-Process 'Unity' -ErrorAction SilentlyContinue)) { throw 'Wait for Unity to exit before benchmarking.' }
+        $scenario = if ($Puzzle) { $Puzzle } else { 'entry' }
+        & python (Join-Path $PSScriptRoot 'bench.py') $Command $scenario $Label $Baseline
+        exit $LASTEXITCODE
+    }
+    'test' {
+        $env:TEMP = $env:TMP = Join-Path $Repo 'logs'
+        if ($Puzzle -and $Puzzle -notin 'offline','game','ride') { throw 'Use test offline, test game or test ride' }
+        $ErrorActionPreference = 'Stop'
+        if (-not $Puzzle -or $Puzzle -eq 'offline') {
+            & python (Join-Path $PSScriptRoot 'checks.py') offline
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & dotnet run --project (Join-Path $PSScriptRoot 'tests\Models.csproj')
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & (Join-Path $PSScriptRoot 'tests\Installer.ps1')
+        } else {
+            & python (Join-Path $PSScriptRoot 'checks.py') $Puzzle
+            exit $LASTEXITCODE
+        }
+        exit 0
+    }
+    'doctor' {
+        if (-not (Test-Path $Unity)) { throw "Unity not found at $Unity" }
+        Write-Output "Editor $Unity, affinity $env:BWM_AFFINITY"
+        & python $pipeline doctor
+        exit $LASTEXITCODE
+    }
+    'validate' { & python $pipeline validate; exit $LASTEXITCODE }
+    'build-changed' {
+        $plan = @(& python $pipeline plan)
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        if (-not $plan.Count) { Write-Output 'Packs up to date.'; exit 0 }
+        $plan | Write-Output
+        if ($DryRun) { exit 0 }
+        $Puzzle = ($plan | ForEach-Object { ($_ -split ' ')[0] }) -join ','
+        $out = Invoke-BwmUnity 'Build' @('-bwmPuzzle', $Puzzle, '-bwmNoPreview')
+    }
     'build' {
         if (-not $Puzzle) { Write-Output 'Usage: bwm.ps1 build <Puzzle>'; exit 2 }
         $extra = @('-bwmPuzzle', $Puzzle)
@@ -196,7 +244,7 @@ switch ($Command) {
         if ($AllowIssues) { $extra += '-bwmAllowIssues' }
         $out = Invoke-BwmUnity 'Build' $extra
     }
-    'build-all' { $out = Invoke-BwmUnity 'BuildAll' @() }
+    'build-all' { $extra = @(); if ($NoPreview) { $extra += '-bwmNoPreview' }; $out = Invoke-BwmUnity 'BuildAll' $extra }
     'list' { $out = Invoke-BwmUnity 'List' @() }
     'clipcheck' { $out = Invoke-BwmUnity 'ClipCheckAll' @() }
     'dump-world' { $out = Invoke-BwmUnity 'DumpWorld' @() }
@@ -204,6 +252,7 @@ switch ($Command) {
     'survey' { $out = Invoke-BwmUnity 'Survey' @() }
     'setup' { $out = Invoke-BwmUnity 'SetupProject' @() }
     'launch' {
+        if (Get-Process 'Unity' -ErrorAction SilentlyContinue) { throw 'Wait for Unity to exit before launching.' }
         if (Get-Process 'Big Walk' -ErrorAction SilentlyContinue) { Set-BwmAffinity (Get-Process 'Big Walk' | Select-Object -First 1); Write-Output 'Big Walk is already running. In game: Ctrl+F2 reloads puzzles, Ctrl+F1 teleports to the dev puzzle.'; exit 0 }
         Start-Process -FilePath 'C:\Program Files (x86)\Steam\steam.exe' -ArgumentList $SteamGameArgs
         # keep the game off a faulty core (BWM_AFFINITY), as play does: Steam starts it, so wait for its process.
@@ -217,15 +266,19 @@ switch ($Command) {
         exit 0
     }
     'companion' {
+        $env:TEMP = $env:TMP = Join-Path $Repo 'logs'
         # Builds the test companion plugin into the profile. The game must be closed (Windows locks a loaded DLL).
         if (Get-Process 'Big Walk' -ErrorAction SilentlyContinue) { Write-Output 'Close Big Walk first (bwm.ps1 game quit).'; exit 2 }
         & 'C:\Program Files\dotnet\dotnet.exe' build (Join-Path $Repo 'companion') -c Release -nologo -v q
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         # ...and Winter Walk, the edition's own plugin (sky and light), which every player needs
         & 'C:\Program Files\dotnet\dotnet.exe' build (Join-Path $Repo 'winterwalk') -c Release -nologo -v q
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        & python $pipeline plugin
         exit $LASTEXITCODE
     }
     'play' {
+        if (Get-Process 'Unity' -ErrorAction SilentlyContinue) { throw 'Wait for Unity to exit before playing.' }
         # Starts the game with mods (if it is not running) and hosts a walk on the dedicated 'BWM Test' save
         if (-not (Get-Process 'Big Walk' -ErrorAction SilentlyContinue)) {
             Start-Process -FilePath 'C:\Program Files (x86)\Steam\steam.exe' -ArgumentList $SteamGameArgs
@@ -237,15 +290,20 @@ switch ($Command) {
             Start-Sleep -Seconds 2
         }
         if ($state -notmatch 'title|in a walk') { Write-Output 'The game did not reach its menu (is Steam signed in? is the companion built?).'; exit 1 }
-        (Invoke-WebRequest -Uri 'http://127.0.0.1:17361/host' -UseBasicParsing -TimeoutSec 240).Content
-        # Test runs are capped at 30 fps (BWM_FPS overrides; 0 leaves the game's own limit): less heat and power
-        # for screenshots that do not need more
-        $fps = if ($env:BWM_FPS) { [int]$env:BWM_FPS } else { 30 }
-        if ($fps -gt 0) {
-            foreach ($q in @('set?path=UnityEngine.QualitySettings.vSyncCount&value=0', "set?path=UnityEngine.Application.targetFrameRate&value=$fps")) {
-                try { (Invoke-WebRequest -Uri ("http://127.0.0.1:17361/" + $q) -UseBasicParsing -TimeoutSec 30).Content } catch { Write-Output ("frame cap not set: " + $_.Exception.Message) }
+        # Limit the menu before hosting as well. Host waits for 120 game frames.
+        function Set-BwmPlayCap {
+            # Test runs are capped at 30 fps (BWM_FPS overrides; 0 leaves the game's own limit): less heat and power
+            # for screenshots that do not need more
+            $fps = if ($env:BWM_FPS) { [int]$env:BWM_FPS } else { 30 }
+            if ($fps -gt 0) {
+                foreach ($q in @('set?path=UnityEngine.QualitySettings.vSyncCount&value=0', "set?path=UnityEngine.Application.targetFrameRate&value=$fps")) {
+                    try { (Invoke-WebRequest -Uri ("http://127.0.0.1:17361/" + $q) -UseBasicParsing -TimeoutSec 30).Content } catch { Write-Output ("frame cap not set: " + $_.Exception.Message) }
+                }
             }
         }
+        Set-BwmPlayCap
+        (Invoke-WebRequest -Uri 'http://127.0.0.1:17361/host' -UseBasicParsing -TimeoutSec 240).Content
+        Set-BwmPlayCap
         exit 0
     }
     'game' {
@@ -265,6 +323,11 @@ switch ($Command) {
         if ($LASTEXITCODE -ne 0) { Write-Output "The zip's commit ($version) is not in this repo."; exit 1 }
         $noteArgs = if ($Notes) { @('--notes-file', $Notes) } else { @('--notes', ("Players' download, built from " + $version + ". Unzip, run Install.cmd; see README.txt inside.")) }
         & gh release create ("v" + $version) $zip --repo tryjumping1993/BigWalkMods --target $commit --title ("Big Christmas Walk " + $version) @noteArgs
+        exit $LASTEXITCODE
+    }
+    'verify-package' {
+        if (-not $Puzzle) { throw 'Pass a path to the ZIP' }
+        & python (Join-Path $PSScriptRoot 'release.py') verify $Puzzle
         exit $LASTEXITCODE
     }
     'package' {
@@ -315,4 +378,8 @@ switch ($Command) {
 }
 # Invoke-BwmUnity writes its lines and then its exit code; the code is the last item
 if ($out -is [array]) { $code = $out[-1]; $out[0..($out.Count - 2)] } else { $code = $out }
+if ($code -eq 0 -and $Command -in 'build','build-all','build-changed' -and -not $NoExport -and -not $AllowIssues) {
+    if ($Command -eq 'build-all') { & python $pipeline record } else { & python $pipeline record $Puzzle }
+    exit $LASTEXITCODE
+}
 exit $code

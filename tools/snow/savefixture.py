@@ -54,34 +54,35 @@ def parse(d):
     return dict(version=version, uid=uid, uid_at=uid_at, clock=clock, layout=layout, seconds=seconds, bands=bands, blocks=blocks, crowns=crowns, drifts=drifts)
 
 
-cmd = sys.argv[1] if len(sys.argv) > 1 else "show"
-path = sys.argv[2] if len(sys.argv) > 2 and not sys.argv[2].isdigit() else newest()
-if not path: sys.exit("no snow save in " + FOLDER)
-orig = path + ".orig"
-if cmd == "restore":
-    shutil.copyfile(orig, path); os.remove(orig); print("restored", path); sys.exit()
-d = open(path, "rb").read()
-s = parse(d)
-print("%s: version %d, save %s, weather clock %.0f, %.1f min of weather, layout %d, %d bands, %d blocks, %d bytes"
-      % (os.path.basename(path), s["version"], s["uid"], s["clock"], s["seconds"] / 60, s["layout"], s["bands"], len(s["blocks"]), len(d)))
-print("firs' crowns:", " ".join("%.2f" % c for c in s["crowns"]) if s["crowns"] else "none (a save from before them)")
-print("drifts:", ("%d bands, %.2f to %.2f" % (len(s["drifts"]), min(s["drifts"]), max(s["drifts"]))) if s["drifts"] else "none (a save from before them)")
-if cmd == "show": sys.exit()
-if not os.path.exists(orig): shutil.copyfile(path, orig)
-b = bytearray(d)
-if cmd == "cut":
-    b = b[:len(b) // 2]
-elif cmd == "moved":
-    n = int(sys.argv[-1]) if sys.argv[-1].isdigit() else 1
-    for bx, bz, pr, ln, at in s["blocks"][:n]:
-        struct.pack_into("<I", b, at + 8, pr ^ 0x5A5A5A5A)
-        print("block %d, %d: fingerprint %08x -> %08x" % (bx, bz, pr, pr ^ 0x5A5A5A5A))
-elif cmd == "other":
-    u = s["uid"]
-    other = ("0" if u[0] != "0" else "1") + u[1:]      # the same length: the rest of the file stays where it is
-    b[s["uid_at"] + 1:s["uid_at"] + 1 + len(u)] = other.encode()
-    print("now says it is the save of", other)
-else:
-    sys.exit("unknown command " + cmd)
-open(path, "wb").write(bytes(b))
-print("wrote", path, "(the original kept as", os.path.basename(orig) + ")")
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "show"
+    path = sys.argv[2] if len(sys.argv) > 2 and not sys.argv[2].isdigit() else newest()
+    if not path: sys.exit("no snow save in " + FOLDER)
+    orig = path + ".orig"
+    if cmd == "restore":
+        shutil.copyfile(orig, path); os.remove(orig); print("restored", path); sys.exit()
+    d = open(path, "rb").read()
+    s = parse(d)
+    print("%s: version %d, save %s, weather clock %.0f, %.1f min of weather, layout %d, %d bands, %d blocks, %d bytes"
+          % (os.path.basename(path), s["version"], s["uid"], s["clock"], s["seconds"] / 60, s["layout"], s["bands"], len(s["blocks"]), len(d)))
+    print("firs' crowns:", " ".join("%.2f" % c for c in s["crowns"]) if s["crowns"] else "none (a save from before them)")
+    print("drifts:", ("%d bands, %.2f to %.2f" % (len(s["drifts"]), min(s["drifts"]), max(s["drifts"]))) if s["drifts"] else "none (a save from before them)")
+    if cmd == "show": sys.exit()
+    if not os.path.exists(orig): shutil.copyfile(path, orig)
+    b = bytearray(d)
+    if cmd == "cut":
+        b = b[:len(b) // 2]
+    elif cmd == "moved":
+        n = int(sys.argv[-1]) if sys.argv[-1].isdigit() else 1
+        for bx, bz, pr, ln, at in s["blocks"][:n]:
+            struct.pack_into("<I", b, at + 8, pr ^ 0x5A5A5A5A)
+            print("block %d, %d: fingerprint %08x -> %08x" % (bx, bz, pr, pr ^ 0x5A5A5A5A))
+    elif cmd == "other":
+        u = s["uid"]
+        other = ("0" if u[0] != "0" else "1") + u[1:]      # the same length: the rest of the file stays where it is
+        b[s["uid_at"] + 1:s["uid_at"] + 1 + len(u)] = other.encode()
+        print("now says it is the save of", other)
+    else:
+        sys.exit("unknown command " + cmd)
+    open(path, "wb").write(bytes(b))
+    print("wrote", path, "(the original kept as", os.path.basename(orig) + ")")

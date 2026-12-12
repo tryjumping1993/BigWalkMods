@@ -266,6 +266,12 @@ namespace BwmCompanion
                 case "crest": yield return CrestInputs(r); break;
                 case "menu": yield return Host.Menus(); break;
                 case "call": yield return Call(r); break;
+                case "testwalk":
+                    var manager = SaveManager.instance;
+                    var save = manager != null ? manager.currentData : null;
+                    yield return NetworkServer.active && NetworkClient.localPlayer != null && save != null && save.slotName == "BWM Test"
+                        ? "BWM Test" : "ERROR requires the BWM Test host";
+                    break;
                 case "player": yield return PlayerState(r); break;
                 case "press": { IEnumerator<string> e = InputFake.Press(r); while (e.MoveNext()) yield return e.Current; break; }
                 case "env": yield return Env(); break;
@@ -732,7 +738,7 @@ namespace BwmCompanion
                     object value;
                     if (target == typeof(float)) value = float.Parse(text, CultureInfo.InvariantCulture);
                     else if (target == typeof(int)) value = int.Parse(text, CultureInfo.InvariantCulture);
-                    else if (target == typeof(bool)) value = text == "1" || text == "true";
+                    else if (target == typeof(bool)) value = text == "1" || string.Equals(text, "true", StringComparison.OrdinalIgnoreCase);
                     else if (target.IsEnum) value = Enum.Parse(target, text, true);
                     else if (target == typeof(Color))
                     {
@@ -1278,6 +1284,7 @@ namespace BwmCompanion
             sb.AppendLine("position " + me.transform.position + " velocity " + (me.rb != null ? me.rb.linearVelocity.ToString() : "?"));
             try
             {
+                if (me.sitter != null) sb.AppendLine("isSittingLocal=" + me.sitter.isSittingLocal);
                 Rigidbody rb = me.rb;
                 if (act == "wake") { rb.WakeUp(); sb.AppendLine("woke the body"); }
                 sb.AppendLine("body: sleeping " + rb.IsSleeping() + " kinematic " + rb.isKinematic + " gravity " + rb.useGravity + " constraints " + rb.constraints + " collisions " + rb.detectCollisions + " position " + rb.position.ToString("F3") + " on " + PathOf(rb.transform) + " active " + rb.gameObject.activeInHierarchy);
@@ -1833,15 +1840,18 @@ namespace BwmCompanion
 
         public static IEnumerator<string> Run(Request r)
         {
-            string slot = r.Str("slot", "BWM Test");
+            const string slot = "BWM Test";
+            if (r.Str("slot", slot) != slot) { yield return "ERROR only BWM Test may be hosted"; yield break; }
             if (NetworkClient.localPlayer != null) { yield return "already in a walk"; yield break; }
             MainMenuManager m = Manager();
             if (m == null) { yield return "ERROR no main menu"; yield break; }
             var log = new StringBuilder();
 
             bool atCount = Active(m.playerCountMenu);
+            if (atCount) { yield return "ERROR cannot verify an already selected save"; yield break; }
             if (!atCount) foreach (string s in Wait(() => Active(m.titleMenu) || Active(m.hostMenuSelect), 30f)) yield return s;
             if (Active(m.titleMenu)) { m.titleMenu.GoToHostMenu(); log.AppendLine("title -> host menu"); }
+            if (atCount) { yield return "ERROR cannot verify an already selected save"; yield break; }
             if (!atCount) foreach (string s in Wait(() => Active(m.hostMenuSelect), 15f)) yield return s;
             if (!atCount && !Active(m.hostMenuSelect)) { yield return "ERROR the host menu did not open\n" + log + Menus(); yield break; }
             for (int i = 0; i < 30; i++) yield return null;

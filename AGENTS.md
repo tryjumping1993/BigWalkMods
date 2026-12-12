@@ -14,11 +14,16 @@ All through `tools\bwm.ps1` (Windows PowerShell):
 |---|---|
 | `build <Puzzle>` | Builds one puzzle, renders previews, runs the SDK's checks, exports the pack. About 25 s. |
 | `build <Puzzle> -Resite` | Same, but searches for a new site instead of reusing the remembered one. |
-| `build-all` / `list` | All puzzle definitions. |
+| `build-all` / `list` | All puzzle definitions. WinterIsle builds first. |
+| `doctor` / `validate` | Check prerequisites and validate scene identities, exports and data. |
+| `build-changed [-DryRun]` | Plan or rebuild changed release packs and dependents. |
+| `test offline` / `test game` / `test ride` | Run fixtures or exercise the BWM Test host. |
+| `bench` / `report` / `compare` | Capture or compare labeled measurements. See `docs/engineering.md`. |
+| `package` / `verify-package <zip>` | Stage or check the standalone player ZIP. Publishing is separate. |
 | `play` | Starts the game with mods if needed and hosts a solo walk on the "BWM Test" save, capped at 30 fps (`BWM_FPS` overrides, 0 = no cap). Unattended, about 80 s. |
 | `game <command>` | Asks the running game's companion: `status`, `reload`, `'teleport?puzzle=X'`, `'shot?file=x&cx=..&cy=..&cz=..&tx=..&ty=..&tz=..'`, `'puzzle?name=X&do=start'` (or `stop`, `win`), `'time?hour=12'`, `'look?x=..&y=..&z=..'` (how far the level view is open in 12 directions), `'walk?x=..&z=..&speed=1.5'` (moves the player over the ground in a line), `'get?path=Type.member.member'` / `'set?path=...&value=v'` (read or change any game object's fields live), `quit`; `game help` lists all. |
 | `companion` | Rebuilds the companion and Winter Walk plugins (the game must be closed). |
-| `launch` | Starts the game with mods without hosting. A normal Steam launch stays vanilla. |
+| `launch` | Starts the game with mods without hosting. A Steam launch uses the installed profile, if any. |
 | `log` | The puzzle-related lines of the last game run. |
 | `survey` | Renders `world\heightmap.png` (whole island) and `world\heightmap-zoom.png` (the coast by the opening area). Both include the Winter Isle. |
 | `dump-world` / `part-metrics` | Rewrite `world\world-index.tsv` (every world object) / `world\part-metrics.tsv` (each SDK part's size about its pivot). |
@@ -136,7 +141,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   where disturbed. Each player's PC stamps it from where it sees every `PlayerCharacter` (a walk treads a trench
   with banks pushed up beside it, anything faster than 4.2 m/s a smooth groove), falling snow fills it by 1 mm
   every 7 s, and a 64 m window round the camera goes to the ground shader as `_BwmTrailTex`, which marches the
-  eye's ray into the trench. Nothing is sent between players. The player's origin rides 0.75 m above the ground.
+  eye's ray into the trench. The host persists and streams track blocks to joiners. The player's origin rides 0.75 m above the ground.
   Test without a controller: `game 'set?path=WinterWalk.SnowTrails.TestPattern&value=true'` draws tracks in front
   of the camera, `game 'walk?x=..&z=..'` makes the player leave a real one. Config `SnowTracks` turns it off.
 - **Loose snow** is items: `b.Item(name, mesh, material, x, z, height, mass)` makes something players can pick
@@ -166,7 +171,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
 ## Testing
 
 1. `bwm.ps1 build <Puzzle>` and Read `previews\<Puzzle>-*.png`.
-2. `bwm.ps1 play` (once), then after each rebuild `bwm.ps1 game reload`.
+2. `bwm.ps1 play` after building. Close the game before another Unity build. Use `game reload` to test pack lifecycle without rebuilding.
 3. `bwm.ps1 game 'shot?file=...'` with a camera and target position, and Read the image in `shots\`. World
    position = site + local offset when yaw is 0. `time?hour=13` first for daylight.
 4. `bwm.ps1 game 'puzzle?name=<Puzzle>&do=start'` then `do=win` exercises the start, deal and win paths.
@@ -201,8 +206,7 @@ the user and friends, who must all have the same packs and SDK version.
 - **Saves:** the companion only ever hosts on the save slot named "BWM Test". Never select another slot.
 - **SDK internals:** the framework and companion call the SDK's exporter, checks, map importer and reload by
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
-- **Game folder:** only `winhttp.dll`, `.doorstop_version` and `doorstop_config.ini` (enabled = false,
-  absolute paths into `profile\`) were added to `G:\SteamLibrary\steamapps\common\Big Walk`.
+- **Game folder** is resolved through Steam. The installed ZIP enables Doorstop for ordinary launches. The dev launch uses the separate profile. Do not replace the installed copy when testing.
 - **Disk:** C: is nearly full. Unity, its caches and this repo are on Z:; keep it that way.
 
 ## Git
@@ -216,5 +220,5 @@ each time, and do not commit broken or half-built states.
 - Flat-colour materials on the Glass Booth's pad and walls show thin dark grid lines in the game. The same
   material on the test island and causeway does not. Cause unknown.
 - `ClearGround` leaves dark flat patches where some boulders were.
-- Packaging a puzzle for friends (Thunderstore zip) is not built.
-- Nothing has been tested with two players.
+- Public distribution uses a standalone ZIP. See `docs/engineering.md` for build and validation.
+- The latest multiplayer changes still need live group verification. Self-tests cover only local paths.

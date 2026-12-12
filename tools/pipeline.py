@@ -1,0 +1,153 @@
+"""Build receipts and preflight checks. Run via bwm.ps1."""
+from pathlib import Path
+import hashlib, json, sys, re, shutil, zipfile, subprocess
+from graphlib import TopologicalSorter
+
+ROOT = Path(__file__).resolve().parents[1]
+U = ROOT/'unity'
+A = U/'Assets'
+PLUGINS = ROOT/'profile/BepInEx/plugins'
+PACKS = PLUGINS/'BigPuzzleSDK'
+WW = PLUGINS/'WinterWalk'
+DATA = 'boughs coast dresscheck dressing drifts glow lamps mineline railline scatter snowclimate tickets'.split()
+RECEIPT = ROOT/'logs/build-receipt.json'
+ISLE = 'WinterIsle'
+TUTORIAL = 'BwmTutorial'
+
+def definitions():
+    out = {}
+    for f in sorted((A/'Editor/Puzzles').glob('*.cs')):
+        for name in re.findall(r'override\s+string\s+Name\s*=>\s*"(\w+)"', f.read_text(encoding='utf-8-sig')):
+            if name in out:
+                raise ValueError('Duplicate puzzle '+name)
+            out[name] = f
+    if ISLE not in out or len(out) < 2:
+        raise ValueError('Puzzle definitions unavailable')
+    return out
+
+def ordered(names):
+    return list(TopologicalSorter({n: () if n in (ISLE,TUTORIAL) else (ISLE,) for n in sorted(names)}).static_order())
+
+def sha(f):
+    with f.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+def fingerprint(paths):
+    h = hashlib.sha256()
+    for f in sorted(set(paths)):
+        if f.is_file():
+            h.update(f.relative_to(ROOT).as_posix().encode())
+            h.update(bytes.fromhex(sha(f)))
+    return h.hexdigest()
+
+def island_files():
+    return [WW/('WinterIsle.'+x) for x in DATA] + [U/'Land'/('WinterIsle.'+x) for x in ('land','lodge','mine')]
+
+def plugin_stamp():
+    return {'src':fingerprint([*ROOT.glob('winterwalk/*.cs'),*ROOT.glob('winterwalk/*.csproj'),
+                               *ROOT.glob('winterwalk/WinterIsle.*')]), 'dll':sha(WW/'WinterWalk.dll')}
+
+def read():
+    return json.loads(RECEIPT.read_text()) if RECEIPT.exists() else {}
+
+def save(state):
+    RECEIPT.parent.mkdir(exist_ok=True)
+    tmp = RECEIPT.with_suffix('.tmp')
+    tmp.write_text(json.dumps(state,indent=2))
+    tmp.replace(RECEIPT)
+
+def snapshot():
+    defs = definitions()
+    # Any definition referenced from another builder must invalidate its consumers.
+    refs = '\n'.join(f.read_text(encoding='utf-8-sig') for f in (A/'Editor').rglob('*.cs'))
+    local = {f for f in defs.values() if f.stem != 'WinterIslePuzzle' and not re.search(r'\b'+f.stem+r'\s*\.', refs)}
+    common = [f for d in ('Editor','Shaders','PuzzleScripts','Audio','Textures','Settings','Resources')
+              for f in (A/d).rglob('*') if f not in local]
+    common.extend([*U.glob('Land/Strings/*.strings'), *ROOT.glob('tools/*tex.py'),*ROOT.glob('tools/*art.py'),ROOT/'docs/puzzle-variety/howto.json',
+                   *U.glob('Land/WinterIsle.*'), *(p for p in A.glob('Puzzles/*/site.json') if p.parent.name!=TUTORIAL),U/'ProjectSettings/BigWalkPuzzleIds.json',
+                   *U.glob('Packages/*.json'), U/'ProjectSettings/ProjectVersion.txt'])
+    shared = fingerprint(common)
+    state = {}
+    for n,f in defs.items():
+        p = PACKS/(n+'.puzzlepack')
+        state[n] = dict(shared=shared, definition=sha(f), pack=sha(p) if p.exists() else None)
+    state[ISLE]['generated'] = fingerprint(island_files())
+    state[ISLE]['scripts'] = fingerprint([PACKS/'WinterWalkScripts.dll'])
+    return state
+
+def changes(old,new):
+    reasons = {}
+    for n in ordered(new):
+        if n == TUTORIAL: continue  # explicitly built only, never part of a release
+        diff = [k for k,v in new[n].items() if old.get(n,{}).get(k)!=v]
+        if not new[n]['pack']:
+            diff.append('missing export')
+        if ISLE in reasons and n not in (ISLE,TUTORIAL):
+            diff.append('island prerequisite')
+        if diff:
+            reasons[n] = ', '.join(diff)
+    return reasons
+
+def validate():
+    ids = json.loads((U/'ProjectSettings/BigWalkPuzzleIds.json').read_text(encoding='utf-8-sig'))['puzzles']
+    if len({i['puzzleId'] for i in ids}) != len(ids):
+        raise ValueError('Duplicate permanent puzzle ID')
+    ids = {i['name']:i for i in ids}
+    for n in sorted(definitions()):
+        if n == TUTORIAL: continue
+        folder = A/'Puzzles'/n
+        i = ids[n]
+        scene = folder/(n+'.unity')
+        if not scene.exists() or i['objectKey'].split('-')[2] not in (folder/(n+'.unity.meta')).read_text():
+            raise ValueError('Scene identity changed: '+n)
+        site = json.loads((folder/'site.json').read_text())
+        if not all(isinstance(site.get(k),(int,float)) for k in ('x','y','z')):
+            raise ValueError('Missing coordinates: '+n)
+        with zipfile.ZipFile(PACKS/(n+'.puzzlepack')) as z:
+            data = json.loads(z.read('puzzle.json'))
+            if data['puzzleId'] != i['puzzleId'] or data['rootName'] != n or z.getinfo('puzzle.bundle').file_size == 0:
+                raise ValueError('Invalid pack: '+n)
+    for f in [*island_files(),WW/'WinterWalk.dll', PACKS/'WinterWalkScripts.dll',
+              PLUGINS/'markviews-BigPuzzleSDK/BigPuzzleSDK.dll', ROOT/'vendor/BigPuzzleSDK-0.1.7.unitypackage']:
+        if not f.stat().st_size: raise ValueError('Empty file: '+str(f))
+    print('Verified scene identities, sites, packs and runtime data.')
+
+def main(cmd,args):
+    if cmd=='doctor':
+        import importlib.metadata as meta
+        for line in (ROOT/'tools/requirements.txt').read_text().splitlines():
+            name,v=line.split('==')
+            if meta.version(name)!=v: raise ValueError('Install tools/requirements.txt: '+line)
+        if not shutil.which('dotnet') or not shutil.which('git'): raise ValueError('Missing dotnet or git')
+        print(sys.executable,subprocess.check_output(['dotnet','--version'],text=True).strip())
+        for f in [PLUGINS.parent/'interop/Assembly-CSharp.dll',ROOT/'vendor/BigPuzzleSDK-0.1.7.unitypackage',
+                  PLUGINS/'markviews-BigPuzzleSDK/BigPuzzleSDK.dll']:
+            if not f.is_file(): raise ValueError('Missing '+str(f))
+        if '6000.3.17f1' not in (U/'ProjectSettings/ProjectVersion.txt').read_text(): raise ValueError('Unity version mismatch')
+        print('Project drive free: %.1f GiB' % (shutil.disk_usage(ROOT).free/2**30))
+        return
+    if cmd=='validate': return validate()
+    if cmd=='names': print('\n'.join(sorted(set(definitions())-{TUTORIAL})));return
+    old = read()
+    if cmd=='plugin':
+        old['plugin']=plugin_stamp()
+        return save(old)
+    now = snapshot()
+    if cmd=='record':
+        names = args[0].split(',') if args else [n for n in now if n != TUTORIAL]
+        # Never certify unrelated outputs after a partial build.
+        for name in names:
+            n=next(n for n in now if n.lower()==name.strip().lower())
+            if not now[n]['pack']: raise ValueError('No export for '+n)
+            old.setdefault('packs',{})[n]=now[n]
+        return save(old)
+    if cmd not in ('plan','release'): raise ValueError(cmd)
+    diff=changes(old.get('packs',{}),now)
+    for n,reason in diff.items(): print(n+' '+reason)
+    if cmd=='release':
+        validate()
+        if diff or old.get('plugin')!=plugin_stamp():
+            raise ValueError('Stale build. Run build-changed and companion before packaging.')
+
+if __name__=='__main__':
+    main(sys.argv[1],sys.argv[2:])

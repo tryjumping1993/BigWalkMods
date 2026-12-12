@@ -14,19 +14,7 @@ OUT = r"Z:\Temp\claude\BigWalkMods\videos"
 FFMPEG = r"Z:\Tools\ffmpeg\ffmpeg-9.0.1-essentials_build\bin\ffmpeg.exe"
 
 
-def g(q, t=60):
-    try:
-        return urllib.request.urlopen("http://127.0.0.1:17361/" + q, timeout=t).read().decode()
-    except Exception as e:
-        return "ERR " + str(e)
-
-
-def setv(path, value):
-    return g("set?path=" + path + "&value=" + str(value))
-
-
-def getv(path):
-    return g("get?path=" + path).strip()
+from client import g, setv, getv, standing
 
 
 def player():
@@ -126,8 +114,8 @@ def heading(v, last):
 
 def ski():
     setv("WinterWalk.SkiDriver.Gear", 0)
-    x, z = -1427.5, -1414.9                       # on the middle run's centre line, 380 m down the face from the summit (release S)
-    stand_at(x, ground_y(x, z, 300.0) + 1.5, z, 88)      # (facing down its fall line; from the lift's top stand a skier ran off the piste)
+    x, z = -1610.0, -1460.0                       # current upper piste
+    stand_at(x, ground_y(x, z, 600.0) + 1.5, z, 77); standing()      # (facing down its fall line; from the lift's top stand a skier ran off the piste)
     setv("WinterWalk.SkiDriver.Straight", "true")
     sc = Scene("ski", 20)
     setv("WinterWalk.SkiDriver.Gear", 1)          # (skis on: the test switch, as picking up a pair does)
@@ -159,8 +147,8 @@ def skipowder():
     # hard turns across the hill that brake
     C = "WinterWalk.SnowClimate."
     setv("WinterWalk.SkiDriver.Gear", 0)
-    x, z = -1427.5, -1414.9
-    stand_at(x, ground_y(x, z, 300.0) + 1.5, z, 88)
+    x, z = -1610.0, -1460.0
+    stand_at(x, ground_y(x, z, 600.0) + 1.5, z, 77); standing()
     setv(C + "TestReset", "true"); time.sleep(2)
     setv(C + "ForceSun", 0); setv("WinterWalk.WeatherDriver.ForceBlizzard", 1); setv(C + "Rate", 40); time.sleep(12)
     setv("WinterWalk.WeatherDriver.ForceBlizzard", 0); setv(C + "Rate", 1); time.sleep(6); g("time?hour=13")

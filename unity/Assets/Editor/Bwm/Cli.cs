@@ -78,7 +78,7 @@ namespace Bwm
             foreach (PuzzleDef def in defs) BuildOne(def);
         });
 
-        public static void BuildAll() => Run(() => { foreach (PuzzleDef d in Defs()) BuildOne(d); });
+        public static void BuildAll() => Run(() => { foreach (PuzzleDef d in Defs().OrderBy(d => d.Name == "WinterIsle" ? 0 : 1)) BuildOne(d); });
 
         // bwm.ps1 clipcheck: where the island's ground as drawn clips through anything of every pack (ClipCheck.cs)
         public static void ClipCheckAll() => Run(() => ClipCheck.Run(RepoDir));

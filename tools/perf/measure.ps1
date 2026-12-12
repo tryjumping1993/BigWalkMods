@@ -7,7 +7,7 @@
 param([ValidateSet('orig', 'winter', 'both')][string]$Island = 'both', [double]$Seconds = 4, [int]$Quality = 4, [string]$Label = '')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-function C([string]$q, [int]$timeout = 60) { (Invoke-WebRequest -Uri ("http://127.0.0.1:17361/" + $q) -UseBasicParsing -TimeoutSec $timeout).Content }
+. (Join-Path $PSScriptRoot 'Client.ps1')
 function Memory {
     $p = Get-Process | Where-Object { $_.ProcessName -eq 'Big Walk' } | Select-Object -First 1
     if (-not $p) { return $null }
@@ -27,28 +27,28 @@ $points = Get-Content (Join-Path $repo 'tools\review\review-viewpoints.txt') | W
     [pscustomobject]@{ Island = $f[0]; Name = $f[1]; X = [double]::Parse($f[2], $inv); Z = [double]::Parse($f[3], $inv); Yaw = [math]::Atan2([double]::Parse($f[4], $inv), [double]::Parse($f[5], $inv)) * 180 / [math]::PI }
 }
 if ($Island -ne 'both') { $points = $points | Where-Object { $_.Island -eq $Island } }
-C ("render?quality=$Quality&awake=1") | Out-Null
-C 'set?path=UnityEngine.Application.targetFrameRate&value=-1' | Out-Null
+Invoke-BwmCompanion ("render?quality=$Quality&awake=1") | Out-Null
+Invoke-BwmCompanion 'set?path=UnityEngine.Application.targetFrameRate&value=-1' | Out-Null
 $rows = @()
 try {
     foreach ($pt in $points) {
         $x = $pt.X.ToString($inv); $z = $pt.Z.ToString($inv)
-        C "teleport?x=$x&y=150&z=$z" | Out-Null
+        Invoke-BwmCompanion "teleport?x=$x&y=150&z=$z" | Out-Null
         Start-Sleep -Milliseconds 2500
         $g = $null
-        if ((C "ground?x=$x&z=$z&all=1") -match 'ground: (-?[0-9.]+)') { $g = [double]::Parse($Matches[1], $inv) }
+        if ((Invoke-BwmCompanion "ground?x=$x&z=$z&all=1") -match 'ground: (-?[0-9.]+)') { $g = [double]::Parse($Matches[1], $inv) }
         if ($null -eq $g -or $g -lt 0.5) { Write-Output ("{0,-4} no ground to stand on, skipped" -f $pt.Name); continue }
-        C ("teleport?x=$x&y=" + ($g + 1.3).ToString($inv) + "&z=$z&yaw=" + $pt.Yaw.ToString('0.0', $inv)) | Out-Null
-        C 'time?hour=13' | Out-Null
+        Invoke-BwmCompanion ("teleport?x=$x&y=" + ($g + 1.3).ToString($inv) + "&z=$z&yaw=" + $pt.Yaw.ToString('0.0', $inv)) | Out-Null
+        Invoke-BwmCompanion 'time?hour=13' | Out-Null
         Start-Sleep -Milliseconds 2500
-        $r = C ("perf?s=" + $Seconds.ToString($inv)) 60
+        $r = Invoke-BwmCompanion ("perf?s=" + $Seconds.ToString($inv)) 60
         if ($r -match 'fps ([0-9.]+) \(1% low ([0-9.]+), worst ([0-9.]+) ms') {
             $rows += [pscustomobject]@{ Island = $pt.Island; Name = $pt.Name; Fps = [double]::Parse($Matches[1], $inv); Low = [double]::Parse($Matches[2], $inv); Worst = [double]::Parse($Matches[3], $inv) }
             Write-Output ("{0,-4} fps {1,6:0.0}  1% low {2,6:0.0}  worst {3,5:0.0} ms" -f $pt.Name, $rows[-1].Fps, $rows[-1].Low, $rows[-1].Worst)
         } else { Write-Output ("{0,-4} {1}" -f $pt.Name, $r) }
     }
 } finally {
-    try { C 'set?path=UnityEngine.Application.targetFrameRate&value=30' | Out-Null } catch { }
+    try { Invoke-BwmCompanion 'set?path=UnityEngine.Application.targetFrameRate&value=30' | Out-Null } catch { }
 }
 $m = Memory
 $summary = @()
