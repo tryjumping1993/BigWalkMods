@@ -4,6 +4,42 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-12 (evening): the new handling for everyone, lighter frames
+
+Since 2026.12.12-8a663c4: the riding model is everyone's handling (`OldRiding = true` rides as before), the uninstaller
+removes the mod's empty folders, the shader check waits for this walk's puzzles, the physics sync only near a moving
+vehicle, no periodic scene searches in the tower log, cheaper checks for destroyed gear, every driver's time in
+`Diag.AllShares`, failures in SharedIds and Riders logged, a multiplayer audit (`docs\engineering.md`).
+
+### Checked alone in the game
+
+- The handling: `OldRiding = false` added to the dev profile's config at the first start and `SkiDriver.Prototype` true;
+  the old `PrototypeRiding = false` still in the file is ignored.
+- Winter Walk's own time a frame, settled at the 30 fps cap: 0.9 ms at the ski face and the hamlet; the physics sync
+  skipped 1,867 times in a minute with no vehicle near and run 0 times.
+- First visits (`bench visits`: The Tree, Summit Shot, the Crystal Cavern, Cast Iron Pizza): every frame within the 30 fps
+  cap (the benchmark waits 3 s after each arrival, so the arrival itself is not in it).
+- The 30-minute soak (`bench soak`, standing at the summit at the 30 fps cap, the monster and Mothra not switched off;
+  the game ran the code of 520a378, though the bench recorded 0229375 with the tree dirty, the commits being made during
+  it): 120 samples of 10 s, every one at 30 fps, the 1 % low never under 29.9, the worst frame 39 ms; the game's private
+  memory 11.05 to 11.24 GB from the first minute and 11.14 at the end (7.11 while loading): no growth. No frame over 100 ms
+  after the fade; the fade released 9.5 s into the walk, with 19 frames over 50 ms before it.
+- Riding with the physics sync's new distance: seated in a moving mantrip and a moving train, the sync ran every frame
+  (92 in 3 s), the game's reach found the radio's switch in front of the seat while moving, and holding use sent.
+- The gondola's 0.34 ms at the plaza was the walk's set-up: measured again there after 30 minutes, 0.07 at most
+  (Winter Walk 1.1 ms in all; the dinosaurs 0.22, the skis 0.17). NightVision's look for goggles once a minute (about
+  30 ms of the whole world) shows as 0.07 ms in the heartbeat it falls in: a frame of about 30 ms a minute, left as it is.
+- Prebaked collision meshes, tried and left off: the island's pack built in 533 ms instead of 867, for 23 MB more (+14 %),
+  and the fade released 9.3 s into the walk against 9.5.
+- `bwm.ps1 test offline` after all of it: the build order, save fixtures and report parsing, the ride model's tests and the
+  installer's scenarios pass; at the end of the uninstall scenario the fake game folder holds only its original
+  `winhttp.dll`, the edited `BepInEx.cfg` and another mod's plugin, none of the mod's folders.
+
+### Not checked
+
+- Anything with a second player; every row of the multiplayer audit is one PC's check.
+- The handling as players feel it on keyboard and controller (it went out as the default on the user's word).
+
 ## 2026-12-12: release 2026.12.12-8a663c4, the engineering pass (Codex's plan, finished by Claude)
 
 Since release 2026.12.12-538d39e: Codex's start-up and runtime changes (885e4d0), its riding model (cb4fbfa) and tooling

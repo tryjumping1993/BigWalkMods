@@ -2377,7 +2377,7 @@ not; `docs\engineering.md` is Codex's engineering guide.
   CanDiscover, which opens 8 s into a wait and would have caught a slow joiner before its packs.
 - **Lighter frames** (the plan's P2, 2026-12-12). Winter Walk's own time a frame (`Diag.AllShares`, every timed driver's
   average over the last heartbeat; there were 35 timed drivers and 24 slots, so the last slot's name took eleven others'
-  time: now 64) is about 0.9 ms settled at the 30 fps cap: the dinosaurs 0.18, the skis 0.14, the snow tracks 0.07 to 0.12,
+  time: now 64) is 0.9 to 1.2 ms settled at the 30 fps cap (1.1 at the plaza after half an hour): the dinosaurs 0.18, the skis 0.14, the snow tracks 0.07 to 0.12,
   the scatter, disc golf and the dresser 0.05 to 0.09 each. The first heartbeat after a walk begins carries the drivers'
   set-up (the gondola's searches read as 0.34 ms at the plaza, measured first). Cut that day: `PhysicsSync` (the scene-wide
   `Physics.SyncTransforms` after moving vehicles, 0.2 to 0.3 ms) only when a moved vehicle is within `Near` 40 m of the
