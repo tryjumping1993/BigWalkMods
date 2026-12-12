@@ -229,16 +229,18 @@ namespace WinterWalk
                     return;
                 }
                 double now = Mirror.NetworkTime.time + DinoDriver.ClockOffset;      // (the film clock: DinoDriver.TestClockRate)
+                float nearest = float.MaxValue;
                 for (int i = 0; i < cabins.Count; i++)
                 {
                     if (cabins[i] == null) { lineRoot = null; return; }
                     float t = (float)((now + (double)period * i / cabins.Count) % period);
                     Vector3 grip = At(t, out Vector3 heading);
+                    nearest = Math.Min(nearest, PhysicsSync.NearSq(grip));
                     heading.y = 0f;
                     cabins[i].position = grip;
                     if (heading.sqrMagnitude > 1e-6f) cabins[i].rotation = Quaternion.LookRotation(heading.normalized, Vector3.up);      // hangs level, faces where it goes
                 }
-                PhysicsSync.Moved();
+                PhysicsSync.Moved(nearest);
             }
             catch (Exception e)
             {

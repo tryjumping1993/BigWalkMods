@@ -44,6 +44,10 @@ namespace WinterWalk
         internal static void Keep(float now)
         {
             if (now >= nextGroups) { nextGroups = now + 0.25f; Groups(); }
+            // (whether any item has gone, once a second: every physics step, through each of some 40 items, it cost the skis'
+            // driver 0.1 ms a frame with no gear held)
+            if (Props.Count > 0 && now < nextStale) return;
+            nextStale = now + 1f;
             bool stale = Props.Count == 0;
             for (int i = 0; !stale && i < Props.Count; i++) if (Props[i] == null) stale = true;
             if (!stale || now < nextLook || !Setup.Turn()) return;
@@ -67,7 +71,7 @@ namespace WinterWalk
         // group worn, looked for the pockets inside it every frame and warned "backpack has no child home" 199,000 times in
         // the walk of 2026-12-09. Out of the belt's slot (in a hand, on a back, lying) it is let in again, so it can still
         // go onto a back.
-        static float nextGroups;
+        static float nextGroups, nextStale;
         static void Groups()
         {
             for (int i = 0; i < Props.Count; i++)

@@ -24,6 +24,7 @@ namespace WinterWalk
         readonly Dictionary<string, int> towerSize = new Dictionary<string, int>();
         readonly HashSet<string> complete = new HashSet<string>();
         float nextLook, nextScan;
+        int generation = -1;
         int lastCount = -1;
 
         static string TowerOf(string name)
@@ -110,11 +111,14 @@ namespace WinterWalk
             try
             {
                 // a walk loads or the packs reload: the plinths are new objects
-                bool stale = false;
+                // (a fresh look when a plinth has gone or the walk has changed: WalkRuntime's generation; every 10 s besides,
+                // a search of the whole scene, was a hitch every 10 s for nothing)
+                bool stale = generation != WalkRuntime.Generation || seen.Count == 0;
                 foreach (Seen s in seen) if (s.plinth == null) { stale = true; break; }
-                if (stale || now >= nextScan)
+                if (stale && now >= nextScan)
                 {
                     nextScan = now + 10f;
+                    generation = WalkRuntime.Generation;
                     var all = FindObjectsOfType<BigPuzzleSDK.PuzzleGourdPlinth>();
                     int count = all != null ? all.Length : 0;
                     if (stale || count != lastCount) { lastCount = count; if (count > 0) Scan(all); else seen.Clear(); }

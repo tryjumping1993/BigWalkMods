@@ -284,6 +284,7 @@ namespace WinterWalk
         {
             Line l = t.Line;
             int cars = t.Cars.Length;
+            float nearest = float.MaxValue;
             for (int c = 0; c < cars; c++)
             {
                 if (t.Cars[c] == null) { root = null; return; }
@@ -306,10 +307,12 @@ namespace WinterWalk
                     reversed = c == 0;      // it faces downhill
                 }
                 Vector3 heading = front - back;
-                t.Cars[c].position = (back + front) * 0.5f;
+                Vector3 middle = (back + front) * 0.5f;
+                t.Cars[c].position = middle;
+                nearest = Math.Min(nearest, PhysicsSync.NearSq(middle));
                 if (heading.sqrMagnitude > 1e-6f) t.Cars[c].rotation = Quaternion.LookRotation(reversed ? -heading.normalized : heading.normalized, Vector3.up);
             }
-            PhysicsSync.Moved();      // (the coaches' radios and throttles where they are drawn)
+            PhysicsSync.Moved(nearest);      // (the coaches' radios and throttles where they are drawn)
         }
 
         // ---- the host's decisions ----

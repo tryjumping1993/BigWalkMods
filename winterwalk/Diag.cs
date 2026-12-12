@@ -389,7 +389,9 @@ namespace WinterWalk
             public void Dispose() => Add(slot, Stopwatch.GetTimestamp() - t0);
         }
 
-        const int Slots = 24;
+        // (64: there are 35 timed drivers; at 24 the last slot took every driver after the 23rd under its own name, and the
+        // heartbeat's "gondola 0.29, ski 0.29" were eleven other drivers' time)
+        const int Slots = 64;
         static readonly string[] names = new string[Slots];
         static int used;
         static readonly long[] thisFrame = new long[Slots], window = new long[Slots], worst = new long[Slots];
@@ -435,6 +437,9 @@ namespace WinterWalk
         internal static double LastFrameMs() { long t = 0; for (int i = 0; i < used; i++) t += lastFrame[i]; return Ms(t); }
 
         // "trails 0.6, train 0.3" for the biggest shares; per frame on average over the window, or of the last frame
+        // every timed driver's average over the last heartbeat's window, most first (for tests: get?path=WinterWalk.Diag.AllShares)
+        public static string AllShares = "";
+
         internal static string Shares(bool last, int top, out double total)
         {
             long[] src = last ? lastFrame : window;
@@ -995,6 +1000,7 @@ namespace WinterWalk
             int frames = Diag.WindowFrames;
             float fps = frames / span;
             string ours = Diag.Shares(false, 3, out double total);
+            Diag.AllShares = Diag.Shares(false, 64, out _);
             var sb = new StringBuilder("[hb] ");
             sb.Append("fps ").Append(fps.ToString("0", CultureInfo.InvariantCulture)).Append(" (worst frame ").Append((worstFrame * 1000f).ToString("0", CultureInfo.InvariantCulture)).Append(" ms");
             if (slowFrames > 0) sb.Append(", ").Append(slowFrames).Append(" slow");

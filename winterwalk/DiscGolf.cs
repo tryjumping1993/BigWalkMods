@@ -82,7 +82,7 @@ namespace WinterWalk
         readonly List<Basket> baskets = new List<Basket>();
         readonly List<N3> players = new List<N3>();
         static PropertyInfo gameProp, vanillaProp;
-        float nextScan, nextSlow;
+        float nextScan, nextSlow, nextStale;
         N3 rack, firstBasket;
 
         static bool IsHost { get { try { return Mirror.NetworkServer.active; } catch (Exception) { return false; } } }
@@ -368,7 +368,9 @@ namespace WinterWalk
                 bool slow = now >= nextSlow;
                 if (slow) nextSlow = now + 0.2f;
                 bool stale = false;
-                if (slow) foreach (Disc d in discs) if ((d.item == null && d.vitem == null) || d.prop == null || d.rb == null) { stale = true; break; }
+                // (whether any item has gone, once a second: four checks through the game for each of a hundred items, five
+                // times a second, was most of disc golf's 0.08 ms a frame)
+                if (now >= nextStale) { nextStale = now + 1f; foreach (Disc d in discs) if ((d.item == null && d.vitem == null) || d.prop == null || d.rb == null) { stale = true; break; } }
                 if ((stale && now >= nextScan) || (discs.Count == 0 && now >= nextScan && Setup.Turn())) { nextScan = now + 5f; Scan(); }
                 if (discs.Count == 0) { State = "no discs in the loaded packs"; return; }
                 int flying = 0, held = 0;
