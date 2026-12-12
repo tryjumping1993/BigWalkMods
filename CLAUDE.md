@@ -22,7 +22,11 @@ All through `tools\bwm.ps1` (Windows PowerShell):
 | `log` | The puzzle-related lines of the last game run. |
 | `logs [n] [-Full]` | Winter Walk's debug log of the latest session (n = 2 the one before): the header, what became of the session before, warnings, snapshots, marks, slow frames, the last heartbeat. |
 | `release [<version>] [-Notes <file>]` | That zip (default the newest) as a release on the GitHub repo, tagged `v<version>` at its commit: the user's own versioning. They copy it to Google Drive themselves. |
-| `package [<version>]` | The players' download: `Z:\Temp\claude\BigWalkMods\dist\BigChristmasWalk-<date>-<commit>.zip` (about 340 MB since the scatter left the island's pack) with `Install.cmd` / `Uninstall.cmd` and the players' `README.txt` (sources in `tools\install\`). Build the packs and plugins first. |
+| `package [<version>]` | The players' download: `Z:\Temp\claude\BigWalkMods\dist\BigChristmasWalk-<date>-<commit>.zip` (about 340 MB since the scatter left the island's pack) with `Install.cmd` / `Uninstall.cmd` and the players' `README.txt` (sources in `tools\install\`). Build the packs and plugins first. Since 2026-12-12 it runs `tools\pipeline.py release` (every pack and the plugin's data up to date and checked) and stages only what `tools\release.py` lists (`runtime.json` pins BepInEx, .NET and the SDK by hash), writes `manifest.json` (every file's SHA-256, the commit, whether the tree was dirty) and verifies the zip; a version that exists is refused. |
+| `doctor` / `validate` / `build-changed [-DryRun]` | (Codex, 2026-12-12; `tools\pipeline.py`) The editor, Python, .NET, paths and disk; scene roots and puzzle ids, sites, packs and the plugin's data files; rebuilds the packs whose inputs changed and those that read the island's outputs, in dependency order (WinterIsle first), `-DryRun` says which and why. |
+| `test [offline\|game\|ride]` | `offline`: `tools\checks.py offline`, the riding model's fixed-step tests (`tools\tests\Models.csproj`) and the installer's fixtures (`tools\tests\Installer.ps1`: install, upgrade, downgrade, an interrupted update, uninstall on a fake game folder in `logs\`). `game`: shared-id repair, snow sync, movement, a puzzle's start and stop, a reload, in the running game. `ride`: four runs (each gear, each handling) from -1610, -1460 into `logs\ride-*.csv`. The course tests are `tools\ride\` (below). |
+| `bench <startup\|views\|visits\|soak\|vanilla\|menu> -Label x` / `compare -Label x -Baseline y` / `report -Label x` | `tools\bench.py`: labelled measurements in `logs\bench-<label>.json` (startup launches the dev profile and hosts, then reads the debug log's start-up trace: frames over 50 ms in the first 20 s, the fade's release, frames over 100 ms in the minute after it). The game must be closed for startup, menu and vanilla. |
+| `verify-package <zip>` | Checks a zip against its own manifest: no file missing or undeclared, every hash, the pinned runtime, the version in all three places. |
 | `survey` | Renders `world\heightmap.png` (whole island) and `world\heightmap-zoom.png` (the coast by the opening area). Both include the Winter Isle. |
 | (trailer) | `tools\trailer\plan.py` plans a fly-over (`frames.csv`), `capture.py --hide GameOverlay` shoots it from the running game into `shots\trailer\` (resumable), `encode.ps1` makes the MP4s in `Z:\Temp\claude\BigWalkMods\trailer\` (`-Music <wav> -MusicStart 2.4` lays the game's menu theme under it; `menu_theme.py` extracts that from the game). `GameOverlay` is the HUD (the arms reticle) and the sleep fade. `tools\trailer\cut.py list | shoot [shots] | preview <shots> | assemble | sheet <clips>` is the cut trailer (2026-12-10, 75 s, 20 shots, to the menu theme cut on its bars: `EDIT` holds each shot's in-point and length) into `Z:\Temp\claude\BigWalkMods\trailer2\`; it slows the game with the film clock (`DinoDriver.TestClockRate`, which the trains, lifts, mantrips and fight club also follow) so rides and monsters play at real speed at 24 fps. |
 | `dump-world` / `part-metrics` | Rewrite `world\world-index.tsv` (every world object) / `world\part-metrics.tsv` (each SDK part's size about its pivot). |
@@ -2259,6 +2263,110 @@ These replace what the older notes above say of the same things.
   Tested alone on 2026-12-09: sign-up, the dark screen and booth, a dummy hider tagged (the seeker won), three misses (the
   hiders won), this PC's player dressed as a crate and walking (`shots\ph-hider*.png`, `wh-*.png`). Not tested: a real
   second player (their disguise on another PC, voices), the lamps seen lit, sitting through a full 60 s.
+
+## The engineering pass of 2026-12-12 (Codex's plan, finished by Claude; tested alone, NOT yet played by a group)
+
+The user had OpenAI's Codex (its model "Astra") write a plan, "Big Christmas Walk: Professional Polish & Engineering
+Roadmap" (`C:\Users\Jake\.codex\plans\...\PLAN.md`; the user's choices: first-load stutter and backend reliability first,
+then tooling, skiing ("better carving, weight, jumps and landings while keeping current controls") and the players' install;
+"public publication remains a separate decision"). Codex built most of it and stopped at its usage limit; Claude checked it
+in the game, committed it and finished it. The regression ledger (`docs\regressions.md`) says what was checked and what is
+not; `docs\engineering.md` is Codex's engineering guide.
+- **Walk start-up** (Codex): `winterwalk\WalkRuntime.cs` (a walk's generation and phase: Outside, WaitingForPacks,
+  SettingUp, Ready, Degraded; `CanDiscover`; `Roots()` the packs' roots; `Find(name)` cached among the roots' children,
+  `GameObject.Find` only as a fallback; `Warn` rate-limited), `Setup.Turn` (Plugin.cs) lets drivers set up while the start
+  fade holds until `BudgetMs` 12 of a frame is used, `PackTrace.cs` (Harmony timing of the SDK's `OpenBundle` and
+  `LoadPrefab` per pack: "[pack]" lines), `Driven.Available(driver)` (who may move the player: a plane, then a ride, then the
+  hookshot, then the jetpack over skis). Measured by Codex: the fade released 9.3 s after the walk began (12.9 before).
+  **Two hitches of ours after the fade, fixed by Claude:** BoardReader walked every transform of every pack every few
+  seconds (67 to 110 ms; it now looks only among the packs' roots' own children for "How To Board"), and the debug log's
+  shader check (`Census.Shaders`, every renderer: 83 to 142 ms) ran 25 s into every walk; it now takes a set-up turn while
+  the fade holds. The frames over 50 ms in a walk's first 20 s (16 before and after Codex's change) are nearly all behind
+  the black screen: the SDK's build frame (3.7 s), the game's own spawning and the drivers' set-up turns (radios 228 ms,
+  dinosaurs 83). **The loading screen** is black with a small snowflake pulsing in its lower right corner
+  (`StartFade.Snowflake`, drawn into a texture in code; `MarkSize`, `MarkPeriod`; `shots\startfade-flake.png`): Codex wrote
+  "Loading puzzles...", "Preparing the island...", "Starting the walk..." there and the user chose a wordless mark.
+- **The riding model** (Codex; `winterwalk\RideModel.cs`, `RideProfile.Skis` / `Board`; `SkiDriver.Prototype`, config
+  `[General] PrototypeRiding`, off by default until the user's A/B playtest): the skis turn towards the look with an edge that
+  builds over `Transfer` (95 ms skis, 170 ms board), a grip budget that bends the path or scrubs speed, the stick forward
+  poles to 4 m/s and tucks at speed, a landing costs speed by its impact and its alignment (`Land`), deep fresh snow drags.
+  It adds no energy anywhere (the old handling's pop over a lump does). `RideAudio.cs`: a snow-edge loop made in code
+  (measured: -33 dB in the mix carving at 20 m/s against the isle's ambience of -37; `RideAudio.Level`); `SkiDriver.Cut`
+  feeds the spray and the tracks; the worn skis tilt with the edge. Claude added: **an edge brake** (pulled back, the edges
+  brake by `RideModel.BrakeShare` 0.55 of their grip: skis hold a pace on up to 42 degrees, a board on 38, and stop from
+  20 m/s on the flat in under 3 s; as friction alone a full brake held nothing over 27 degrees), the worn skis turned
+  across while braking (48 degrees, a board 70), a stop at an obstacle only after two steps held back (one short step,
+  at a seam, cut a rider's speed to nothing), and poling under 4 m/s at 5 m/s2, which works a skier up a short rise of up
+  to about 30 degrees (at 3 a test skier slowed by the edge brake stood for good at the foot of a 0.5 m rise where run 0
+  joins run 1). Model tests: `tools\tests\Program.cs` (`bwm.ps1 test offline`). **The courses on the groomed island**
+  (`tools\ride\`, the test skier holding 7 to 9 m/s on Slalom and 8 to 11 on Downhill; 2026-12-12): Big Air 12 of 12
+  (every lane, gear and handling into its window; lip speeds 10.6 to 11.4 m/s old, 11.7 to 12.3 new); Downhill's middle
+  lanes 4 of 4 (before grooming every run stalled), its worst case (the outside lanes in turn) 2 of 4, both boards 3 m short
+  of row 6's right lane; Slalom's three seeded deals 11 of 12 (2 of 12 before grooming), the new handling's board 6.9 m
+  short of row 4's right lane in one. The new handling turns gently for small corrections (its weight transfer), and the
+  test skier's steering is all small corrections: its misses are a question for the A/B playtest, not a bug.
+- **The runs are groomed** (the user, 2026-12-12: "Smooth all three runs"; `WinterIslePuzzle.GroomRuns`, steps 2b and 3b3):
+  no rise along any run from `GroomFrom` 330 m from the peak to above the finish, and no pitch over `GroomPitch` 38 degrees
+  (step 2b, before the sites are levelled) or `GroomPitchAfter` 45 (3b3, after the no-walls sweeps, which erode a run that
+  passes the top of a drop: run 2 by its start). The middle run had rises of up to 4.6 m (three of about 3 m at 43 degrees
+  between Downhill's second and third rows) and a 17 m drop at 52 to 57 degrees, and test skiers in both handlings stalled in
+  front of the rises (the old handling then popped them over). How (GroomRuns' comment): strips 2 m apart across each run, a
+  pass down and a pass up averaged, banks easing off over `GroomEdge` 12 m; the runs one after another, the middle first, each
+  point by the run whose middle it is nearest, a side run handing its ground over to the middle one as it joins; in 3b3 a
+  levelled flat is held and a strip starts again where it leaves one. **Each of those rules was a failure first**, all found
+  with per-step height dumps (`BWM_ISLE_STAGES` naming a folder: `DumpStage` writes the grid after each early step, trial or
+  full build) and `Z:\Temp\claude\BigWalkMods\groom\runcheck.py`, `stagecheck.py`, `crosscheck.py` (rises, pitches and the slope
+  across each run, and across Slalom's and Downhill's rows, against the ungroomed island): faded out round sites, a cut run met
+  an uncut site as a 3 m rise; weighted together where runs join, or groomed in turn without territories, the runs' strips
+  (crossing the same ground at different angles) left rises or levelled shelves (Slalom's fourth row stood on 27 degrees of
+  slope across); after the levelling, at 38 degrees, a pass down from Slalom's start clearing filled the run's side by 6 m for
+  100 m (a fill on a 34 degree run dies out by a tenth of a metre a metre), and skipping the clearing's bank left its edge in
+  the run. Result on the 3 m grid: no rise over 0.5 m on any run's middle or lines 5 and 10 m either side (up to 6.7 m before),
+  0 to 2 m of a run's middle steeper than 45 degrees (3 to 65 before), the slope across Slalom's and Downhill's rows as it
+  was (Downhill's fourth 16 degrees, from 36). Cut up to 17 m and filled up to 17 m (the old 17 m drop). The mine, the lodge,
+  every site and the seams' counts are as before (L2 77, from 76). **Slalom's rows** may now stand on up to 34 degrees
+  (`PitchMax`, from 30; gaps up to 36): the steps it found gentle places between are now long even pitches. **Downhill's
+  sight lines** ("too late to steer for" in its build's log) were short before grooming too (rows 2, 3, 4, 6); now row 4 is
+  seen from 107 m and rows 2, 3 and 6 from 14, 6 and 14 m: the rows' windows do not consider sight.
+- **Course tests** (`tools\ride\`): `bigair.py` (each lane, gear and handling: the lip speed and whether the lane's window
+  counted, read from the log), `slalom.py SLOW FAST [worst|random]` and `downhill.py SLOW FAST [worst|middle|random]`
+  (through each row's chosen lane, the crossing measured against the lane's middle; the test skier is alone, so Downhill's
+  pairs light nothing), `pilot.py` (the test skier aims against where it will cross, as a player allows for drift).
+  **Never run two of them at once**: both drive the same player (a chained command left a Slalom run going behind four
+  Downhill runs and every number of both was garbage).
+- **Buildings catch fire** (the user, 2026-12-12: "Allow buildings to also catch on fire when Godzilla attacks them";
+  `winterwalk\BuildingFire.cs`, `MonsterFire.Building`): every burn of the monster's breath (`DinoDriver.ApplyBurns`, the host's
+  orders, so the same on every PC and caught up for a joiner) sets alight each building within its reach plus `Reach` 3 m:
+  flames over the roof, tall over the ridge, licking out of the walls, sparks, a plume, the fire's real light and FireSound's
+  crackle for `FlameSeconds` 60 (the user: "~60s"), then smoke for `SmokeSeconds` 80; charred from `CharAfter` 12 s (its own meshes darkened by a
+  property block, `CharTint`, and bare of snow: `_SnowLine` 2) until `RepairSeconds` 720 after the fire, as the trees grow
+  back. Buildings are found once a walk among the packs' objects two levels down: the island's houses ("Cabin <name>"
+  meshes), every drawn building's solid twin ("<name> Collider", charring the look "<name>" beside it) and the puzzles'
+  hand-drawn "... Dressing" meshes, if their box is building-sized (3 to 40 m across, 25 for a dressing, 2.5 m tall; no
+  vehicles): 30 on 2026-12-12. Tests: `BuildingFire.TestNearest` (the building nearest this PC's player, on this PC alone),
+  `State`, `Last`, `Known`; `MonsterFire.BuildingFierce` (live, how many flames). The whole building is ablaze (the user:
+  "The entirety of the cabins should be set ablaze, not just a few spots"): a cabin of 80 m2 throws some 125 tongues a
+  second over its roof and 80 up its walls, with more out of its doors and windows (the first version threw 17 from its
+  roof: a few candles on the ridge). Tested alone: a cabin set alight by the test switch (`shots\bf2-*.png`, 5 to 90 s:
+  ablaze by 4 s, out by 61), and by the monster's own breath aimed at the test player beside hamlet cabin 7 ("Cabin
+  Hamlet 7 caught fire ... 1.8 m from the burn", `shots\bf3-monster.png`). Not tested: a friend's PC showing the same.
+- **Dismounts** (Claude): off a dinosaur's saddle or a lift chair the game's faller still counted the fall from where the
+  player last stood and sat them down for good once the 1.5 s of ignored falls ran out; both dismounts now call
+  `PlayerFaller.ClearNextFall()`, and a dinosaur puts its rider on the clear side that has walkable ground.
+- **Tooling** (Codex; the Commands table above): `doctor`, `validate`, `build-changed [-DryRun]` (any change to shared
+  builder code, such as `WinterIslePuzzle.cs`, makes every pack stale: 38), `test`, `bench`, `compare`, `report`,
+  `verify-package`; `build-all` builds WinterIsle first. Python: `tools\pipeline.py`, `checks.py`, `bench.py`, `release.py`,
+  one companion client (`tools\record\client.py`), `tools\requirements.txt` for a `.venv`.
+- **The players' install** (Codex): `tools\install\Transaction.ps1` stages every file, hashes it, journals what it will
+  replace and copies the old files aside first, so an interrupted install or uninstall is put back by the next run of
+  either; paths outside the mod's own are refused (`Get-BcwPath`), and the game's exe is held open (locked) meanwhile.
+  `runtime.json` pins BepInEx, .NET and the SDK by SHA-256; `release.py` stages only what it lists and writes
+  `manifest.json`; Send-Logs asks before adding screenshots and says what the zip may contain. All 283 files the old
+  installer recorded on this PC pass the new one's path rules.
+- **Memory on this PC:** the game died loading with "Could not allocate memory: System out of memory!" at 7 GB of its own,
+  with Windows' commit at 41 of 52 GB (the processes' private bytes came to 20 GB; the kernel's non-paged pool was 5.2 GB).
+  Stopping Unity's lingering compiler server (`VBCSCompiler`, 0.8 GB) and `dotnet build-server shutdown` was enough for the
+  next start. If it happens again, look at the commit charge before blaming the mod.
 
 ## Known open problems
 
