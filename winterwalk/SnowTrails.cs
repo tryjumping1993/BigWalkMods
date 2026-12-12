@@ -289,7 +289,7 @@ namespace WinterWalk
         bool tell; float nextTell;
 
         // Something moved from a to b over the snow at this speed
-        void Line(Vector3 a, Vector3 b, float speed)
+        void Line(Vector3 a, Vector3 b, float speed, float cut = 0f)
         {
             float length = new Vector2(b.x - a.x, b.z - a.z).magnitude;
             int steps = Mathf.Max(1, Mathf.CeilToInt(length / Texel));
@@ -297,7 +297,7 @@ namespace WinterWalk
             for (int s = 1; s <= steps; s++)
             {
                 float x = Mathf.Lerp(a.x, b.x, (float)s / steps), z = Mathf.Lerp(a.z, b.z, (float)s / steps);
-                if (slide) Stamp(x, z, 0.24f, 0.46f, 46f, 30f);
+                if (slide) Stamp(x, z, 0.24f + .08f*cut, 0.46f + .12f*cut, 46f + 16f*cut, 30f + 12f*cut);
                 else
                 {
                     // a walked trench is uneven: each step sinks a little more or less than the last
@@ -368,7 +368,7 @@ namespace WinterWalk
                     if (!toldTrack) { toldTrack = true; Plugin.L.LogInfo("Winter Walk: a player is leaving a track in the snow"); }
                     if (w.stroke == 0) { stroke = (byte)(stroke == 255 ? 1 : stroke + 1); w.stroke = stroke; }
                     byte keep = stroke; stroke = w.stroke;
-                    Line(w.last, p, moved / dt);
+                    Line(w.last, p, moved / dt, key == SkiDriver.LocalRider ? SkiDriver.Cut : 0);
                     SnowEffects.Moved(key, p, moved / dt);      // (powder kicked up in deep snow and by skis)
                     stroke = keep;
                     w.last = p;

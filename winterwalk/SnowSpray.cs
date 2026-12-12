@@ -114,14 +114,14 @@ namespace WinterWalk
             bool near = haveCamera && cdx * cdx + cdz * cdz < 70f * 70f;
             if (onSnow && near && !Off && quality > 0 && !sheltered && speed > 0.5f)
             {
-                try { Throw(ref m, p, speed, dt, landed); }
+                try { Throw(ref m, p, speed, dt, landed, who == SkiDriver.LocalRider ? SkiDriver.Cut : 0f); }
                 catch (Exception) { }
             }
             if (landed) m.air = 0f;
             movers[who] = m;
         }
 
-        static void Throw(ref Mover m, Vector3 p, float speed, float dt, bool landed)
+        static void Throw(ref Mover m, Vector3 p, float speed, float dt, bool landed, float cut)
         {
             // the snow here: how loose (fresh powder most, old wet snow least, a groomed run less than open snow), none on bare ground
             float cover = SnowClimate.CoverAt(p.x, p.z);
@@ -180,6 +180,7 @@ namespace WinterWalk
             // skis and boards. How hard the edges cut: the turn's sideways pull (9.8 is the skier's own weight), and braking
             float pull = Math.Abs(m.turn) * speed;
             float carve = Math.Min(1f, pull / 11f), brake = Math.Min(1f, Math.Max(0f, m.slowing) / 6f);
+            carve = Math.Max(carve,cut);
             float outside = m.turn > 0f ? -1f : 1f;      // the snow goes to the outside of the turn
             float crumbRate = speed * (14f + 180f * carve * carve + 50f * carve + 110f * brake) * much * pulse;
             float cloudRate = speed * (1.5f + 16f * carve + 12f * brake) * much * pulse * (0.45f + powder) * (1f - 0.7f * old);

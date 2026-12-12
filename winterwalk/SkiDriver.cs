@@ -30,7 +30,7 @@ namespace WinterWalk
         public static float TestToX, TestToZ;  // for testing: steer towards this point (0, 0: off)
         public static bool TestJump;           // for testing: as if jump were pressed this step
         public static float TestHop;           // for testing landings: the skier is thrown up at this many m/s, once
-        float hopUntil;
+        float hopUntil, nextDisplay;
 
         const float BodyHeight = 0.75f;         // a standing player's origin above the ground
         GameObject modelSki, modelBoard, worn;
@@ -146,12 +146,56 @@ namespace WinterWalk
             worn.SetActive(true);
         }
 
+        public static bool Prototype;
+        public static float Edge, Slip, Impact, Airtime, Acceleration, Radius;
+        public static int Landings;
+        public static string Sample = "";
+        void SampleRide()
+        {
+            Sample = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "{0:F2},{1:F2},{2:F2},{3:F3},{4:F2},{5:F2},{6},{7:F2},{8:F2}",
+                Speed, Acceleration, Radius, Slip, Airtime, Impact, Landings, lateral, skid);
+        }
+        internal static IntPtr LocalRider;
+        internal static float Cut;
+        readonly RideAudio audio = new RideAudio();
+        RideModel model;
         int generation = -1;
+        bool lastPrototype;
+        int ridingGear;
+
+        // Sample both ends only while supported. Never smooth across a lip or onto an obstacle.
+        static Vector3 Contact(Vector3 p, Vector3 n, Vector3 dir, float gap, bool loose)
+        {
+            Vector3 sum = n * 2f;
+            for (int i = -1; i <= 1; i += 2)
+            {
+                Vector3 probe = p + dir * (i * .42f) + Vector3.up * .5f;
+                if (!Physics.Raycast(probe, Vector3.down, out var hit, 2f, ~((1<<11)|(1<<15)), QueryTriggerInteraction.Ignore)) continue;
+                if (hit.collider == null || Mathf.Abs(hit.distance - (.5f + BodyHeight + gap)) > .15f ||
+                    Vector3.Dot(hit.normal,n) < .985f) continue;
+                string name = hit.collider.name;
+                if (loose ? name.StartsWith("Island ", StringComparison.Ordinal) : name == "Piste Sheet") sum += hit.normal;
+            }
+            return sum.normalized;
+        }
+
+        void ClearModel()
+        {
+            LocalRider = IntPtr.Zero;
+            Cut = Edge = Slip = Acceleration = Radius = Impact = Airtime = 0;
+            Landings = 0;
+            model = default;
+            audio.Stop();
+        }
+
         void ResetRide()
         {
             Driven.Give("ski");
             airborne = wasOn = wasJump = skiKnown = lastPlaceKnown = false;
-            Speed = 0; blocked = 0; velocity = Vector3.zero;
+            if (ridingGear != 0) ClearModel();
+            ridingGear = 0;
+            Speed = 0; Sample = ""; blocked = 0; velocity = Vector3.zero;
         }
 
         void FixedUpdate()
@@ -194,6 +238,10 @@ namespace WinterWalk
                 Wear(t);
                 if (Gear == 0 || !Driven.Available("ski")) { ResetRide(); State = Gear == 0 ? "no gear" : "another driver active"; return; }
 
+                if (lastPrototype != Prototype || ridingGear != Gear)
+                {
+                    ClearModel(); lastPrototype = Prototype; ridingGear = Gear;
+                }
                 // on a piste? (the nearest sheet below; far down it only counts while flying off a jump)
                 bool on = false;
                 Vector3 normal = Vector3.up;
@@ -215,12 +263,14 @@ namespace WinterWalk
                 bool loose = false;
                 if (!on && ground && (airborne || (wasOn && velocity.magnitude > LooseStop)))
                 { on = true; loose = true; normal = groundNormal; gap = groundAt - 0.5f - BodyHeight; }
+                if (Prototype && on && !airborne && skiKnown && gap < .3f)
+                    normal = Contact(p, normal, skiDir, gap, loose);
                 // a jetpack fired in the air takes over
                 if (JetpackDriver.Firing && (airborne || wasOn)) { Driven.Give("ski"); airborne = false; wasOn = false; State = "jetpack"; return; }
                 // jump: off the snow with all the speed there is (the user, 2026-12-08: "jump on the skis and snowboard
                 // while maintaining momentum"); the air phase below is the one a kicker's lip gives
                 bool jump = JumpHeld();
-                if (jump && !wasJump && on && wasOn && !airborne && gap < 0.4f) { velocity += Vector3.up * JumpSpeed; airborne = true; airSince = Time.unscaledTime; hopUntil = Time.time + 0.2f; Diag.Event("ski: jumped at " + velocity.magnitude.ToString("0.0") + " m/s"); }
+                if (jump && !wasJump && on && wasOn && !airborne && gap < 0.4f) { velocity += (Prototype ? Vector3.Slerp(Vector3.up,normal,.38f) : Vector3.up) * JumpSpeed; airborne = true; airSince = Time.unscaledTime; hopUntil = Time.time + 0.2f; Diag.Event("ski: jumped at " + velocity.magnitude.ToString("0.0") + " m/s"); }
                 wasJump = jump;
                 // In the air: off a kicker's lip (or a roller taken fast) the snow falls away below. Keep the speed, let
                 // gravity have it, until the snow comes back up to meet them (or four seconds pass)
@@ -234,10 +284,26 @@ namespace WinterWalk
                     Diag.Touched("ski");
                     flyer.rb.linearVelocity = velocity;
                     Speed = velocity.magnitude;
+                    Airtime = Time.unscaledTime - airSince;
+                    if (Time.unscaledTime >= nextDisplay) { SampleRide(); nextDisplay = Time.unscaledTime + .1f; }
+                    LocalRider = IntPtr.Zero;
+                    if (Prototype) audio.Update(t.gameObject, 0, 0);
                     State = (Gear == 2 ? "boarding" : "skiing") + ": in the air";
                     return;
                 }
-                if (airborne) { airborne = false; if (on) velocity = Vector3.ProjectOnPlane(velocity, normal) * 0.97f; }      // landed (0.9 until 2026-12-08)
+                if (airborne)
+                {
+                    airborne = false;
+                    lastPlaceKnown = false;
+                    if (on)
+                    {
+                        Impact = Mathf.Max(0f, -Vector3.Dot(velocity,normal));
+                        Landings++;
+                        velocity = Vector3.ProjectOnPlane(velocity, normal);
+                        float alignment = Vector3.Dot(velocity.normalized, Vector3.ProjectOnPlane(skiDir, normal).normalized);
+                        velocity *= Prototype ? model.Land(Impact, alignment) : .97f;
+                    }
+                }
                 if (!on)
                 {
                     Driven.Give("ski");      // off the piste the player walks as ever
@@ -248,7 +314,8 @@ namespace WinterWalk
                     { Gear = 0; State = "gear off: left the piste"; Diag.Event("ski gear (set by a test) came off after " + OffPisteSeconds + " s off the piste"); }
                     else State = "off the piste (gear " + Gear + ", " + (OffPisteSeconds - (Time.unscaledTime - offPisteSince)).ToString("0") + " s left)";
                     wasOn = false; lastPlaceKnown = false;
-                    Speed = 0f;
+                    if (LocalRider != IntPtr.Zero || Airtime > 0) ClearModel();
+                    Speed = 0f; Sample = "";
                     return;
                 }
                 offPisteSince = -1f;
@@ -286,7 +353,15 @@ namespace WinterWalk
                 if (!skiKnown || skiDir.sqrMagnitude < 0.5f) { skiDir = velocity.sqrMagnitude > 1f ? velocity.normalized : haveLook ? look : fall.normalized; skiKnown = true; }
                 skiDir = Vector3.ProjectOnPlane(skiDir, normal);
                 skiDir = skiDir.sqrMagnitude > 1e-6f ? skiDir.normalized : (haveLook ? look : Vector3.forward);
-                if (haveLook) skiDir = Vector3.RotateTowards(skiDir, look, (board ? BoardTurn : SkiTurn) * dt, 0f);
+                float stick = TestPush != 0f ? TestPush : PlaneDriver.Stick();
+                var profile = board ? RideProfile.Board : RideProfile.Skis;
+                if (Prototype)
+                {
+                    float error = haveLook ? Mathf.Atan2(Vector3.Dot(Vector3.Cross(skiDir, look),normal),Vector3.Dot(skiDir,look)) : 0;
+                    float yaw = model.Steer(profile,error,velocity.magnitude,stick,dt);
+                    skiDir = Quaternion.AngleAxis(yaw*Mathf.Rad2Deg,normal)*skiDir;
+                }
+                else if (haveLook) skiDir = Vector3.RotateTowards(skiDir, look, (board ? BoardTurn : SkiTurn) * dt, 0f);
                 // moving, the skis come round at most square across the way the rider runs (a look back up the hill is a
                 // stop, not a ride backwards with the skis pointing uphill and the edges holding nothing)
                 float vNow = velocity.magnitude;
@@ -296,33 +371,62 @@ namespace WinterWalk
                     float off = Vector3.Angle(run, skiDir);
                     if (off > SquareMax) skiDir = Vector3.RotateTowards(run, skiDir, SquareMax * Mathf.Deg2Rad, 0f);
                 }
-                // gravity
-                velocity += fall * (9.81f * dt);
-                // poling: with the mover off the stick walks nobody, so on the flat the stick pushed forward poles them along
-                float stick = TestPush != 0f ? TestPush : PlaneDriver.Stick();
-                if (stick > 0.3f && Vector3.Dot(velocity, skiDir) < PoleSpeed) velocity += skiDir * (PoleAccel * dt);
-                // the edges
-                Vector3 side = Vector3.Cross(normal, skiDir);
-                float across = Vector3.Dot(velocity, side);
-                float grip = (board ? BoardGrip : Grip) * Mathf.Max(0.4f, cosSlope) * dt;
-                float held = Mathf.Clamp(across, -grip, grip);
-                velocity -= side * held;
-                lateral = held / dt;
-                float speed = velocity.magnitude;
-                skid = speed > 0.5f ? Vector3.Angle(velocity, skiDir) : 0f;
-                // friction and drag (and the snowplough or heel edge, the stick pulled back)
-                float mu = loose ? MuLoose : board ? MuBoard : Mu;
-                if (stick < -0.3f) mu += Plough;
-                speed = Mathf.Max(0f, speed - (mu * 9.81f * cosSlope + AirK * speed * speed) * dt);
-                speed = Mathf.Min(speed, MaxSpeed);
-                velocity = speed > 1e-4f ? velocity.normalized * speed : Vector3.zero;
-                Speeds = "slope " + (Mathf.Acos(cosSlope) * Mathf.Rad2Deg).ToString("0") + " deg, " + speed.ToString("0.0") + " m/s, across " + (lateral / 9.81f).ToString("0.00") + " g, skid " + skid.ToString("0") + " deg" + (loose ? ", loose snow" : "");
+                float speed;
+                if (Prototype)
+                {
+                    Vector3 side = Vector3.Cross(normal,skiDir);
+                    float forward = Vector3.Dot(velocity,skiDir), across = Vector3.Dot(velocity,side);
+                    float fresh = SnowClimate.Loaded ? SnowClimate.FreshAt(p.x,p.z) : 0;
+                    model.Step(profile,ref forward,ref across,9.81f*Vector3.Dot(fall,skiDir),
+                        9.81f*Vector3.Dot(fall,side),cosSlope,stick,loose,fresh,dt);
+                    velocity = skiDir*forward + side*across;
+                    speed = velocity.magnitude;
+                    lateral = model.Lateral;
+                    skid = speed > .5f ? Vector3.Angle(velocity,skiDir) : 0;
+                    Edge = model.Edge; Slip = model.Slip;
+                    Cut = Mathf.Clamp01(Mathf.Abs(lateral)/18f + Slip*.65f + model.Brake*.35f);
+                    LocalRider = pc.Pointer;
+                }
+                else
+                {
+                    // gravity
+                    velocity += fall * (9.81f * dt);
+                    // poling: with the mover off the stick walks nobody, so on the flat the stick pushed forward poles them along
+                    if (stick > 0.3f && Vector3.Dot(velocity, skiDir) < PoleSpeed) velocity += skiDir * (PoleAccel * dt);
+                    // the edges
+                    Vector3 side = Vector3.Cross(normal, skiDir);
+                    float across = Vector3.Dot(velocity, side);
+                    float grip = (board ? BoardGrip : Grip) * Mathf.Max(0.4f, cosSlope) * dt;
+                    float held = Mathf.Clamp(across, -grip, grip);
+                    velocity -= side * held;
+                    lateral = held / dt;
+                    speed = velocity.magnitude;
+                    skid = speed > 0.5f ? Vector3.Angle(velocity, skiDir) : 0f;
+                    // friction and drag (and the snowplough or heel edge, the stick pulled back)
+                    float mu = loose ? MuLoose : board ? MuBoard : Mu;
+                    if (stick < -0.3f) mu += Plough;
+                    speed = Mathf.Max(0f, speed - (mu * 9.81f * cosSlope + AirK * speed * speed) * dt);
+                    speed = Mathf.Min(speed, MaxSpeed);
+                    velocity = speed > 1e-4f ? velocity.normalized * speed : Vector3.zero;
+                }
+                if (Time.unscaledTime >= nextDisplay)
+                {
+                    SampleRide();
+                    nextDisplay = Time.unscaledTime + .1f;
+                    Speeds = "slope " + (Mathf.Acos(cosSlope) * Mathf.Rad2Deg).ToString("0") + " deg, " + speed.ToString("0.0") + " m/s, across " + (lateral / 9.81f).ToString("0.00") + " g, skid " + skid.ToString("0") + " deg" + (loose ? ", loose snow" : "");
+                }
                 // held up by something (a trunk, a fence, a wall): the speed is what is left, not a push kept up against it
                 Vector3 went = lastPlaceKnown ? (p - lastPlace) / dt : velocity;
                 lastPlace = p; lastPlaceKnown = true;
                 if (speed > 3f && went.magnitude < speed * 0.35f)
                 {
-                    if (++blocked >= 5)
+                    if (Prototype)
+                    {
+                        blocked = 1;
+                        speed = Mathf.Min(speed, went.magnitude);
+                        model.Edge = 0;
+                    }
+                    else if (++blocked >= 5)
                     {
                         blocked = 0;
                         // A lump of the mountain in the way (the runs cross rough ground in places: a 4 m crag stands in the
@@ -363,10 +467,13 @@ namespace WinterWalk
                 else blocked = 0;
                 if (speed < 0f) speed = 0f;
                 velocity = velocity.sqrMagnitude > 1e-6f ? velocity.normalized * speed : Vector3.zero;
+                Acceleration = (speed - Speed) / dt;
+                Radius = Mathf.Abs(lateral) > .05f ? speed * speed / Mathf.Abs(lateral) : 0;
                 Speed = speed;
+                if (Prototype) audio.Update(t.gameObject, speed, Cut);
                 // The skis point the way they run. They hung under the player at the body's own facing, so a skier who
                 // looked across the slope went down it with the skis sideways (seen in the recording of 2026-11-28).
-                if (worn != null && skiDir.sqrMagnitude > 0.5f) { worn.transform.rotation = Quaternion.LookRotation(skiDir, normal); turned = true; }      // (the skis, not the path: a skid shows them across it)
+                if (worn != null && skiDir.sqrMagnitude > 0.5f) { worn.transform.rotation = Quaternion.LookRotation(skiDir, normal) * Quaternion.AngleAxis(Prototype ? -Edge*(board ? 14f : 8f) : 0f,Vector3.forward); turned = true; }      // (the skis, not the path: a skid shows them across it)
                 // keep to the snow: close the gap to the sheet a little each step
                 Diag.Touched("ski");
                 body.linearVelocity = velocity + Vector3.down * Mathf.Clamp(gap * 6f, -2f, 6f);
@@ -374,7 +481,7 @@ namespace WinterWalk
             }
             catch (Exception e)
             {
-                Driven.Give("ski");
+                ResetRide();
                 if (State.StartsWith("stopped")) return;
                 State = "stopped: " + e.GetType().Name + ": " + e.Message;
                 Plugin.L.LogWarning("Winter Walk: skiing stopped: " + e.GetType().Name + ": " + e.Message);

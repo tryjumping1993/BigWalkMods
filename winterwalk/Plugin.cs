@@ -36,6 +36,8 @@ namespace WinterWalk
         {
             L = Log;
             Enabled = Config.Bind("General", "WinterSky", true, "Blend the sky and light towards winter near the Winter Isle.");
+            SkiDriver.Prototype = Config.Bind("General", "PrototypeRiding", false,
+                "Try weight transfer, edge braking, tucking and momentum-based landings. Controls are unchanged.").Value;
             Tracks = Config.Bind("General", "SnowTracks", true, "Players leave tracks in the Winter Isle's snow.");
             EffectsQuality = Config.Bind("General", "SnowEffectsQuality", 2, "Snow falling from trees, spindrift and powder from boots and skis, on this PC only: 0 off, 1 low, 2 normal, 3 high. (The snow itself, its tracks and its weather are the same for everyone.)");
             MonsterOn = Config.Bind("General", "Monster", true, "The host's setting: a giant fire-breathing monster comes out of the sea to roam the Winter Isle until the players defeat it (crossbows), and comes back later. False keeps it away.");
@@ -46,7 +48,7 @@ namespace WinterWalk
             MonsterVolume = Config.Bind("General", "MonsterSoundVolume", 1f, "How loud the monster's fire is on this PC, 0 to 1. (It also follows the game's Master and Sound Effects sliders.)");
             DressingCheck = Config.Bind("Debug", "DressingCheck", false, "Check every copy of the island's dressing at the start of each walk, rather than reading the check's result from WinterIsle.dresscheck (for tests: the full check holds the dressing on at a low frame rate for some seconds).");
             SharedIdsOn = Config.Bind("General", "SharedIds", true, "In a friend's walk, check every puzzle part's network id against the host's and take the host's where they differ (so lamps, doors and the like stay in step). Switch off only if it is suspected of breaking a puzzle.");
-            StartFadeOn = Config.Bind("General", "StartFade", true, "Keep the screen dark at the start of a walk until the puzzles are built and the Winter Isle is set up (at most 25 s), so the stutter of setting up is not seen.");
+            StartFadeOn = Config.Bind("General", "StartFade", true, "Show loading progress until the puzzles and scenery are ready, for at most 25 seconds.");
             Diag.Start(Config, "0.1.0");      // the debug log (Diag.cs), first, so it sees everything after
             Dresser.Prefetch();      // the island's lists, read on threads while the game loads
             Scatter.Prefetch();
@@ -156,7 +158,7 @@ namespace WinterWalk
         public static bool Off;      // live, for tests: every driver sets up when it is due
         static int frame = -1;
         static float deadline;
-        public static float BudgetMs = 18f;
+        public static float BudgetMs = 12f;
         // who had the turn, and in which frame (the debug log's start-up trace names it): the last two
         internal static string Who = "", PrevWho = "";
         internal static int WhoFrame = -1, PrevWhoFrame = -1;
