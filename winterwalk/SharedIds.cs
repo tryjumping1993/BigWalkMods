@@ -84,7 +84,7 @@ namespace WinterWalk
         }
         static bool Present { get { try { return lnkPresent != null && (bool)lnkPresent.GetValue(null); } catch (Exception) { return false; } } }
         static bool IsHost { get { try { return Mirror.NetworkServer.active; } catch (Exception) { return false; } } }
-        static void Ask(string text) { try { lnkAsk.Invoke(null, new object[] { text }); } catch (Exception) { } }
+        static void Ask(string text) { try { lnkAsk.Invoke(null, new object[] { text }); } catch (Exception e) { WalkRuntime.Warn("shared ids: asking the host", e); } }
 
         // ---- the guard: a game object arriving with an id one of ours holds ----
         static bool patched;
@@ -213,7 +213,7 @@ namespace WinterWalk
                     clashOut.Enqueue((p.key, id));
                 }
             }
-            catch (Exception) { }
+            catch (Exception e) { WalkRuntime.Warn("shared ids: looking for parts on the game's own ids", e); }
             seenSummary = -1; published = ""; asked.Clear(); chunks.Clear(); settled.Clear(); lastSummaryHash.Clear(); dirty = true;
             State = parts.Count + " parts in " + byPuzzle.Count + " puzzles listed";
             Plugin.L.LogInfo("Winter Walk: shared ids: " + State + " in " + (DateTime.UtcNow - started).TotalMilliseconds.ToString("0") + " ms" + (patched ? "" : " (no clash guard)"));
@@ -279,7 +279,7 @@ namespace WinterWalk
                     }
                 }
             }
-            if (detailOut.Count > 0 && now >= nextDetail) { nextDetail = now + 0.3f; try { lnkPublishDetail.Invoke(null, new object[] { detailOut.Dequeue() }); } catch (Exception) { } }
+            if (detailOut.Count > 0 && now >= nextDetail) { nextDetail = now + 0.3f; try { lnkPublishDetail.Invoke(null, new object[] { detailOut.Dequeue() }); } catch (Exception e) { WalkRuntime.Warn("shared ids: publishing a puzzle's list", e); } }
             if (!dirty && now < nextSummary) return;
             dirty = false; nextSummary = now + 10f;
             var names = new List<string>(byPuzzle.Keys); names.Sort(StringComparer.Ordinal);
@@ -288,7 +288,7 @@ namespace WinterWalk
             string text = sb.ToString();
             if (text == published) return;
             published = text;
-            try { lnkPublishSummary.Invoke(null, new object[] { text }); } catch (Exception) { }
+            try { lnkPublishSummary.Invoke(null, new object[] { text }); } catch (Exception e) { WalkRuntime.Warn("shared ids: publishing the summary", e); }
             State = "host: " + parts.Count + " parts in " + byPuzzle.Count + " puzzles published" + (Moved > 0 ? "; " + Moved + " moved off the game's ids" : "");
         }
 
@@ -427,7 +427,7 @@ namespace WinterWalk
                     }
                     else tickets[id] = p.tick;
                 }
-                catch (Exception) { }
+                catch (Exception e) { WalkRuntime.Warn("shared ids: registering a moved id", e); }
             }
         }
 

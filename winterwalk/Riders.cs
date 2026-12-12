@@ -68,8 +68,8 @@ namespace WinterWalk
 
         void Release()
         {
-            if (platformIgnored) { try { if (player != null && player.mover != null) player.mover.ignorePlatform = false; } catch (Exception) { } platformIgnored = false; }
-            if (kinematic) { try { if (player != null && player.rb != null) { player.rb.isKinematic = false; player.rb.linearVelocity = Vector3.zero; } } catch (Exception) { } kinematic = false; }
+            if (platformIgnored) { try { if (player != null && player.mover != null) player.mover.ignorePlatform = false; } catch (Exception e) { WalkRuntime.Warn("riders: holding or giving back the player", e); } platformIgnored = false; }
+            if (kinematic) { try { if (player != null && player.rb != null) { player.rb.isKinematic = false; player.rb.linearVelocity = Vector3.zero; } } catch (Exception e) { WalkRuntime.Warn("riders: holding or giving back the player", e); } kinematic = false; }
             if (driven) { Driven.Give("riding"); driven = false; }
         }
 
@@ -115,7 +115,7 @@ namespace WinterWalk
                 Vector3 position = vehicle.position;
                 Quaternion rotation = vehicle.rotation;
                 bool sitting = false;
-                try { sitting = player.poser != null && player.poser.currentPose != null; } catch (Exception) { }
+                try { sitting = player.poser != null && player.poser.currentPose != null; } catch (Exception) { }      // (a read: none is no pose)
                 if (haveLast && !sitting)
                 {
                     Vector3 at = player.transform.position;
@@ -131,12 +131,12 @@ namespace WinterWalk
                     // fixed 4 m let go of riders at the first stall)
                     if (step >= Math.Max(4f, 32f * dt + 1.5f)) { vehicle = null; haveLast = false; colliderSeen = IntPtr.Zero; Release(); State = "watching"; return; }
                     bool moving = speed > 0.3f && held;      // (Carry only on a mantrip: the rest was never tried held)
-                    if ((Carry == 0 || Carry == 3) && moving && !platformIgnored) { try { if (player.mover != null) { player.mover.ignorePlatform = true; platformIgnored = true; } } catch (Exception) { } }
+                    if ((Carry == 0 || Carry == 3) && moving && !platformIgnored) { try { if (player.mover != null) { player.mover.ignorePlatform = true; platformIgnored = true; } } catch (Exception e) { WalkRuntime.Warn("riders: holding or giving back the player", e); } }
                     if ((Carry == 1 || Carry == 3) && moving) { Driven.Take(player, "riding", false); driven = true; }
-                    if (Carry == 3 && moving && !kinematic) { try { Rigidbody rb = player.rb; if (rb != null) { rb.linearVelocity = Vector3.zero; rb.isKinematic = true; kinematic = true; } } catch (Exception) { } }
+                    if (Carry == 3 && moving && !kinematic) { try { Rigidbody rb = player.rb; if (rb != null) { rb.linearVelocity = Vector3.zero; rb.isKinematic = true; kinematic = true; } } catch (Exception e) { WalkRuntime.Warn("riders: holding or giving back the player", e); } }
                     if (!moving || (Carry != 1 && Carry != 3)) { if (driven) { Driven.Give("riding"); driven = false; } }
-                    if ((!moving || Carry != 3) && kinematic) { try { if (player.rb != null) { player.rb.isKinematic = false; player.rb.linearVelocity = Vector3.zero; } } catch (Exception) { } kinematic = false; }
-                    if (Carry != 0 && Carry != 3 && platformIgnored) { try { if (player.mover != null) player.mover.ignorePlatform = false; } catch (Exception) { } platformIgnored = false; }
+                    if ((!moving || Carry != 3) && kinematic) { try { if (player.rb != null) { player.rb.isKinematic = false; player.rb.linearVelocity = Vector3.zero; } } catch (Exception e) { WalkRuntime.Warn("riders: holding or giving back the player", e); } kinematic = false; }
+                    if (Carry != 0 && Carry != 3 && platformIgnored) { try { if (player.mover != null) player.mover.ignorePlatform = false; } catch (Exception e) { WalkRuntime.Warn("riders: holding or giving back the player", e); } platformIgnored = false; }
                     if (step > 1e-5f)
                     {
                         Vector3 to = at + moved;
@@ -156,7 +156,7 @@ namespace WinterWalk
             {
                 if (!State.StartsWith("stopped")) Plugin.L.LogWarning("Winter Walk: riders: " + e.GetType().Name + ": " + e.Message);
                 State = "stopped: " + e.GetType().Name + ": " + e.Message;
-                try { Release(); } catch (Exception) { }      // (never leave the player kinematic, or the mover held off)
+                try { Release(); } catch (Exception e2) { WalkRuntime.Warn("riders: giving back the player after a failure", e2); }      // (never leave the player kinematic, or the mover held off)
                 vehicle = null; haveLast = false; player = null; nextPlayer = Time.unscaledTime + 5f;
             }
         }
