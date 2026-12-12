@@ -1561,7 +1561,15 @@ stood 3 m over the deck's back and 5 m over its step with a canopy post in the s
 deep at its downhill end. (Straight from the station's middle to the first tower, a chair's footrest crossed the top deck's
 downhill edge 1.1 m below it, 0.7 m before the deck was raised, and the cable left the bottom station through its roof.)
 Walked with the game's input (`walk.ps1`) from the top deck onto its step and up the slope: no drop, stuck three times
-where the step meets the 37 degree slope, then on up 7 m (the mountainside's own steepness). The trail maps stand as high
+where the step meets the 37 degree slope, then on up 7 m (the mountainside's own steepness). **Getting off a lift chair**
+(`winterwalk\LiftDismount.cs`): the game stands a rider up where they sat, which on a lift chair is on the chair's own
+collider between its bar and its back, on a steep face (grip 0) where neither jump nor walk works, and Riders carried them
+round the bullwheel and back down (found riding the lift with the test player on 2026-12-11; so until then nobody could get
+off at either station). Now when this PC's player stands up out of a seat on a "<lift> Chair n", they are set down 1.5 m
+beside the chair (either side, then ahead or behind) where the nearest thing below is the lift's own collider (its decks)
+and there is room to stand, with no fall daze for 1.5 s; out on the line they are left on the chair. `LiftDismount.State`,
+`Last`, `SetDowns`, `Aside`, `Off`. Ridden up and down with the game's seat (`sit?path=...Ski Lift Chair n/Seat Left`, from
+a few metres off, standing: a teleported player's sit does not take) and jump: set down on the top and the bottom decks. The trail maps stand as high
 as the ground under either end of the board, each post down to its own ground (the lift top's board stood 0.8 m in the
 slope), and the middle run's gate flags hang 1.2 m over the higher pole's ground. The ground under the lodge's deck (Piste
 Furniture, 9.25 to 14.75 m in front of it) is lowered to the lodge's settled level and falls away as `Settle`'s does: it
