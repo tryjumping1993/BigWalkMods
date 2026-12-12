@@ -672,6 +672,7 @@ namespace WinterWalk
                 if (now < burnt.t || k.applied.Contains(key)) continue;
                 double age = now - burnt.t;
                 if (age < Dresser.RegrowSeconds && Dresser.Fire(burnt.x, burnt.z, burnt.r, burnt.t, now, false) < 0) continue;      // (the dressing is not there yet: again later)
+                if (age < BuildingFire.RepairSeconds && !BuildingFire.Ignite(burnt.x, burnt.z, burnt.r, burnt.t, now)) continue;      // (the buildings are not found yet: again later; trees already alight are not set alight twice)
                 if (age < KScorchSeconds) SnowClimate.Scorch(burnt.x, burnt.z, burnt.r * 1.5f, KScorchSeconds - (float)age);
                 if (k.applied.Count > 400) k.applied.Clear();
                 k.applied.Add(key);

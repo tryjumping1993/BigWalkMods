@@ -32,7 +32,8 @@ namespace WinterWalk
         public static int Made;
         public static float SeeFar = 700f;      // no fire is simulated further from the camera than this
         public static float Bright = 1f, Heat = 1f, BreakUp = 1f, Cover = 1f;      // BWM/Fire's _BwmFireTune
-        public static float NightBoost = 0.35f;      // (the shader keeps 0.62 of a flame's brightness at night; this gives some back: 0.84)
+        public static float NightBoost = 0.35f;
+        public static float BuildingFierce = 1f;      // live: how many flames a building alight throws (BuildingFire.cs)      // (the shader keeps 0.62 of a flame's brightness at night; this gives some back: 0.84)
         public static bool TestBonfire;
         public static float TestRadius = 3f, TestAhead = 16f, TestStrength = 1f, TestDrop = 1.35f;
 
@@ -365,6 +366,74 @@ namespace WinterWalk
                 Add(Ember, x + R(-1f, 1f) * radius, y + height * R(0.3f, 1f), z + R(-1f, 1f) * radius, R(-3f, 3f), R(2f, 9f), R(-3f, 3f), R(1.5f, 3f), R(0.06f, 0.14f), 0.04f, 1f, 0.3f, 1f);
         }
 
+        // A building alight (BuildingFire.cs; strength 1 at its fiercest, falling as it burns out; 'smoke' alone once it is
+        // out), the whole of it ablaze (the user, 2026-12-12: "The entirety of the cabins should be set ablaze, not just a few
+        // spots"; the first version threw 17 tongues a second from a cabin's roof, a few candles on its ridge): the roof
+        // covered in flame, higher towards its middle as a ridge is, tall tongues standing over the ridge, every wall burning
+        // from its foot to the eaves, fire pouring out of its doors and windows, sparks, and a thick plume. The box is the
+        // building's, in the world; the eaves are taken half way up it.
+        internal static void Building(float x0, float z0, float x1, float z1, float bottom, float top, float strength, float smoke, float dt)
+        {
+            float mx = (x0 + x1) * 0.5f, mz = (z0 + z1) * 0.5f;
+            if (Off || !Near(mx, mz, SeeFar)) return;
+            Detail(mx, mz);
+            fires++;
+            float wx = x1 - x0, wz = z1 - z0, h = Math.Max(1f, top - bottom), area = wx * wz, size = (float)Math.Sqrt(area), around = 2f * (wx + wz);
+            float eave = bottom + h * 0.5f, big = 0.6f + 0.4f * strength, fl = Math.Min(size, 24f);
+            if (strength > 0.01f)
+            {
+                // the roof, all of it
+                int n = N((60f + area * 0.8f) * strength * BuildingFierce, dt);
+                for (int i = 0; i < n; i++)
+                {
+                    float u = R(), v = R();
+                    float middle = Math.Min(Math.Min(u, 1f - u), Math.Min(v, 1f - v)) * 2f;      // 0 at the eaves, 1 in the middle
+                    float w = (1.2f + fl * 0.07f) * R(0.7f, 1.3f) * big, longer = R(2.0f, 2.8f);
+                    Add(Flame, x0 + wx * u, eave + (top - eave) * (0.15f + 0.85f * middle) + w * longer * 0.25f, z0 + wz * v, R(-0.7f, 0.7f), R(1.8f, 4.4f), R(-0.7f, 0.7f),
+                        R(0.55f, 1f), w, w * 0.6f, R(0.82f, 1f), R(0.2f, 0.35f), 0.9f, longer);
+                }
+                // tall tongues over the ridge
+                n = N((8f + size * 0.8f) * strength * BuildingFierce, dt);
+                for (int i = 0; i < n; i++)
+                {
+                    float w = (1.6f + fl * 0.1f) * R(0.8f, 1.2f) * big, longer = R(2.6f, 3.4f);
+                    Add(Flame, x0 + wx * R(0.2f, 0.8f), top + w * longer * 0.15f, z0 + wz * R(0.2f, 0.8f), R(-0.8f, 0.8f), R(3.5f, 7f), R(-0.8f, 0.8f),
+                        R(0.5f, 0.9f), w, w * 0.55f, R(0.75f, 0.95f), R(0.1f, 0.18f), 0.86f, longer);
+                }
+                // every wall, from its foot to the eaves: flames climbing it
+                n = N(around * 2.2f * strength * BuildingFierce, dt);
+                for (int i = 0; i < n; i++)
+                {
+                    int side = (int)(R() * 4f) & 3; float t = R();
+                    float x = side == 0 ? x0 : side == 1 ? x1 : x0 + wx * t, z = side == 2 ? z0 : side == 3 ? z1 : z0 + wz * t;
+                    float ox = side == 0 ? -1f : side == 1 ? 1f : 0f, oz = side == 2 ? -1f : side == 3 ? 1f : 0f;
+                    float w = (1.0f + fl * 0.04f) * R(0.7f, 1.3f) * big, longer = R(2.0f, 2.8f);
+                    Add(Flame, x + ox * 0.3f, bottom + (eave - bottom) * R(0.05f, 1f) + w * longer * 0.2f, z + oz * 0.3f, ox * R(0.2f, 1f) + R(-0.4f, 0.4f), R(2f, 4.5f), oz * R(0.2f, 1f) + R(-0.4f, 0.4f),
+                        R(0.45f, 0.85f), w, w * 0.6f, R(0.85f, 1f), R(0.25f, 0.4f), 0.9f, longer);
+                }
+                // out of its doors and windows: big tongues leaning out
+                n = N(around * 0.5f * strength * BuildingFierce, dt);
+                for (int i = 0; i < n; i++)
+                {
+                    int side = (int)(R() * 4f) & 3; float t = R(0.15f, 0.85f);
+                    float x = side == 0 ? x0 : side == 1 ? x1 : x0 + wx * t, z = side == 2 ? z0 : side == 3 ? z1 : z0 + wz * t;
+                    float ox = side == 0 ? -1f : side == 1 ? 1f : 0f, oz = side == 2 ? -1f : side == 3 ? 1f : 0f;
+                    float w = (1.3f + fl * 0.05f) * R(0.8f, 1.2f) * big, longer = R(2.2f, 3f);
+                    Add(Flame, x + ox * 0.4f, bottom + (eave - bottom) * R(0.3f, 0.7f), z + oz * 0.4f, ox * R(1.5f, 3f) + R(-0.5f, 0.5f), R(1.5f, 3.5f), oz * R(1.5f, 3f) + R(-0.5f, 0.5f),
+                        R(0.5f, 0.9f), w, w * 0.6f, R(0.9f, 1f), R(0.3f, 0.45f), 0.9f, longer);
+                }
+                n = N((20f + size * 2f) * strength, dt);
+                for (int i = 0; i < n; i++)
+                    Add(Ember, x0 + wx * R(), bottom + h * R(0.4f, 1.1f), z0 + wz * R(), R(-3f, 3f), R(3f, 12f), R(-3f, 3f), R(1.5f, 3.2f), R(0.06f, 0.15f), 0.04f, 1f, 0.3f, 1f);
+                Lit(mx, bottom + h * 0.7f, mz, 26f + size * 1.4f, (3.2f + size * 0.1f) * strength);
+            }
+            int s = N((4f + size * 0.5f) * Math.Min(1f, smoke), dt);
+            for (int i = 0; i < s; i++)
+                Add(Smoke, x0 + wx * R(0.15f, 0.85f), top + R(0.5f, 2.5f), z0 + wz * R(0.15f, 0.85f), R(-0.7f, 0.7f), R(3f, 6f), R(-0.7f, 0.7f),
+                    R(4f, 7f), 1.8f + size * 0.14f, 4.5f + size * 0.4f, 0.35f * strength, 0f, R(0.35f, 0.55f) * Math.Min(1f, smoke + 0.2f));
+            lod = 1f;
+        }
+
         // one layer's particles: 0 smoke, 1 flames, 2 sparks
         static void Draw(int layer, Material with, ref int batch)
         {
@@ -447,6 +516,7 @@ namespace WinterWalk
                 alight++;
                 Lit(b.x, b.y + b.height * 0.6f, b.z, 22f + b.height * 1.5f, 3.2f);
             }
+            BuildingFire.Tick(now, dt);
             FireSound.Tick(cx, cy, cz);
             // a real light on the nearest fire
             try
