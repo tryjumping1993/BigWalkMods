@@ -1539,8 +1539,11 @@ the runs) but not the mine, the lodge or any site, so every pack was built again
 0.25 m (`Kit.Cabin`; they ran 2.8 m, fell 0.7 and ended 0.4 to 1 m under the snow) and the ground is settled 2.2 m past a
 cabin's half-diagonal (it was 1.5), so they end on the snow. The caps overhang the wall 0.6 m each side. **Left:** foundations, pylon and gondola feet, the
 airstrip's stilts, the warehouse's plinth and the pizzeria's bastion going into slopes; gate posts and stakes sunk 0.1 to
-0.3 m on purpose; behind mouth 9, where the tunnel curves on past the cap, a gap in the bank over its shed shows the tunnel (one of
-the island's uncovered cut edges, L1, about 100, which are older than this work: the banks over the sheds need reworking). **Also fixed that day:**
+0.3 m on purpose; behind mouth 9 the ground cut out over the tunnel (2 to 6 m behind the wall) has a rim 1 to 2.5 m over the cap's
+top, and at a shallow angle you see under the rim into the tunnel (the seam check's uncovered cut edges, L1, 99, nearly all at
+the mine mouths). Drawing those cells as a lid over the crown instead of leaving them out was tried and taken back: a lid's
+corner next to an uncut cell just inside the mouth made a slope of snow through the opening (L6 went from 0 to 11 of 14). A
+fix needs side faces drawn on the cut's edges down to the cap, or the bank and cap made to meet. **Also fixed that day:**
 Slalom's start corner stood 1.3 m in the snow (its clearing lies on the run's side slope: the clearing and its corridor
 to the Start Board are levelled 20 m apart in height and the corridor's blends pull the clearing up), so the corner goes on
 the flattest ground within 6 m of the clearing's middle (the build logs where) and the clearing's lights stand on the
@@ -1698,6 +1701,10 @@ head of its `PuzzleDef`.
 3. `bwm.ps1 game 'shot?file=...'` with a camera and target position, and Read the image in `shots\`. World
    position = site + local offset when yaw is 0. `time?hour=13` first for daylight.
 4. `bwm.ps1 game 'puzzle?name=<Puzzle>&do=start'` then `do=win` exercises the start, deal and win paths.
+4b. **A puzzle starts only once every one of its start switches has woken** (the SDK's `SetRunning` asks each switch's
+   `CanFlip`, which it sets half a second after it first runs, and the puzzle sleeper keeps far puzzles asleep): in a fresh game
+   `puzzle?do=start` answers "running False" for every puzzle not yet visited. Teleport to each first; Slalom has three switches
+   (the clearing, the Start Board and the finish, 480 m apart) and needs all three visited.
 5. Items: `game 'move?name=VanillaItem&nx=..&ny=..&nz=..&x=..&y=..&z=..'` moves the item nearest (nx, ny, nz).
    Put it a few metres above a zone and let it fall in: an item placed directly inside a zone is not counted,
    because the zone only notices things entering.
