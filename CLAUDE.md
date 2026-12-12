@@ -1816,7 +1816,7 @@ the user and friends, who must all have the same packs and SDK version.
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
   Winter Walk also patches `GameRefs.Light.ExactPath` (`SdkSpeedups.cs`, Circle lamps' place) with Harmony.
 - **Game folder:** `Z:\SteamLibrary\steamapps\common\Big Walk` (moved from G:'s Steam library on 2026-11-23: G: is a
-  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.12-538d39e, updated in place by each release's own Install.cmd) is in it, so a plain
+  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.12-8a663c4, updated in place by each release's own Install.cmd) is in it, so a plain
   Steam start runs that; `play`/`launch` still load the dev profile. Tools find the folder through Steam's library list
   (`Find-Game` in `tools\install\Install-Common.ps1`); `World.GameData` (the Unity side) names it.
 - **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
@@ -2363,6 +2363,13 @@ not; `docs\engineering.md` is Codex's engineering guide.
   `runtime.json` pins BepInEx, .NET and the SDK by SHA-256; `release.py` stages only what it lists and writes
   `manifest.json`; Send-Logs asks before adding screenshots and says what the zip may contain. All 283 files the old
   installer recorded on this PC pass the new one's path rules.
+- **Measured after it all** (2026-12-12, release 2026.12.12-8a663c4): the fade released 9.5 s into a walk (12.9 before
+  Codex's work), no frame over 100 ms in the minute after (`bench startup`); the twelve viewpoints 153.3 fps on average, the
+  lowest w1 at 106.8, within 5 % of Codex's run at every point (a first pass flagged w1 and w4 at -6.6 and -5.8 %, a second
+  did not: this PC was near its memory limit). The release's own Install.ps1 over this PC's 538d39e: all 283 files as its
+  manifest says, `BepInEx.cfg` left as it was, the `CpuAffinity` line kept, the menu 9.6 s after a Steam start; its
+  Uninstall.ps1 on a copy of the folder put back the three files from before the first install, kept settings and caches,
+  and left empty folders (the old uninstaller removed them).
 - **Memory on this PC:** the game died loading with "Could not allocate memory: System out of memory!" at 7 GB of its own,
   with Windows' commit at 41 of 52 GB (the processes' private bytes came to 20 GB; the kernel's non-paged pool was 5.2 GB).
   Stopping Unity's lingering compiler server (`VBCSCompiler`, 0.8 GB) and `dotnet build-server shutdown` was enough for the

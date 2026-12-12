@@ -4,7 +4,7 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
-## 2026-12-12: the engineering pass (Codex's plan, finished by Claude)
+## 2026-12-12: release 2026.12.12-8a663c4, the engineering pass (Codex's plan, finished by Claude)
 
 Since release 2026.12.12-538d39e: Codex's start-up and runtime changes (885e4d0), its riding model (cb4fbfa) and tooling
 (1b240a9); Claude's dismount, board-scan and tower fixes (08cc23f, ff2339e), the groomed runs, the edge brake, the
@@ -35,7 +35,14 @@ pass of 2026-12-12", says what each is.
 - The carving sound: -33 dB in the mix carving at 18 to 23 m/s against -37 dB of ambience (HookSound.TestMeter); its
   level not judged by ear.
 - The riding model's offline tests, with two new ones for the edge brake (`bwm.ps1 test offline`).
-- Views (Codex, before the grooming): all twelve over 100 fps, the lowest 111.8 (`logs\bench-final-views.json`).
+- Start-up (`bench startup -Label claude-final`): the fade released 9.5 s into the walk, no frame over 100 ms in the minute
+  after it (Codex's last run had one, the shader check, now behind the fade); 18 frames over 50 ms in the first 20 s, all
+  behind the black screen. Views (`bench views`): 153.3 fps on average, the lowest w1 at 106.8, every point within 5 % of
+  Codex's run on a second pass (the first flagged w1 and w4 at -6.6 and -5.8 %).
+- The release's installer over this PC's 2026.12.12-538d39e (Gate 2): 283 files as the manifest says, the player's
+  `BepInEx.cfg` and the `CpuAffinity` line kept, the menu 9.6 s after a Steam start with 41 packs; its uninstaller on a copy of
+  the folder restored the three files from before the first install and kept settings and caches.
+- The zip's 53 packs and plugin files are byte for byte the tested profile's.
 
 ### Not checked
 
@@ -46,6 +53,8 @@ pass of 2026-12-12", says what each is.
 - Prebaked collision meshes (the plan's "evaluate"): not tried; the SDK's build frame is behind the black screen.
 
 ### Known problems
+
+- The uninstaller leaves empty folders behind (the plugin folders, `dotnet`, the backup folder); the old one removed them.
 
 - Downhill's lamps are seen late from up the run at rows 2, 3 and 6 (14, 6 and 14 m: "too late to steer for" in the
   build's log): the rows' windows do not consider sight. Rows 2, 3, 4 and 6 were short before the grooming too.
