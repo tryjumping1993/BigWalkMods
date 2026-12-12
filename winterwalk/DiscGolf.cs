@@ -368,8 +368,8 @@ namespace WinterWalk
                 bool slow = now >= nextSlow;
                 if (slow) nextSlow = now + 0.2f;
                 bool stale = false;
-                // (whether any item has gone, once a second: four checks through the game for each of a hundred items, five
-                // times a second, was most of disc golf's 0.08 ms a frame)
+                // (whether any item has gone, once a second, not five times: four checks through the game for each of a hundred
+                // items; disc golf's time a frame, 0.06 to 0.09 ms, did not measurably change)
                 if (now >= nextStale) { nextStale = now + 1f; foreach (Disc d in discs) if ((d.item == null && d.vitem == null) || d.prop == null || d.rb == null) { stale = true; break; } }
                 if ((stale && now >= nextScan) || (discs.Count == 0 && now >= nextScan && Setup.Turn())) { nextScan = now + 5f; Scan(); }
                 if (discs.Count == 0) { State = "no discs in the loaded packs"; return; }

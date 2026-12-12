@@ -4,7 +4,7 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
-## 2026-12-12 (evening): the new handling for everyone, lighter frames
+## 2026-12-12 (evening): release 2026.12.12-ce75ed9, the new handling for everyone, lighter frames
 
 Since 2026.12.12-8a663c4: the riding model is everyone's handling (`OldRiding = true` rides as before), the uninstaller
 removes the mod's empty folders, the shader check waits for this walk's puzzles, the physics sync only near a moving
@@ -17,8 +17,10 @@ vehicle, no periodic scene searches in the tower log, cheaper checks for destroy
   the old `PrototypeRiding = false` still in the file is ignored.
 - Winter Walk's own time a frame, settled at the 30 fps cap: 0.9 ms at the ski face and the hamlet; the physics sync
   skipped 1,867 times in a minute with no vehicle near and run 0 times.
-- First visits (`bench visits`: The Tree, Summit Shot, the Crystal Cavern, Cast Iron Pizza): every frame within the 30 fps
-  cap (the benchmark waits 3 s after each arrival, so the arrival itself is not in it).
+- First visits (`bench visits`: The Tree, Summit Shot, the Crystal Cavern, Cast Iron Pizza, teleported to in turn): every
+  frame within the 30 fps cap in the benchmark's own windows (which begin 3 s after each arrival), and the debug log's
+  heartbeats over the arrivals themselves say a worst frame of 33 to 36 ms. A teleport to the ski face a minute before
+  had one of 354 ms, of which Winter Walk's own code took 0.6 ms (the game's, or our content drawn for the first time).
 - The 30-minute soak (`bench soak`, standing at the summit at the 30 fps cap, the monster and Mothra not switched off;
   the game ran the code of 520a378, though the bench recorded 0229375 with the tree dirty, the commits being made during
   it): 120 samples of 10 s, every one at 30 fps, the 1 % low never under 29.9, the worst frame 39 ms; the game's private
@@ -34,6 +36,12 @@ vehicle, no periodic scene searches in the tower log, cheaper checks for destroy
 - `bwm.ps1 test offline` after all of it: the build order, save fixtures and report parsing, the ride model's tests and the
   installer's scenarios pass; at the end of the uninstall scenario the fake game folder holds only its original
   `winhttp.dll`, the edited `BepInEx.cfg` and another mod's plugin, none of the mod's folders.
+
+### The release
+
+- Packaged from a clean tree at ce75ed9: its 53 packs, plugins and data files the same as the tested profile's;
+  the package step verified the zip against its manifest. The release's own Install.ps1 updated this PC's 8a663c4 in place and kept the `CpuAffinity`
+  line; started from Steam the menu came in 8.6 s, and the game folder's config gained `OldRiding = false`.
 
 ### Not checked
 

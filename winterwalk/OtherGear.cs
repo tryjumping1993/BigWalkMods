@@ -44,8 +44,8 @@ namespace WinterWalk
         internal static void Keep(float now)
         {
             if (now >= nextGroups) { nextGroups = now + 0.25f; Groups(); }
-            // (whether any item has gone, once a second: every physics step, through each of some 40 items, it cost the skis'
-            // driver 0.1 ms a frame with no gear held)
+            // (whether any item has gone, once a second: it was every physics step, through each of some 40 items; the skis'
+            // driver's time a frame with no gear held, 0.13 to 0.23 ms, did not measurably change, and is not yet explained)
             if (Props.Count > 0 && now < nextStale) return;
             nextStale = now + 1f;
             bool stale = Props.Count == 0;
