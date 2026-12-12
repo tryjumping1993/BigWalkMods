@@ -3193,6 +3193,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         var colors = new List<Color>();
         var tris = new List<int>();
         float pizzaLevel = HeightAt(Summit);
+        float airstripLevel = HeightAt(WinterIsleAirport.StripAt(WinterIsleAirport.StripFrom, 0f));      // (its deck's top: WinterIsleAirport.Build)
         int Vertex(int fi, int fj, int ci, int cj)      // the fine vertex at (fi, fj), made when first asked for; (ci, cj) is a whole cell it is in
         {
             int f = fj * fw + fi;
@@ -3220,6 +3221,13 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 float u = Vector2.Dot(rel, CastIronPizzaPuzzle.Out), v = Mathf.Abs(Vector2.Dot(rel, CastIronPizzaPuzzle.Side));
                 float inside = Mathf.Min(Mathf.Min(u - CastIronPizzaPuzzle.TerraceFrom, CastIronPizzaPuzzle.TerraceTo - u), CastIronPizzaPuzzle.TerraceHalf - v);
                 if (inside >= 0f) y = Mathf.Min(y, pizzaLevel - 0.04f - 0.41f * Smooth(inside / 1.5f));
+            }
+            // ...and under the summit's airstrip deck, the same way, and easing down to its level within 1 m outside it: at the
+            // plateau's edge, where the deck begins, the ground's curve rose to 0.46 m over the deck and lay over its first
+            // marks (the clip check, 2026-12-12)
+            {
+                float outside = WinterIsleAirport.StripOutside(p);
+                if (outside < 1f) y = Mathf.Min(y, airstripLevel - 0.04f + (outside > 0f ? 0.6f * Smooth(outside) : -0.41f * Smooth(-outside / 1.5f)));
             }
             y = KeepOffTops(p, y);
             verts.Add(new Vector3(p.x - root.x, y - root.y, p.y - root.z));
@@ -4612,6 +4620,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
             Vector2 sideDir = new Vector2(outDir.y, -outDir.x);
             for (int which = 0; which < 2; which++)
             {
+                // (the ground as drawn, from the last build's logs\WinterIsle.drawn, where there is one: the drawn ground is
+                // not the height grid near a top or inside a pad puzzle's flat, and the summit's table, inside Summit Shot's,
+                // stood 0.7 m into the snow drawn at the pad's level; the clip check, 2026-12-11)
+                float RackGround(Vector2 q) { float dq = ClipCheck.DrawnSurface(q.x, q.y); return float.IsNaN(dq) ? HeightAt(q) : dq; }
                 // on the highest of its corners, each leg down to the ground under it, at the flattest spot up to 12 m out
                 // from its place and 8 m to its outer side (one stood half in the slope by the ski lift's top station, on
                 // a crag falling 4 m across the table: the clipping check of 2026-12-11)
@@ -4634,11 +4646,11 @@ public sealed class WinterIslePuzzle : PuzzleDef
                         {
                             Vector2 c = nominal + outDir * da + outer * ds;
                             if (pass == 0 && NearStation(c)) continue;      // (a second pass takes any, should none be clear)
-                            float hi = HeightAt(c), lo = hi;
+                            float hi = RackGround(c), lo = hi;
                             foreach (int sa in new[] { -1, 1 })
                                 foreach (int sb in new[] { -1, 1 })
                                 {
-                                    float h = HeightAt(c + sideDir * (sa * 1.3f) + outDir * (sb * 0.9f));
+                                    float h = RackGround(c + sideDir * (sa * 1.3f) + outDir * (sb * 0.9f));
                                     hi = Mathf.Max(hi, h); lo = Mathf.Min(lo, h);
                                 }
                             float score = hi - lo + 0.04f * (Mathf.Abs(da) + ds);
@@ -4666,7 +4678,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                         foreach (int sz in new[] { -1, 1 })
                         {
                             Vector3 legFoot = fr.P(sx * 1.16f, 0f, sz * 0.74f);
-                            float under = HeightAt(new Vector2(legFoot.x + root.x, legFoot.z + root.z)) - ground;      // (the ground under this leg, from the top corner's)
+                            float under = RackGround(new Vector2(legFoot.x + root.x, legFoot.z + root.z)) - ground;      // (the ground under this leg, from the top corner's)
                             Shapes.Beam(rackLook, fr.P(sx * 1.08f, 0.42f, sz * 0.66f), fr.P(sx * 1.16f, under - 0.25f, sz * 0.74f), fr.f, 0.08f, 0.08f, dark);
                         }
                     if (legDrop < 0.15f) foreach (int sx in new[] { -1, 1 }) Shapes.Bevel(rackLook, fr.P(sx * 1.1f, 0.05f, 0f), new Vector3(0.05f, 0.05f, 1.4f), 0.005f, dark, q);
@@ -4762,6 +4774,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             Vector2 liftDirMap = (SkiLiftTop - SkiLiftBottom).normalized;
             TrailMap(SkiLiftTop + liftDirMap * 13f + new Vector2(liftDirMap.y, -liftDirMap.x) * 5f, Mathf.Atan2(-liftDirMap.x, -liftDirMap.y) * Mathf.Rad2Deg);
             int markers = 0, gates = 0;
+            string gateLog = "";
             for (int run = 0; run < 3; run++)
                 for (float d = 90f; d < SkiRadius - 90f; d += d < 560f ? 22.5f : 11.25f)      // (from the top: in the bowl too, the runs need marking)      // from where the forest begins: in the open bowl they were a scatter of sticks
                 {
@@ -4796,6 +4809,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
                             Kit.AddBox(furniture, Ground3(gp), new Vector3(0.1f, Mathf.Max(2.4f, flagLow + 1.2f - Ground3(gp).y), 0.1f), flag);
                         Kit.AddBox(furniture, new Vector3(gm.x, flagLow, gm.z), new Vector3(0.05f, 1.1f, 2.4f), flag, gateYaw);
                         gates++;
+                        gateLog += (gateLog.Length > 0 ? "; " : "") + Sdk.F(gm.x + root.x) + ", " + Sdk.F(gm.z + root.z);
                     }
                 }
             // the finish: an arch across the middle run near its foot, and a lodge beside it
@@ -4850,6 +4864,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             }
             b.MeshPiece("Piste Furniture", furniture.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), false);
             Debug.Log("[BWM] Winter Isle pistes: " + markers + " marker poles, " + gates + " slalom gates, a finish arch and a lodge");
+            Debug.Log("[BWM] Winter Isle pistes: the slalom gates (world x, z): " + gateLog);
         }
 
         b.RegisterLand(X0, Z0, Cell, nx, nz, land, blocked);

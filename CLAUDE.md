@@ -1575,6 +1575,15 @@ slope), and the middle run's gate flags hang 1.2 m over the higher pole's ground
 Furniture, 9.25 to 14.75 m in front of it) is lowered to the lodge's settled level and falls away as `Settle`'s does: it
 reached past the lodge's 12.5 m and the snow came up 0.2 m through its middle (this changed the dressing's key; the check's
 cache was written again and takes away the same 7 copies).
+The ski tables stand on the ground as drawn (`RackGround`: the last build's `logs\WinterIsle.drawn`, as other packs'
+parts do; the summit's, inside Summit Shot's flat where the snow is drawn at its pad's level, stood 0.7 m in it). Under the
+summit airstrip's deck the ground is drawn as under the pizzeria's terrace (4 cm under its top, 0.45 m from 1.5 m in, easing
+down to its level within 1 m outside it): at the plateau's edge the ground's curve rose 0.46 m over the deck's start and lay
+over its first marks. The island's build logs each of the middle run's 12 slalom gates (all looked at, eye level). The clip
+check's `logs\clipcheck.tsv` also gives each entry's highest buried point and the thing's own top (its highest upward
+face): a foundation's highest buried point lies well under its top (the summit's gondola station, airstrip, pizzeria and
+warehouse plinth: about the plateau's 600.5 m, under tops 3 to 43 m higher), while ground on a deck or a floor shows as a
+highest point at the top's own level.
 **Left:**
 foundations, pylon and gondola feet, the airstrip's stilts, the warehouse's plinth and the pizzeria's bastion going into
 slopes; gate posts and stakes sunk 0.1 to 0.3 m on purpose. **Also fixed that day:**
