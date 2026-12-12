@@ -1816,7 +1816,7 @@ the user and friends, who must all have the same packs and SDK version.
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
   Winter Walk also patches `GameRefs.Light.ExactPath` (`SdkSpeedups.cs`, Circle lamps' place) with Harmony.
 - **Game folder:** `Z:\SteamLibrary\steamapps\common\Big Walk` (moved from G:'s Steam library on 2026-11-23: G: is a
-  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.12-8a663c4, updated in place by each release's own Install.cmd) is in it, so a plain
+  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.12-ce75ed9, updated in place by each release's own Install.cmd) is in it, so a plain
   Steam start runs that; `play`/`launch` still load the dev profile. Tools find the folder through Steam's library list
   (`Find-Game` in `tools\install\Install-Common.ps1`); `World.GameData` (the Unity side) names it.
 - **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
@@ -2287,7 +2287,7 @@ not; `docs\engineering.md` is Codex's engineering guide.
   (`StartFade.Snowflake`, drawn into a texture in code; `MarkSize`, `MarkPeriod`; `shots\startfade-flake.png`): Codex wrote
   "Loading puzzles...", "Preparing the island...", "Starting the walk..." there and the user chose a wordless mark.
 - **The riding model** (Codex; `winterwalk\RideModel.cs`, `RideProfile.Skis` / `Board`; `SkiDriver.Prototype`, live) is
-  **everyone's handling** since the release after 2026.12.12-8a663c4 (the user, 2026-12-12: "Switch it on for everyone in the
+  **everyone's handling** since release 2026.12.12-ce75ed9 (the user, 2026-12-12: "Switch it on for everyone in the
   next release"); config `[General] OldRiding = true` rides as before. (A new setting: every player's file kept
   `PrototypeRiding = false`, the old opt-in, from the release before, and would have held them on the old handling; it is no
   longer read.) The skis turn towards the look with an edge that
@@ -2392,6 +2392,11 @@ not; `docs\engineering.md` is Codex's engineering guide.
   when they fail (`WalkRuntime.Warn`, once a place every 30 s); the other 160 or so empty catches are reads of optional
   values. **The multiplayer audit** is in `docs\engineering.md`: every shared feature, who decides, its channel, how a
   joiner catches up, its weak spot, and what one PC could check (no feature has been tried with two PCs).
+- **Release 2026.12.12-ce75ed9** (the same evening): the new handling for everyone, the lighter frames, the README's
+  "works with" and known issues. Its own Install.ps1 updated this PC's 8a663c4 in place, kept the `CpuAffinity` line, and
+  the first start wrote `OldRiding = false` into the game folder's config (the old `PrototypeRiding = false` stays, unread);
+  the menu came 8.6 s after a Steam start. Every game start's log has one "BigPuzzleSDK.dll is not registered in il2cpp"
+  (Il2CppInterop, at load) and one or two NullReferenceExceptions while the game shuts its network down: not ours, not new.
 - **Memory on this PC:** the game died loading with "Could not allocate memory: System out of memory!" at 7 GB of its own,
   with Windows' commit at 41 of 52 GB (the processes' private bytes came to 20 GB; the kernel's non-paged pool was 5.2 GB).
   Stopping Unity's lingering compiler server (`VBCSCompiler`, 0.8 GB) and `dotnet build-server shutdown` was enough for the
