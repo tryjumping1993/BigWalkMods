@@ -4,6 +4,27 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-13: release 2026.12.13-e834cdb, a board for each player's snow step volume
+
+The user: "make the snow step sounds configurable for the user in the world similar to how prop hunt is configured", "off
+to the side near the equipment bench". A "SNOW STEPS" board beside the plaza's gear stand (Island Gear); CLAUDE.md's
+"Footsteps in the snow" says how it works. Every pack built again (the pipeline counts builder code, textures and the sign
+script as shared).
+
+### Checked, alone
+
+- Five presses of the game's use on the button: normal, loud, off, quiet, normal, loud; the config and the lamps followed
+  (`shots\snowsteps-sheet.png`).
+
+### The release
+
+- Packaged from e834cdb (clean tree), published as https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.13-e834cdb;
+  installed here over a1c3d33, `CpuAffinity` kept, a Steam start reached the menu in 11.9 s (`logs\startup-20261213-171814.csv`).
+
+### Not checked
+
+- Two players at the board in one walk; the levels heard (quiet and loud are 0.5 and 1.6 of the normal volume, by setting).
+
 ## 2026-12-13: release 2026.12.13-a1c3d33, the snow work merged, prop hunt disguises turn with the view
 
 The branch `snow-particles` merged into `island-spike` at the user's word ("You can merge the snow work onto the release
