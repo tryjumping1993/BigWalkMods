@@ -4,7 +4,7 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
-## 2026-12-13: release (this commit), prop hunt's clock, switches and outline, the pick modules, gates opened
+## 2026-12-13: release 2026.12.13-8589601, prop hunt's clock, switches and outline, the pick modules, gates opened
 
 From the user's walk of 2026-12-12 (`session-20261212-215245`, F8 marks 1 to 5): prop hunt's seekers had too little time
 and the tall racks were out of reach; characters glowed white in the warehouse; skis, boards and the pizzeria's pads were
@@ -34,6 +34,18 @@ shader, signs and light strings are shared inputs; the island baked the warehous
 - A dinosaur: crept up crouched (the test PC muted with the game's own button: its microphone heard the room) and got on
   with a light gun in hand; the first build also fired the gun from the saddle, the second says "the press that got its
   holder onto dinosaur 0: not a shot".
+- With the release's packs: the round's line read back by OrdersCheck in every session with rounds (none "cannot be read
+  by a joiner", lines with an outlined hider among them); this PC's own player hiding as a drum (`TestHider`) outlined after
+  `OutlineAfter` and cleared by a 12 m walk with the game's input ("moved on: no longer outlined",
+  `shots\wh2-hider-outlined.png`); the rules board read with use (31 boards, "PropHunt: rules shown",
+  `shots\wh2-rules-board.png`); the hands in the warehouse at noon and midnight (`shots\wh-hands-final-*.png`); the
+  dressing check taken from its cache after the island's rebuild.
+
+### The release
+
+- `bwm.ps1 package`: 283 files, zip 356 MB, clean tree; its 39 packs, both plugins and the island's data files are the
+  tested profile's (53 of 53 by hash). Its own Install.ps1 updated this PC's 2026.12.12-f4e4175 in place, `CpuAffinity`
+  kept; the menu came 10.6 s after a Steam start.
 
 ### Not checked
 
