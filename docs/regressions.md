@@ -4,6 +4,40 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-13: release 2026.12.13-a1c3d33, the snow work merged, prop hunt disguises turn with the view
+
+The branch `snow-particles` merged into `island-spike` at the user's word ("You can merge the snow work onto the release
+line"; a fast-forward): simulated snowfall, snow on players and their bodies in the snow, powder footsteps (reworked: no
+pitched heel, quieter, a little brighter), steps kicking up snow lit as the ground's own, and the steps' clips kept loaded
+(they fell silent a minute after they last played). Then prop hunt's disguises turned with their player's view (the user:
+"the prop models ... should rotate with the players' viewport"). CLAUDE.md's "Falling snow", "Snow on the players",
+"Footsteps in the snow", "Footprints" and "Prop hunt" paragraphs say what was done and how each was measured. Every pack was
+built again (`build-changed`: all 38 stale, shared builder code and shaders), in one Unity run of 848 s.
+
+### Checked, alone
+
+- The snow on this build after the merge: on the airfield's snow, crumbs thrown and lying (209 and 95), prints, 47,761
+  flakes falling; the snow steps' 39 clips held loaded, no "Cannot create FMOD::Sound" in the session.
+- The steps' level against the game's moss step in the Crystal Cavern (gain 1: 0.9 dB under it; 0.75: 3.8 dB), and walk
+  steps at full level before and after 75 s idle (the unloading). Clips `Z:\Temp\claude\BigWalkMods\clip\kick3.mp4`
+  (sound raised a fixed 13.3 dB: the loudest steps 5.7 dB under the clip before, `kick.mp4`).
+- A disguise (a crate, `PropHunt.TestHider` 2) at the camera's yaw (34.8, 341.0, 356.1), settling to 330.0 from a view at
+  330.2 (the warehouse's square), following again on looking away; `shots\ph-turn-sheet.png`.
+
+### The release
+
+- Packaged from a1c3d33 (clean tree; the plugin's stamp had to be recorded again by hand: the last `companion` run's was not
+  saved): 283 files, zip 357 MB; the plugin and the island's, prop hunt's and dinosaurs' packs byte for byte the tested
+  build's. Published as https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.13-a1c3d33.
+- Installed on this PC with its own `Install.ps1 -Yes` over 2026.12.13-f40c1e1; the `CpuAffinity` line kept; a Steam start
+  reached the menu in 9.8 s (`logs\startup-20261213-154017.csv`).
+
+### Not checked
+
+- Everything with a second player: another player's snow, hollows and kicked snow, hearing their steps, their disguise
+  turning (it follows the turn the game sends; only this PC's own was seen).
+- The skis' spray and the kicks by night or from a first-person view (the crumbs' new shading applies to them).
+
 ## 2026-12-13: release 2026.12.13-f40c1e1, footprints, soft troughs, the march's slices, two old track bugs
 
 From the user's F8 marks 6 and 7 of 2026-12-12 (`session-20261212-215245`): tracks seen up close "look like tiered cliffs
