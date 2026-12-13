@@ -1,14 +1,25 @@
 // Snow on the players (Winter Walk's SnowCoat, 2026-12-13; the user: "further improving players' interactions with the
-// snow to make it more dynamic and life like"). The game's players are built of rigid balls (a head, a torso, a bottom,
-// two hands) and two feet, each its own mesh; Winter Walk draws each part a second time with this, from the part's own
-// place, where snow lies on it. What lies there it works out itself for every player it sees (nothing is sent): three
-// patches, each a direction in the part's own frame (so the snow stays where it landed as the part turns) and a load:
+// snow to make it more dynamic and life like", and then: "rather than being a flat coating, make the snow stick to players
+// as though their bodies were wool sweaters (i.e., spotty at first with fine detail, building up in dynamic clumps over
+// time rather than staged textures)").
+//
+// The game's players are built of rigid balls (a head, a torso, a bottom, two hands) and two feet, each its own mesh;
+// Winter Walk draws each part a second time with this, from the part's own place. What lies on it Winter Walk works out
+// itself for every player it sees (nothing is sent): three patches, each a direction in the part's own frame (so the snow
+// stays where it landed as the part turns) and a load:
 //   _CoatTop:  snowfall settled on whatever faced up while it fell, and what a fir dropped on the player;
-//   _CoatSide: snow a blizzard plastered on the side that faced the wind;
+//   _CoatSide: snow a blizzard drove into the side that faced the wind;
 //   _CoatLow:  snow the part was pressed into (a seat in the snow, a hand on it) or waded through (the feet in powder).
-// Where a patch lies the snow has its own thickness, the part's surface pushed out along its normal, lumpy and ragged at
-// its edge; the more load, the further down from the patch's middle it reaches. Lit as all the island's snow is
-// (BwmSnowCommon). Where no snow lies the pass draws nothing.
+//
+// Snow on wool is not a layer: flakes catch on the fibres one by one, then gather into crumbs and clumps that grow and run
+// together. So how much snow has come to a point (its patch's load, more where the patch faces) decides which of a
+// population of clumps exist there and how big each has grown: specks a centimetre apart come first, then clumps of about
+// three centimetres, then lumps of about six; each has its own moment of arrival (a hash of its cell and the part's seed,
+// which Winter Walk changes after a big shake, so the next coat is not the same) and grows from nothing as more snow comes,
+// and neighbours run together (their fields add, as metaballs do). Shaken or melting, the last to come (the big lumps) go
+// first and the specks caught in the wool stay longest. Each clump is lit as a little ball of the island's snow
+// (BwmSnowCommon). Far off, where a speck is under two pixels, its scale fades out rather than glittering.
+// Where no snow lies the pass draws nothing.
 Shader "BWM/SnowCoat"
 {
     Properties
@@ -58,54 +69,70 @@ Shader "BWM/SnowCoat"
                 float4 _CoatInfo;
             CBUFFER_END
 
-            float CoatHash(float3 p)
+            uint3 CoatHash3(int3 c, uint seed)
             {
-                p = frac(p * float3(0.1031, 0.1030, 0.0973));
-                p += dot(p, p.yzx + 33.33);
-                return frac((p.x + p.y) * p.z);
+                uint3 v = uint3(c) * uint3(1664525u, 1013904223u, 2654435761u) + uint3(seed, seed * 7u + 3u, seed * 13u + 5u);
+                v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+                v ^= v >> 16u;
+                v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+                return v;
             }
-            float CoatNoise(float3 p)
+            float3 CoatRand3(int3 c, uint seed) { return float3(CoatHash3(c, seed) & 0xffffffu) / 16777216.0; }
+
+            // How much snow has come to a point with this normal (object space), from the three patches: a patch's load,
+            // more where it faces the patch's direction, reaching further round the part the more there is
+            float CoatAmount(float4 patch, float3 n, float lo, float power)
             {
-                float3 i = floor(p), f = frac(p);
-                f = f * f * (3.0 - 2.0 * f);
-                return lerp(
-                    lerp(lerp(CoatHash(i), CoatHash(i + float3(1, 0, 0)), f.x), lerp(CoatHash(i + float3(0, 1, 0)), CoatHash(i + float3(1, 1, 0)), f.x), f.y),
-                    lerp(lerp(CoatHash(i + float3(0, 0, 1)), CoatHash(i + float3(1, 0, 1)), f.x), lerp(CoatHash(i + float3(0, 1, 1)), CoatHash(i + float3(1, 1, 1)), f.x), f.y),
-                    f.z);
+                if (patch.w <= 0.003) return 0.0;
+                float l = dot(patch.xyz, patch.xyz);
+                if (l < 1e-6) return 0.0;
+                float c = dot(n, patch.xyz * rsqrt(l));
+                float face = saturate((c - lo) / (1.0 - lo));
+                return saturate(patch.w * 1.45 * pow(face, power));
             }
-
-            // How far down from a patch's middle its snow reaches: a cap round the middle when there is little, past the
-            // middle's equator when there is a lot ('reach' widens it further: the feet in powder are caked all over)
-            float CoatLine(float load, float reach) { return lerp(0.97, lerp(0.05, -0.75, reach), pow(saturate(load), 0.6)); }
-
-            // One patch at a point: x how much of it covers the point (0..1, before the edge's raggedness), y its thickness
-            // (a share of the full), z how far inside its edge the point is (below 0: outside it). 'rough' is how ragged its
-            // edge is: the wind plasters snow on in clumps, falling snow lies in a cap
-            float3 CoatPatch(float4 patch, float3 n, float ragged, float reach, float rough)
+            float CoatAmountAll(float3 n)
             {
-                if (patch.w <= 0.003) return float3(0.0, 0.0, -9.0);
-                float3 d = patch.xyz;
-                float l = dot(d, d);
-                if (l < 1e-6) return float3(0.0, 0.0, -9.0);
-                float c = dot(n, d * rsqrt(l));
-                float line_ = CoatLine(patch.w, reach);
-                float over = c + (ragged - 0.5) * rough - line_;
-                float cover = smoothstep(-0.05, 0.07, over);
-                float thick = saturate(over / max(0.2, 1.0 - line_)) * patch.w;
-                return float3(cover, thick, over);
+                float a = CoatAmount(_CoatTop, n, -0.3, 1.6);
+                float b = CoatAmount(_CoatSide, n, -0.15, 1.3);
+                float c = CoatAmount(_CoatLow, n, lerp(-0.1, -0.85, _CoatInfo.z), 1.2);
+                return max(a, max(b, c));
             }
 
-            // Separate flakes and crumbs stuck beyond a patch's edge (snow never ends in a clean line): cells of about a
-            // centimetre, each holding a crumb by a chance that falls away over the last 0.25 outside the edge, more of them
-            // the more snow there is
-            float CoatSprinkle(float3 pm, float over, float load)
+            struct Clumps
             {
-                if (over > 0.0 || over < -0.3 || load < 0.02) return 0.0;
-                float3 q = pm * 95.0;
-                float3 cell = floor(q), f = frac(q) - 0.5;
-                float h = CoatHash(cell + 17.31), size = lerp(0.18, 0.42, CoatHash(cell + 4.7));
-                float chance = saturate(1.0 + over / 0.25) * saturate(load * 1.6) * 0.6;
-                return smoothstep(size, size * 0.55, length(f)) * step(1.0 - chance, h);
+                float field;      // the clumps' fields added up (covered over 0.5)
+                float height;     // the highest clump's dome here (m)
+                float3 offset;    // from that clump's middle to the point (m), for its normal
+                float radius;     // that clump's reach (m)
+            };
+
+            // One scale of clumps: cells 'size' metres across, each holding one clump that arrives when 'amount' passes its
+            // own moment (between 'first' and 'last') and grows to its full size over 'grow' more; its field reaches
+            // radius / 0.6 (a lone clump shows as the radius). The eight cells round the point: a clump keeps within a
+            // quarter of its cell's middle and reaches at most 0.75 of a cell, so no clump outside them can reach it.
+            void CoatScale(inout Clumps k, float3 p, float amount, float size, float first, float last, float grow, float smallest, float largest, uint seed)
+            {
+                float3 q = p / size;
+                int3 base = int3(floor(q - 0.5));
+                [unroll] for (int i = 0; i < 8; i++)
+                {
+                    int3 cell = base + int3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+                    float3 r = CoatRand3(cell, seed);
+                    float arrive = lerp(first, last, r.x);
+                    float g = saturate((amount - arrive) / grow);
+                    if (g <= 0.0) continue;
+                    float3 jitter = CoatRand3(cell, seed + 101u) - 0.5;
+                    float3 centre = (float3(cell) + 0.5 + jitter * 0.5) * size;
+                    float radius = size * lerp(smallest, largest, r.y) * sqrt(g);
+                    float reach = radius / 0.6;
+                    float3 off = p - centre;
+                    float d2 = dot(off, off) / (reach * reach);
+                    if (d2 >= 1.0) continue;
+                    float f = (1.0 - d2) * (1.0 - d2);
+                    k.field += f;
+                    float h = radius * saturate(1.0 - d2 * 2.77);      // (a dome as wide as the clump shows)
+                    if (h > k.height) { k.height = h; k.offset = off; k.radius = radius; }
+                }
             }
 
             struct Attributes
@@ -120,8 +147,9 @@ Shader "BWM/SnowCoat"
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 float3 normalOS : TEXCOORD2;
-                float3 positionM : TEXCOORD3;      // the point in the part's own frame, in metres (the snow's pattern stays on the part)
+                float3 positionM : TEXCOORD3;      // the point in the part's own frame, in metres (the clumps stay on the part)
                 float fogFactor : TEXCOORD4;
+                float scale : TEXCOORD5;           // metres a unit of the part's frame
             };
 
             Varyings Vert(Attributes v)
@@ -131,11 +159,10 @@ Shader "BWM/SnowCoat"
                 if (dot(n, n) < 1e-10) n = float3(0.0, 1.0, 0.0);      // (a corner with no normal: a NaN here blooms into a disc)
                 n = normalize(n);
                 float scale = max(length(float3(UNITY_MATRIX_M._m00, UNITY_MATRIX_M._m10, UNITY_MATRIX_M._m20)), 1e-4);
-                float3 pm = v.positionOS.xyz * scale;
-                // pushed out by the snow's thickness here (smoothly: the pixel shader adds the lumps and the ragged edge)
-                float ragged = CoatNoise(pm * 9.0 + _CoatInfo.y), clumps = CoatNoise(pm * 3.5 + _CoatInfo.y + 11.0);
-                float3 a = CoatPatch(_CoatTop, n, ragged, 0.0, 0.42), b = CoatPatch(_CoatSide, n, lerp(ragged, clumps, 0.6), 0.15, 0.8), c = CoatPatch(_CoatLow, n, ragged, _CoatInfo.z, 0.5);
-                float thick = max(a.y, max(b.y * 0.7, c.y * 0.8)) * _CoatInfo.x * (0.7 + 0.6 * CoatNoise(pm * 16.0 + 7.0));
+                // pushed out a little where the snow has run together into a layer (the clumps themselves are drawn by the
+                // pixel shader; out here they would float off the wool)
+                float amount = CoatAmountAll(n);
+                float thick = amount * amount * _CoatInfo.x * 0.55;
                 float3 positionOS = v.positionOS.xyz + n * (thick / scale);
                 VertexPositionInputs p = GetVertexPositionInputs(positionOS);
                 o.positionCS = p.positionCS;
@@ -143,41 +170,59 @@ Shader "BWM/SnowCoat"
                 float3 nw = TransformObjectToWorldNormal(n);
                 o.normalWS = dot(nw, nw) > 1e-10 ? nw : float3(0.0, 1.0, 0.0);
                 o.normalOS = n;
-                o.positionM = pm;
+                o.positionM = v.positionOS.xyz * scale;
                 o.fogFactor = ComputeFogFactor(p.positionCS.z);
+                o.scale = scale;
                 return o;
             }
 
             half4 Frag(Varyings i) : SV_Target
             {
                 float3 nOS = normalize(i.normalOS);
+                float amount = CoatAmountAll(nOS);
+                if (amount < 0.005) discard;
                 float3 pm = i.positionM;
-                float ragged = CoatNoise(pm * 9.0 + _CoatInfo.y) * 0.55 + CoatNoise(pm * 24.0 + 3.1) * 0.3 + CoatNoise(pm * 61.0 + 5.7) * 0.15;
-                float clumps = CoatNoise(pm * 3.5 + _CoatInfo.y + 11.0) * 0.6 + CoatNoise(pm * 13.0 + 2.2) * 0.4;
-                float3 a = CoatPatch(_CoatTop, nOS, ragged, 0.0, 0.42), b = CoatPatch(_CoatSide, nOS, lerp(ragged, clumps, 0.6), 0.15, 0.8), c = CoatPatch(_CoatLow, nOS, ragged, _CoatInfo.z, 0.5);
-                float cover = max(a.x, max(b.x, c.x));
-                // (crumbly at its very edge: a fine grain eats into it where it is thin)
-                cover *= smoothstep(0.15, 0.55, cover + (CoatNoise(pm * 140.0) - 0.5) * 0.5);
-                // and crumbs stuck beyond it
-                cover = max(cover, max(CoatSprinkle(pm, a.z, _CoatTop.w), max(CoatSprinkle(pm + 3.3, b.z, _CoatSide.w), CoatSprinkle(pm + 7.1, c.z, _CoatLow.w))));
+                uint seed = (uint)(abs(_CoatInfo.y) * 977.0 + 0.5);
+
+                // how many metres a pixel spans here: a scale whose cells are under two pixels fades out
+                float footprint = max(max(length(ddx(i.positionWS)), length(ddy(i.positionWS))), 1e-5);      // (length(fwidth) is two or three times a pixel)
+                Clumps k; k.field = 0.0; k.height = 0.0; k.offset = float3(0.0, 0.0, 0.0); k.radius = 1.0;
+                Clumps fine = k;
+                CoatScale(fine, pm, amount, 0.011, 0.0, 0.55, 0.14, 0.2, 0.42, seed);
+                float fineSharp = saturate((0.011 / footprint - 1.5) / 2.0);
+                Clumps mid = k;
+                if (amount > 0.2) CoatScale(mid, pm, amount, 0.028, 0.2, 0.8, 0.28, 0.3, 0.45, seed + 17u);
+                float midSharp = saturate((0.028 / footprint - 1.5) / 2.0);
+                Clumps big = k;
+                if (amount > 0.5) CoatScale(big, pm, amount, 0.06, 0.5, 1.0, 0.3, 0.35, 0.45, seed + 41u);
+                // the clumps big enough to see, as clumps; a scale too fine to see fades out (standing in for it with its average
+                // coverage, an even dusting, was tried: at a few metres it lay over the whole body as a pale film, the flat coating)
+                // (where a full coat lies thickest the lumps run into one layer, its edge following the lumps, not a line)
+                float field = fine.field * fineSharp + mid.field * midSharp + big.field + saturate((amount - 0.88) / 0.12) * (0.2 + big.field);
+                float edge = max(fwidth(field), 0.02);
+                float cover = smoothstep(0.5 - edge, 0.5 + edge, field);
                 if (cover < 0.02) discard;
 
+                // each clump lit as a little ball: the normal leans out from the middle of the highest clump here
+                Clumps top = big; float sharp = 1.0;
+                if (mid.height * midSharp > top.height * sharp) { top = mid; sharp = midSharp; }
+                if (fine.height * fineSharp > top.height * sharp) { top = fine; sharp = fineSharp; }
                 float3 positionWS = i.positionWS;
                 float3 n = normalize(i.normalWS);
+                float3 lean = top.offset - nOS * dot(top.offset, nOS);
+                float3 leanWS = TransformObjectToWorldDir(lean, true) * (length(lean) / max(top.radius / 0.6, 1e-4));
+                n = normalize(n + leanWS * 1.1 * sharp);
                 float3 viewVector = GetWorldSpaceViewDir(positionWS);
                 float viewDistance = length(viewVector);
                 float3 v = viewVector / max(viewDistance, 1e-4);
-                // the snow's own lumps: its normal leans with the thickness's noise
-                float3 bump = float3(CoatNoise(pm * 30.0 + 1.3), CoatNoise(pm * 30.0 + 8.1), CoatNoise(pm * 30.0 + 4.7)) - 0.5;
-                n = normalize(n + bump * 0.5);
                 BwmSnowDetail detail;
                 detail.tilt = float2(0.0, 0.0);
-                detail.cavity = 0.5 + (ragged - 0.5) * 0.6;
+                detail.cavity = saturate(0.35 + top.height / max(top.radius, 1e-4) * 0.65);      // (the clumps' tops bright, the hollows between bluer)
                 detail.flats = 0.0;
                 Light sun = BwmSun(positionWS);
                 float wet = saturate(_CoatInfo.w);
                 float3 color = BwmSnowOn(_SnowColor.rgb, _ShadeColor.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0)
-                    * lerp(0.9, 1.0, saturate(cover)) * (1.0 - 0.08 * wet)
+                    * (1.0 - 0.08 * wet)
                     + BwmWetGlint(n, v, sun.direction, sun.color, sun.shadowAttenuation, wet);
                 #if defined(_ADDITIONAL_LIGHTS)
                 {

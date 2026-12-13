@@ -39,11 +39,29 @@ namespace WinterWalk
         public SnowCoatDriver(IntPtr ptr) : base(ptr) { }
         void LateUpdate()
         {
-            using var diag = Diag.Time("snow coat");
-            Camera cam = Camera.main;
-            Vector3 c = cam != null ? cam.transform.position : Vector3.zero;
-            bool isle = cam != null && c.x > Dresser.X0 - 100f && c.x < Dresser.X1 + 100f && c.z > Dresser.Z0 - 100f && c.z < Dresser.Z1 + 100f;
-            SnowCoat.Tick(cam, SnowTrails.InWalk && SnowClimate.Loaded && !SnowClimate.Paused, isle);
+            using (Diag.Time("snow coat"))
+            {
+                Camera cam = Camera.main;
+                Vector3 c = cam != null ? cam.transform.position : Vector3.zero;
+                bool isle = cam != null && c.x > Dresser.X0 - 100f && c.x < Dresser.X1 + 100f && c.z > Dresser.Z0 - 100f && c.z < Dresser.Z1 + 100f;
+                SnowCoat.Tick(cam, SnowTrails.InWalk && SnowClimate.Loaded && !SnowClimate.Paused, isle);
+            }
+            using (Diag.Time("snow sounds")) SnowSounds.Tick();      // (the island's snow sounds like snow underfoot)
+        }
+
+        // For lining up a recorded clip's sound and picture: the screen white for SnowSounds.Flash frames
+        static Texture2D white;
+        void OnGUI()
+        {
+            if (SnowSounds.Flash <= 0) return;
+            try
+            {
+                if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); white.hideFlags = HideFlags.HideAndDontSave; }
+                GUI.depth = -20000;
+                GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), white);
+                if (Event.current != null && Event.current.type == EventType.Repaint) SnowSounds.Flash--;
+            }
+            catch (Exception) { SnowSounds.Flash = 0; }
         }
     }
 
@@ -93,6 +111,7 @@ namespace WinterWalk
             public float wasTop, wasSide, wasLow;      // at the start of this frame (what went shows as falling snow)
             public Vector3 lastPos; public bool havePos; public float speed;      // the part's own speed, for waving
             public bool touching; public float markX, markZ; public bool marked; public float touchSince;
+            public float peak; public int era;      // the most snow it has held since it was last nearly bare; a new era after that: the next coat's clumps lie elsewhere
             public readonly List<View> views = new List<View>();
         }
         sealed class Body
@@ -102,7 +121,7 @@ namespace WinterWalk
             public float nextLook, nextRoof, nextTouch;
             public bool roofed;
             public Vector3 last; public bool haveLast; public float vy, vx, vz, speed;
-            public bool grounded; public float air, fall, lastGroundY;
+            public bool grounded; public float air, fall;
             public float impactAt = -9f, impact;
             public float seatedUntil;
             public float wet;
@@ -641,6 +660,10 @@ namespace WinterWalk
             {
                 Slot s = b.slots[k];
                 if (s == null || s.real == null) continue;
+                // shaken or melted nearly bare after holding some: the next snow gathers in other clumps (BWM/SnowCoat's seed)
+                float most = Math.Max(s.top, Math.Max(s.side, s.low));
+                if (most > s.peak) s.peak = most;
+                else if (s.peak > 0.15f && most < 0.03f) { s.era++; s.peak = most; }      // (only when nearly bare: the few specks left move)
                 float lost = Math.Max(0f, s.wasTop - s.top) + Math.Max(0f, s.wasSide - s.side) * 0.8f + Math.Max(0f, s.wasLow - s.low) * 0.6f;
                 if (lost < 0.004f || b.roofed) continue;      // (melting goes quietly)
                 // from the patch that lost most, on the part's surface
@@ -681,7 +704,7 @@ namespace WinterWalk
                     mpb.SetVector(idTop, new Vector4(top.x, top.y, top.z, s.top));
                     mpb.SetVector(idSide, new Vector4(side.x, side.y, side.z, s.side));
                     mpb.SetVector(idLow, new Vector4(low.x, low.y, low.z, s.low));
-                    mpb.SetVector(idInfo, new Vector4(Thickness[k], b.seed + k * 13.7f, k >= FootL ? 0.55f : 0f, b.wet));
+                    mpb.SetVector(idInfo, new Vector4(Thickness[k], b.seed + k * 13.7f + s.era * 5.31f, k >= FootL ? 0.55f : 0f, b.wet));
                     v.renderer.SetPropertyBlock(mpb);
                     Drawn++;
                 }

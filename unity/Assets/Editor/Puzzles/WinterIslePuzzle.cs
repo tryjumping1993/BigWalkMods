@@ -1074,6 +1074,25 @@ public sealed class WinterIslePuzzle : PuzzleDef
             rend.sharedMaterial = b.ShaderMaterial("BWM/SnowSpray", "Snow Spray", m => { m.enableInstancing = true; });
             rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
+        // footsteps in soft powder (tools\snowstepsound.py): Winter Walk's SnowSounds builds the game's own footstep set from
+        // these clips for a physics material it gives the island's snow; the sources only carry the clips
+        {
+            Piece steps = b.Empty("Snow Steps", 0f, 0f, 0f, false);
+            steps.Transform.SetParent(holder.Transform, false);
+            foreach (string file in System.IO.Directory.GetFiles(System.IO.Path.Combine(UnityEngine.Application.dataPath, "Audio", "SnowSteps"), "*.wav"))
+            {
+                string name = System.IO.Path.GetFileNameWithoutExtension(file);
+                var clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/SnowSteps/" + name + ".wav");
+                if (clip == null) throw new System.Exception("Winter Isle: Assets/Audio/SnowSteps/" + name + ".wav did not import (python tools/snowstepsound.py makes it)");
+                var go = new GameObject(name);
+                go.transform.SetParent(steps.Transform, false);
+                var source = go.AddComponent<AudioSource>();
+                source.clip = clip; source.playOnAwake = false; source.loop = false; source.volume = 1f;
+                source.spatialBlend = 1f; source.dopplerLevel = 0f; source.rolloffMode = AudioRolloffMode.Logarithmic; source.minDistance = 1f; source.maxDistance = 40f;
+                source.enabled = false;
+            }
+            if (steps.Transform.childCount == 0) throw new System.Exception("Winter Isle: no snow footstep sounds in Assets/Audio/SnowSteps (python tools/snowstepsound.py makes them)");
+        }
         // the snow on the players (Winter Walk's SnowCoat draws each of their parts again with this material, where snow
         // lies on it: BWM/SnowCoat); a renderer that is never drawn, to carry the material
         {

@@ -1551,9 +1551,18 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     hand flung about faster than 2.2 m/s (a wave, a sprint's swing) `WaveShed`; what goes falls as crumbs and powder
     (`SnowSpray.Shed`). It melts under a roof (`MeltIndoors` 35 s; the camera's player by `MineDriver.Sheltered`, others by
     two of three rays up meeting a pack's collider), slowly in sun with no snowfall (`MeltSun` 420 s), off the island
-    (`MeltAway` 60 s); the sea washes it off. The shader pushes the part's surface out by the snow's thickness (`Thickness`:
-    head 3.4 cm, bottom 4 cm at full load), lumpy, its edge ragged with crumbs stuck beyond it (`CoatSprinkle`), lit as the
-    island's snow (`BwmSnowCommon`). **Bodies in the snow:** every 0.05 s each ball of every player on the island's snow is
+    (`MeltAway` 60 s); the sea washes it off. **It sticks as to a wool sweater** (the user, the same afternoon: "spotty at
+    first with fine detail, building up in dynamic clumps over time rather than staged textures"): how much snow has come to
+    a point (its patch's load, times 1.45 where the patch faces, less round the side) decides which of a population of
+    clumps exist there (`CoatScale`): specks in 1.1 cm cells arriving between 0 and 0.55 of it, clumps in 2.8 cm cells
+    between 0.2 and 0.8, lumps in 6 cm cells between 0.5 and 1, each at its own moment (a hash of its cell and the part's
+    seed) and growing from nothing over the next 0.14 to 0.3; neighbours' fields add (metaballs), so they run together, and
+    over 0.88 the lumps merge into one layer; each is lit as a little ball. Shaken or melting, the last to come (the lumps)
+    go first. A part shaken or melted nearly bare after holding over 0.15 starts a new era (`era`, in the seed): the next coat
+    gathers in other clumps. Where a scale's cells are under two pixels it fades out (no glitter far off; standing in for it
+    with its average coverage was tried and at a few metres laid a pale film over the whole body).
+    The surface is pushed out only where the clumps have run together (amount squared times 0.55 of `Thickness`). Shots:
+    `shots\wool-0..3.png` (loads 0.12, 0.35, 0.6, 0.9 on the top) and `wool-far.png`. **Bodies in the snow:** every 0.05 s each ball of every player on the island's snow is
     tested against the snow under it (a ray from its middle, the parts' real positions, not the first-person copies): one
     within `ContactGap` 4 cm rests on it and presses a round hollow, the ball's own curve with a lip and a rim (`PressMm`: the
     bottom 34 mm, the torso 26, the head 20, a hand 18, plus 0.5 to 0.7 of the fresh snow; half on a piste), into the
@@ -1581,9 +1590,48 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     fps with a coat on the test player, 125.6 / 126.9 with `Off`; about 0.02 ms of CPU a frame. Its first look at a player's
     parts takes 8.7 ms (in a walk's first frames, behind the start fade; a later one 3 ms) and goes through `Setup.Turn`. Not tested: a second player (another PC's view of a coat, their
     marks), sitting in a vehicle or on a cabin's seat in snow (the rays meet the seat, not the snow, so nothing should press).
-    **Footsteps on the island sound like concrete:** the game's footstep sounds go by the physics material of the collider
-    underfoot (87 loaded: "audio sands dry", "audio grass", "audio moss" and so on; none for snow), and the island's ground has
-    none, so the game plays its fallback set, `fly_lobby_concrete_*` (the companion's `footsteps` command names the set in use).
+  - **Footsteps in the snow** (`winterwalk\SnowSounds.cs`, `tools\snowstepsound.py`; the user, 2026-12-13: "It should sound
+    slightly muddled and bassy, like walking on soft powder"). The game picks every player's footsteps by the physics
+    material of the collider underfoot: `FootstepAudioReferences` ("default footstep sound references") holds 47 sets (a
+    material, seven `AudioRandomContainer`s walk, run, jump, land, stop, sit, stand, each holding `SoundCue`s on its
+    "footstep" `AudioBus`, and a slide), looked up in `_footstepSoundLookup`, a table filled when it loads, and plays
+    `DefaultFootstepSounds` (concrete) on a collider with none, which the island's ground had: until that day the Winter
+    Isle's snow sounded like concrete. SnowSounds gives the island's snow (every "Island ..." tile, "Piste Sheet" and "Shed
+    Lids" collider of every pack: 41) a physics material "audio snow" with Unity's default friction and bounce (0.6, 0.6, 0,
+    averaged: a collider with none has the same, so nothing moves any differently on it), and puts a set for it into the
+    game's table and list, made of copies of "audio moss"'s containers and cues (its volume ranges, its bus, attenuation and
+    voice limits: the game's sliders and mixing apply) holding our clips. The game then plays them itself with its own step
+    timing, for every player on every PC; nothing is sent. The clips: 39 mono 44.1 kHz WAVs in
+    `unity\Assets\Audio\SnowSteps\` (walk 10, run 10, jump 4, land 5, stop 4, sit 3, stand 3), carried by the island's pack
+    on switched-off AudioSources under "Snow Effects/Snow Steps": the heel's soft thump (a sine falling under 100 Hz and low
+    noise), the powder giving way (tiny breaks of snow, each a few milliseconds of band-passed noise with a soft onset, coming
+    thicker as the weight goes in, all low-passed at 1.5 to 2.4 kHz: muddled), a breath of powder, the toe leaving; peaks at
+    -3 dBFS, centroids 280 to 480 Hz, a third of the energy under 200 Hz. `python tools\snowstepsound.py --preview <dir>`
+    writes them and their spectrograms (rounding the peaks after the low-pass put crisp highs back: it comes first). Tests:
+    `SnowSounds.State`, `Last`, `Gain` (live: the containers' volume against the template's), `TestStep` 1..7 (one at the
+    camera), `TestMeter` (`Meter`: the listener's level now and the loudest of the last second, in dB, whatever plays), `Off`
+    (the colliders back to no material: concrete), `TestSync` (a landing's thump and two white frames in the same frame); the
+    companion's `footsteps` command names the set a player is using ("sound sets now: audio snow (snow_walk_random)").
+    Config `[General] SnowFootsteps`. Claude cannot hear them: the level is set by measurement, the judging is the user's.
+  - **Recording a clip in real time, picture and sound** (2026-12-13; the user: "You could just record the system audio"):
+    `python tools\record\realtime.py <name> [--seconds 10] [--at x z] [--yaw d] [--storm s] [--hour h] [--cam back up side look]
+    [--coat top side] [--keep]` puts the companion's follow camera on the test player (`follow?on=1&back=..&up=..&side=..&look=..
+    &fov=..&smooth=..`, a negative `back` ahead of the player looking back; `follow?on=0`; a camera of ours, `Camera.main` left
+    alone) with the player drawn whole (`SnowCoat.TestSelf`), and records two things side by side: the picture with the
+    companion's `grab?on=1&file=..&w=1280&fps=30` (the follow camera renders into a texture of its own while grabbing, read back
+    on the next frame, 30 fps steady, each frame with the wall-clock time it shows; `grab?on=0`), and the sound with
+    `tools\record\loopback` (`logs\loopback\Loopback.exe <out.wav> <seconds>`, `dotnet build tools\record\loopback`: WASAPI
+    loopback of the default output device, folded to stereo from its 7.1, printing its wall-clock start). They are lined up by
+    the clocks; `SnowSounds.TestSync` (a landing's thump at full volume, no mixer, and its Unix time in `Last`) measures how
+    late the game's sound reaches the recording: 126 to 131 ms in four takes (the game's own containers randomise their volume
+    and the bus can all but hide a test step: three takes found nothing). The sound is raised by one gain to peak at -3 dBFS;
+    `--encode` (with `--offset s` to set the delay by hand) encodes a take again from its files. Clips go to
+    `Z:\Temp\claude\BigWalkMods\clip\<name>.mp4`. `--storm` runs a storm first at the weather's quick pace (fresh powder) and
+    puts the save's snow back after unless `--keep`; `--coat` starts the player's snow at those loads. **A desktop capture
+    (ffmpeg `ddagrab`) records whatever window is in front:** tried first, it recorded the user's own screen while they worked
+    in another program (deleted at once); the in-game grab needs no window in front. A screen copy (`ScreenCapture.
+    CaptureScreenshotIntoRenderTexture`) read in the same frame returns garbage (it is filled at the frame's end). Everything
+    the PC plays is in the sound.
   - **Effects** (`winterwalk\SnowEffects.cs`, prototypes in the island pack's "Snow Effects"): spindrift streams low in a
     wind (a blizzard; always a little above 250 m); skis, and boots in deep fresh snow, kick up powder; TreeSnow's powder
     and puffs come from the same pools. The pooled copies have light probes off (probes of the base island lit some puffs

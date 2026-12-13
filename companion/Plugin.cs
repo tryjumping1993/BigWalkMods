@@ -197,6 +197,12 @@ namespace BwmCompanion
 
         internal static float FrameMs = 16f, WorstMs = 16f;      // smoothed frame time, and the worst in the last second or so
 
+        void LateUpdate()
+        {
+            try { Commands.FollowStep(); } catch (Exception) { }
+            try { Commands.GrabStep(); } catch (Exception e) { Commands.GrabFailed(e); }      // (the screen's copy is of the frame last shown, as the flight recorder's)
+        }
+
         void Update()
         {
             float ms = Time.unscaledDeltaTime * 1000f;
@@ -261,6 +267,8 @@ namespace BwmCompanion
                 case "comp": yield return Components(r); break;
                 case "inspect": yield return InspectFirst(r); break;
                 case "footsteps": yield return Footsteps(r); break;
+                case "follow": yield return Follow(r); break;
+                case "grab": yield return Grab(r); break;
                 case "actions": yield return InputActions(); break;
                 case "treemat": yield return TreeMaterials(r); break;
                 case "trees": yield return NearTrees(r); break;
@@ -927,6 +935,130 @@ namespace BwmCompanion
         }
 
         // The fields and properties of the first live object of a game type: /inspect?type=Train[&filter=speed]
+        // follow?on=1[&back=3.4][&up=1.5][&side=1.0][&look=0.9][&fov=55][&smooth=0.3]: a camera of ours over this PC's player's
+        // shoulder, following it every frame and drawn over the game's own (for clips recorded in real time from the screen:
+        // tools\record\realtime.py); follow?on=0 takes it away. The game's camera (Camera.main) is left as it is.
+        internal static GameObject followGo;
+        static Camera followCam;
+        static float fBack = 3.4f, fUp = 1.5f, fSide = 1.0f, fLook = 0.9f, fSmooth = 0.3f;
+        static Vector3 fPos, fLookAt; static bool fHave;
+        static string Follow(Request r)
+        {
+            if (r.Num("on", 1f) < 0.5f) { if (followGo != null) UnityEngine.Object.Destroy(followGo); followGo = null; return "follow camera off"; }
+            Camera main = Camera.main;
+            if (main == null) return "ERROR no main camera to copy";
+            if (followGo == null)
+            {
+                followGo = new GameObject("BwmFollowCamera");
+                UnityEngine.Object.DontDestroyOnLoad(followGo);
+                followCam = followGo.AddComponent<Camera>();
+                followCam.CopyFrom(main);
+                followCam.targetTexture = null;
+                followCam.depth = main.depth + 50f;
+                fHave = false;
+            }
+            fBack = r.Num("back", fBack); fUp = r.Num("up", fUp); fSide = r.Num("side", fSide); fLook = r.Num("look", fLook); fSmooth = r.Num("smooth", fSmooth);
+            if (r.Has("fov")) followCam.fieldOfView = r.Num("fov");
+            return "follow camera on: " + F(fBack) + " m back, " + F(fUp) + " up, " + F(fSide) + " aside";
+        }
+        // grab?on=1&file=<raw>&w=1280&fps=30: the follow camera's picture (follow?on=1 first), rendered into a texture of its own
+        // rather than the screen while grabbing, read back on the frame after it is drawn, every 1/fps s of real time, appended
+        // to <raw> as RGBA rows, each with the wall-clock time (Unix ms) of the frame it shows in <raw>.times; grab?on=0 closes
+        // them and gives the camera back to the screen. For clips recorded in real time beside the PC's sound
+        // (tools\record\realtime.py): a desktop capture records whatever window is in front.
+        static System.IO.FileStream grabFile;
+        static System.Text.StringBuilder grabTimes;
+        static string grabName;
+        static RenderTexture grabRt;
+        static Texture2D grabTex;
+        static byte[] grabBuffer;
+        static float grabEvery, grabNext;
+        static long grabPendingAt = -1;
+        static int grabW, grabH, grabFrames;
+        static string Grab(Request r)
+        {
+            if (r.Num("on", 1f) < 0.5f)
+            {
+                if (grabFile == null) return "not grabbing";
+                StopGrab();
+                return "grabbed " + grabFrames + " frames of " + grabW + " x " + grabH + " to " + grabName;
+            }
+            if (grabFile != null) return "ERROR already grabbing";
+            if (followGo == null || followCam == null) return "ERROR no follow camera (follow?on=1 first)";
+            grabName = r.Str("file", System.IO.Path.Combine(Plugin.RepoDir, "logs", "grab.raw"));
+            int sw = Screen.width, sh = Screen.height;
+            grabW = (int)r.Num("w", 1280f) & ~1; grabH = ((int)Math.Round(grabW * (double)sh / sw)) & ~1;
+            grabEvery = 1f / Math.Max(1f, r.Num("fps", 30f));
+            grabRt = new RenderTexture(grabW, grabH, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); grabRt.Create();
+            grabTex = new Texture2D(grabW, grabH, TextureFormat.RGBA32, false);
+            grabBuffer = new byte[grabW * grabH * 4];
+            followCam.targetTexture = grabRt;
+            grabFile = new System.IO.FileStream(grabName, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read, 1 << 22);
+            grabTimes = new System.Text.StringBuilder();
+            grabFrames = 0; grabNext = 0f; grabPendingAt = -1;
+            return "grabbing " + grabW + " x " + grabH + " at " + F(1f / grabEvery) + " fps to " + grabName;
+        }
+        static void StopGrab()
+        {
+            try { grabFile.Dispose(); } catch (Exception) { }
+            grabFile = null;
+            try { System.IO.File.WriteAllText(grabName + ".times", grabTimes.ToString()); } catch (Exception) { }
+            if (followCam != null) followCam.targetTexture = null;
+            if (grabRt != null) { grabRt.Release(); UnityEngine.Object.Destroy(grabRt); grabRt = null; }
+        }
+        internal static void GrabFailed(Exception e)
+        {
+            if (grabFile == null) return;
+            StopGrab();
+            Plugin.L.LogWarning("BWM companion: grab stopped: " + e.GetType().Name + ": " + e.Message);
+        }
+        // Every frame, after the players have moved: the frame drawn last time is read if it was wanted, and this frame is
+        // marked to be read next time if it is due
+        internal static void GrabStep()
+        {
+            if (grabFile == null) return;
+            if (followCam == null || grabRt == null) { GrabFailed(new InvalidOperationException("the follow camera went")); return; }
+            if (grabPendingAt >= 0)
+            {
+                RenderTexture was = RenderTexture.active;
+                RenderTexture.active = grabRt;
+                grabTex.ReadPixels(new Rect(0, 0, grabW, grabH), 0, 0, false);
+                RenderTexture.active = was;
+                var raw = grabTex.GetRawTextureData();
+                System.Runtime.InteropServices.Marshal.Copy(IntPtr.Add(raw.Pointer, IntPtr.Size * 4), grabBuffer, 0, grabBuffer.Length);      // (the array's items start after its header)
+                grabFile.Write(grabBuffer, 0, grabBuffer.Length);
+                grabTimes.Append(grabPendingAt).Append('\n');
+                grabFrames++;
+                grabPendingAt = -1;
+            }
+            float now = Time.realtimeSinceStartup;
+            if (now >= grabNext)
+            {
+                grabNext = grabNext <= 0f ? now + grabEvery : Math.Max(grabNext + grabEvery, now - grabEvery);
+                grabPendingAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();      // (this frame: drawn after this, read next time)
+            }
+        }
+
+        internal static void FollowStep()
+        {
+            if (followGo == null) return;
+            PlayerCharacter me = null;
+            var all = PlayerCharacter.allPlayerCharacters;
+            for (int i = 0; all != null && i < all.Count; i++) if (all[i] != null && all[i].isLocalPlayer) me = all[i];
+            Camera main = Camera.main;
+            if (me == null || main == null) return;
+            Vector3 p = me.transform.position, fwd = main.transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
+            Vector3 want = p - fwd * fBack + Vector3.up * fUp + right * fSide, look = p + Vector3.up * (fLook - 0.75f) + fwd * 0.6f;
+            float k = fHave ? 1f - Mathf.Exp(-Time.unscaledDeltaTime / Mathf.Max(0.01f, fSmooth)) : 1f;
+            fPos = Vector3.Lerp(fPos, want, k); fLookAt = Vector3.Lerp(fLookAt, look, k); fHave = true;
+            followGo.transform.position = fPos;
+            followGo.transform.LookAt(fLookAt);
+        }
+
         // footsteps[?depth=3]: the loaded physics materials (the game's footsteps go by the name of the one under the foot), and
         // what the local player's footstep sounds are made of (FootstepSound.AssetReferences, walked by reflection)
         static string Footsteps(Request r)
