@@ -30,7 +30,14 @@ every pack's snowy shaders include, changed; the island's ground shader took the
   there (`shots\cut-top.png`; the script's own cameras stood in a fir). `SnowTrails.TestPeer`: the copy the same as the
   host's 13,822 blocks.
 - Frame rate at Very High, uncapped, looking along the tracks on the strip: 112.5 and 112.4 fps with the prints, 111.4 and
-  112.1 without.
+  112.1 without. The twelve viewpoints (`tools\perf\measure.ps1`): 144.2 fps, 145.0 with the tracks' shader path off
+  (`_BwmTrail` 0), 145.5 with the monster and Mothra away; Winter Walk's own time 0.45 ms a frame (tracks 0.05). Six
+  lowland views facing the mountain (w2, w4, w6, w7, w8, w12) were 9 to 13 % under the 2026-12-12 run (153.3) in all three:
+  not this change; the cause is not found (each walk's cloud differs since the walk's seed: a guess).
+- A review found that the "put somewhere else" test had been tied to the time since the last press: after 20 s of standing,
+  a set-down 90 m away at ground level pressed a track across the airfield (relief -16 mm at its middle, 117 prints along
+  it). Judged frame by frame since: the same repro left no track, and an uncapped walk (98 fps) still presses the walking
+  trough.
 - The hook on `PlayerFeet.UpdateForFoot` made 3 s into a walk, in every game start since (no crash); made as the plugin
   loaded together with one on `FootstepSound.DoWalkRunLand`, the game crashed in Steam's tier0 1.4 s into the walk.
 

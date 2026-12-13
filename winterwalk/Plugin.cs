@@ -29,7 +29,7 @@ namespace WinterWalk
         internal static ConfigEntry<float> HookRange, HookSpeed, HookBoost, HookVolume;
         internal static ConfigEntry<float> BlizzardMean;
         internal static ConfigEntry<bool> MonsterOn;
-        internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn;
+        internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn, FootprintsOn;
         internal const float RockSnowRaise = 0.2f;      // rocks keep more bare granite than the list's snow line says
 
         public override void Load()
@@ -53,6 +53,7 @@ namespace WinterWalk
             DressingCheck = Config.Bind("Debug", "DressingCheck", false, "Check every copy of the island's dressing at the start of each walk, rather than reading the check's result from WinterIsle.dresscheck (for tests: the full check holds the dressing on at a low frame rate for some seconds).");
             SharedIdsOn = Config.Bind("General", "SharedIds", true, "In a friend's walk, check every puzzle part's network id against the host's and take the host's where they differ (so lamps, doors and the like stay in step). Switch off only if it is suspected of breaking a puzzle.");
             StartFadeOn = Config.Bind("General", "StartFade", true, "Show loading progress until the puzzles and scenery are ready, for at most 25 seconds.");
+            FootprintsOn = Config.Bind("General", "Footprints", true, "Footprints pressed into the snow where each foot lands, and feet drawn sunk into it (this follows the game's own placing of the feet). Switch off if the game crashes a few seconds into a walk.");
             Diag.Start(Config, "0.1.0");      // the debug log (Diag.cs), first, so it sees everything after
             Dresser.Prefetch();      // the island's lists, read on threads while the game loads
             Scatter.Prefetch();

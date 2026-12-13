@@ -484,6 +484,7 @@ namespace WinterWalk
         {
             TickRecord();
             if (!walk) { walkSince = -1f; Deactivate(); return; }
+            if (Plugin.FootprintsOn != null && !Plugin.FootprintsOn.Value) { State = "off (config: [General] Footprints)"; Deactivate(); return; }
             if (walkSince < 0f) walkSince = Time.time;
             if (!hookTried && Time.time - walkSince > 3f) Hook();
             if (!near || Off || cam == null) { Deactivate(); return; }

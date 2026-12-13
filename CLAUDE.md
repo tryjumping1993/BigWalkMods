@@ -1337,7 +1337,10 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     bugs found that day:** the speed a press was made at was the distance since the last press over one frame's time, and
     a walker is pressed once it has gone 3 cm, so above about 60 fps (the players' PCs; the tests run at 30) every walk read
     as faster than `SlideSpeed` and pressed a ski's groove, 46 mm with 30 mm banks and the old steep walls (the user's
-    "tiered cliffs"; `SnowEffects.Moved` was given the same speed): it is now the time since the last press. And the ray
+    "tiered cliffs"; `SnowEffects.Moved` was given the same speed): it is now the time since the last press, and whether
+    a walker was put somewhere else (a teleport, woken at a tower: no track between) is judged frame by frame, at most
+    `30 x` the frame's time (held to 0.25 s) or 1.5 m (judged by the time since the last press, which grows while a walker
+    stands, a set-down after 20 s of standing pressed a track 90 m across the airfield). And the ray
     that tells whether a walker is on the snow is hidden for a frame now and then (a foot or a stick under the body); each
     time a new stroke began and deepened the track by `Deepen` 8 mm, so a walker's own trough grew to 40 mm in one walk: a
     stroke now ends only after half a second off the snow.
@@ -1365,7 +1368,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     is what is saved and shared. A walker whose feet are not set here, or who goes 2.5 strides without setting one down
     (the companion's `walk` slides the player), gets prints along its path every `StepLen` 0.6 m. **The hook is made 3 s
     into a walk** (made as the plugin loaded, together with one on `FootstepSound.DoWalkRunLand`, the game crashed in
-    Steam's tier0 1.4 s into the first walk; this one alone, made live, runs); do not hook the footstep sounds. **The
+    Steam's tier0 1.4 s into the first walk; this one alone, made live, runs); do not hook the footstep sounds. Config
+    `[General] Footprints` false leaves the hook unmade and the prints out, for a player whose game crashes. **The
     ground shader** (`BWM/Snow`) takes the lower of the trough and the prints (`BwmSnowSurface`; a print's rim only where
     the trough leaves the snow untouched), follows the eye's ray down into it in steps of 1.25 texels of the finer window
     in use (8 to 64; as deep as the snow lies here, from the cover map), then halves the crossing six times: eight fixed
@@ -1381,7 +1385,10 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     snow: prints 68 mm, the trough 16; 255 mm of powder: a 25 cm trench with post-holes in its floor and the legs sunk to
     the shins), the walls smooth in both, sprinting (a print every 0.7 m) and walking crouched (short shuffling steps), a
     drift still cut where the trough crosses it, the sync's round trip (the copy the same as the host's 13,822 blocks), 112
-    fps looking along the tracks at Very High with the prints and 111 to 112 without. Not tested: another player's prints
+    fps looking along the tracks at Very High with the prints and 111 to 112 without; the twelve viewpoints 144.2 fps with
+    the tracks' shader path and 145.0 with `_BwmTrail` 0 (six lowland views facing the mountain, w2, w4, w6, w7, w8, w12,
+    were 9 to 13 % under the 2026-12-12 run in both, and with the monster and Mothra away: not this change; cloud differs
+    walk to walk since the walk's seed, unproven). Not tested: another player's prints
     (from the feet this PC draws for them), a joiner, a board or skis at walking pace.
   - **The host's save** (`winterwalk\SnowTrails.Sync.cs`): `user_data\WinterWalk\snow-<save uid>.bwsnow` (snowpack, the
     weather's clock, deflated blocks with their ground's fingerprint), every 30 s, on the game's save (Harmony on

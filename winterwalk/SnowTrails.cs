@@ -349,14 +349,20 @@ namespace WinterWalk
             IntPtr key = pc.Pointer;
             walkers.TryGetValue(key, out Walker w);
             Vector3 p = pc.transform.position;
-            // how fast it goes, smoothed over a tenth of a second (for the feet: SnowSteps)
+            // put somewhere else since the last frame (a teleport, woken at a tower): no track between. Judged frame by frame:
+            // judged by the time since the last press, which grows while a walker stands still, a relocation after a
+            // minute's standing pressed a track 1.8 km long (found by review the day it was written, 2026-12-13)
             float idt = now - w.pt;
-            if (w.pt > 0f && idt > 0f && idt < 0.5f)
+            float jx = p.x - w.px, jz = p.z - w.pz, allow = 30f * (idt < 0.001f ? 0.001f : idt > 0.25f ? 0.25f : idt);
+            if (allow < 1.5f) allow = 1.5f;
+            bool relocated = w.pt > 0f && jx * jx + jz * jz > allow * allow;
+            // how fast it goes, smoothed over a tenth of a second (for the feet: SnowSteps)
+            if (w.pt > 0f && idt > 0f && idt < 0.5f && !relocated)
             {
                 float k = 1f - (float)Math.Exp(-idt / 0.12f);
-                w.vx += ((p.x - w.px) / idt - w.vx) * k; w.vz += ((p.z - w.pz) / idt - w.vz) * k;
+                w.vx += (jx / idt - w.vx) * k; w.vz += (jz / idt - w.vz) * k;
             }
-            else if (idt >= 0.5f) { w.vx = 0f; w.vz = 0f; }
+            else { w.vx = 0f; w.vz = 0f; }
             w.px = p.x; w.pz = p.z; w.pt = now;
             bool onSnow = OnSnow(pc, p);
             SnowSpray.Seen(key, p, onSnow);      // (the snow skis, boards and boots throw up)
@@ -367,7 +373,7 @@ namespace WinterWalk
                 // 3 cm, every few frames above about 60 fps, so a walk read as faster than SlideSpeed and pressed a ski's
                 // groove, 46 mm with 30 mm banks; at the test's 30 fps it never showed)
                 float span = now - w.lastT; if (span < 0.001f) span = 0.001f;
-                if (moved > Mathf.Max(1.5f, 30f * span)) { w.last = p; w.lastT = now; w.stroke = 0; }      // carried or put somewhere else: no track between
+                if (relocated) { w.last = p; w.lastT = now; w.stroke = 0; }      // carried or put somewhere else: no track between
                 else if (moved > 0.03f)
                 {
                     float speed = moved / span;
