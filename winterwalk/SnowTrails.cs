@@ -490,6 +490,8 @@ namespace WinterWalk
                         if (pc != null) Follow(pc, now);
                     }
                 SnowSteps.Tick(cam, session != null && SnowClimate.Loaded, near);      // (the feet's prints: their own window)
+                bool isle = c.x > Dresser.X0 - 100f && c.x < Dresser.X1 + 100f && c.z > Dresser.Z0 - 100f && c.z < Dresser.Z1 + 100f;
+                SnowFall.Tick(cam, isle && session != null);      // (the falling snow, simulated on the graphics card)
 
                 if (!near)
                 {

@@ -1488,6 +1488,33 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     carving against 118 with it off. Tests: `SnowSpray.State`, `Amount`, `Off`; `SkiDriver.TestWeave` 30 (degrees either
     side of the fall line, `TestWeavePeriod`) carves turns; `tools\record\rec.py ski`. `rec.py skipowder` films powder after a storm, a landing (`SkiDriver.TestHop` 6 throws the skier up; jump does nothing on skis) and braking (`TestWeave` 100). Not seen: a snowboard,
     another player's spray.
+  - **Falling snow, simulated** (`winterwalk\SnowFall.cs`, `unity\Assets\Shaders\BwmSnowSim.shader`, `BwmSnowFall.shader`,
+    `BwmFlakes.hlsl`; the user, 2026-12-13: "adding actual simulated particle effects for snow in the players' viewports"; built
+    on the branch `snow-particles`). Until then the snow fell as the pack's stock particle systems ("Snowfall", "Blizzard
+    Snowfall": 9,000 soft discs of 3 to 7.5 cm, ten times a flake, the same however hard it snowed). Now up to 131,072
+    flakes live in a box round the camera (`Half` 12 m each way, from `Below` 3 m under it to `Above` 13 m over it), each a
+    texel of two float render textures (512 x 256: place, speed) that `BWM/SnowSim` steps every frame with `Graphics.Blit`
+    (which the game's build has): each falls at its own speed (0.5 to 1.35 m/s, clumps faster, storm grains to 2.6), takes
+    up the air's speed in its own time (0.04 to 0.13 s), the wind from the north-west (`Wind` 1.2 m/s, `StormWind` 13 more in
+    a full blizzard) gusting and veering, and eddies (the curl of crossing waves of 6 m and 2 m: they swirl flakes without
+    gathering them anywhere; `Eddies`, `StormEddies`), and flutters at its own rate. One that leaves the box comes in again at
+    the other side (out of the floor: at the top, somewhere new), so walking, skiing or teleporting never empties the air.
+    `BWM/SnowFall` draws each from the pack's "Snow Fall Sim" (8 meshes of 16,384 quads, a flake's number in uv2, switched
+    off until Winter Walk takes it up): its real size (1 to 4 mm, a few clumps to 1 cm) times `Size` 1.8 near the eye growing to
+    `SizeFar` 7 by `SizeFrom` 6 m (a flake a few metres off is a fraction of a pixel; at 1.6 throughout the snow could not be
+    seen), never under 0.6 px across (what is smaller keeps its share of light as opacity, or it shimmers), the streak it
+    makes across the view in `Shutter` 1/60 s against the camera's own speed, out of focus within 0.7 m (`Blur`), faded at the
+    box's edges; lit by the sky and the sun (in its shadow too; brighter with the sun behind it; a facet flashing as it
+    tumbles), as bright as the light makes it (dimmer than the snow behind, near flakes went tan), and after dark by the lamps
+    and Christmas lights (twice their light on the snow); it hides half the light behind it (all of it, and at night flakes
+    before the lamps' pools were dark specks). How many: `Ordinary` 0.35 always (it always snows a little on the Winter Isle,
+    as before), all of them as `SnowClimate.Snowing` or the blizzard rises; none under a roof or in a tunnel
+    (`MineDriver.Sheltered`, faded). The particle systems stay in the pack and are switched on only when this cannot run
+    (MineDriver and WeatherDriver ask `SnowFall.Running`). At the plaza (w1, Very High, uncapped): 108 to 109 fps with all
+    131,072 flakes, 108 to 110 with the ordinary 47,000, 107 with the old particle snow, 111 with none; 0.03 ms of CPU a
+    frame. Tests: `SnowFall.Off` (the particle snow instead), `TestCount`, `State` and every number above live; films of the
+    player's own view at real speed: `Z:\Temp\claude\BigWalkMods\snow\filmview.py <name> [frames] [hour] [time scale 0.09]`
+    into `videos\fall-*.mp4`. Not tried: a friend's PC, a weaker graphics card, flying or skiing through it.
   - **Effects** (`winterwalk\SnowEffects.cs`, prototypes in the island pack's "Snow Effects"): spindrift streams low in a
     wind (a blizzard; always a little above 250 m); skis, and boots in deep fresh snow, kick up powder; TreeSnow's powder
     and puffs come from the same pools. The pooled copies have light probes off (probes of the base island lit some puffs

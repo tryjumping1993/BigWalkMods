@@ -930,6 +930,61 @@ public sealed class WinterIslePuzzle : PuzzleDef
         if (blizzard) { Sdk.Set(follow, "height", 7f); fall.Go.SetActive(false); }      // (Winter Walk switches it on)
     }
 
+    // The falling snow simulated on the graphics card (Winter Walk's SnowFall, 2026-12-13; the user: "adding actual simulated
+    // particle effects for snow in the players' viewports"): the flakes' meshes, 16,384 quads each (every corner carries its
+    // flake's number in its second texture coordinates, its corner in the first; BWM/SnowFall places it from the flake's
+    // texel), and the simulation's material (BWM/SnowSim) on a renderer that is never drawn, all switched off. Winter Walk
+    // switches on as many meshes as the weather wants and leaves the particle snowfall above switched off meanwhile.
+    void SnowFallSim(PuzzleBuilder b)
+    {
+        const int PerMesh = 16384, Meshes = 8;
+        Piece root = b.Empty("Snow Fall Sim", 0f, 0f, 0f, false);
+        Material draw = b.ShaderMaterial("BWM/SnowFall", "Snow Fall");
+        for (int m = 0; m < Meshes; m++)
+        {
+            var mesh = new Mesh { name = "Snow Flakes " + m, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            var corners = new Vector2[PerMesh * 4];
+            var ids = new Vector2[PerMesh * 4];
+            var tris = new int[PerMesh * 6];
+            for (int k = 0; k < PerMesh; k++)
+            {
+                int v = k * 4;
+                float id = m * PerMesh + k;
+                corners[v] = new Vector2(-1f, -1f); corners[v + 1] = new Vector2(1f, -1f); corners[v + 2] = new Vector2(1f, 1f); corners[v + 3] = new Vector2(-1f, 1f);
+                for (int c = 0; c < 4; c++) ids[v + c] = new Vector2(id, 0f);
+                int t = k * 6;
+                tris[t] = v; tris[t + 1] = v + 2; tris[t + 2] = v + 1; tris[t + 3] = v; tris[t + 4] = v + 3; tris[t + 5] = v + 2;
+            }
+            mesh.vertices = new Vector3[PerMesh * 4];
+            mesh.uv = corners;
+            mesh.uv2 = ids;
+            mesh.triangles = tris;
+            mesh.bounds = new Bounds(Vector3.zero, new Vector3(160f, 160f, 160f));      // (the vertex shader places every flake; the root follows the camera)
+            Piece piece = b.Empty("Snow Flakes " + m, 0f, 0f, 0f, false);
+            piece.Transform.SetParent(root.Transform, false);
+            piece.Go.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh("Snow Flakes " + m, mesh);
+            var rend = piece.Go.AddComponent<MeshRenderer>();
+            rend.sharedMaterial = draw;
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rend.receiveShadows = false;
+            rend.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            rend.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        }
+        {
+            var quad = new Mesh { name = "Snow Sim Quad" };
+            quad.SetVertices(new List<Vector3> { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) });
+            quad.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
+            quad.RecalculateBounds();
+            Piece sim = b.Empty("Snow Sim Material", 0f, 0f, 0f, false);
+            sim.Transform.SetParent(root.Transform, false);
+            sim.Go.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh("Snow Sim Quad", quad);
+            var simRenderer = sim.Go.AddComponent<MeshRenderer>();
+            simRenderer.sharedMaterial = b.ShaderMaterial("BWM/SnowSim", "Snow Sim");
+            simRenderer.enabled = false;
+        }
+        root.Go.SetActive(false);
+    }
+
     // The snow's local effects (docs/winter-isle-snow-plan.md, stage 4), as switched-off prototypes that Winter Walk's
     // SnowEffects copies into pools and plays where they happen: powder falling from a fir's bough as its snow goes, the
     // puff where that lands (also kicked up by boots in deep powder and by skis), and spindrift blown low over open snow.
@@ -5320,6 +5375,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
 
         Snowfall(b);
         Snowfall(b, true);
+        SnowFallSim(b);
         SnowEffects(b);
         Veil(b, root, HeightAt);
         Garlands(b, root, HeightAt, groundMaterial);

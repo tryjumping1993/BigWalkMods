@@ -408,7 +408,8 @@ namespace WinterWalk
             Rescue();
             under |= NoSnow || TrainDriver.InTunnel || (cam != null && (Indoors(cam.transform.position) || Roofed(cam.transform.position)));      // a railway tunnel, a room or any roof of ours stops the snowfall too
             Sheltered = under;
-            if (snowfall != null && snowfall.activeSelf == under) snowfall.SetActive(!under);
+            bool particles = !under && !SnowFall.Running;      // (the particle snowfall only when the simulated one cannot run: SnowFall)
+            if (snowfall != null && snowfall.activeSelf != particles) snowfall.SetActive(particles);
         }
 
         // Under a roof it does not snow (the user, 2026-11-24, after snow fell in Stocking Sort's room and every other
@@ -611,7 +612,7 @@ namespace WinterWalk
             {
                 if (tripRoot == null)
                 {
-                    if (Underground && snowfall != null) snowfall.SetActive(true);
+                    if (Underground && snowfall != null && !SnowFall.Running) snowfall.SetActive(true);
                     Underground = false; Sheltered = false;
                     if (Time.unscaledTime < nextLook || !Setup.Turn()) return;
                     nextLook = Time.unscaledTime + 2f;
