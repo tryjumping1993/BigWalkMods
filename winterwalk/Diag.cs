@@ -18,7 +18,8 @@
 //     jump pressed and no jump, crouch held and no crouch
 //   - slow frames, and when the frame rate stays low, what is drawn (visible renderers by owner) and where the
 //     camera is looking; memory past each 2 GB step, with the biggest textures and meshes
-//   - F8 (config MarkKey): "something is wrong here": a snapshot, both counts and a screenshot beside the log
+//   - F8 (config MarkKey): "something is wrong here": a snapshot, both counts and a screenshot beside the log, and
+//     (DiagFlight.cs) the screen 10 s before and 5 s after as a contact sheet, with what was on it
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -38,7 +39,7 @@ namespace WinterWalk
 {
     internal static class Diag
     {
-        internal static ConfigEntry<bool> On, PlayerChecks;
+        internal static ConfigEntry<bool> On, PlayerChecks, FlightRecorder;
         internal static ConfigEntry<float> HeartbeatSeconds, SlowFrameMs, LowFps;
         internal static ConfigEntry<string> MarkKey;
 
@@ -104,6 +105,7 @@ namespace WinterWalk
             SlowFrameMs = cfg.Bind("Debug", "SlowFrameMs", 150f, "A frame longer than this (milliseconds) is logged as a hitch.");
             LowFps = cfg.Bind("Debug", "LowFps", 24f, "When the frame rate stays under this, the log counts what is being drawn (once a session; F8 counts again).");
             MarkKey = cfg.Bind("Debug", "MarkKey", "F8", "Press in game to mark a moment in the log (with a screenshot) when something is wrong.");
+            FlightRecorder = cfg.Bind("Debug", "FlightRecorder", true, "Keep the last seconds of small frames on the graphics card, so a mark also saves what was on the screen 10 s before it and 5 s after.");
             // A PC with a faulty CPU core (the dev PC's logical CPUs 4 and 5 log machine-check errors, and the game
             // crashed on that core with corrupted addresses): keep the whole game off it, however it was started
             ConfigEntry<string> mask = cfg.Bind("Debug", "CpuAffinity", "", "For a PC with a faulty CPU core only: a hex mask of the logical CPUs the game may use (FFFFFFCF leaves out CPUs 4 and 5). Empty leaves it alone.");
@@ -565,6 +567,7 @@ namespace WinterWalk
                 StartTrace(now, dt);
 
                 if (KeyDown(markKey) || TestMark) { TestMark = false; Mark(); }
+                Flight.Tick(inWalk);
                 if (now >= nextBeat) { using (Diag.Time("diag")) Beat(now); }
             }
             catch (Exception e)
@@ -876,7 +879,7 @@ namespace WinterWalk
             Diag.HardFlush();
         }
 
-        static string Path(Transform t)
+        internal static string Path(Transform t)
         {
             var parts = new List<string>();
             for (int i = 0; t != null && i < 7; i++, t = t.parent) parts.Insert(0, t.name);
@@ -1095,6 +1098,7 @@ namespace WinterWalk
             Snapshot("MARK " + marks + " (the player pressed " + markKey + "): " + shot, true);
             try { Diag.Write("[mark " + marks + "] under the crosshair:\n" + Crosshair()); } catch (Exception e) { Diag.Write("[mark " + marks + "] crosshair probe failed: " + e.Message); }
             try { Diag.Write("[mark " + marks + "] camera " + Camera() + "\n" + Census.Drawn() + "\n" + Census.Memory()); } catch (Exception e) { Diag.Write("[mark " + marks + "] census failed: " + e.Message); }
+            Flight.Mark(marks);
             Diag.HardFlush();
             toast = "Winter Walk: marked in the debug log (" + marks + ")";
             toastUntil = Time.unscaledTime + 4f;

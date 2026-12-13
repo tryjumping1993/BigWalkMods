@@ -316,6 +316,14 @@ namespace WinterWalk
             public float breakAt;              // the height it breaks in two at (0: it holds together)
         }
         readonly List<Lump> falling = new List<Lump>(), lying = new List<Lump>(), drips = new List<Lump>(), waiting = new List<Lump>();
+        static TreeSnow live;
+        // for the debug log's mark: every lump falling or lying, its place and size
+        internal static void EachLump(Action<float, float, float, float> f)
+        {
+            if (live == null) return;
+            foreach (Lump l in live.falling) f(l.x, l.y, l.z, l.size);
+            foreach (Lump l in live.lying) f(l.x, l.y, l.z, l.size);
+        }
 
         // ---- the driver ----
         Il2CppStructArray<Vector4> crowns;
@@ -352,6 +360,7 @@ namespace WinterWalk
 
         void LateUpdate()
         {
+            live = this;
             using var diag = Diag.Time("tree snow");
             try
             {

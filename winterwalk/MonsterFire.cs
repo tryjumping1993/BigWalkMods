@@ -45,6 +45,8 @@ namespace WinterWalk
         static readonly float[] el = new float[Max], sd = new float[Max];      // how long it is in widths; a number of its own
         static readonly byte[] kind = new byte[Max];
         static int count;
+        // for the debug log's mark: every particle's place and size
+        internal static void Each(Action<float, float, float, float> f) { for (int i = 0; i < count; i++) f(px[i], py[i], pz[i], Math.Max(s0[i], s1[i])); }
         static readonly System.Random random = new System.Random();
         static float R() => (float)random.NextDouble();
         static float R(float a, float b) => a + (b - a) * (float)random.NextDouble();

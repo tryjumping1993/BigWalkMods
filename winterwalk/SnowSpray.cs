@@ -42,6 +42,8 @@ namespace WinterWalk
         static readonly float[] ga = new float[Max], gb = new float[Max], gc = new float[Max];      // the slope it was thrown from: y = ga x + gb z + gc
         static readonly bool[] cloud = new bool[Max];
         static int count;
+        // for the debug log's mark: every particle's place and size
+        internal static void Each(Action<float, float, float, float> f) { for (int i = 0; i < count; i++) f(px[i], py[i], pz[i], size[i]); }
 
         struct Mover
         {

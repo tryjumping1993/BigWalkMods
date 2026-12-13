@@ -26,7 +26,7 @@ function Take($from, $to) {
 $wl = Join-Path $local 'WinterWalk-logs'
 $sessions = @(Get-ChildItem -Path $wl -Filter 'session-*.log' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 5)
 foreach ($f in $sessions) { Take $f.FullName $f.Name }
-if ($IncludeScreenshots) { foreach ($f in @(Get-ChildItem -Path $wl -Filter '*-mark*.png' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 10)) { Take $f.FullName $f.Name } }
+if ($IncludeScreenshots) { foreach ($f in @(Get-ChildItem -Path $wl -Filter '*-mark*.png' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 20)) { Take $f.FullName $f.Name } }
 Say ("  " + $sessions.Count + " debug log(s)")
 # the game's own logs
 foreach ($n in 'Player.log', 'Player-prev.log', 'bigwalk-1.log', 'bigwalk-2.log', 'bigwalk-3.log', 'bigwalk-4.log', 'bigwalk-5.log') { Take (Join-Path $local $n) $n }
