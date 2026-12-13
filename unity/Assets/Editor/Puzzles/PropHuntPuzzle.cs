@@ -61,11 +61,29 @@ public sealed class PropHuntPuzzle : PuzzleDef
     public static readonly string[] Kinds = { "Small Box", "Big Box", "Crate", "Drum", "Barrel", "Cone", "Pallets", "Extinguisher", "Bin", "Trolley", "Paint Tins", "Ladder",
         "Cable Reel", "Gas Bottle", "Tyres", "Toolbox", "Bucket", "Sacks", "Jerry Can", "Present", "Filing Cabinet", "Office Chair", "Pallet Jack", "Wrapped Pallet",
         "IBC Tank", "Roll Cage", "Bale", "Water Cooler", "Floor Fan", "Safety Barrier" };
-    // (2026-12-10, the user: "clearing out some of the floor by removing a set of shelves and adding some more warehouse
-    // equipment/objects instead": the middle row went, and the equipment bay stands where it was)
-    static readonly float[] RackRows = { -11f, -5f, 7f, 13f };
-    const float RackZ0 = -11.2f, Bay = 2.8f; const int Bays = 7;
-    static readonly float[] RackLevels = { F, F + 2.3f, F + 4.5f, F + 6.7f, F + 8.9f };
+    // The two pick modules where the pallet racking stood (2026-12-12, the user: "Redesign the warehouse to have more of
+    // tiered mezzanine structure throughout; players can't easily access the tall storage racks, making them somewhat
+    // pointless"): each 13 m across, three double rows of shelving with walkways at four tiers. Across a module: an outer
+    // walkway (1.4 m), a row (2.2: two racks back to back, each 1 m deep, facing out), an aisle (1.8), a row, an aisle, a
+    // row, an outer walkway. Along it: a back walkway (z -12.6 to -11.2), six bays of 2.8 m (to z 5.6), a front walkway (to
+    // 7.0) and the stair tower (to 9.9). Grated walkways at F + 2.5, 5, 7.5 and 10 over the walkways and aisles below; the
+    // top one covers the whole module (its roof). Every band of 2.5 m has two shelves on each rack face, the lower level
+    // with the walkway, so every shelf is in a hider's reach. (2026-12-10, the user, of the old racking: the middle row went
+    // and the equipment bay stands where it was: it still does, between the modules.)
+    static readonly float[] ModX = { -16f, 5.8f };      // each module's west edge
+    const float ModW = 13f, MZ0 = -11.2f, MBay = 2.8f, MWalk = 1.4f, MRow = 2.2f, MAisle = 1.8f; const int MBays = 6;
+    const float MZ1 = MZ0 + MBays * MBay;               // the bays' front end (5.6)
+    const float MBack = MZ0 - MWalk, MFront = MZ1 + MWalk;      // the walkways' outer edges (-12.6, 7.0)
+    const float TierH = 2.5f, ShelfUp = 1.2f, TopY = F + 4f * TierH;      // a band's height, its upper shelf, the roof (F + 10)
+    static float TierY(int t) => F + t * TierH;         // t 1..4: the walkways' tops (t 0: the floor)
+    static float RowX(int m, int r) => ModX[m] + MWalk + MRow / 2f + r * (MRow + MAisle);
+    static float AisleX(int m, int a) => ModX[m] + MWalk + MRow + MAisle / 2f + a * (MRow + MAisle);
+    // the stair towers: flights in two bands before the front walkway, switching back at landings 1.4 m long
+    static readonly float[] StairX = { -13.2f, 8.6f };   // where each tower's flights start (its west landing is 1.4 m west of it)
+    const float BandA0 = 7.1f, BandA1 = 8.45f, BandB0 = 8.55f, BandB1 = 9.9f, Landing = 1.4f;
+    static readonly float Flight = TierH / Grade;        // a flight's run for one band (6.94 m)
+    // the terraces up the right wall (where the ramp was): three steps, each 2.5 m higher, z -14 (the back mezzanine) to 4
+    const float Step1X = 18.8f, Step2X = 21.1f, Step3X = 23.4f, StepWall = HW - 0.35f, StepZ0 = -14f, StepZ1 = 4f;
 
     // ---- the texture array's layers (tools/warehouse_art.py writes them in this order; the build checks its list)
     const int LWhite = 0, LConcrete = 1, LConcreteWall = 2, LLiner = 3, LPaint = 4, LUpright = 5, LGalv = 6, LGrating = 7, LChecker = 8, LHazard = 9, LChip = 10, LRubber = 11,
@@ -136,9 +154,10 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Ground();
         Outside();
         Steelwork();
-        Racking();
+        PickModules();
         Mezzanines();
         Ways();
+        Terraces();
         Rooms();
         FrontZone();
         EquipmentBay();
@@ -146,6 +165,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Lamps();
         Christmas();
         Booth();
+        Panel();
         Things();
         Finish();
     }
@@ -549,16 +569,16 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 Box(M.In, -HW + 3.25f + i * 6.5f, F - 0.12f, -HD + 3.125f + j * 6.25f, 6.5f, 0.12f, 6.25f, Concrete);
         for (int i = 1; i < 8; i++) Paint(-HW + i * 6.5f, -HD + 0.3f, -HW + i * 6.5f, HD - 0.3f, 0.025f, ConcreteDark, 0.002f);
         for (int j = 1; j < 8; j++) Paint(-HW + 0.3f, -HD + j * 6.25f, HW - 0.3f, -HD + j * 6.25f, 0.025f, ConcreteDark, 0.002f);
-        // yellow lines round the racking and across the front, the green walkway from the doorway to the stair
-        float rx0 = RackRows[0] - 2.4f, rx1 = RackRows[RackRows.Length - 1] + 2.4f, rz0 = RackZ0 - 1.2f, rz1 = RackZ0 + Bays * Bay + 1.2f;
-        Paint(rx0, rz0, rx1, rz0, 0.1f, Yellow); Paint(rx0, rz1, rx1, rz1, 0.1f, Yellow);
-        Paint(rx0, rz0, rx0, rz1, 0.1f, Yellow); Paint(rx1, rz0, rx1, rz1, 0.1f, Yellow);
-        Paint(-15f, 11.4f, 19.5f, 11.4f, 0.1f, Yellow, 0.007f);
-        foreach (float off in new[] { -0.55f, 0.55f })
+        // yellow lines round the pick modules and across the front, the green walkway from the doorway to the west module's stair
+        foreach (float mx in ModX)
         {
-            Paint(-3.8f + off, HD - 0.4f, -3.8f + off, 12.6f + off, 0.08f, Green, 0.008f);
-            Paint(-3.8f + off, 12.6f + off, -15.4f, 12.6f + off, 0.08f, Green, 0.008f);
+            float x0 = mx - 0.2f, x1 = mx + ModW + 0.2f, z0 = MBack - 0.2f, z1 = BandB1 + 0.2f;
+            Paint(x0, z0, x1, z0, 0.1f, Yellow); Paint(x0, z1, x1, z1, 0.1f, Yellow);
+            Paint(x0, z0, x0, z1, 0.1f, Yellow); Paint(x1, z0, x1, z1, 0.1f, Yellow);
         }
+        Paint(-15f, 11.4f, 19.5f, 11.4f, 0.1f, Yellow, 0.007f);
+        Paint(-4.35f, HD - 0.4f, -4.35f, 12.05f, 0.08f, Green, 0.008f); Paint(-4.35f, 12.05f, -14.75f, 12.05f, 0.08f, Green, 0.008f); Paint(-14.75f, 12.05f, -14.75f, 9.5f, 0.08f, Green, 0.008f);
+        Paint(-3.25f, HD - 0.4f, -3.25f, 13.15f, 0.08f, Green, 0.008f); Paint(-3.25f, 13.15f, -15.85f, 13.15f, 0.08f, Green, 0.008f); Paint(-15.85f, 13.15f, -15.85f, 9.5f, 0.08f, Green, 0.008f);
         for (float z = 12.9f; z < 24f; z += 1.2f) Paint(-4.3f, z, -3.3f, z, 0.25f, Green, 0.008f);
         // the docks' bays (white) and the hatched ground at the ramp's foot (yellow and black)
         foreach (float dx in new[] { -20f, -12f })
@@ -566,11 +586,11 @@ public sealed class PropHuntPuzzle : PuzzleDef
             Paint(dx - 1.7f, 12.2f, dx - 1.7f, HD - 0.5f, 0.08f, White, 0.007f); Paint(dx + 1.7f, 12.2f, dx + 1.7f, HD - 0.5f, 0.08f, White, 0.007f);
             Paint(dx - 1.7f, 12.2f, dx + 1.7f, 12.2f, 0.08f, White, 0.007f);
         }
-        Box(M.In, 23f, F, 13.4f, 5f, 0.006f, 2.6f, Hazard);
+        Box(M.In, 19.7f, F, 11.9f, 1.6f, 0.006f, 1.4f, Hazard);      // (before the terraces' stair)
         // the equipment bay's outline, and its charging bay's (where the middle row of racking stood)
-        Paint(-3.4f, -11.6f, 5.4f, -11.6f, 0.1f, Yellow, 0.007f); Paint(-3.4f, 9.2f, 5.4f, 9.2f, 0.1f, Yellow, 0.007f);
-        Paint(-3.4f, -11.6f, -3.4f, 9.2f, 0.1f, Yellow, 0.007f); Paint(5.4f, -11.6f, 5.4f, 9.2f, 0.1f, Yellow, 0.007f);
-        Box(M.In, 1f, F, 7.9f, 8.6f, 0.005f, 2.4f, new Sf(LPaint, C(0.22f, 0.5f, 0.3f)));      // the charging bay's green floor
+        Paint(-2.55f, -11.6f, 5.35f, -11.6f, 0.1f, Yellow, 0.007f); Paint(-2.55f, 9.2f, 5.35f, 9.2f, 0.1f, Yellow, 0.007f);
+        Paint(-2.55f, -11.6f, -2.55f, 9.2f, 0.1f, Yellow, 0.007f); Paint(5.35f, -11.6f, 5.35f, 9.2f, 0.1f, Yellow, 0.007f);
+        Box(M.In, 1.4f, F, 7.9f, 7.8f, 0.005f, 2.4f, new Sf(LPaint, C(0.22f, 0.5f, 0.3f)));      // the charging bay's green floor
     }
 
     void Outside()
@@ -799,75 +819,168 @@ public sealed class PropHuntPuzzle : PuzzleDef
         if (at < x1) Box(M.In, (at + x1) / 2f, y0, z, x1 - at, y1 - y0, 0.03f, col);
     }
 
-    // ---------------------------------------------------------------- racking
+    // ---------------------------------------------------------------- the pick modules
 
-    void Racking()
+    // the racks' shelves: two a band, the lower level with the walkways (the floor's band: the floor itself, then 1.2 up)
+    static readonly float[] ShelfY = { F + ShelfUp, F + 2.5f, F + 2.5f + ShelfUp, F + 5f, F + 5f + ShelfUp, F + 7.5f, F + 7.5f + ShelfUp };
+    // how tall a thing may be on the shelf at y (under the next shelf's beams, or the roof's deck)
+    static float ShelfClear(float y)
     {
-        float z1 = RackZ0 + Bays * Bay;
-        foreach (float x0 in RackRows)
-        {
-            foreach (int side in new[] { -1, 1 })
-            {
-                float xf = x0 + side * 1.1f, xb = x0 + side * 0.1f, xm = x0 + side * 0.6f;
-                for (int k = 0; k <= Bays; k++)
-                {
-                    float z = RackZ0 + k * Bay;
-                    foreach (float x in new[] { xf, xb })
-                    {
-                        Box(M.In, x, F, z, 0.09f, 4.8f, 0.08f, Upright); Box(M.In, x, F + 4.8f, z, 0.09f, 4.8f, 0.08f, Upright);
-                        Box(M.In, x, F, z, 0.2f, 0.02f, 0.16f, Upright);
-                        Solid(x, F, z, 0.09f, 9.6f, 0.08f);
-                    }
-                    for (float y = F + 0.3f; y < F + 9.3f; y += 1.8f) Line(M.In, new Vector3(xf, y, z), new Vector3(xb, y + 1.8f, z), 0.03f, 0.03f, UprightPaint);
-                    foreach (float y in new[] { F + 0.3f, F + 9.3f }) Line(M.In, new Vector3(xf, y, z), new Vector3(xb, y, z), 0.03f, 0.03f, UprightPaint);
-                    foreach (float x in new[] { xf, xb })      // the base plate's anchor bolts
-                        foreach (int s2 in new[] { -1, 1 }) Disc(Cell(M.In, new Vector3(x, F, z)), new Vector3(x + s2 * 0.07f, F + 0.02f, z), 0.012f, 0.025f, Galv, 6);
-                }
-                for (int li = 1; li < RackLevels.Length; li++)
-                {
-                    float y = RackLevels[li];
-                    for (int k = 0; k < Bays; k++)
-                    {
-                        float zc = RackZ0 + (k + 0.5f) * Bay;
-                        foreach (float x in new[] { xf, xb }) Box(M.In, x, y - 0.13f, zc, 0.06f, 0.13f, Bay - 0.08f, RackBeam);
-                        Box(M.In, xm, y - 0.03f, zc, 0.98f, 0.03f, Bay - 0.1f, WireDeck);
-                        Decal(M.In, new Vector3(xf + side * 0.032f, y - 0.065f, zc - 0.7f), new Vector3(0f, 0f, side), Vector3.up, 0.16f, 0.08f, "location_label");
-                        foreach (float x in new[] { xf, xb }) foreach (int e in new[] { -1, 1 })      // the beam's end connectors
-                            Box(M.In, x, y - 0.17f, zc + e * (Bay / 2f - 0.07f), 0.075f, 0.21f, 0.06f, RackBeam);
-                    }
-                    Solid(xm, y - 0.13f, (RackZ0 + z1) / 2f, 1.1f, 0.13f, z1 - RackZ0);
-                }
-                // the top: plastic totes in their cages, one a bay
-                for (int k = 0; k < Bays; k++) Tote(xm, RackLevels[4], RackZ0 + (k + 0.5f) * Bay);
-            }
-            // row spacers and the guards at both ends
-            for (int k = 0; k <= Bays; k++) for (float y = F + 2f; y < F + 9f; y += 3f) Box(M.In, x0, y, RackZ0 + k * Bay, 0.24f, 0.04f, 0.04f, UprightPaint);
-            int row = System.Array.IndexOf(RackRows, x0);
-            foreach (float z in new[] { RackZ0 - 0.3f, z1 + 0.3f })
-            {
-                Both(M.In, x0, F, z, 2.5f, 0.4f, 0.16f, Hazard);      // the end guard
-                foreach (int s2 in new[] { -1, 1 }) Box(M.In, x0 + s2 * 1.15f, F, z, 0.12f, 0.42f, 0.2f, Yellow);
-                // the aisle's board high up: its letter on both faces
-                Box(M.In, x0, F + 9.75f, z, 2.3f, 0.7f, 0.05f, new[] { Red, Green, BoothBlue, Yellow }[row]);
-                string letter = new[] { "aisle_a", "aisle_b", "aisle_c", "aisle_d" }[row];
-                Decal(M.In, new Vector3(x0, F + 10.1f, z - 0.027f), Vector3.right, Vector3.up, 0.66f, 0.66f, letter);
-                Decal(M.In, new Vector3(x0, F + 10.1f, z + 0.027f), Vector3.left, Vector3.up, 0.66f, 0.66f, letter);
-            }
-        }
+        if (y > TopY - TierH + ShelfUp - 0.01f) return TopY - 0.25f - y;      // the top shelf, under the roof
+        bool lower = Mathf.Repeat(y - F + 0.01f, TierH) < 0.6f;              // a band's lower shelf (the floor's, or with a walkway)
+        return (lower ? ShelfUp : TierH - ShelfUp) - 0.18f;
     }
 
-    void Tote(float x, float y, float z)
+    void PickModules()
     {
-        Box(M.In, x, y, z, 0.98f, 0.13f, 1.18f, On(LPlastic, 0.3f, 0.3f, 0.32f));
-        Box(M.In, x, y + 0.13f, z, 0.9f, 0.95f, 1.1f, On(LPlastic, 0.9f, 0.91f, 0.86f));
-        foreach (int sx in new[] { -1, 1 })
-            foreach (int sz in new[] { -1, 1 }) Box(M.In, x + sx * 0.47f, y + 0.13f, z + sz * 0.57f, 0.03f, 1.0f, 0.03f, Galv);
-        foreach (float h in new[] { 0.45f, 0.8f, 1.12f })
+        for (int m = 0; m < ModX.Length; m++)
         {
-            foreach (int sx in new[] { -1, 1 }) Box(M.In, x + sx * 0.47f, y + h, z, 0.025f, 0.025f, 1.16f, Galv);
-            foreach (int sz in new[] { -1, 1 }) Box(M.In, x, y + h, z + sz * 0.57f, 0.96f, 0.025f, 0.025f, Galv);
+            float x0 = ModX[m], x1 = x0 + ModW;
+            // the racks: three double rows, each face's uprights at every bay's end, beams and wire decks at every shelf
+            for (int r = 0; r < 3; r++)
+            {
+                float rc = RowX(m, r);
+                foreach (int side in new[] { -1, 1 })
+                {
+                    float xf = rc + side * 1.05f, xb = rc + side * 0.1f, xm = rc + side * 0.575f;
+                    for (int k = 0; k <= MBays; k++)
+                    {
+                        float z = MZ0 + k * MBay;
+                        foreach (float x in new[] { xf, xb })
+                        {
+                            Box(M.In, x, F, z, 0.09f, 4.93f, 0.08f, Upright); Box(M.In, x, F + 4.93f, z, 0.09f, TopY - 0.14f - F - 4.93f, 0.08f, Upright);
+                            Box(M.In, x, F, z, 0.2f, 0.02f, 0.16f, Upright);
+                            Solid(x, F, z, 0.09f, TopY - 0.14f - F, 0.08f);
+                        }
+                        for (float y = F + 0.3f; y < TopY - 2.2f; y += 1.8f) Line(M.In, new Vector3(xf, y, z), new Vector3(xb, y + 1.8f, z), 0.03f, 0.03f, UprightPaint);
+                        foreach (float y in new[] { F + 0.3f, TopY - 0.45f }) Line(M.In, new Vector3(xf, y, z), new Vector3(xb, y, z), 0.03f, 0.03f, UprightPaint);
+                    }
+                    foreach (float y in ShelfY)
+                    {
+                        for (int k = 0; k < MBays; k++)
+                        {
+                            float zc = MZ0 + (k + 0.5f) * MBay;
+                            foreach (float x in new[] { xf, xb }) Box(M.In, x, y - 0.13f, zc, 0.06f, 0.13f, MBay - 0.08f, RackBeam);
+                            Box(M.In, xm, y - 0.03f, zc, 0.93f, 0.03f, MBay - 0.1f, WireDeck);
+                            Decal(M.In, new Vector3(xf + side * 0.032f, y - 0.065f, zc - 0.7f), new Vector3(0f, 0f, side), Vector3.up, 0.16f, 0.08f, "location_label");
+                        }
+                        Solid(xm, y - 0.13f, (MZ0 + MZ1) / 2f, 1.0f, 0.13f, MZ1 - MZ0);
+                    }
+                }
+                // row spacers, and the guards across both ends on the floor
+                for (int k = 0; k <= MBays; k++) for (float y = F + 2f; y < TopY - 1f; y += 2.5f) Box(M.In, rc, y, MZ0 + k * MBay, 0.24f, 0.04f, 0.04f, UprightPaint);
+                foreach (float z in new[] { MZ0 - 0.1f, MZ1 + 0.1f })
+                {
+                    Both(M.In, rc, F, z, MRow, 0.4f, 0.14f, Hazard);
+                    foreach (int s2 in new[] { -1, 1 }) Box(M.In, rc + s2 * 1.05f, F, z, 0.12f, 0.42f, 0.18f, Yellow);
+                }
+            }
+
+            // posts along the outer edges and the back, up to the roof's deck
+            var posts = new List<(float x, float z)>();
+            foreach (float px in new[] { x0 + 0.08f, x1 - 0.08f })
+            {
+                posts.Add((px, MBack + 0.08f)); posts.Add((px, MFront - 0.08f));
+                for (int k = 0; k <= MBays; k++) posts.Add((px, MZ0 + k * MBay));
+            }
+            for (int r = 0; r < 3; r++) posts.Add((RowX(m, r), MBack + 0.08f));
+            foreach (var (px, pz) in posts)
+            {
+                Box(M.In, px, F, pz, 0.14f, TopY - 0.14f - F, 0.14f, SteelLight);
+                Box(M.In, px, F, pz, 0.3f, 0.02f, 0.3f, Steel);
+                Box(M.In, px, F, pz, 0.18f, 1.0f, 0.18f, Hazard);
+                Solid(px, F, pz, 0.14f, TopY - 0.14f - F, 0.14f);
+            }
+
+            // the walkways: at each tier over the outer walkways, the aisles and both ends; the roof over the whole module
+            for (int t = 1; t <= 3; t++)
+            {
+                float y = TierY(t);
+                Deck(x0, x0 + MWalk, MZ0, MZ1, y, Grating);
+                Deck(x1 - MWalk, x1, MZ0, MZ1, y, Grating);
+                for (int a = 0; a < 2; a++) { float ac = AisleX(m, a); Deck(ac - MAisle / 2f, ac + MAisle / 2f, MZ0, MZ1, y, Grating); }
+                Deck(x0, x1, t == 2 ? StepZ0 : MBack, MZ0, y, Grating);      // (at L1's height the back walkway runs on to the back mezzanine)
+                Deck(x0, x1, MZ1, MFront, y, Grating);
+            }
+            Deck(x0, x1, MBack, MFront, TopY, Grating, false);
+            for (int a = 0; a < 2; a++) { float ac = AisleX(m, a); for (float z = MBack + 1.5f; z < MFront; z += 3f) Box(M.In, ac, TopY - 0.4f, z, MAisle - 0.1f, 0.26f, 0.1f, Steel); }
+            if (m == 0)
+            {
+                // the west module joins the side block at L1 and L2
+                Deck(-17f, x0, StepZ0, MFront, TierY(2), Grating, false);
+                Deck(-17f, x0, MBack, MFront, TopY, Grating, false);
+            }
+            else
+            {
+                // the east module's roof has a bridge to the back tier (L2)
+                float bc = AisleX(1, 0), bw = MAisle / 2f;
+                Deck(bc - bw, bc + bw, -18f, MBack, TopY, Grating, false);
+                Rail(new Vector3(bc - bw + 0.03f, TopY, -17.95f), new Vector3(bc - bw + 0.03f, TopY, MBack));
+                Rail(new Vector3(bc + bw - 0.03f, TopY, -17.95f), new Vector3(bc + bw - 0.03f, TopY, MBack));
+                Line(M.In, new Vector3(bc, TopY - 0.25f, -18f), new Vector3(bc, TopY - 0.25f, MBack), MAisle - 0.2f, 0.12f, Steel);
+            }
+
+            // the stair tower: flights switching back from the floor to the roof, landings at alternate ends
+            float sa = StairX[m], sb = sa + Flight, za = (BandA0 + BandA1) / 2f, zb = (BandB0 + BandB1) / 2f, wa = BandA1 - BandA0;
+            Stair(new Vector3(sa, F, zb), new Vector3(sb, TierY(1), zb), wa);
+            Stair(new Vector3(sb, TierY(1), za), new Vector3(sa, TierY(2), za), wa);
+            Stair(new Vector3(sa, TierY(2), zb), new Vector3(sb, TierY(3), zb), wa);
+            Stair(new Vector3(sb, TierY(3), za), new Vector3(sa, TopY, za), wa);
+            foreach (int t in new[] { 1, 3 })
+            {
+                float y = TierY(t);
+                Deck(sb, sb + Landing, MFront, BandB1, y, Grating, false);
+                Rail(new Vector3(sb + Landing - 0.03f, y, MFront), new Vector3(sb + Landing - 0.03f, y, BandB1));
+                Rail(new Vector3(sb, y, BandB1 - 0.03f), new Vector3(sb + Landing, y, BandB1 - 0.03f));
+            }
+            foreach (int t in new[] { 2, 4 })
+            {
+                float y = TierY(t);
+                Deck(sa - Landing, sa, MFront, BandB1, y, Grating, false);
+                Rail(new Vector3(sa - Landing + 0.03f, y, MFront), new Vector3(sa - Landing + 0.03f, y, BandB1));
+                Rail(new Vector3(sa - Landing, y, BandB1 - 0.03f), new Vector3(sa, y, BandB1 - 0.03f));
+                if (t == 4) Rail(new Vector3(sa, y, BandB0), new Vector3(sa, y, BandB1));      // (no flight leaves the top landing in the front band)
+            }
+            foreach (float px in new[] { sa - Landing + 0.08f, sb + Landing - 0.08f })
+                foreach (float pz in new[] { MFront + 0.08f, BandB1 - 0.08f })
+                {
+                    float top = (px < sa ? TopY : TierY(3)) - 0.14f;
+                    Box(M.In, px, F, pz, 0.12f, top - F, 0.12f, SteelLight); Solid(px, F, pz, 0.12f, top - F, 0.12f);
+                }
+
+            // the railings: round every tier's open edges (where nothing joins it), round the roof
+            for (int t = 1; t <= 4; t++)
+            {
+                float y = TierY(t), zBack = t == 2 ? StepZ0 : MBack;
+                bool filler = m == 0 && (t == 2 || t == 4);
+                float xWest = filler ? -17f : x0;
+                if (!filler) Rail(new Vector3(x0 + 0.03f, y, zBack), new Vector3(x0 + 0.03f, y, MFront));
+                if (m == 1 && t == 1) Rail(new Vector3(x1 - 0.03f, y, StepZ1), new Vector3(x1 - 0.03f, y, MFront));      // (the terraces' first step joins it)
+                else Rail(new Vector3(x1 - 0.03f, y, zBack), new Vector3(x1 - 0.03f, y, MFront));
+                if (t == 1 || t == 3) Rail(new Vector3(x0, y, MBack + 0.03f), new Vector3(x1, y, MBack + 0.03f));
+                if (t == 4)
+                {
+                    if (m == 1) { float bc = AisleX(1, 0); Rail(new Vector3(x0, y, MBack + 0.03f), new Vector3(bc - MAisle / 2f, y, MBack + 0.03f)); Rail(new Vector3(bc + MAisle / 2f, y, MBack + 0.03f), new Vector3(x1, y, MBack + 0.03f)); }
+                    else Rail(new Vector3(xWest, y, MBack + 0.03f), new Vector3(x1, y, MBack + 0.03f));
+                }
+                // the front: open where this tier's landing joins it
+                float o0 = t % 2 == 1 ? sb : sa - Landing, o1 = t % 2 == 1 ? sb + Landing : sa;
+                Rail(new Vector3(xWest, y, MFront - 0.03f), new Vector3(o0, y, MFront - 0.03f));
+                Rail(new Vector3(o1, y, MFront - 0.03f), new Vector3(x1, y, MFront - 0.03f));
+            }
+
+            // over each aisle, on the roof's front, the aisle's board: its letter on both faces
+            for (int a = 0; a < 2; a++)
+            {
+                float ac = AisleX(m, a);
+                int letter = m * 2 + a;
+                Both(M.In, ac, TopY + 1.15f, MFront - 0.12f, 1.1f, 0.85f, 0.06f, new[] { Red, Green, BoothBlue, Yellow }[letter]);
+                foreach (int s in new[] { -1, 1 }) Box(M.In, ac + s * 0.5f, TopY, MFront - 0.12f, 0.06f, 1.15f, 0.06f, Steel);
+                string dec = new[] { "aisle_a", "aisle_b", "aisle_c", "aisle_d" }[letter];
+                Decal(M.In, new Vector3(ac, TopY + 1.575f, MFront - 0.12f + 0.032f), Vector3.left, Vector3.up, 0.6f, 0.6f, dec);
+                Decal(M.In, new Vector3(ac, TopY + 1.575f, MFront - 0.12f - 0.032f), Vector3.right, Vector3.up, 0.6f, 0.6f, dec);
+            }
         }
-        Box(M.In, x, y + 1.08f, z, 0.24f, 0.05f, 0.24f, On(LPlastic, 0.2f, 0.4f, 0.75f));
     }
 
     // ---------------------------------------------------------------- mezzanines, ramp, stairs, catwalks
@@ -892,20 +1005,28 @@ public sealed class PropHuntPuzzle : PuzzleDef
             for (float zz = z; zz < 10f; zz += 6f) Box(M.In, -17.25f, y - 0.62f, Mathf.Min(zz + 3f, 7f), 0.25f, 0.48f, 6f, Steel);
             if (y == L1) for (float x = -HW + 0.4f; x < HW - 0.5f; x += 6.5f) Box(M.In, Mathf.Min(x + 3.25f, HW - 3.6f), y - 0.62f, -19.6f, 6.5f, 0.48f, 0.25f, Steel);
         }
-        // the decks' edges: railings
-        Rail(new Vector3(-17f, L1, -13.95f), new Vector3(20.4f, L1, -13.95f));
-        Rail(new Vector3(-17.05f, L1, -13.9f), new Vector3(-17.05f, L1, -3.65f));
-        Rail(new Vector3(-17.05f, L1, -1.85f), new Vector3(-17.05f, L1, 9.95f));
+        // the decks' edges: railings, open where the pick modules' walkways, the terraces and their stair join them
+        float bx0 = ModX[0] + ModW, bx1 = ModX[1];      // (between the modules)
+        float bridge0 = AisleX(1, 0) - MAisle / 2f, bridge1 = AisleX(1, 0) + MAisle / 2f;      // (the east module's roof's bridge)
+        Rail(new Vector3(bx0, L1, -13.95f), new Vector3(bx1, L1, -13.95f));
+        Rail(new Vector3(Step1X, L1, -13.95f), new Vector3(19.6f, L1, -13.95f));
+        Rail(new Vector3(Step3X, L1, -13.95f), new Vector3(StepWall, L1, -13.95f));
+        Rail(new Vector3(-17.05f, L1, MFront), new Vector3(-17.05f, L1, 9.95f));
         Rail(new Vector3(-25.7f, L1, 9.95f), new Vector3(-17.05f, L1, 9.95f));
         Rail(new Vector3(-17f, L2, -17.95f), new Vector3(-14.55f, L2, -17.95f));
-        Rail(new Vector3(-12.85f, L2, -17.95f), new Vector3(24.15f, L2, -17.95f));
-        Rail(new Vector3(-17.05f, L2, -17.9f), new Vector3(-17.05f, L2, 9.95f));
+        Rail(new Vector3(-12.85f, L2, -17.95f), new Vector3(bridge0, L2, -17.95f));
+        Rail(new Vector3(bridge1, L2, -17.95f), new Vector3(24.15f, L2, -17.95f));
+        Rail(new Vector3(-17.05f, L2, -17.9f), new Vector3(-17.05f, L2, MBack));
+        Rail(new Vector3(-17.05f, L2, MFront), new Vector3(-17.05f, L2, 9.95f));
         Rail(new Vector3(-25.7f, L2, 9.95f), new Vector3(-17.05f, L2, 9.95f));
         // edge plates along the open edges (the decks' ends seen from below)
-        Box(M.In, 1.7f, L1 - 0.45f, -14.0f, 37.4f, 0.45f, 0.05f, Yellow);
-        Box(M.In, -17.0f, L1 - 0.45f, -2f, 0.05f, 0.45f, 24f, Yellow);
-        Box(M.In, 4.5f, L2 - 0.45f, -18.0f, 43f, 0.45f, 0.05f, Yellow);
-        Box(M.In, -17.0f, L2 - 0.45f, -4f, 0.05f, 0.45f, 28f, Yellow);
+        Box(M.In, (bx0 + bx1) / 2f, L1 - 0.45f, -14.0f, bx1 - bx0, 0.45f, 0.05f, Yellow);
+        Box(M.In, (Step3X + StepWall) / 2f, L1 - 0.45f, -14.0f, StepWall - Step3X, 0.45f, 0.05f, Yellow);
+        Box(M.In, -17.0f, L1 - 0.45f, (MFront + 10f) / 2f, 0.05f, 0.45f, 10f - MFront, Yellow);
+        Box(M.In, (-17f + bridge0) / 2f, L2 - 0.45f, -18.0f, bridge0 + 17f, 0.45f, 0.05f, Yellow);
+        Box(M.In, (bridge1 + 26f) / 2f, L2 - 0.45f, -18.0f, 26f - bridge1, 0.45f, 0.05f, Yellow);
+        Box(M.In, -17.0f, L2 - 0.45f, (-18f + MBack) / 2f, 0.05f, 0.45f, MBack + 18f, Yellow);
+        Box(M.In, -17.0f, L2 - 0.45f, (MFront + 10f) / 2f, 0.05f, 0.45f, 10f - MFront, Yellow);
     }
 
     void Column(float x, float z, float y0, float y1)
@@ -918,35 +1039,8 @@ public sealed class PropHuntPuzzle : PuzzleDef
 
     void Ways()
     {
-        // the ramp up the right wall to the back mezzanine (11 degrees), on columns, railed on its open side
-        Vector3 ra = new Vector3(23f, F, 12f), rb = new Vector3(23f, L1, -14f);
-        for (int i = 0; i < 4; i++)
-        {
-            Vector3 pa = Vector3.Lerp(ra, rb, i / 4f), pb = Vector3.Lerp(ra, rb, (i + 1) / 4f);
-            Ramp(Cell(M.In, (pa + pb) / 2f), pa, pb, 5f, 0.3f, Concrete);
-            Ramp(Cell(M.In, (pa + pb) / 2f), pa + new Vector3(-2.42f, 0.006f, 0f), pb + new Vector3(-2.42f, 0.006f, 0f), 0.14f, 0.01f, Yellow);
-            Line(M.In, pa + new Vector3(-2.45f, -0.45f, 0f), pb + new Vector3(-2.45f, -0.45f, 0f), 0.12f, 0.35f, Steel);
-        }
-        for (float z = 11.2f; z > -13.5f; z -= 0.9f)
-        {
-            float h = Mathf.Lerp(F, L1, (12f - z) / 26f);
-            Box(M.In, 23.2f, h - 0.012f, z, 4.4f, 0.02f, 0.07f, ConcreteDark);
-        }
-        Ramp(solid, ra + new Vector3(0f, 0f, 0.3f), rb, 5f, 0.35f, Color.white);
-        foreach (float z in new[] { -9f, -3f, 3f })
-        {
-            float h = Mathf.Lerp(F, L1, (12f - z) / 26f);
-            foreach (float x in new[] { 20.75f, 25.25f }) { Box(M.In, x, F, z, 0.2f, h - 0.3f - F, 0.2f, SteelLight); Solid(x, F, z, 0.2f, h - 0.3f - F, 0.2f); }
-        }
-        SlopeRail(new Vector3(20.5f, F + 0.06f, 11.6f), new Vector3(20.5f, L1, -13.95f));
-
-        // the stairs: floor to L1 by the side block, L1 to L2 on the back mezzanine, L2 to L3 up the right wall, L3 to L2 over the side block
-        Stair(new Vector3(-16.2f, F, 12f), new Vector3(-16.2f, L1, 12f - Run), 1.4f);
-        Deck(-17f, -15.5f, -3.65f, 12f - Run, L1, Mezz, false);
-        Rail(new Vector3(-17f, L1, -3.6f), new Vector3(-15.45f, L1, -3.6f));
-        Rail(new Vector3(-15.45f, L1, -3.6f), new Vector3(-15.45f, L1, 12f - Run));
-        Column(-15.6f, -3.45f, F, L1 - 0.3f);
-
+        // the stairs (the floor's ways up are the pick modules' towers and the terraces): L1 to L2 on the back mezzanine,
+        // L2 to L3 up the right wall, L3 to L2 over the side block
         Stair(new Vector3(1f, L1, -17.2f), new Vector3(1f - Run, L2, -17.2f), 1.4f);
         Deck(-14.55f, 1f - Run, -17.95f, -16.45f, L2, Mezz, false);
         Rail(new Vector3(-14.55f, L2, -16.45f), new Vector3(1f - Run, L2, -16.45f));
@@ -997,6 +1091,57 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 Box(M.In, x, L3 - 0.4f, z, 0.03f, yTop - L3 + 0.4f, 0.03f, Steel);      // a hanger to the roof
                 Box(M.In, alongZ ? (x0 + x1) / 2f : x, L3 - 0.45f, alongZ ? z : (z0 + z1) / 2f, alongZ ? x1 - x0 : 0.1f, 0.12f, alongZ ? 0.1f : z1 - z0, Steel);
             }
+    }
+
+    // ---------------------------------------------------------------- the terraces up the right wall (where the ramp was)
+    // Three steps of 2.5 m between the east module and the wall, z -14 (the back mezzanine) to 4: the first level with the
+    // module's first tier and joined to it, the second level with L1 and running into it, the third (under the catwalk) with
+    // a balcony at its front. Each is a deck on columns with its riser's face over the one below; the floor runs on under
+    // them. A stair from the floor to the first step, one up the first step to L1, one up the second step to the balcony.
+    // Shelving stands against every riser and the wall.
+    const float BalconyX = 21.8f, BalconyZ = -6.5f + 6.944f;      // (the balcony's west edge; its back, where the stair up the second step arrives)
+
+    void Terraces()
+    {
+        float y1 = TierY(1), y2 = TierY(2), y3 = TierY(3);
+        Deck(Step1X, Step2X, StepZ0, StepZ1, y1, Mezz);
+        Deck(Step2X, Step3X, StepZ0, StepZ1, y2, Mezz);
+        Deck(Step3X, StepWall, StepZ0, StepZ1, y3, Mezz);
+        Deck(BalconyX, Step3X, BalconyZ, StepZ1, y3, Mezz, false);
+        // the risers: a step's face over the one below
+        Both(M.In, Step2X, y1, (StepZ0 + StepZ1) / 2f, 0.06f, y2 - y1, StepZ1 - StepZ0, SteelLight);
+        Both(M.In, Step3X, y2, (StepZ0 + StepZ1) / 2f, 0.06f, y3 - y2, StepZ1 - StepZ0, SteelLight);
+        foreach (float x in new[] { Step2X, Step3X })
+            for (float z = StepZ0 + 1.5f; z < StepZ1; z += 3f) Box(M.In, x - 0.04f, x == Step2X ? y1 : y2, z, 0.03f, TierH - 0.05f, 0.1f, Steel);      // its stiffeners
+        // the columns under them
+        foreach (float z in new[] { -13.8f, -8f, -2f, 3.8f })
+        {
+            Column(21.25f, z, F, y2 - 0.2f);
+            Column(23.55f, z, F, y3 - 0.2f);
+            Column(25.45f, z, F, y3 - 0.2f);
+        }
+        Column(18.95f, -13.8f, F, y1 - 0.2f);
+
+        // the stairs: floor to the first step, the first step up to L1, the second step up to the balcony
+        Stair(new Vector3(19.7f, F, StepZ1 + Flight), new Vector3(19.7f, y1, StepZ1), 1.4f);
+        Stair(new Vector3(20.3f, y1, StepZ0 + Flight), new Vector3(20.3f, y2, StepZ0), 1.4f);
+        Stair(new Vector3(22.55f, y2, -6.5f), new Vector3(22.55f, y3, BalconyZ), 1.4f);
+
+        // the railings: the open fronts, the backs over L1's edge and the floor under it, each step's edge over the one below
+        Rail(new Vector3(20.4f, y1, StepZ1 - 0.03f), new Vector3(Step2X, y1, StepZ1 - 0.03f));
+        Rail(new Vector3(Step1X, y1, StepZ0 + 0.03f), new Vector3(19.6f, y1, StepZ0 + 0.03f));
+        Rail(new Vector3(Step1X + 0.03f, y1, StepZ0), new Vector3(Step1X + 0.03f, y1, MBack));
+        Rail(new Vector3(Step2X, y2, StepZ1 - 0.03f), new Vector3(Step3X, y2, StepZ1 - 0.03f));
+        Rail(new Vector3(Step2X + 0.03f, y2, StepZ0), new Vector3(Step2X + 0.03f, y2, StepZ1));
+        Rail(new Vector3(BalconyX, y3, StepZ1 - 0.03f), new Vector3(StepWall, y3, StepZ1 - 0.03f));
+        Rail(new Vector3(Step3X, y3, StepZ0 + 0.03f), new Vector3(StepWall, y3, StepZ0 + 0.03f));
+        Rail(new Vector3(Step3X + 0.03f, y3, StepZ0), new Vector3(Step3X + 0.03f, y3, BalconyZ));
+        Rail(new Vector3(BalconyX + 0.03f, y3, BalconyZ), new Vector3(BalconyX + 0.03f, y3, StepZ1));
+
+        // shelving against the risers and the wall (Things fills it)
+        foreach (float z in new[] { -5.2f, -2.8f, -0.4f, 2.0f }) Shelving(20.83f, z, y1, 90f, 2.2f, M.In);
+        foreach (float z in new[] { -12.8f, -10.4f, -8.0f }) Shelving(23.13f, z, y2, 90f, 2.2f, M.In);
+        foreach (float z in new[] { -12.8f, -10.4f, -8.0f, -5.6f, -3.2f, -0.8f, 1.6f }) Shelving(25.38f, z, y3, 90f, 2.2f, M.In);
     }
 
     // ---------------------------------------------------------------- rooms: under and on the side block, the cages
@@ -1093,7 +1238,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         for (float z = -13.4f; z < 0f; z += 2.6f) Shelving(-25.4f, z, L1, 90f, 2.4f, M.In);
         // the back tier's archive shelving along the back wall
         for (float x = -24f; x < 22f; x += 2.6f) if (x < -1f || x > 3f) Shelving(x, -24.4f, L2, 0f, 2.2f, M.In);
-        Both(M.In, -24.9f, L1, 0.1f, 0.9f, 1.1f, 0.7f, On(LPlastic, 0.85f, 0.85f, 0.83f));      // a copier
+        Both(M.In, -23.3f, L1, 0.25f, 0.9f, 1.1f, 0.7f, On(LPlastic, 0.85f, 0.85f, 0.83f));      // a copier (clear of the shelving's end)
         Lamp(-21.5f, L2 - 0.9f, -7f, "cold 8.0 1.2", 2, 10f, 10f);
     }
 
@@ -1314,7 +1459,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         ScissorLift(1f, 1.1f, 90f);
         Baler(-1.6f, -5.1f, 90f);
         Scrubber(4.1f, -3.4f, 20f);
-        RollingStair(-1.75f, 4.0f, -90f);
+        RollingStair(-1.45f, 4.0f, -90f);
         // the staging lanes' marks and their numbers on the floor
         foreach (float x in new[] { -2.4f, 0.2f, 2.8f, 5.4f }) Paint(x, -11.6f, x, -7.6f, 0.08f, White, 0.008f);
         Paint(-2.4f, -7.6f, 5.4f, -7.6f, 0.08f, White, 0.008f);
@@ -1553,14 +1698,14 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 Tube(Cell(M.In, new Vector3(x, F + 1.5f, z)), new Vector3(x, F + 1.5f, z - 0.12f), new Vector3(x, F + 1.5f, z + 0.12f), 0.15f, C(0.9f, 0.85f, 0.2f), 12);
             }
         Glow(-1f, F + 2.6f, -HD + 0.42f, 0.74f, 0.29f, 0.04f, new Color(0.2f, 1f, 0.35f));
-        Glow(HW - 0.42f, F + 2.6f, -8f, 0.04f, 0.29f, 0.74f, new Color(0.2f, 1f, 0.35f));
+        Glow(HW - 0.42f, F + 2.6f, 8.5f, 0.04f, 0.29f, 0.74f, new Color(0.2f, 1f, 0.35f));      // (the side door: z 8.5, before the terraces)
         Decal(M.In, new Vector3(-1f, F + 2.745f, -HD + 0.445f), Vector3.left, Vector3.up, 0.66f, 0.24f, "exit_sign");
-        Decal(M.In, new Vector3(HW - 0.445f, F + 2.745f, -8f), Vector3.back, Vector3.up, 0.66f, 0.24f, "exit_sign");
+        Decal(M.In, new Vector3(HW - 0.445f, F + 2.745f, 8.5f), Vector3.back, Vector3.up, 0.66f, 0.24f, "exit_sign");
         // the extinguishers' signs on the walls over them
         foreach (float x in new[] { -6.1f, 6.1f }) Decal(M.In, new Vector3(x, F + 1.9f, HD - 0.22f), Vector3.right, Vector3.up, 0.25f, 0.25f, "extinguisher_sign");
         Decal(M.In, new Vector3(-2.6f, F + 1.9f, -HD + 0.22f), Vector3.left, Vector3.up, 0.25f, 0.25f, "extinguisher_sign");
-        Decal(M.In, new Vector3(HW - 0.22f, F + 1.9f, -6.6f), Vector3.back, Vector3.up, 0.25f, 0.25f, "extinguisher_sign");
-        Box(M.In, HW - 0.3f, F, -8f, 0.1f, 2.3f, 1.4f, C(0.15f, 0.5f, 0.25f));      // the side fire door (inside)
+        Decal(M.In, new Vector3(HW - 0.22f, F + 1.9f, 10.2f), Vector3.back, Vector3.up, 0.25f, 0.25f, "extinguisher_sign");
+        Box(M.In, HW - 0.3f, F, 8.5f, 0.1f, 2.3f, 1.4f, C(0.15f, 0.5f, 0.25f));      // the side fire door (inside)
         Box(M.In, -1f, F, -HD + 0.3f, 1.4f, 2.3f, 0.1f, C(0.15f, 0.5f, 0.25f));
         foreach (float z in new[] { -15f, 0f, 15f }) foreach (int sx in new[] { -1, 1 }) Box(M.In, sx * (HW - 0.5f), F + 12f, z, 0.5f, 0.7f, 1.4f, C(0.85f, 0.45f, 0.12f));
     }
@@ -1572,12 +1717,12 @@ public sealed class PropHuntPuzzle : PuzzleDef
         // (2026-12-10, the user: "lighting should also be enhanced as well so there are some darker corners of the
         // warehouse": fewer lamps than before, some fittings out, and the light baked with its shadows)
         float top = F + E;
-        // high-bays over the aisles, the equipment bay and the front, hung at 13 m; (x, z, lit)
+        // high-bays hung at 13 m: over the pick modules' roofs, the terraces, the equipment bay and the front; (x, z, lit)
         var bays = new List<(float x, float z, bool lit)>
         {
-            (-8f, -9f, true), (-8f, -1.5f, true), (-8f, 6f, true), (10f, -9f, true), (10f, -1.5f, true), (10f, 6f, false),
+            (-12.5f, -6f, true), (-6.5f, 3f, true), (9.3f, -6f, true), (15.3f, 3f, true),
+            (20f, -10f, true), (22.5f, -1f, true),
             (-1f, -8f, true), (3f, -8f, true), (1f, -1.5f, true), (-1f, 5f, true), (3f, 5f, false),
-            (-14.3f, -8f, true), (-14.3f, 4f, false), (16.4f, -5f, true), (16.4f, 5f, true),
             (-12f, 15f, true), (0f, 15f, true), (12f, 15f, true), (-12f, 21.5f, false), (0f, 21.5f, true), (12f, 21.5f, true),
         };
         foreach (var (x, z, lit) in bays)
@@ -1589,6 +1734,27 @@ public sealed class PropHuntPuzzle : PuzzleDef
             if (!lit) { Box(M.In, x, y - 0.005f, z, 0.6f, 0.01f, 0.6f, On(LGrp, 0.5f, 0.52f, 0.55f)); DeadLamp(); continue; }
             Glow(x, y + 0.01f, z, 0.62f, 0.03f, 0.62f, new Color(1f, 0.98f, 0.92f));
             Lamp(x, y - 0.4f, z, "cold 19.0 8.5", 1, 95f, 26f);
+        }
+        // tubes under the pick modules' walkways: two along each aisle and one over each outer walkway, every tier (one in
+        // five out); under the stair towers' upper landings; under the terraces' steps
+        var tubes = new List<(float x, float y, float z, bool lit)>();
+        int count5 = 0;
+        for (int m = 0; m < ModX.Length; m++)
+            for (int t = 1; t <= 4; t++)
+            {
+                float y = TierY(t);
+                var spots = new List<(float x, float z)> { (AisleX(m, 0), -6.5f), (AisleX(m, 0), 2.3f), (AisleX(m, 1), -6.5f), (AisleX(m, 1), 2.3f), (ModX[m] + 0.4f, -2.1f), (ModX[m] + ModW - 0.4f, -2.1f) };
+                foreach (var (x, z) in spots) tubes.Add((x, y, z, (count5++ * 7 + t * 3 + m) % 5 != 2));
+            }
+        for (int m = 0; m < ModX.Length; m++) { tubes.Add((StairX[m] + Flight + Landing / 2f, TierY(3), 8.5f, true)); tubes.Add((StairX[m] - Landing / 2f, TopY, 8.5f, m == 1)); }
+        foreach (var (x, y, z, lit) in new[] { (20f, TierY(1), -10f, true), (20f, TierY(1), -3f, false), (20f, TierY(1), 2f, true), (22.6f, TierY(2), -9f, true), (22.6f, TierY(2), -1f, true), (24.9f, TierY(3), -9f, false), (24.9f, TierY(3), -1f, true) })
+            tubes.Add((x, y, z, lit));
+        foreach (var (x, y, z, lit) in tubes)
+        {
+            Box(M.In, x, y - 0.21f, z, 0.16f, 0.07f, 1.5f, On(LPaint, 0.85f, 0.86f, 0.87f));
+            if (!lit) { DeadLamp(); continue; }
+            Glow(x, y - 0.23f, z, 0.12f, 0.04f, 1.4f, new Color(0.95f, 0.98f, 1f));
+            Lamp(x, y - 0.45f, z, "cold 6.5 1.0", 2, 6f, 9f);
         }
         // tubes under the decks (some out: the back corners are dark)
         foreach (var (x, lit) in new[] { (-20f, false), (-12f, true), (-4f, true), (4f, true), (12f, false), (20f, false) })
@@ -1626,12 +1792,19 @@ public sealed class PropHuntPuzzle : PuzzleDef
 
     void Christmas()
     {
-        // light strings along the front's gable, the canopy, the mezzanines' railings and the catwalk
+        // light strings along the front's gable, the canopy, the railings of the mezzanines and the modules' roofs, the catwalk
         float top = F + E;
         Kit.LightString(b, "Gable Lights", new List<Vector3> { new Vector3(-HW - 0.2f, top + 0.1f, HD + 0.4f), new Vector3(0f, top + Ridge + 0.15f, HD + 0.4f), new Vector3(HW + 0.2f, top + 0.1f, HD + 0.4f) }, 0.3f, 0.6f, false, false, 401);
         Kit.LightString(b, "Canopy Lights", new List<Vector3> { new Vector3(-DoorHalf - 1.2f, F + DoorTop + 0.55f, HD + 3.75f), new Vector3(DoorHalf + 1.2f, F + DoorTop + 0.55f, HD + 3.75f) }, 0.05f, 0.4f, false, false, 402);
-        Kit.LightString(b, "Mezzanine Lights", new List<Vector3> { new Vector3(-17f, L1 + 1.15f, -13.9f), new Vector3(1f, L1 + 1.15f, -13.9f), new Vector3(20.3f, L1 + 1.15f, -13.9f) }, 0.35f, 0.5f, false, false, 403);
-        Kit.LightString(b, "Office Lights", new List<Vector3> { new Vector3(-17f, L1 + 1.15f, -13.8f), new Vector3(-17f, L1 + 1.15f, -3.7f) }, 0.3f, 0.5f, false, false, 404);
+        Kit.LightString(b, "Mezzanine Lights", new List<Vector3> { new Vector3(ModX[0] + ModW, L1 + 1.15f, -13.9f), new Vector3(ModX[1], L1 + 1.15f, -13.9f) }, 0.35f, 0.5f, false, false, 403);
+        Kit.LightString(b, "Office Lights", new List<Vector3> { new Vector3(-25.6f, L1 + 1.15f, 9.9f), new Vector3(-17f, L1 + 1.15f, 9.9f), new Vector3(-17f, L1 + 1.15f, MFront) }, 0.3f, 0.5f, false, false, 404);
+        for (int m = 0; m < ModX.Length; m++)      // along each module's roof's front, round its top landing
+        {
+            float y = TopY + 1.15f, sa = StairX[m];
+            Kit.LightString(b, "Pick Tower Lights " + (m + 1) + "W", new List<Vector3> { new Vector3(m == 0 ? -17f : ModX[m], y, MFront - 0.03f), new Vector3(sa - Landing, y, MFront - 0.03f),
+                new Vector3(sa - Landing, y, BandB1 - 0.03f), new Vector3(sa, y, BandB1 - 0.03f), new Vector3(sa, y, BandB0) }, 0.25f, 0.5f, false, false, 407 + 2 * m);
+            Kit.LightString(b, "Pick Tower Lights " + (m + 1) + "E", new List<Vector3> { new Vector3(sa, y, MFront - 0.03f), new Vector3(ModX[m] + ModW, y, MFront - 0.03f) }, 0.25f, 0.5f, false, false, 408 + 2 * m);
+        }
         Kit.LightString(b, "Catwalk Lights", new List<Vector3> { new Vector3(-19.8f, L3 + 1.15f, 1.85f), new Vector3(-2f, L3 + 1.15f, 1.85f) }, 0.35f, 0.55f, false, false, 405);
         // the tree by the docks, dressed, a star on top, lights round it
         var tree = Cell(M.In, new Vector3(-7.5f, F + 1f, 20f));
@@ -1822,6 +1995,99 @@ public sealed class PropHuntPuzzle : PuzzleDef
         }
     }
 
+    // ---------------------------------------------------------------- the round's switches, its clock, the rules (2026-12-12)
+    // The user: "ten minute rounds after the blind time expires by default, with configurable switches within the warehouse
+    // to change how the game works", and "If hiders sit for more than 120s, there should be a faint outline around them
+    // until they move 10m or more. This is also a toggleable option." Beside the booth, a board of three buttons, each
+    // named over it with its lamps under the name: the seek time (5, 10, 15, 20 minutes: lamps lit up to the choice), what
+    // a wrong guess costs (nothing, 30 s off the clock, a try: one lamp of three), the camper outline (lit: on). A press
+    // between rounds turns the setting on (PropHunt.cs: the empty "Hunt Switch <name>" is the button, its scale its box).
+    // Over the booth the clock: MM:SS, seven segments a digit ("Hunt Clock d a" to "g"; PropHunt.cs lights them). Left of
+    // the switches the rules' board (BoardReader shows the rules to whoever presses use on it). "Hunt Outline", switched
+    // off, carries the outline's material (BWM/HuntOutline), which PropHunt.cs puts on a copy of an outlined disguise.
+    void Panel()
+    {
+        const float pz = 18.75f, px = 16.3f, pw = 2.9f, y0 = F + 0.8f, y1 = F + 2.6f;
+        foreach (int s in new[] { -1, 1 }) Both(M.In, px + s * (pw / 2f + 0.05f), F, pz + 0.03f, 0.1f, y1 + 0.1f - F, 0.1f, Steel);
+        Both(M.In, px, y0, pz + 0.03f, pw, y1 - y0, 0.06f, On(LPaint, 0.15f, 0.16f, 0.18f));
+        Box(M.In, px, y1, pz + 0.03f, pw + 0.3f, 0.06f, 0.14f, Steel);
+        var cols = new (string name, string key, int many, int first)[] { ("Seek", "HuntSeekTime", 4, 1), ("Miss", "HuntMisses", 3, 0), ("Outline", "HuntOutline", 1, 1) };
+        for (int i = 0; i < cols.Length; i++)
+        {
+            var (name, key, many, first) = cols[i];
+            float cx = px - 0.95f + i * 0.95f;      // (a reader facing the board looks along +z: -x is their left, the first switch's side)
+            IsleKit.PaintedWords(b, "Hunt Switch " + name + " Board", key, cx, pz - 0.005f, 180f, 0.85f, F + 2.12f, 0.28f, false, 0f, true);
+            for (int j = 0; j < many; j++)
+            {
+                float lx = cx + (j - (many - 1) / 2f) * 0.19f, ly = F + 1.86f;
+                Box(M.In, lx, ly - 0.06f, pz - 0.02f, 0.13f, 0.12f, 0.04f, On(LPaint, 0.08f, 0.08f, 0.08f));      // the lens, dark
+                var on = new MeshBuilder();
+                Kit.AddGlow(on, Vector3.zero, new Vector3(0.1f, 0.1f, 0.03f), 0f, new Color(1f, 0.92f, 0.75f), i + j * 0.4f);
+                Piece lamp = b.MeshPiece("Hunt Set " + name + " " + (first + j), on.ToMesh(), matGlow, false);
+                lamp.Transform.position = b.WorldPoint(lx, pz - 0.055f, ly, false);
+                lamp.Go.SetActive(false);
+            }
+            // the button: a red cap on a yellow collar
+            var cap = Cell(M.In, new Vector3(cx, F + 1.35f, pz));
+            Tube(cap, new Vector3(cx, F + 1.35f, pz), new Vector3(cx, F + 1.35f, pz - 0.05f), 0.15f, Yellow, 16);
+            Tube(cap, new Vector3(cx, F + 1.35f, pz - 0.05f), new Vector3(cx, F + 1.35f, pz - 0.12f), 0.11f, Red, 16);
+            Piece sw = b.Empty("Hunt Switch " + name, cx, pz - 0.1f, F + 1.35f, false);
+            sw.Transform.rotation = b.Root.transform.rotation * Quaternion.Euler(0f, 180f, 0f);
+            sw.Transform.localScale = new Vector3(0.7f, 0.6f, 0.3f);
+        }
+
+        // the clock over the booth's front: four digits of seven segments (dark red when off), a colon
+        const float cz = 18.6f, cy = F + 3.62f, hw = 0.17f, hh = 0.3f, th = 0.065f;
+        Both(M.In, 20f, F + 3.12f, cz + 0.08f, 2.3f, 1.0f, 0.12f, On(LPaint, 0.07f, 0.07f, 0.08f));
+        Box(M.In, 20f, F + 4.12f, cz + 0.08f, 2.4f, 0.05f, 0.18f, Steel);
+        Color led = new Color(1f, 0.3f, 0.12f);
+        float[] dx = { 19.15f, 19.62f, 20.38f, 20.85f };
+        var segs = new (char s, float u, float v, bool flat)[] { ('a', 0f, hh, true), ('b', hw, hh / 2f, false), ('c', hw, -hh / 2f, false), ('d', 0f, -hh, true), ('e', -hw, -hh / 2f, false), ('f', -hw, hh / 2f, false), ('g', 0f, 0f, true) };
+        for (int d = 0; d < 4; d++)
+            foreach (var (sc, u, v, flat) in segs)
+            {
+                Vector3 size = flat ? new Vector3(2f * hw - 0.05f, th, 0.02f) : new Vector3(th, hh - 0.05f, 0.02f);
+                float x = dx[d] + u, y = cy + v;
+                Box(M.In, x, y - size.y / 2f, cz + 0.015f, size.x, size.y, 0.01f, On(LPaint, 0.16f, 0.06f, 0.05f));
+                var mb = new MeshBuilder();
+                Kit.AddGlow(mb, Vector3.zero, size, 0f, led, d * 0.7f);
+                Piece seg = b.MeshPiece("Hunt Clock " + d + " " + sc, mb.ToMesh(), matGlow, false);
+                seg.Transform.position = b.WorldPoint(x, cz, y, false);
+            }
+        foreach (float v in new[] { 0.12f, -0.12f }) Glow(20f, cy + v, cz, 0.06f, 0.06f, 0.02f, led);
+
+        // the outline's material, carried by a small switched-off box
+        Material outline = b.ShaderMaterial("BWM/HuntOutline", "Hunt Outline");
+        var ob = new MeshBuilder();
+        Kit.AddBox(ob, Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f), Color.white);
+        b.MeshPiece("Hunt Outline", ob.ToMesh(), outline, false).Go.SetActive(false);
+
+        // the rules' board, left of the switches: its name and players painted, the rules for whoever reads it
+        Texture2D Load(string path)
+        {
+            var imp = UnityEditor.AssetImporter.GetAtPath(path) as UnityEditor.TextureImporter;
+            if (imp == null) return null;
+            if (imp.wrapMode != TextureWrapMode.Clamp || !imp.mipmapEnabled || imp.alphaIsTransparency || imp.maxTextureSize < 1024)
+            { imp.wrapMode = TextureWrapMode.Clamp; imp.mipmapEnabled = true; imp.alphaIsTransparency = false; imp.maxTextureSize = 1024; imp.SaveAndReimport(); }
+            return UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+        Texture2D plateTex = Load("Assets/Textures/HowTo/PropHunt.png"), rulesTex = Load("Assets/Textures/HowToRules/PropHunt.png");
+        if (plateTex == null || rulesTex == null) { Debug.Log("[BWM] Prop Hunt: no rules board (tools/howto_art.py paints it from docs/puzzle-variety/howto.json)"); return; }
+        const float bxm = 13.35f, bwid = 1.8f, bfoot = F + 0.95f, btop = F + 2.15f;
+        foreach (int s in new[] { -1, 1 }) Both(M.In, bxm + s * (bwid / 2f + 0.08f), F, pz + 0.03f, 0.1f, btop + 0.15f - F, 0.1f, Steel);
+        Both(M.In, bxm, bfoot - 0.06f, pz + 0.03f, bwid + 0.12f, btop - bfoot + 0.12f, 0.06f, On(LPaint, 0.15f, 0.16f, 0.18f));
+        var face = new MeshBuilder();
+        Color white = Color.white;
+        face.QuadUV(new Vector3(-bwid / 2f, bfoot, -0.006f), new Vector3(bwid / 2f, bfoot, -0.006f), new Vector3(bwid / 2f, btop, -0.006f), new Vector3(-bwid / 2f, btop, -0.006f),
+            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), white, white, white, white);
+        Material platePaint = b.ShaderMaterial("BWM/Picture", "How To", mat => { mat.SetTexture("_MainTex", plateTex); mat.SetFloat("_Indoor", 1f); mat.SetFloat("_Shine", 0.15f); mat.SetFloat("_Cull", 0f); });
+        Material rulesPaint = b.ShaderMaterial("BWM/Picture", "How To Rules", mat => { mat.SetTexture("_MainTex", rulesTex); mat.SetFloat("_Indoor", 1f); mat.SetFloat("_Shine", 0.15f); mat.SetFloat("_Cull", 0f); });
+        b.MeshPiece("How To Board", face.ToMesh(), platePaint, false).Transform.position = b.WorldPoint(bxm, pz, 0f, false);
+        Piece rulesPiece = b.MeshPiece("How To Rules", face.ToMesh(), rulesPaint, false);
+        rulesPiece.Transform.position = b.WorldPoint(bxm, pz, 0f, false);
+        rulesPiece.Go.SetActive(false);
+    }
+
     // ---------------------------------------------------------------- the things
 
     sealed class KindGeo { public Vector3[] v; public Color[] c; public Vector2[] uv, tag; public int[] t; public Bounds bounds; }
@@ -1907,34 +2173,129 @@ public sealed class PropHuntPuzzle : PuzzleDef
     static readonly string[] Floor = { "Barrel", "Drum", "Cone", "Pallets", "Extinguisher", "Bin", "Trolley", "Ladder", "Crate", "Big Box", "Small Box", "Paint Tins", "Cable Reel", "Gas Bottle", "Tyres", "Bucket", "Sacks", "Jerry Can", "Pallet Jack", "Wrapped Pallet",
         "IBC Tank", "Roll Cage", "Bale", "Floor Fan", "Safety Barrier", "Water Cooler" };
 
-    // a rack bay's level: one of a few loads, along z (the bay is 2.8 long, 1 deep)
-    void BayLoad(float xm, float y, float zc)
+    // the kinds' sizes, from their models: a shelf takes only what fits under the one above it
+    float Tall(string kind) => Geo(kind).bounds.max.y;
+    float Wide(string kind) { Vector3 sz = Geo(kind).bounds.size; return Mathf.Max(sz.x, sz.z); }
+    string Fit(string[] pool, float high, float wide)
+    {
+        for (int i = 0; i < 10; i++) { string k = Pick(pool); if (Tall(k) <= high && Wide(k) <= wide) return k; }
+        return null;
+    }
+    // ...and lying along a rack's bay (turned 90: its own z across the rack, at most 'deep')
+    string FitAlong(string[] pool, float high, float deep, float along)
+    {
+        for (int i = 0; i < 10; i++) { string k = Pick(pool); Vector3 sz = Geo(k).bounds.size; if (Tall(k) <= high && sz.z <= deep && sz.x <= along) return k; }
+        return null;
+    }
+
+    // a rack bay's shelf: one of a few loads, along z (the bay is 2.8 long, 0.95 deep), what fits under the shelf above
+    void BayLoad(float xm, float y, float zc, float high)
     {
         double r = random.NextDouble();
-        if (r < 0.12) { Decoy("Wrapped Pallet", xm, y, zc - 0.68f, 90f + R(-2f, 2f)); if (Chance(0.8)) Decoy("Wrapped Pallet", xm, y, zc + 0.68f, 90f + R(-2f, 2f)); }
-        else if (r < 0.24) { string k = Chance(0.5) ? "Crate" : "Pallets"; Decoy(k, xm, y, zc - 0.7f, k == "Pallets" ? 90f : Square()); if (Chance(0.75)) Decoy(k, xm, y, zc + 0.7f, k == "Pallets" ? 90f : Square()); }
-        else if (r < 0.3) { Decoy("IBC Tank", xm, y, zc - 0.68f, 90f + R(-2f, 2f)); if (Chance(0.6)) Decoy(Chance(0.5) ? "IBC Tank" : "Bale", xm, y, zc + 0.68f, 90f + R(-2f, 2f)); }
-        else if (r < 0.68)
+        if (r < 0.46) return;      // bare
+        if (r < 0.54)
+        {
+            string k = FitAlong(new[] { "Wrapped Pallet", "IBC Tank", "Bale", "Pallets" }, high, 1.05f, 1.32f);
+            if (k == null) return;
+            Decoy(k, xm, y, zc - 0.68f, 90f + R(-2f, 2f));
+            if (Chance(0.7)) { string k2 = FitAlong(new[] { k, "Wrapped Pallet", "Bale" }, high, 1.05f, 1.32f); if (k2 != null) Decoy(k2, xm, y, zc + 0.68f, 90f + R(-2f, 2f)); }
+        }
+        else if (r < 0.8)
         {
             foreach (float dz in new[] { -0.9f, 0f, 0.9f })
             {
-                if (Chance(0.18)) continue;
-                string k = Pick(Small);
-                Decoy(k, xm + R(-0.15f, 0.15f), y, zc + dz + R(-0.08f, 0.08f), Square());
-                if (k == "Small Box" && Chance(0.4)) Decoy("Small Box", xm + R(-0.1f, 0.1f), y + 0.4f, zc + dz + R(-0.05f, 0.05f), Square());
+                if (Chance(0.38)) continue;
+                string k = Fit(Small, high, 0.82f);
+                if (k == null) continue;
+                Decoy(k, xm + R(-0.1f, 0.1f), y, zc + dz + R(-0.06f, 0.06f), Square());
+                if (k == "Small Box" && 2f * Tall(k) + 0.02f <= high && Chance(0.4)) Decoy("Small Box", xm + R(-0.06f, 0.06f), y + Tall(k) + 0.01f, zc + dz + R(-0.04f, 0.04f), Square());
             }
         }
-        else if (r < 0.9) { foreach (float dz in new[] { -0.66f, 0.66f }) if (!Chance(0.15)) { string k = Pick(Middle); Decoy(k, xm, y, zc + dz, k == "Sacks" || k == "Big Box" ? 90f + R(-3f, 3f) : Square()); } }
+        else
+        {
+            foreach (float dz in new[] { -0.66f, 0.66f })
+            {
+                if (Chance(0.2)) continue;
+                string k = Fit(Middle, high, 0.92f);
+                if (k != null) Decoy(k, xm, y, zc + dz, k == "Sacks" || k == "Big Box" ? 90f + R(-3f, 3f) : Square());
+            }
+        }
+    }
+
+    // things set down round (cx, cz), at least 1.25 m apart (or one could stand inside another and never be found)
+    void Cluster(float cx, float cz, float y, float rx, float rz, int many, string[] pool = null)
+    {
+        pool = pool ?? Floor;
+        string main = Pick(pool);
+        var placed = new List<Vector2>();
+        for (int i = 0; i < many; i++)
+        {
+            string k = Chance(0.6) ? main : Pick(pool);
+            for (int tries = 0; tries < 8; tries++)
+            {
+                var at = new Vector2(cx + R(-rx, rx), cz + R(-rz, rz));
+                bool clear = true;
+                foreach (Vector2 o in placed) if ((o - at).magnitude < 1.25f) clear = false;
+                if (!clear) continue;
+                placed.Add(at);
+                Decoy(k, at.x, y, at.y, Square());
+                break;
+            }
+        }
     }
 
     void Things()
     {
-        // ---- the racks' first four levels
-        foreach (float x0 in RackRows)
-            foreach (int side in new[] { -1, 1 })
-                for (int li = 0; li < 4; li++)
-                    for (int k = 0; k < Bays; k++)
-                        BayLoad(x0 + side * 0.6f, RackLevels[li] + (li == 0 ? 0f : 0.012f), RackZ0 + (k + 0.5f) * Bay);
+        // ---- the pick modules' racks: every shelf of every face (the floor's band on the floor itself)
+        for (int m = 0; m < ModX.Length; m++)
+            for (int r = 0; r < 3; r++)
+                foreach (int side in new[] { -1, 1 })
+                {
+                    float xm = RowX(m, r) + side * 0.575f;
+                    for (int k = 0; k < MBays; k++)
+                    {
+                        float zc = MZ0 + (k + 0.5f) * MBay;
+                        BayLoad(xm, F, zc, ShelfUp - 0.18f);
+                        foreach (float y in ShelfY) BayLoad(xm, y + 0.012f, zc, ShelfClear(y));
+                    }
+                }
+        // ...their walkways: a few small things against the outer rails (the aisles kept clear), more at the back's corners
+        string[] railSide = { "Bucket", "Paint Tins", "Toolbox", "Small Box", "Jerry Can", "Extinguisher", "Gas Bottle", "Cone" };
+        for (int m = 0; m < ModX.Length; m++)
+        {
+            float x0 = ModX[m], x1 = x0 + ModW;
+            for (int t = 0; t <= 3; t++)
+            {
+                float y = t == 0 ? F : TierY(t);
+                foreach (float x in new[] { x0 + 0.32f, x1 - 0.32f })
+                    for (int k = 0; k < MBays; k++)
+                        if (Chance(0.28)) { string kk = Fit(railSide, 1.2f, 0.5f); if (kk != null) Decoy(kk, x, y, MZ0 + (k + 0.5f) * MBay + R(-0.6f, 0.6f), Square()); }
+                foreach (float x in new[] { x0 + 0.55f, x1 - 0.55f })
+                    if (Chance(0.5)) { string kk = Fit(Floor, 1.6f, 0.75f); if (kk != null) Decoy(kk, x, y, MBack + 0.42f, Square()); }
+                if (t == 0) for (int r = 0; r < 3; r++) if (Chance(0.4)) Decoy(Pick(new[] { "Cone", "Trolley", "Pallet Jack", "Ladder", "Bucket", "Extinguisher", "Bin" }), RowX(m, r) + R(-0.5f, 0.5f), F, MBack + 0.4f, Square());
+            }
+            // the back walkway's run on to the mezzanine, and the roof: goods in clusters (off the landing and the bridge)
+            Cluster(x0 + 6.5f, -13.35f, TierY(2), 5.2f, 0.25f, 4);
+            foreach (var (fx, fz) in new[] { (2.6f, -9.4f), (9.9f, -9.4f), (6.3f, -3.6f), (2.6f, 1.9f), (10.3f, 2.4f) })
+            {
+                bool bridge = m == 1 && fx < 3f && fz < -5f;      // (the east roof's bridge to L2 leaves over aisle a's end: its way kept clear)
+                Cluster(x0 + (bridge ? 1.3f : fx), fz, TopY, bridge ? 0.6f : 1.5f, bridge ? 1.4f : 1.1f, random.Next(3, 6));
+            }
+        }
+
+        // ---- the terraces: a few things on the first step and the balcony, their shelving (below), the floor under them
+        Decoy(Fit(Floor, 1.5f, 0.9f) ?? "Drum", 19.3f, TierY(1), 1.0f, Square());
+        Decoy(Fit(Floor, 1.5f, 0.9f) ?? "Barrel", 19.3f, TierY(1), -3.5f, Square());
+        Decoy(Fit(railSide, 1.2f, 0.5f) ?? "Bucket", 22.2f, TierY(3), 3.5f, Square());
+        string[] underLow = { "Drum", "Barrel", "Bin", "Sacks", "Tyres", "Gas Bottle", "Bucket", "Jerry Can", "Crate", "Big Box", "Cable Reel" };
+        foreach (float x in new[] { 22.4f, 24.5f })
+            for (float z = -12.6f; z < 3.4f; z += 1.4f)
+            {
+                if (Mathf.Abs(z + 8f) < 0.8f || Mathf.Abs(z + 2f) < 0.7f || Chance(0.3)) continue;
+                string k = x < 23f && Chance(0.3) ? Pick(new[] { "Roll Cage", "IBC Tank", "Ladder", "Wrapped Pallet" }) : Pick(underLow);
+                Decoy(k, x + R(-0.12f, 0.12f), F, z, Square());
+            }
+        foreach (float z in new[] { -12f, -9f, -5f, 0f, 2.5f }) if (Chance(0.6)) Decoy(Fit(underLow, 1.3f, 0.9f) ?? "Bucket", 20.1f, F, z + R(-0.3f, 0.3f), Square());
 
         // ---- the shelving units (cages, archive, office): three things a shelf, some shelves bare
         foreach (var s in shelves)
@@ -1957,10 +2318,6 @@ public sealed class PropHuntPuzzle : PuzzleDef
         }
 
         // ---- the floor: by the racks' ends, along the walls, the docks' bays, the packing, under the decks
-        float rz1 = RackZ0 + Bays * Bay;
-        foreach (float x0 in RackRows)
-            foreach (float z in new[] { RackZ0 - 1.2f, rz1 + 1.2f })
-                if (Chance(0.7)) Decoy(Pick(new[] { "Cone", "Trolley", "Pallet Jack", "Ladder", "Bucket", "Extinguisher", "Bin" }), x0 + R(-0.6f, 0.6f), F, z, Square());
         // the docks' bays: pallets of goods, boxes in stacks
         foreach (float dx in new[] { -20f, -12f })
             for (float z = 13.3f; z < 23.5f; z += 1.6f)
@@ -1974,35 +2331,15 @@ public sealed class PropHuntPuzzle : PuzzleDef
         // the packing benches and the conveyor
         foreach (float x in new[] { 7.5f, 12f }) { Decoy("Small Box", x + 0.2f, F + 0.9f, 13.5f, Square()); Decoy(Chance(0.5) ? "Present" : "Small Box", x + 0.85f, F + 0.9f, 13.3f, Square()); Decoy("Toolbox", x - 1f, F + 0.9f, 13.6f, Square()); }
         for (float x = 3.6f; x < 16.5f; x += R(1.0f, 1.8f)) Decoy(Chance(0.2) ? "Present" : "Small Box", x, F + 0.9f, 15.8f + R(-0.05f, 0.05f), Square());
-        // along the walls (not before the docks, the doorway, the booth, the ramp or the side block)
-        for (float z = -13f; z < 11f; z += R(1.1f, 2.2f)) Decoy(Pick(Floor), -14.4f + R(-0.2f, 0.4f), F, z, Square());
+        // along the front wall (not before the docks, the doorway or the booth)
         for (float x = -9.6f; x < 16f; x += R(1.2f, 2.4f))
         {
-            if (x > -5.5f && x < 5.5f) continue;
+            if (x > -5.5f && x < 5.5f || Mathf.Abs(Mathf.Abs(x) - 6.1f) < 0.9f) continue;      // (the doorway; the extinguishers beside it)
             Decoy(Pick(new[] { "Bin", "Drum", "Barrel", "Gas Bottle", "Extinguisher", "Cone", "Pallets", "Tyres", "Cable Reel", "Sacks", "Pallet Jack" }), x, F, HD - 1.1f, Square());
         }
-        // the open floor's clusters before the racks
-        foreach (var (cx, cz) in new[] { (-9f, 11.8f), (-0.5f, 10.3f), (16f, 9.5f), (17.5f, -4f), (17.6f, 4f), (5f, 11.4f) })
-        {
-            int many = random.Next(3, 7);
-            string main = Pick(Floor);
-            var placed = new List<Vector2>();
-            for (int i = 0; i < many; i++)
-            {
-                string k = Chance(0.6) ? main : Pick(Floor);
-                // (apart from the others, or one could stand inside another and never be found)
-                for (int tries = 0; tries < 8; tries++)
-                {
-                    var at = new Vector2(cx + R(-1.4f, 1.4f), cz + R(-0.9f, 0.9f));
-                    bool clear = true;
-                    foreach (Vector2 o in placed) if ((o - at).magnitude < 1.25f) clear = false;
-                    if (!clear) continue;
-                    placed.Add(at);
-                    Decoy(k, at.x, F, at.y, Square());
-                    break;
-                }
-            }
-        }
+        // the open floor's clusters before the pick modules
+        foreach (var (cx, cz) in new[] { (-9.5f, 11.0f), (-0.5f, 10.3f), (15.9f, 11.6f), (5f, 11.4f) })
+            Cluster(cx, cz, F, 1.4f, cx < -9f ? 0.6f : 0.9f, random.Next(3, 7));
         // the equipment bay: its staging lanes, bales by the baler, barriers round the scissor lift, a fan by the chargers
         foreach (float x in new[] { -1.1f, 1.5f, 4.1f })
             foreach (float z in new[] { -10.6f, -8.85f })
@@ -2014,16 +2351,16 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Decoy("Bale", 0.9f, F, -5.7f, 90f + R(-3f, 3f)); Decoy("Bale", 0.9f, F, -4.6f, 90f + R(-3f, 3f)); Decoy("Bale", 0.9f, F + 0.8f, -5.15f, 90f + R(-4f, 4f));
         Decoy("Bale", 2.2f, F, -5.4f, R(-4f, 4f));
         foreach (var (x, z, yaw) in new[] { (-0.95f, 1.1f, 90f), (3.0f, 1.1f, 90f), (1f, -0.25f, 0f), (1f, 2.45f, 0f) }) Decoy("Safety Barrier", x, F, z, yaw + R(-4f, 4f));
-        Decoy("Floor Fan", 5.0f, F, 6.1f, 200f); Decoy("Floor Fan", -2.9f, F, -1.5f, 80f);
-        Decoy("Water Cooler", -15.2f, F, 6.2f, 90f); Decoy("Water Cooler", 19.2f, F, 10.4f, -90f); Decoy("Water Cooler", 3f, L1, -15.2f, 180f);
+        Decoy("Floor Fan", 4.6f, F, 6.1f, 200f); Decoy("Floor Fan", -2.2f, F, -1.5f, 80f);
+        Decoy("Water Cooler", -16.75f, F, 11.2f, 90f); Decoy("Water Cooler", 25.0f, F, 11.4f, -90f); Decoy("Water Cooler", 3f, L1, -15.2f, 180f);
         // on the scissor lift's platform, on the chargers' shelf between the chargers, along the bay's edges, by the baler
         foreach (var (x, z) in new[] { (0.3f, 0.9f), (1.4f, 1.3f), (1.9f, 0.8f) }) Decoy(Pick(new[] { "Toolbox", "Paint Tins", "Bucket", "Jerry Can", "Small Box" }), x, F + 3.32f, z, Square());
         foreach (float x in new[] { -0.25f, 2.2f, 4.3f }) Decoy(Pick(new[] { "Toolbox", "Jerry Can", "Bucket", "Small Box" }), x, F + 1.06f, 8.95f, Square());
-        foreach (float z in new[] { -6.2f, -1.6f, -0.4f, 2.6f, 3.6f }) Decoy(Pick(new[] { "Drum", "Barrel", "Gas Bottle", "Bin", "Jerry Can", "Cone", "Bucket" }), 4.95f, F, z + R(-0.1f, 0.1f), Square());
-        foreach (float z in new[] { -2.7f, -0.4f, 0.6f }) Decoy(Pick(new[] { "Bin", "Cone", "Gas Bottle", "Drum", "Sacks", "Tyres" }), -2.85f, F, z + R(-0.1f, 0.1f), Square());
+        foreach (float z in new[] { -6.2f, -1.6f, -0.4f, 2.6f, 3.6f }) Decoy(Pick(new[] { "Drum", "Barrel", "Gas Bottle", "Bin", "Jerry Can", "Cone", "Bucket" }), 4.6f, F, z + R(-0.1f, 0.1f), Square());
+        foreach (float z in new[] { -2.7f, -0.4f, 0.6f }) Decoy(Pick(new[] { "Bin", "Cone", "Gas Bottle", "Drum", "Sacks", "Tyres" }), -2.2f, F, z + R(-0.1f, 0.1f), Square());
         foreach (float x in new[] { -1.3f, -0.4f, 0.5f }) Decoy("Big Box", x, F, -3.5f + R(-0.1f, 0.1f), Square());
         Decoy("Small Box", -0.4f, F + 0.7f, -3.5f, Square()); Decoy("Roll Cage", 2.8f, F, -6.6f, 90f); Decoy("Roll Cage", 3.7f, F, -6.6f, 90f);
-        // more by the docks' outer edge and along the left wall's racks, and two cages at the ramp's foot
+        // more by the docks' outer edge, and two cages before the terraces' stair
         foreach (float z in new[] { 13.6f, 15.0f, 16.4f, 17.8f }) Decoy(Pick(new[] { "Roll Cage", "IBC Tank", "Wrapped Pallet", "Bale", "Pallets" }), -16.4f + R(-0.1f, 0.1f), F, z, R(-3f, 3f));
         Decoy("Roll Cage", 19.4f, F, 13.0f, 90f); Decoy("Roll Cage", 19.4f, F, 14.0f, 90f);
         // under the back mezzanine: bulk storage in rows (not in the cage, before the panels or under the stair)
@@ -2038,8 +2375,6 @@ public sealed class PropHuntPuzzle : PuzzleDef
                 Decoy(k, x + R(-0.15f, 0.15f), F, z, k == "Wrapped Pallet" || k == "Pallets" ? R(-2f, 2f) : Square());
                 if ((k == "Crate" || k == "Big Box") && Chance(0.45)) Decoy(k, x, F + (k == "Crate" ? 0.8f : 0.7f), z, Square());
             }
-        // under the ramp, where it is high enough to get to
-        for (float z = -12.5f; z < 2f; z += R(1.0f, 1.8f)) Decoy(Pick(new[] { "Drum", "Barrel", "Bin", "Sacks", "Tyres", "Gas Bottle", "Ladder", "Bucket", "Jerry Can" }), R(21.4f, 24.1f), F, z, Square());
         // the side block's rooms: chairs round the table, a bin; the cage's floor; the lockers' bench
         foreach (var (x, z, yaw) in new[] { (-22.6f, 5.6f, 0f), (-20.4f, 5.6f, 0f), (-22.6f, 7.1f, 180f), (-20.4f, 7.1f, 180f) }) Decoy("Office Chair", x, F, z, yaw + R(-15f, 15f));
         Decoy("Bin", -18.2f, F, 3.6f, 90f); Decoy("Bucket", -24.6f, F, 4.2f, 0f);
@@ -2047,7 +2382,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Decoy("Bin", -18.3f, F, -4.4f, 0f);
 
         // ---- L1: the back mezzanine's goods (presents to send, sacks, packing), the side block's office and archive
-        for (float x = -24.5f; x < 20f; x += 1.15f)
+        for (float x = -24.5f; x < 25f; x += 1.15f)
             foreach (float z in new[] { -24.0f, -22.6f, -20.6f })
             {
                 if (Chance(0.22)) continue;
@@ -2078,6 +2413,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         for (float x = -16f; x < 22f; x += R(1.1f, 2f))
         {
             if (x > -15f && x < -12.5f) continue;      // the stair's head
+            if (x > AisleX(1, 0) - 1.6f && x < AisleX(1, 0) + 1.6f) continue;      // the east module's bridge
             string k = Pick(new[] { "Filing Cabinet", "Office Chair", "Present", "Sacks", "Big Box", "Ladder", "Bin", "Bucket", "Small Box", "Crate", "Tyres" });
             Decoy(k, x, L2, R(-21.2f, -19.4f), Square());
         }
@@ -2098,7 +2434,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
 
         // ---- presents round the big tree, extinguishers by the doors and the stairs, cones at the ramp's foot
         for (int i = 0; i < 7; i++) { float a = i * 0.9f + 0.3f; Decoy("Present", -7.5f + Mathf.Cos(a) * R(1.3f, 1.9f), F, 20f + Mathf.Sin(a) * R(1.3f, 1.9f), R(0f, 90f)); }
-        foreach (var (x, z) in new[] { (-6.1f, HD - 0.8f), (6.1f, HD - 0.8f), (-15.2f, 12.6f), (19.6f, 12.4f), (-2.6f, -HD + 0.9f), (HW - 0.9f, -6.6f) }) Decoy("Extinguisher", x, F, z, Square());
+        foreach (var (x, z) in new[] { (-6.1f, HD - 0.8f), (6.1f, HD - 0.8f), (-16.6f, 12.6f), (21.1f, 12.4f), (-2.6f, -HD + 0.9f), (HW - 0.9f, 10.2f) }) Decoy("Extinguisher", x, F, z, Square());
         foreach (float x in new[] { 21f, 22.4f, 23.8f, 25.2f }) Decoy("Cone", x, F, 14.9f, Square());
     }
 

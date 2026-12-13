@@ -20,19 +20,25 @@ namespace WinterWalk
 
         public static string State = "not loaded";
         public static float Intensity = 1f, Range = 1f;      // multipliers, can be set live with the companion
+        // a "baked" lamp's real light (it lights the players and the game's things, not our surfaces, which have its light
+        // baked in) at this share of its marker's intensity (2026-12-12, the user: "The bloom is too strong on characters,
+        // washing them out"; in the prop hunt warehouse a player's hands glowed white-yellow with a halo under the tube lamps
+        // over the pick modules' aisles, and looked as they do outdoors at a quarter: the warehouse's own surfaces, lit by the
+        // bake, were not changed by it either way); live
+        public static float Baked = 0.25f;
 
         readonly List<Light> lights = new List<Light>();
         readonly List<Vector3> places = new List<Vector3>();
         readonly List<float> ranges = new List<float>(), powers = new List<float>();
-        readonly List<bool> byNight = new List<bool>();
-        float setIntensity = 1f, setRange = 1f, setNight = -1f;
+        readonly List<bool> byNight = new List<bool>(), baked = new List<bool>();
+        float setIntensity = 1f, setRange = 1f, setNight = -1f, setBaked = -1f;
         float nextLook, nextCheck;
         bool found;
 
         void Find()
         {
             foreach (Light l in lights) if (l != null) Destroy(l.gameObject);
-            lights.Clear(); places.Clear(); ranges.Clear(); powers.Clear(); byNight.Clear();
+            lights.Clear(); places.Clear(); ranges.Clear(); powers.Clear(); byNight.Clear(); baked.Clear();
             // the packs' objects only (the markers are in the puzzles), not every object in the world: that took 145 ms of
             // the frame after joining a walk, and with the island dressed the world holds half a million more
             var marks = new List<Transform>();
@@ -70,18 +76,18 @@ namespace WinterWalk
                 }
                 light.color = colour;
                 light.range = range * Range;
-                bool night = n.Contains("night");
-                light.intensity = power * Intensity * (night ? WeatherDriver.Night : 1f);
-                ranges.Add(range); powers.Add(power); byNight.Add(night);
+                bool night = n.Contains("night"), isBaked = n.Contains(" baked");
+                light.intensity = power * Intensity * (isBaked ? Baked : 1f) * (night ? WeatherDriver.Night : 1f);
+                ranges.Add(range); powers.Add(power); byNight.Add(night); baked.Add(isBaked);
                 light.shadows = LightShadows.None;
                 // "baked": the pack has this lamp's light baked into its own surfaces (Prop Hunt's warehouse, BWM/Warehouse):
                 // the real light leaves our layer out (as IsleLamps' do) and lights only the game's own things, players first
-                if (n.Contains(" baked")) light.cullingMask = ~(1 << 10);
+                if (isBaked) light.cullingMask = ~(1 << 10);
                 light.enabled = false;
                 lights.Add(light);
                 places.Add(t.position);
             }
-            setIntensity = Intensity; setRange = Range;
+            setIntensity = Intensity; setRange = Range; setBaked = Baked;
             found = lights.Count > 0;
             State = found ? lights.Count + " room lights" : "no room lights in the loaded packs";
             if (found) Plugin.L.LogInfo("Winter Walk: " + State);
@@ -115,15 +121,15 @@ namespace WinterWalk
                 Camera cam = Camera.main;
                 Vector3 eye = cam != null ? cam.transform.position : Vector3.zero;
                 float nightNow = WeatherDriver.Night;
-                bool rescale = setIntensity != Intensity || setRange != Range, nightMoved = Math.Abs(nightNow - setNight) > 0.005f;
+                bool rescale = setIntensity != Intensity || setRange != Range || setBaked != Baked, nightMoved = Math.Abs(nightNow - setNight) > 0.005f;
                 for (int i = 0; i < lights.Count; i++)
                 {
                     if (lights[i] == null) { found = false; return; }
                     bool on = cam != null && (places[i] - eye).sqrMagnitude < 70f * 70f && (!byNight[i] || nightNow > 0.01f);
                     if (lights[i].enabled != on) lights[i].enabled = on;
-                    if (rescale || (byNight[i] && nightMoved)) { lights[i].intensity = powers[i] * Intensity * (byNight[i] ? nightNow : 1f); lights[i].range = ranges[i] * Range; }
+                    if (rescale || (byNight[i] && nightMoved)) { lights[i].intensity = powers[i] * Intensity * (baked[i] ? Baked : 1f) * (byNight[i] ? nightNow : 1f); lights[i].range = ranges[i] * Range; }
                 }
-                setIntensity = Intensity; setRange = Range; setNight = nightNow;
+                setIntensity = Intensity; setRange = Range; setNight = nightNow; setBaked = Baked;
             }
             catch (Exception e)
             {

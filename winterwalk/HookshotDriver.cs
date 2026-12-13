@@ -171,6 +171,7 @@ namespace WinterWalk
         void Fire(PlayerCharacter pc, Camera cam)
         {
             if (!Unlocks.Hookshot) { Last = "locked: the summit's tower is not half full (Unlocks.cs)"; return; }
+            if (DinoDriver.MountAimedNow()) { Last = "use on a calm dinosaur within reach: getting on it, not a shot"; return; }      // (DinoDriver.Ride.cs)
             Vector3 eye = cam.transform.position, dir = cam.transform.forward;
             if (TestX != 0f || TestY != 0f || TestZ != 0f) { Vector3 to = new Vector3(TestX, TestY, TestZ) - eye; if (to.sqrMagnitude > 1f) dir = to.normalized; }
             var s = new Shot { hand = HandOf(cam.transform), startedAt = Time.time, heldAtFire = holding };

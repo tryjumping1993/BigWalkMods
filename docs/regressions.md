@@ -4,6 +4,43 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-13: release (this commit), prop hunt's clock, switches and outline, the pick modules, gates opened
+
+From the user's walk of 2026-12-12 (`session-20261212-215245`, F8 marks 1 to 5): prop hunt's seekers had too little time
+and the tall racks were out of reach; characters glowed white in the warehouse; skis, boards and the pizzeria's pads were
+gated; locked gear was invisible to the host and some mantrips not seen; no way to get on a dinosaur with a gun in hand.
+CLAUDE.md's "Prop hunt" and "Tower gates" paragraphs say what was done. Every pack was built again (the new outline
+shader, signs and light strings are shared inputs; the island baked the warehouse's new light strings).
+
+### Checked alone in the game
+
+- Prop hunt: the switches pressed with the game's use, square on and from a step aside (the first build's boxes took the
+  ray without their scale and a look aside pressed the next switch: fixed, `PropHunt.RayBox`); the clock counting down the
+  seek time (`shots\wh2-clock-seek.png`); a wrong guess taking 30 s; nine misses running a 5-minute clock out ("the hiders
+  win: the time ran out"); the tries' rule (a miss took a try, the booth's lamps: `shots\wh2-tries.png`); "costs nothing";
+  a dummy hider outlined after `OutlineAfter` (15 s for the test) and seen through the racks (`shots\wh2-outline-*.png`),
+  then tagged from the first tier's aisle (the seeker won).
+- The warehouse: 1,289 things, none that no ray reaches; 895k vertices; 164 fps inside at Very High looking at the
+  modules. Walked with the game's input in 0.5 m steps (`Z:\Temp\claude\BigWalkMods\ph\climb.py`): the west tower floor
+  to roof, the terraces floor to the third step, the east roof over its bridge to L2 (round a cluster of goods first; the
+  cluster was then moved off the bridge's line), L1 into the west module and out to the side block. Never stuck.
+- Characters indoors: from the player's own camera the hands glowed white-yellow under the aisles' tubes; with the
+  warehouse lamps' real lights at 0 they were dark, at 0.25 as outdoors (`shots\wh-hands-room-*.png`): `RoomLights.Baked`
+  0.25. Cutting the sky's ambient indoors and taking players off the light probes changed little and the second was
+  taken out.
+- Gates with nothing unlocked: skis, boards, a jetpack and a hookshot in their places (`shots\gate-*.png`); skis picked up
+  with the game's use ("carrying skis"); the plaza's pad to the pizzeria; the six mantrips at six stations
+  (`shots\mantrip-parked.png`).
+- A dinosaur: crept up crouched (the test PC muted with the game's own button: its microphone heard the room) and got on
+  with a light gun in hand; the first build also fired the gun from the saddle, the second says "the press that got its
+  holder onto dinosaur 0: not a shot".
+
+### Not checked
+
+- Anything with a second player: a friend's switches, the outline and the clock on their PC, a joiner mid-round.
+- A locked jetpack in the hand (its present's walls kept the reach off it); the hookshot's refusal at a calm dinosaur.
+- The warehouse at night; the pizzeria with `RoomLights.Baked` (its lamps are not "baked": unchanged).
+
 ## 2026-12-12 (night): release 2026.12.12-f4e4175, the glowing circles, the mark key's flight recorder
 
 The user's "circles of light" were NaN pixels from the shed lids' sides (CLAUDE.md, "Glowing circles were NaN pixels

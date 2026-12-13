@@ -19,6 +19,7 @@ namespace WinterWalk
         readonly List<(GameObject trace, float expiry)> traces = new List<(GameObject, float)>();
 
         public static string CrossbowLast = "";
+        float nextMountLine;
 
         void ResetCrossbows()
         {
@@ -80,6 +81,16 @@ namespace WinterWalk
                 break;
             }
             if (shooter == null || shooter.cameraTransform == null) return;
+            // the press that got the holder onto a dinosaur reaches the host as a bolt too, often once they sit in its saddle
+            // (2026-12-12: got on, and a beam went up from the saddle): no shot from a ride under 1.5 s old
+            uint holder = NetId(shooter);
+            for (int i = 0; i < dinos.Count; i++)
+                if (dinos[i].mode == 5 && dinos[i].target == holder && now - dinos[i].t0 < 1.5)
+                {
+                    bowReadyAt[number] = time;
+                    CrossbowLast = "Crossbow " + number + ": the press that got its holder onto dinosaur " + i + ": not a shot";
+                    return;
+                }
 
             bowReadyAt[number] = time + ReloadSeconds;
             Vector3 from = shooter.cameraTransform.position;
@@ -128,6 +139,14 @@ namespace WinterWalk
                 }
             }
 
+            // point blank at a calm dinosaur the press was to get on it (DinoDriver.Ride.cs, TryMount): no shot, no stun, no reload
+            if (dinosaur >= 0 && CalmMode(dinos[dinosaur].mode) && distance <= MountReach + 0.3f)
+            {
+                bowReadyAt[number] = time;
+                CrossbowLast = "Crossbow " + number + ": use on dinosaur " + dinosaur + " " + distance.ToString("0.0", BoltCulture) + " m off: a mount, not a shot";
+                if (time >= nextMountLine) { nextMountLine = time + 10f; Diag.Event(CrossbowLast); }
+                return;
+            }
             if (dinosaur >= 0)
             {
                 victim = null;

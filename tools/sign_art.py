@@ -36,6 +36,10 @@ SIGNS = {
     # the summit's warehouse (PropHuntPuzzle, 2026-12-09)
     "PropHunt": (1400, 400, RED, "PROP HUNT"),
     "Seeker": (1024, 330, BLUE, "SEEKER"),      # (the board's file keeps its name: the rack was crossbows until 2026-12-08)
+    # the round's switches beside the booth (2026-12-12)
+    "HuntSeekTime": (1024, 330, BLUE, "SEEK TIME"),
+    "HuntMisses": (1024, 330, BLUE, "MISSES"),
+    "HuntOutline": (1024, 330, BLUE, "OUTLINE"),
 }
 BOLD = ["segoeuib.ttf", "arialbd.ttf", "verdanab.ttf"]
 

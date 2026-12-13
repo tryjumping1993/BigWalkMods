@@ -13,7 +13,7 @@
 // Mounting. A press of use looking at a dinosaur (the camera's ray against its parts' boxes, within MountReach) whose
 // Alert is under 1 sits the player in its "Saddle" (the Dinosaurs pack: one of the game's seats in the carousel pony's
 // pose, its click box a speck inside the body) by the game's own command (PlaneDriver.EnterPose). The seat moves with the
-// dinosaur, so the game carries the rider on every PC. Not while holding a light gun or a hookshot (use fires them).
+// dinosaur, so the game carries the rider on every PC. With a light gun or a hookshot in hand too: point blank at a calm dinosaur, use gets on it and fires neither (2026-12-12).
 // Open from the start, no tower needed (the user, 2026-12-10: "Riding the dinosaurs can be available by default,
 // ungated"; the first release had it wait for The Tree's tower).
 //
@@ -172,6 +172,24 @@ namespace WinterWalk
         }
 
         // ---- getting on ----
+        // whether this PC's player looks at a calm dinosaur within reach (a press of use then gets on it: the hookshot does not
+        // fire, HookshotDriver.Fire)
+        static DinoDriver live;
+        internal static bool MountAimedNow()
+        {
+            try
+            {
+                if (live == null || RideOff) return false;
+                PlayerCharacter me = null;
+                var id = Mirror.NetworkClient.localPlayer;
+                if (id != null) me = id.GetComponent<PlayerCharacter>();
+                if (me == null) return false;
+                int k = live.Aimed(me);
+                return k >= 0 && CalmMode(live.dinos[k].mode);
+            }
+            catch (Exception) { return false; }
+        }
+
         int Aimed(PlayerCharacter me)
         {
             Transform cam = me.cameraTransform;
@@ -209,10 +227,11 @@ namespace WinterWalk
         {
             Dino d = dinos[i];
             Saddle(d);
-            bool fires = HookshotDriver.InHand || HoldsLightGun(me);      // (use fires what they hold)
+            // (a light gun or the hookshot in hand does not stop it since 2026-12-12: point blank at a calm dinosaur, use gets on
+            // and neither fires (FireCrossbow, HookshotDriver.Fire: MountAimedNow). Until then they fired, and a player holding a
+            // light gun pressed use at a dinosaur 13 times and stunned it every time: "There's no way to click on the dinosaurs")
             string no = d.pose == null ? "it has no saddle (the Dinosaurs pack is older than this plugin)"
                 : RideOff ? "riding is switched off (RideOff)"
-                : !test && fires ? ""
                 : !test && !CalmMode(d.mode) ? "it is busy (mode " + d.mode + ")"
                 : !test && now < d.wary ? "it is wary of this player for " + (d.wary - now).ToString("0") + " s more"
                 : Occupant(d) != null ? "someone rides it"
@@ -223,30 +242,6 @@ namespace WinterWalk
             RideLast = "got on dinosaur " + i + (test ? " (test)" : "");
             Diag.Event("dinosaurs: " + RideLast);
             Report("ride " + myId + " " + i);
-        }
-
-        // whether this player holds one of the light guns ("Crossbow n": a held SDK item's prop is "VanillaItem", so by its prop)
-        readonly List<Prop> gunProps = new List<Prop>();
-        bool HoldsLightGun(PlayerCharacter me)
-        {
-            Prop held = null;
-            try { held = me.hands != null ? me.hands.heldProp : null; } catch (Exception) { }
-            if (held == null || packRoot == null) return false;
-            bool stale = gunProps.Count == 0;
-            foreach (Prop p in gunProps) if (p == null) stale = true;
-            if (stale)
-            {
-                gunProps.Clear();
-                for (int i = 0; i < 8; i++)
-                {
-                    Transform marker = packRoot.transform.Find("Crossbow " + i);
-                    BigPuzzleSDK.PuzzleItem item = marker != null ? marker.GetComponent<BigPuzzleSDK.PuzzleItem>() : null;
-                    Prop prop = item != null ? DiscGolf.PropOf(item) : null;
-                    if (prop != null) gunProps.Add(prop);
-                }
-            }
-            foreach (Prop p in gunProps) if (p != null && p.Pointer == held.Pointer) return true;
-            return false;
         }
 
         static readonly Bounds UnitBox = new Bounds(Vector3.zero, Vector3.one);

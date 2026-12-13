@@ -222,6 +222,27 @@ namespace WinterWalk
 
         static float Smooth(float t) { t = Mathf.Clamp01(t); return t * t * (3f - 2f * t); }
 
+        // The prop hunt warehouse (PropHunt.Indoor) and Cast Iron Pizza are lit by their own baked light; inside them the sky's
+        // ambient light, which lights what carries no bake (the items players carry, the game's things), is cut to IndoorSky of
+        // itself, as the Crystal Cavern's is (Cave). (2026-12-12, the user: "The bloom is too strong on characters, washing them
+        // out". This was the first guess; measured from the player's own camera it changed a player's look by a few per cent.
+        // What washed them out was the warehouse lamps' real lights: RoomLights.Baked.)
+        public static float IndoorSky = 0.2f;
+        static float pizzeria, nextPizzeriaLook;
+        static Transform pizzeriaBox;
+        static float InPizzeria(Vector3 eye)
+        {
+            if (pizzeriaBox == null && Time.unscaledTime >= nextPizzeriaLook)
+            {
+                nextPizzeriaLook = Time.unscaledTime + 5f;
+                GameObject box = WalkRuntime.Find("Indoors Pizzeria");
+                pizzeriaBox = box != null ? box.transform : null;
+            }
+            if (pizzeriaBox == null) return 0f;
+            Vector3 l = pizzeriaBox.InverseTransformPoint(eye);
+            return Math.Abs(l.x) < 0.5f && Math.Abs(l.y) < 0.5f && Math.Abs(l.z) < 0.5f ? 1f : 0f;
+        }
+
         // How the game's renderer packs the normals in its GBuffer, for our shaders' GBuffer pass (BwmGBuffer.hlsl):
         // 1 where it packs them into an octahedron ("accurate G-buffer normals"), 0 where it stores them plainly
         static float gbufferOct = -1f;
@@ -330,7 +351,10 @@ namespace WinterWalk
                 // In the Crystal Cavern (CrystalDriver.Cave, 0..1) there is no mist and little of the sky's light; in the prop hunt
                 // warehouse (PropHunt.Indoor) no mist
                 float cave = CrystalDriver.Cave, indoor = PropHunt.Indoor;
-                float signature = weight + mist * 0.37f + cloud * 0.11f + storm * 1.7f + cave * 2.3f + indoor * 1.9f;
+                float inPizzeria = InPizzeria(p), step = Time.unscaledDeltaTime * 1.5f;
+                pizzeria = inPizzeria > pizzeria ? Math.Min(inPizzeria, pizzeria + step) : Math.Max(inPizzeria, pizzeria - step);
+                float baked = Math.Max(indoor, pizzeria);      // (inside a room lit by its own baked light)
+                float signature = weight + mist * 0.37f + cloud * 0.11f + storm * 1.7f + cave * 2.3f + indoor * 1.9f + pizzeria * 2.9f + IndoorSky * 0.13f;
                 if (Mathf.Abs(signature - lastWeight) < 0.002f) return;      // nothing to change: leave the sky alone
                 lastWeight = signature;
                 float SunStrength = Mathf.Lerp(SunBright, 0.3f, gloom);
@@ -341,7 +365,7 @@ namespace WinterWalk
                 env.Sky.Settings.skyColorExponent = Mathf.Lerp(skyExponent0, SkyExponent, weight);
                 env.Sky.Settings.skyColorTint = Color.Lerp(skyTint0, SkyTint, weight);
                 env.Lighting.Settings.directLightIntensityModifier = Mathf.Lerp(sun0, SunStrength, weight);
-                env.Lighting.Settings.ambientIntensityModifier = Mathf.Lerp(skyLight0, SkyLight, weight) * (1f - 0.8f * cave);
+                env.Lighting.Settings.ambientIntensityModifier = Mathf.Lerp(skyLight0, SkyLight, weight) * (1f - 0.8f * cave) * Mathf.Lerp(1f, IndoorSky, baked);
                 env.Lighting.Settings.shadowIntensity = Mathf.Lerp(shadow0, ShadowStrength, weight);
                 env.Fog.Settings.fogDensity = Mathf.Lerp(fog0, FogDensity, weight) * (1f - Mathf.Max(cave, indoor));
                 env.Fog.Settings.fogColorMod = Color.Lerp(fogTint0, FogTint, weight);

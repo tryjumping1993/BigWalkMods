@@ -955,10 +955,13 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   missiles) looking at it within `MountReach` 3.4 m (the camera's ray against its parts' boxes; the body's box reaches 2.5 m
   below its feet, since from lower ground behind it a crouched camera is below them) sits the player in its "Saddle" (one
   of the game's seats in the carousel pony's pose, a click box of 2 cm inside the body, switched off) by the game's own
-  `CmdEnterPose` (`PlaneDriver.EnterPose`); not while holding a light gun or hookshot (use fires them: known by the held
-  prop, the guns' through `DiscGolf.PropOf` and `HookshotDriver.InHand`; a held SDK item's prop is "VanillaItem", so a
-  name test never matched), not while falling (the game does
-  not seat a falling player). **Open from the start, no tower** (the user, 2026-12-10: "Riding the dinosaurs can be
+  `CmdEnterPose` (`PlaneDriver.EnterPose`); with a light gun or the hookshot in hand too (2026-12-12, the user: "There's no
+  way to click on the dinosaurs to ride them currently": until then a held gun or hookshot refused the mount, and in their
+  walk every press fired the gun, 13 shots at a long-neck from as near as 2.3 m): use point blank at a calm dinosaur mounts it
+  and fires nothing. The host takes a bolt whose first hit is a calm dinosaur within `MountReach` + 0.3 m, or one from a
+  rider whose ride is under 1.5 s old (the press often reaches the host as a bolt once the rider sits), as the mount's own
+  press (`FireCrossbow`: no shot, no reload); the hookshot does not fire while `DinoDriver.MountAimedNow()`. Not while
+  falling (the game does not seat a falling player). **Open from the start, no tower** (the user, 2026-12-10: "Riding the dinosaurs can be
   available by default, ungated"; release 9c2b244 and 5ff95ba had it wait for The Tree's tower).
   The seat is on the long-neck's shoulders behind the neck, ahead of the plated one's plates (it has five, not seven), in
   the horned one's middle (`DinosaursPuzzle.RideSeat`, `RideUp` = `Kit.SeatUp`: looked at from outside on all three).
@@ -2159,18 +2162,25 @@ These replace what the older notes above say of the same things.
   completing all of the islands towers) and planes and all other traversal mechanics. None should be usable at all by the
   players until they unlock the appropriate towers"; they chose that the gates follow the towers). Airport tower complete:
   planes (the hangar, and every plane's seats can be clicked; PlaneDriver flies nothing before). The Tree complete: the
-  gondola and the ski lift, skis and boards, the pads to Cast Iron Pizza (`Teleporter`; the training hall's pad to the
-  bridge stays open). Riding the dinosaurs is not gated (the user, 2026-12-10). Mine tower complete: the mantrips run (until then they stand where they were built; from 2026-11-24
-  they ran whatever the towers held). Train tower complete: trains. The summit's shown plinths half full: the hookshot.
+  gondola and the ski lift. **Open from the start** (2026-12-12, the user: "ungate the cast iron pizza teleporter", "ungate
+  the skis and snowboards"): skis and boards (`Unlocks.Skis`), the pads to Cast Iron Pizza (`Unlocks.Teleports`), riding the
+  dinosaurs (2026-12-10). Mine tower complete: the mantrips run; while shut they stand in the stations' open track
+  (`MineDriver.ParkTime`: mantrip i at a stop, the six surface stations first, then the hall and the cavern's halt; the user:
+  "I could see some of the mantrips but not others": until then they stood where the running timetable put them, most in the
+  tunnels). Train tower complete: trains. The summit's shown plinths half full: the hookshot.
   Every shown plinth of every tower full: jetpacks. A tower is complete when every plinth of it shown in this walk holds a
   gourd (`Towers.Filled`; the summit shows what is left after the other four's twenty: 11 on the test save since the Fight Club became a puzzle on 2026-12-10, 10 before). Every PC
   counts once a second; the host publishes the mask ("U1|mask|counts") through The Tree pack's SharedIds link ("unlocks")
-  and every PC goes by the host's once heard. Locked gear (items "Skis n", "Snowboard n", "Jetpack n", "Hookshot n") has
-  its renderers and colliders off and its body kinematic on every PC; SkiDriver, JetpackDriver (firing) and HookshotDriver
-  (Fire) also ask. Tests: `Unlocks.ForceAll`, `ForceMask` (1 planes, 2 the Tree's, 4 mantrips, 8 trains, 16 hookshot, 32
+  and every PC goes by the host's once heard. **Locked gear is seen** (2026-12-12, the user: "they should be visible to all
+  players but unusable until the correct tower is unlocked"; until then it was hidden, colliders off, on every PC): a locked
+  hookshot can be carried and does not fire (`HookshotDriver.Fire`), a locked jetpack is a plain thing in the hand
+  (`GearItems.JetpackOf` gives none while locked: not strapped on, not drawn on the back, not fired, no fall spared). Tests: `Unlocks.ForceAll`, `ForceMask` (1 planes, 2 the Tree's, 4 mantrips, 8 trains, 16 hookshot, 32
   jetpacks; -1 off), `State`; the drivers' `ForceOpen` still open their own. Tested: each bit opens only its own vehicle;
-  the jetpacks' present empty locked, a jetpack in it unlocked (`shots\lock-jet-*.png`). Not tested: real gourds filling a
-  tower to the unlock, a joiner reading the host's mask.
+  the jetpacks' present empty locked, a jetpack in it unlocked (`shots\lock-jet-*.png`). Tested on 2026-12-12 with nothing
+  unlocked: skis, boards, a jetpack and a hookshot seen in their places (`shots\gate-*.png`), a pair of skis picked up with
+  the game's use and worn, the plaza's pad to the pizzeria, the six mantrips standing at six stations
+  (`shots\mantrip-parked.png`). Not tested: real gourds filling a tower to the unlock, a joiner reading the host's mask, a
+  locked jetpack held (its present's walls kept the test player's reach off it; the code's one path is `JetpackOf`).
 
 - **Prop hunt** (`unity\Assets\Editor\Puzzles\PropHuntPuzzle.cs`, a scenery pack; `winterwalk\PropHunt.cs`;
   `unity\Assets\PuzzleScripts\PropHuntControl.cs`; the user, 2026-12-09: "one player signs up as the seeker (and is blinded
@@ -2194,16 +2204,32 @@ These replace what the older notes above say of the same things.
   tapered needle sprays over a torus core, cones, berries, baubles, a velvet bow with swallow-tail ends, warm lights wound
   through it, snow only on its top's upward sprays: the shell's Snowy material snows on whatever faces up unless the colour
   is `Kit.Dry`). (Its light strings changed
-  with it; the island's glow map baked them on 2026-12-10.) Four levels: the floor (four double rows of 9.6 m racking, docks, packing, a
-  conveyor, a forklift, the booth, a tree, and where the middle row stood (2026-12-10, the user: "removing a set of shelves
-  and adding some more warehouse equipment/objects instead") the equipment bay: a charging bay with a reach truck and an order
-  picker at their chargers, a scissor lift raised under the catwalk's platform, a cardboard baler, a ride-on scrubber, a
-  rolling stair, staging lanes; bulk storage, a cage, a break room, lockers and a tool cage under the decks), L1 at
-  5 m (the back mezzanine and the side block's first floor with a glazed office), L2 at 10 m (the back tier and the side
-  block's top), L3 at 15 m (catwalks along the right wall and across over the racking, with a platform). The ways up: a
-  ramp along the right wall (11 degrees) and four straight stairs at 20 degrees making a loop; a stair's steps are drawn
-  only and players walk on a smooth hidden slope ("Warehouse Solid", collider only); every edge is railed, the railings'
-  colliders 1.7 m high ("Hunt Clear Rails", which the seeker's guess looks through). About 1,010 things in 30 kinds (the
+  with it; the island's glow map baked them on 2026-12-10, and the modules' on 2026-12-12.) Four levels: the floor (docks,
+  packing, a conveyor, a forklift, the booth, a tree, the equipment bay between the two pick modules (2026-12-10, the user:
+  "removing a set of shelves and adding some more warehouse equipment/objects instead": a charging bay with a reach truck and
+  an order picker at their chargers, a scissor lift raised under the catwalk's platform, a cardboard baler, a ride-on scrubber,
+  a rolling stair, staging lanes); bulk storage, a cage, a break room, lockers and a tool cage under the decks), L1 at 5 m (the
+  back mezzanine and the side block's first floor with a glazed office), L2 at 10 m (the back tier and the side block's top),
+  L3 at 15 m (catwalks along the right wall and across over the modules, with a platform). **The pick modules** (2026-12-12,
+  the user: "Redesign the warehouse to have more of tiered mezzanine structure throughout; players can't easily access the
+  tall storage racks, making them somewhat pointless"; they chose pick modules where the racks stood and terraces up the
+  side wall): two, where the four rows of 9.6 m pallet racking stood (`ModX` -16 and 5.8), each 13 m across: an outer walkway
+  (1.4 m), a double row of racks (2.2), an aisle (1.8), a row, an aisle, a row, an outer walkway; six bays of 2.8 m (z -11.2
+  to 5.6) between a back and a front walkway. Grated walkways at F + 2.5, 5, 7.5 and 10 over the aisles, the outer walkways
+  and both ends; the top one covers the whole module (its roof, with goods in clusters). Every rack face has two shelves a
+  band of 2.5 m, the lower level with the walkway (`ShelfY`), so every shelf is within a hider's reach; what stands on a shelf
+  fits under the one above (`Fit`, `ShelfClear`, from the kinds' measured models). Before each module a switchback stair
+  tower (four flights of 2.5 m at 20 degrees in two bands, landings at alternate ends; its foot is reached under the first
+  landing, from the module's outer side). The west module joins the back mezzanine and the side block at L1 and the side
+  block at L2 (a filler deck x -17..-16); the east module the back mezzanine at L1 and the back tier at L2 by a bridge from
+  its roof. **The terraces** where the ramp was, between the east module and the right wall, z -14 to 4: three steps of 2.5 m,
+  decks on columns with each riser's face over the one below (the first level with the east module's first tier and joined
+  to it, the second with L1 and running into it, the third with a balcony at its front); stairs floor → first step, first
+  step → L1, second step → balcony; shelving against every riser and the wall; the floor runs on under them. The side fire
+  door moved to z 8.5. Other ways up: three straight stairs at 20 degrees (L1 to L2, L2 to L3 up the right wall, L3 to L2
+  over the side block); the floor-to-L1 stair by the side block went with the ramp. A stair's steps are drawn only and
+  players walk on a smooth hidden slope ("Warehouse Solid", collider only); every edge is railed, the railings' colliders
+  1.7 m high ("Hunt Clear Rails", which the seeker's guess looks through). About 1,290 things in 30 kinds (the
   first twelve as before, then Cable Reel, Gas Bottle, Tyres, Toolbox, Bucket, Sacks, Jerry Can, Present, Filing Cabinet,
   Office Chair, Pallet Jack, Wrapped Pallet, then IBC Tank, Roll Cage, Bale, Water Cooler, Floor Fan, Safety Barrier: the
   same list, in the same order, in `PropHuntPuzzle.Kinds` and Winter Walk's `PropHunt.Kinds`, which may only grow at its
@@ -2223,7 +2249,8 @@ These replace what the older notes above say of the same things.
   second UV and its place in metres over the layer's size in its first, worked out in the shape's own frame
   (`TBox`, `FaceQuad`, `Tube`, `Frustum`, `Ring`: so a thing's texture travels with it and a disguise matches); a plain
   colour where a surface is passed is painted steel of that colour (`Sf`). Labels, signs and prints are quads of the decal
-  layer (`Decal`, `Pic`; names only: aisle letters, pictograms, barcode labels, "NORTH POLE LOGISTICS"). **Its light is
+  layer (`Decal`, `Pic`; names only: aisle letters, pictograms, barcode labels, "NORTH POLE LOGISTICS"; the aisle boards stand
+  on the modules' roofs). **Its light is
   baked** (`BakeLight`, 4 s in the build): every lamp (`Lamp(..., kind, power, range)`: 1 a high-bay aimed down in a cone,
   2 a tube under a deck or ceiling, 0 bare) lights a grid of points every 0.5 m over the inside where a ray reaches it past
   the colliders (decks, racks' shelves and uprights, walls, things), as a real light falls off; a sixth of it blurred is
@@ -2232,34 +2259,69 @@ These replace what the older notes above say of the same things.
   Two `Texture3D`s ("Warehouse Light A/B"); the shader looks them up at the pixel's world position 0.3 m off the surface,
   so a disguise (a loose copy of a kind under "Prop Hunt Disguises") is lit exactly as the real things beside it (tested:
   a dummy barrel in the darkest corner by day and at midnight). The lamps' real lights still exist for players: RoomLights
-  gives a marker with "baked" in its name a culling mask without our layer 10, so they light the game's own surfaces only;
-  a torch or the monster's fire still lights ours. Dark corners come from where the lamps are and where they are not (some
+  gives a marker with "baked" in its name a culling mask without our layer 10, so they light the game's own surfaces only,
+  at `RoomLights.Baked` 0.25 of the marker's intensity (2026-12-12, the user: "The bloom is too strong on characters,
+  washing them out"; their F8 mark: two players glowing white with a halo. From the player's own camera the test player's
+  hands glowed white-yellow under the aisles' tubes at full strength, were dark at 0 and looked as they do outdoors at 0.25;
+  the room itself, lit by its bake, does not change. Cutting the sky's ambient indoors, `SkyDriver.IndoorSky`, and taking
+  players off the light probes were tried first and changed their look by a few per cent); a torch or the monster's fire
+  still lights ours. Tubes hang under every tier's walkways in the aisles and over the outer walkways (one in five out), high-
+  bays at 13 m over the modules' roofs and the terraces. Dark corners come from where the lamps are and where they are not (some
   fittings are drawn out, `DeadLamp`), not from the light's level: the game's auto-exposure undoes any overall scaling
   (`PropHunt.LightGain`, `FillGain`, `SkyGain` change it live for tests, and show it). Cells of about 13 x 12.5 x 5 m,
-  culled beyond about 580 m (`LODGroup`); meshes welded (UVs, layers and tangents kept) and only drawn: about 690k
-  vertices, a pack of about 44 MB (the arrays), 163 fps inside at Very High (this PC's ceiling). Winter
+  culled beyond about 580 m (`LODGroup`); meshes welded (UVs, layers and tangents kept) and only drawn: about 895k vertices
+  (690k before the modules), 104 room lights (79 lit), a pack of about 46 MB (the arrays), 164 fps inside at Very High
+  (this PC's ceiling) looking at the modules. Winter
   Walk takes the game's fog away while the camera is inside (`PropHunt.Indoor`, Plugin.cs, as the cavern's `Cave`): the
   hall's far end stood in a blue haze. Judge it from the player's camera (the companion's `shot?file=x` with no camera, after a
-  teleport and a jump so the player stands; `Z:\Temp\claude\BigWalkMods\ph\view.py` does this from the room's frame). Walked with the game's input (`tools\perf\walk.ps1`): the ramp,
-  all four stairs, both catwalks and the doorway from the summit, landing at each level's height. The seeker's booth with
+  teleport and a jump so the player stands; `Z:\Temp\claude\BigWalkMods\ph\view.py` does this from the room's frame). Walked with the game's input
+  (`Z:\Temp\claude\BigWalkMods\ph\climb.py`: 0.5 m steps through the room's frame, the height at each point; `tools\perf\walk.ps1`
+  counts a point reached from 4 m and cut across the switchback's rail): the west tower floor to roof, the terraces floor to
+  the third step, the east roof over its bridge to L2, L1 into the west module's second tier and out to the side block,
+  never stuck, at each level's height (2026-12-12); the old ways (2026-12-10): all the stairs, both catwalks, the doorway. The seeker's booth with
   the board "SEEKER", the plate players press use on ("Seeker Plate", an empty whose scale is its box) and nine lamps
   ("Hunt Lamp k On/Off") are inside to the right of the doorway; "Indoors Warehouse" (the whole shell, to the ridge) stops
   the snowfall and is the round's "inside". Vertex colours are written `.linear` (cardboard came out grey). **The round**
-  (the host decides; "P1|phase|t0|seeker|tries|total|players|found|disguises|winner" through PropHuntControl, checked by
-  OrdersCheck): use on the plate inside the warehouse signs up (every other player inside then hides; tries = players + 1,
-  the seeker counted); hiding `HideSeconds` 60: the seeker's own PC holds its screen dark and keeps its player in the
+  (the host decides; "P2|phase|t0|seeker|tries|total|players|found|disguises|winner|seekSeconds|missMode|outline|deadline|
+  outlined" through PropHuntControl, checked by OrdersCheck; P1, the old line, is still read): use on the plate inside the
+  warehouse signs up (every other player inside then hides; tries = players + 1, the seeker counted); hiding `HideSeconds`
+  60: the seeker's own PC holds its screen dark and keeps its player in the
   booth; a hider presses use on a warehouse thing within `DisguiseReach` 2.5 m and every PC hides their model (renderers
   under their PlayerCharacter, kept off) and draws a copy of that kind at their feet, turning the way they walk and bobbing,
   snapping square to the room after `SnapAfter` 0.6 s still; seeking: the seeker's use within `GuessReach` 8 m tests the
-  disguises' boxes, then decoys' colliders (a wall in the way: nothing): a hider found, or a try gone; all found: the seeker
-  wins; no tries: the hiders win; the plate again: the seeker gives up; a hider leaving the warehouse is out, the seeker
-  leaving ends it for the hiders; over for `OverSeconds` 15 (lamps all lit for the seeker, dark for the hiders). Tests
+  disguises' boxes, then decoys' colliders (a wall in the way: nothing): a hider found, or a wrong guess; all found: the
+  seeker wins; the plate again: the seeker gives up; a hider leaving the warehouse is out, the seeker leaving ends it for the
+  hiders; over for `OverSeconds` 15 (lamps all lit for the seeker, dark for the hiders). **The clock, the switches, the
+  outline** (2026-12-12, the user: "Seekers in prop hunt have too little time. Should be ten minute rounds after the blind time
+  expires by default, with configurable switches within the warehouse to change how the game works", and "If hiders sit for
+  more than 120s, there should be a faint outline around them until they move 10m or more. This is also a toggleable option";
+  they chose 30 s off the clock for a wrong guess, switches for seek time, wrong-guess cost and the outline, and an outline
+  everyone sees, through walls): seeking ends at `deadline` (the end of hiding plus the seek time, 10 min unless switched);
+  the time run out, the hiders win. A wrong guess costs by the misses' rule: nothing, `MissSeconds` 30 off the clock (the
+  default) or a try (no tries left: the hiders win; the tries' lamps over the booth light in that rule only). Beside the booth
+  a board of three buttons ("Hunt Switch Seek/Miss/Outline", empties whose scale is the box), each named over it (SEEK TIME,
+  MISSES, OUTLINE: `tools\sign_art.py`) with lamps under the name ("Hunt Set Seek 1".."4" lit up to the choice of 5, 10, 15,
+  20 min; "Miss 0".."2" one of three; "Outline 1"); a press between rounds (use within `PlateReach`, inside) turns that
+  setting on, for the walk. **The switches' boxes test the eye's ray with `InverseTransformVector`**: with
+  `InverseTransformDirection` (no scale) a look from a step aside pressed the switch 0.95 m to the side (tested both). Over
+  the booth the clock (MM:SS, "Hunt Clock d a".."g" seven segments a digit): the time left while seeking, the hiding's while
+  hiding, the seek time between rounds. Left of the switches the rules' board ("How To Board"/"How To Rules" read with use,
+  BoardReader; its lines in `howto.json`). The camper outline: a hider (dummies too) within `OutlineMove` 10 m of where they
+  were for `OutlineAfter` 120 s is outlined until they move 10 m from that place; every PC draws a copy of the disguise's
+  mesh grown a few pixels about its middle in the pack's "Hunt Outline" material (`unity\Assets\Shaders\BwmHuntOutline.shader`:
+  back faces only, ZTest Always, added: a faint golden edge and haze, seen through racks and walls). Tests
   (host alone): `TestSolo`, `TestSeek`, `TestDummyKind` k with `TestDummyX`/`Z` (a dummy hider in the room's frame),
+  `TestSwitch` 0/1/2 (as if that switch were pressed: an int, the companion cannot set a string), `MissSeconds`,
+  `OutlineAfter`, `OutlineMove`, `HideSeconds`,
   `TestHider` k (a round with a dummy seeker, this PC's player hiding as kind k), `TestGuess`, `TestReset`, `State`, `Last`;
   `TestDummyY` puts a dummy on a deck (metres over the floor). Tested alone on 2026-12-10 in the new warehouse: dummies tagged
   on the floor from L1 through the railing, on L1 and on the catwalk's platform (the seeker won), a wrong guess at a cable
   reel on the catwalk (a try gone), this PC's player dressed as an office chair on the catwalk still inside, a toolbox
-  copied off a cage shelf with the use ray and a box on a cage shelf guessed (a try gone).
+  copied off a cage shelf with the use ray and a box on a cage shelf guessed (a try gone). Tested alone on 2026-12-12: the
+  switches pressed with the game's use, square on and from a step aside, the clock counting the seek time down
+  (`shots\wh2-clock-seek.png`), a wrong guess taking 30 s, nine misses running the clock out (the hiders won), the tries' rule
+  (a miss took a try, two lamps lit: `shots\wh2-tries.png`), "costs nothing", a dummy outlined after `OutlineAfter` (15 s for
+  the test) and seen through the racks (`shots\wh2-outline-*.png`), tagged from the first tier's aisle (the seeker won).
   Tested alone on 2026-12-09: sign-up, the dark screen and booth, a dummy hider tagged (the seeker won), three misses (the
   hiders won), this PC's player dressed as a crate and walking (`shots\ph-hider*.png`, `wh-*.png`). Not tested: a real
   second player (their disguise on another PC, voices), the lamps seen lit, sitting through a full 60 s.

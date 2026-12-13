@@ -111,7 +111,7 @@ namespace WinterWalk
 
         public static bool ForceOpen;        // for testing (the companion: set?path=WinterWalk.MineDriver.ForceOpen&value=true)
         public static bool Open;             // read-only: whether the mine is open
-        bool placedOnce;
+        bool placedOnce, openWas;
         public static bool Underground;      // read-only: whether this player's camera is in the mine
         public static bool NoSnow;           // for testing: the snowfall off, to measure what it costs
         public static bool Sheltered;        // no snow falls where the camera is: underground, a railway tunnel, a room, under a roof (every airborne snow effect asks this)
@@ -155,6 +155,10 @@ namespace WinterWalk
         readonly List<Vector3> points = new List<Vector3>();      // the line as built, for telling who is underground
         int haltIndex = -1;                                        // the halt at the Crystal Cavern's way down (its chamber, 28 m by 13)
         readonly List<int> kinds = new List<int>();
+        // where the mantrips stand while the mine is shut: the middle of each stop's wait on the timetable, the stations in the
+        // open first, then the hall, then the halt (the user, 2026-12-12: "I could see some of the mantrips but not others":
+        // placed where the running timetable had them, most stood in the tunnels)
+        readonly List<(float t, int rank)> parkAt = new List<(float, int)>();
         readonly List<Vector3> loop = new List<Vector3>();        // the line with its waits, against time
         readonly List<float> loopTime = new List<float>();
         float period;
@@ -224,7 +228,7 @@ namespace WinterWalk
             for (int i = 0; i < n; i++) along[i + 1] = along[i] + (points[(i + 1) % n] - points[i]).magnitude;
             float total = along[n];
             // the time to each point: slow near a stop, a wait at it, fast between
-            loop.Clear(); loopTime.Clear();
+            loop.Clear(); loopTime.Clear(); parkAt.Clear();
             float time = 0f;
             for (int i = 0; i <= n; i++)
             {
@@ -240,9 +244,26 @@ namespace WinterWalk
                     time += (along[i] - along[i - 1]) / Mathf.Lerp(StopSpeed, LineSpeed, Smooth(toStop / Ease));
                 }
                 loop.Add(p); loopTime.Add(time);
-                if (i < n && stops.Contains(i)) { time += kinds[i] == 2 || i == haltIndex ? DwellLong : Dwell; loop.Add(p); loopTime.Add(time); }
+                if (i < n && stops.Contains(i))
+                {
+                    float wait = kinds[i] == 2 || i == haltIndex ? DwellLong : Dwell;
+                    parkAt.Add((time + wait * 0.5f, i == haltIndex ? 2 : kinds[i] == 2 ? 1 : 0));
+                    time += wait; loop.Add(p); loopTime.Add(time);
+                }
             }
             period = time;
+            // (stable: in the line's order within each kind)
+            var ordered = new List<(float t, int rank)>();
+            for (int rank = 0; rank <= 2; rank++) foreach (var stop in parkAt) if (stop.rank == rank) ordered.Add(stop);
+            parkAt.Clear(); parkAt.AddRange(ordered);
+        }
+
+        // the timetable's time a shut mine's mantrip i stands at (a stop's; with more mantrips than stops, spread between)
+        float ParkTime(int i)
+        {
+            if (parkAt.Count == 0) return period * i / Math.Max(1, trips.Count);
+            if (i < parkAt.Count) return parkAt[i].t;
+            return (parkAt[i % parkAt.Count].t + period * 0.5f * (i / parkAt.Count) / Math.Max(1, trips.Count)) % period;
         }
 
         Vector3 At(float t, out Vector3 heading)
@@ -597,7 +618,7 @@ namespace WinterWalk
                     trips.Clear();
                     plinths.Clear();
                     dressed = false;
-                    parked = false; nextOpenCheck = 0f;
+                    parked = false; nextOpenCheck = 0f; placedOnce = false;      // (a new walk: the shut mine's mantrips are placed again)
                     if (!Find()) return;
                 }
                 if (!dressed && Time.unscaledTime >= nextDress && Setup.Turn()) { nextDress = Time.unscaledTime + 10f; Dress(); }
@@ -606,11 +627,12 @@ namespace WinterWalk
                 {
                     nextOpenCheck = Time.unscaledTime + 0.25f;
                     Open = ForceOpen || Unlocks.Mantrips;      // (the mine tower complete: Unlocks.cs)
+                    if (Open != openWas) { openWas = Open; placedOnce = false; }      // (shut again: back to the stations)
                     State = ForceOpen ? "open (forced open for testing)" : Open ? "open" : "shut: the mine tower is not complete";
                     if (gates != null && gates.activeSelf == Open) gates.SetActive(!Open);
                     if (!Open) GatesForTrips();
                 }
-                // The mantrips run once the mine tower is complete, and stand where they are until then (the user,
+                // The mantrips run once the mine tower is complete, and stand at the stations until then (the user,
                 // 2026-12-09: no traversal until its tower is unlocked; from 2026-11-24 they had run whatever the towers held)
                 double now = Clock(Mirror.NetworkTime.time + DinoDriver.ClockOffset);      // (the film clock: DinoDriver.TestClockRate)
                 bool place = Open || !placedOnce;
@@ -620,7 +642,7 @@ namespace WinterWalk
                 for (int i = 0; place && i < trips.Count; i++)
                 {
                     if (trips[i] == null) { tripRoot = null; return; }
-                    float t = (float)((now + (double)period * i / trips.Count) % period);
+                    float t = Open ? (float)((now + (double)period * i / trips.Count) % period) : ParkTime(i);      // (shut: at a station)
                     Vector3 at = At(t, out Vector3 heading);
                     trips[i].position = at;
                     nearestTrip = Math.Min(nearestTrip, PhysicsSync.NearSq(at));

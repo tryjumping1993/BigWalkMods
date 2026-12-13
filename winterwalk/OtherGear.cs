@@ -170,7 +170,9 @@ namespace WinterWalk
         internal static Prop JetpackOf(PlayerCharacter pc, out bool inHand)
         {
             inHand = false;
-            if (pc == null) return null;
+            // (a locked jetpack is a plain thing to carry: not strapped on, not drawn on the back, not fired, no fall spared;
+            // every tower complete: Unlocks.Jetpacks)
+            if (pc == null || !Unlocks.Jetpacks) return null;
             IntPtr me = pc.Pointer;
             for (int i = 0; i < Props.Count; i++)
             {

@@ -658,6 +658,7 @@ namespace WinterWalk
         void Update()
         {
             using var diag = Diag.Time("dinosaurs");
+            live = this;
             try
             {
                 if (dinos.Count == 0 || dinos[0].root == null)
