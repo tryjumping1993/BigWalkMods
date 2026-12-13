@@ -4,7 +4,7 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
-## 2026-12-13: release (packaged from this commit), footprints, soft troughs, the march's slices, two old track bugs
+## 2026-12-13: release 2026.12.13-f40c1e1, footprints, soft troughs, the march's slices, two old track bugs
 
 From the user's F8 marks 6 and 7 of 2026-12-12 (`session-20261212-215245`): tracks seen up close "look like tiered cliffs
 rather than smooth graduations of powder", and players "just step in the snow and it will deform at a slight time lag".
@@ -40,6 +40,13 @@ every pack's snowy shaders include, changed; the island's ground shader took the
   trough.
 - The hook on `PlayerFeet.UpdateForFoot` made 3 s into a walk, in every game start since (no crash); made as the plugin
   loaded together with one on `FootstepSound.DoWalkRunLand`, the game crashed in Steam's tier0 1.4 s into the walk.
+
+### The release
+
+- Packaged from f40c1e1 (clean tree): 283 files, zip 356 MB; the zip's 53 packs and plugin files byte for byte the tested
+  build's. Published as https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.13-f40c1e1.
+- Installed on this PC with its own `Install.ps1 -Yes` over 2026.12.13-8589601; the `CpuAffinity` line kept; a Steam start
+  reached the menu in 10.6 s (`logs\startup-20261213-025116.csv`) and wrote `Footprints = true` into the game folder's config.
 
 ### Not checked
 
