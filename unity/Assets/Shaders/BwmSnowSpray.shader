@@ -1,12 +1,14 @@
 // Snow thrown up by skis, boards and boots (Winter Walk's SnowSpray): each particle is one instanced quad that Winter
 // Walk simulates itself and draws with Graphics.DrawMeshInstanced. The instance's matrix is not a transform but the
 // particle: its translation is the particle's place, its second column the particle's long axis in the world (the way
-// it flies, as long as its streak), its first column's length the width, its third column's length the opacity. The quad
-// is turned about that axis to face the camera. Lit by the sun (in the sun's shadow too: spray in a wood's shade is
-// blue) and the sky, brighter against the light, as thrown snow is; soft where it meets the camera. A crumb is shaded as
-// the little ball of snow it is (2026-12-13): its sunlit side as bright as the snow, its far side the blue of snow in
-// shade, its edge glowing against the light. Lit flat, a crumb over sunlit snow was the snow's own colour and could not be
-// seen at all (the boots' kicks); a cloud stays flat.
+// it flies, as long as its streak), its first column's length the width and its direction in x and z a number of its own
+// (its ragged outline), its third column's length the opacity. The quad is turned about that axis to face the camera.
+// It is the ground's own snow (2026-12-13; the user, of the kicked snow: it "stands out a little much compared to the
+// snow on the ground itself. It doesn't feel like the actual snow is being displaced"): lit by the same rule and colours
+// as the ground (BwmSnowCommon.hlsl, the ground's _Color and _ShadeColor, which Winter Walk lends as globals), a crumb
+// shaded as a lump of it (its normal half the way up, half its own ball's: lit flat it was pure white, brighter than the
+// sunlit snow it was thrown from, and could not be seen at all over it), a cloud as the snow's surface; by night the
+// island's lamps and Christmas lights. Soft where it meets the camera.
 Shader "BWM/SnowSpray"
 {
     Properties
@@ -35,11 +37,15 @@ Shader "BWM/SnowSpray"
             #include "BwmSunShadowKeywords.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "BwmSunShadow.hlsl"
+            #include "BwmSnowCommon.hlsl"
+            #include "BwmLamps.hlsl"
+            #include "BwmGlow.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
                 float _NearFade;
             CBUFFER_END
+            float4 _BwmGroundSnow, _BwmGroundShade;      // the ground's snow and shade colours (Winter Walk; unset in the editor)
 
             struct Attributes
             {
@@ -52,11 +58,13 @@ Shader "BWM/SnowSpray"
             {
                 float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
-                float4 light : TEXCOORD1;      // r the sky's light, g the sun's (its shadow taken), b how much it looks against the sun, a its opacity
+                float4 sun : TEXCOORD1;        // rgb the sun's colour with its shadow taken, a the opacity
                 float viewDepth : TEXCOORD2;
                 float soft : TEXCOORD3;        // 0 a hard crumb .. 1 a soft cloud
-                float3 sunQ : TEXCOORD4;       // the way to the sun in the quad's own frame (across, along, towards the eye)
-                float4 upQ : TEXCOORD5;        // xyz the way up in that frame, w how high the sun stands (the sine of it)
+                float3 right : TEXCOORD4;      // the quad's frame in the world: across, along, towards the eye
+                float3 seen : TEXCOORD5;
+                float4 toEye : TEXCOORD6;      // w: the particle's own number, 0..1
+                float3 centre : TEXCOORD7;
             };
 
             Varyings Vert(Attributes v)
@@ -68,6 +76,7 @@ Shader "BWM/SnowSpray"
                 float3 axis = float3(m._m01, m._m11, m._m21);
                 float width = length(float3(m._m00, m._m10, m._m20));
                 float opacity = length(float3(m._m02, m._m12, m._m22));
+                float own = atan2(m._m20, m._m00) * (0.5 / PI) + 0.5;
                 float3 toEye = normalize(_WorldSpaceCameraPos - centre);
                 float3 right = cross(axis, toEye);
                 right = right / max(length(right), 1e-4);
@@ -81,43 +90,39 @@ Shader "BWM/SnowSpray"
                 o.positionCS = TransformWorldToHClip(positionWS);
                 o.uv = v.uv;
                 Light sun = BwmSun(centre);
-                float3 sky = max(SampleSH(float3(0, 1, 0)), 0.0);
-                float against = pow(saturate(dot(-toEye, sun.direction)), 3.0);      // looking towards the sun through it
-                const float3 lum = float3(0.3, 0.5, 0.2);
-                o.light = float4(dot(sky, lum), dot(sun.color, lum) * sun.shadowAttenuation, against, opacity);
-                o.sunQ = float3(dot(sun.direction, right), dot(sun.direction, seen), dot(sun.direction, toEye));
-                o.upQ = float4(right.y, seen.y, toEye.y, saturate(sun.direction.y));
+                o.sun = float4(sun.color * sun.shadowAttenuation, opacity);
                 o.viewDepth = -TransformWorldToView(positionWS).z;
                 o.soft = saturate((width - 0.04) / 0.2);
+                o.right = right; o.seen = seen; o.toEye = float4(toEye, own); o.centre = centre;
                 return o;
             }
 
             half4 Frag(Varyings i) : SV_Target
             {
-                float r = length(i.uv - 0.5) * 2.0;
-                // a crumb is nearly solid to its edge; a cloud fades all the way from its middle
-                float alpha = lerp(smoothstep(1.0, 0.55, r), pow(saturate(1.0 - r), 1.6), i.soft);
-                alpha *= saturate((i.viewDepth - 0.12) / _NearFade);
-                // Its colour is the snow's own cool white at the light's brightness, never the light's hue: lit by the warm
-                // sun it was cream, and a cloud of it a tan haze, against the blue-white snow behind. A cloud is a little
-                // greyer than a crumb, or it cannot be seen against the snow.
-                // (As bright as the light makes it, unclamped, as the snow is: held to 1 it was dimmer than the sunlit snow,
-                // and the game's tone mapping turns what is dimmer than the snow warm.)
-                // A crumb: a ball's normal from its place on the quad; wrapped light on its sunlit side, the sky's alone on the
-                // far side (bluer, as snow in shade), and against the sun its edge lit through. A cloud: lit flat, as before.
                 float2 q = (i.uv - 0.5) * 2.0;
-                float3 n = float3(q, sqrt(saturate(1.0 - dot(q, q))));
-                float ball = saturate(dot(n, i.sunQ) * 0.8 + 0.3) * 0.95 + i.light.b * (0.35 + 0.5 * (1.0 - n.z));
-                float even = 0.75 + 0.5 * i.light.b;
-                float sunPart = i.light.g * lerp(ball, even, i.soft);
-                // (what faces down takes a little of the light the snow below throws back: a third of it, so the far side stays
-                // the darker one)
-                float up = dot(n, i.upQ.xyz);
-                float below = 0.35 * saturate(-up) * (i.light.r + i.light.g * i.upQ.w);
-                float sky = i.light.r * lerp(lerp(0.6, 1.0, saturate(up * 0.5 + 0.5)), 1.0, i.soft) + below * (1.0 - i.soft);
-                float3 skyTint = lerp(float3(0.8, 0.88, 1.0), float3(0.82, 0.9, 1.0), i.soft);
-                float3 sunTint = lerp(float3(0.95, 0.97, 1.0), float3(0.82, 0.9, 1.0), i.soft);
-                return half4(_Color.rgb * (skyTint * sky + sunTint * sunPart), _Color.a * i.light.a * alpha);
+                float r = length(q);
+                // a crumb's outline is ragged, its own (a broken-off lump, not a disc); a cloud fades from its middle
+                float a = atan2(q.y, q.x), own = i.toEye.w * 6.2832;
+                float edge = 0.78 + 0.13 * sin(3.0 * a + own) + 0.07 * sin(5.0 * a + own * 2.7) + 0.04 * sin(8.0 * a + own * 5.1);
+                // (soft at its edge: crumbs a few pixels across with a hard edge glittered)
+                float alpha = lerp(smoothstep(edge, edge - 0.38, r) * 0.85, pow(saturate(1.0 - r), 1.6), i.soft);
+                alpha *= saturate((i.viewDepth - 0.12) / _NearFade);
+                // the lump's normal: mostly up, a little its own ball's (a lump of the surface, not a pearl: at half its ball's
+                // the side towards a low sun was a third brighter than the snow it came from, and the kicks glittered); a
+                // cloud's straight up
+                float2 b = q / max(edge, 0.3);
+                float3 ball = normalize(i.right * b.x + i.seen * b.y + i.toEye.xyz * sqrt(saturate(1.0 - dot(b, b))));
+                float3 n = normalize(lerp(float3(0, 1, 0), ball, 0.3 * (1.0 - i.soft)));
+                float3 snowColor = _BwmGroundSnow.a > 0.0 ? _BwmGroundSnow.rgb : float3(0.94, 0.96, 1.0);
+                float3 shadeColor = _BwmGroundShade.a > 0.0 ? _BwmGroundShade.rgb : float3(0.58, 0.70, 0.93);
+                // the ground's rule: the sky's blue on its shade, sunlight added to it (BwmSnow.shader)
+                float3 sunDirection = GetMainLight().direction;
+                // (with the touch of blue the ground has in its hollows and trodden places, which a lump lying in them shares)
+                float3 albedo = BwmSnowAlbedo(snowColor, i.centre, 0.5, 0.0) * lerp(float3(0.95, 0.975, 1.0), float3(1, 1, 1), i.soft);
+                float lit = BwmSnowLight(n, sunDirection, 0.5, 0.0);
+                float3 colour = BwmSnowShade(shadeColor, SampleSH(n)) + albedo * i.sun.rgb * lit;
+                colour += albedo * (BwmLampLight(i.centre, n, 0.4) + BwmGlowLight(i.centre, n, 0.4));      // (none by day)
+                return half4(_Color.rgb * colour, _Color.a * i.sun.a * alpha);
             }
             ENDHLSL
         }

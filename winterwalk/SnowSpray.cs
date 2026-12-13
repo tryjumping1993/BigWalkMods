@@ -41,6 +41,9 @@ namespace WinterWalk
         static readonly float[] age = new float[Max], life = new float[Max], size = new float[Max], alpha = new float[Max];
         static readonly float[] ga = new float[Max], gb = new float[Max], gc = new float[Max];      // the slope it was thrown from: y = ga x + gb z + gc
         static readonly bool[] cloud = new bool[Max];
+        // a crumb kicked by a foot lies where it lands for rest seconds (lain: its age then; -1 in the air), sinking away;
+        // own is its own number (its ragged outline, BWM/SnowSpray)
+        static readonly float[] rest = new float[Max], lain = new float[Max], own = new float[Max];
         static int count;
         // for the debug log's mark: every particle's place and size
         internal static void Each(Action<float, float, float, float> f) { for (int i = 0; i < count; i++) f(px[i], py[i], pz[i], size[i]); }
@@ -68,13 +71,15 @@ namespace WinterWalk
             return (Hash(i, j) * (1f - fx) + Hash(i + 1, j) * fx) * (1f - fz) + (Hash(i, j + 1) * (1f - fx) + Hash(i + 1, j + 1) * fx) * fz;
         }
 
-        static void Add(bool isCloud, float x, float y, float z, float ux, float uy, float uz, float lifetime, float s, float a, float planeA, float planeB, float planeC)
+        static void Add(bool isCloud, float x, float y, float z, float ux, float uy, float uz, float lifetime, float s, float a, float planeA, float planeB, float planeC, float lie = 0f)
         {
             if (count >= Max) return;
             int k = count++;
             px[k] = x; py[k] = y; pz[k] = z; vx[k] = ux; vy[k] = uy; vz[k] = uz;
             age[k] = 0f; life[k] = lifetime; size[k] = s; alpha[k] = a; cloud[k] = isCloud;
             ga[k] = planeA; gb[k] = planeB; gc[k] = planeC;
+            rest[k] = isCloud ? 0f : lie; lain[k] = -1f; own[k] = (float)random.NextDouble();
+            if (rest[k] > 0f && life[k] < 1.2f) life[k] = 1.2f;      // (time to come down: it fades as it lies, not in the air)
             Thrown++;
         }
 
@@ -136,7 +141,7 @@ namespace WinterWalk
         // forward and up as it leaves; running, the push-off throws snow back and up behind the foot, and a faint cloud. How
         // much goes by the snow (settled snow a little, fresh powder most, a groomed run half, none on bare ground), the pace
         // (a crouched shuffle least, a sprint most) and each step's own luck (some steps kick more): 'Kick' scales it all.
-        internal static int StepKicks;
+        internal static int StepKicks, Lying;
         public static float Kick = 1f;
         static float LiftSpeed, LiftRun, DownSpeed; static int LiftThrown, DownThrown;
         internal static void Step(float x, float y, float z, float hx, float hz, bool lift, float speed)
@@ -151,6 +156,14 @@ namespace WinterWalk
             float powder = Math.Min(1f, fresh / 60f) * (1f - 0.6f * old);
             float much = (0.45f + 0.9f * powder) * (1f - 0.35f * old) * (piste ? 0.5f : 1f) * Math.Min(1f, cover / 30f) * Amount * Kick * (quality == 1 ? 0.5f : quality == 3 ? 1.5f : 1f);
             float floor = y - 0.02f, sx = -hz, sz = hx;
+            // the snow's slope here (one ray at the foot): kicked crumbs land on it and lie there (on a flat plane at the
+            // foot's height they floated or sank a few metres off on a slope)
+            float pa = 0f, pb = 0f, pc = floor;
+            if (Physics.Raycast(new Vector3(x, y + 0.5f, z), Vector3.down, out RaycastHit hit, 1.5f, 1 << 10, QueryTriggerInteraction.Ignore))
+            {
+                Vector3 nn = hit.normal, hp = hit.point;
+                if (nn.y > 0.5f) { pa = -nn.x / nn.y; pb = -nn.z / nn.y; pc = hp.y - pa * hp.x - pb * hp.z; }
+            }
             float pace = Math.Max(0.35f, Math.Min(speed / 2f, 1.9f));      // (how hard the foot moves: a walk 1, a sprint 1.75, a crouched shuffle half)
             float more = 0.6f + 0.4f * pace;                                // (how much more of the snow it moves: a sprint 1.3)
             float run = speed <= 2.6f ? 0f : speed >= 3.3f ? 1f : (speed - 2.6f) / 0.7f;
@@ -165,7 +178,7 @@ namespace WinterWalk
                     float side = R(-0.035f, 0.035f), fling = R(0.4f, 1.3f) * pace, spread = R(-0.3f, 0.3f);
                     Add(false, x + hx * R(-0.02f, 0.03f) + sx * side, y + 0.015f, z + hz * R(-0.02f, 0.03f) + sz * side,
                         hx * fling + sx * spread, R(0.6f, 1.5f) * pace, hz * fling + sz * spread,
-                        R(0.3f, 0.55f), 0.010f + 0.022f * R() * R(), 0.9f, 0f, 0f, floor);      // (1 to 3 cm: finer vanish against the snow)
+                        R(0.3f, 0.55f), 0.010f + 0.022f * R() * R(), 0.9f, pa, pb, pc, R(2.5f, 5f));      // (1 to 3 cm: finer vanish against the snow)
                 }
                 // running: the push-off throws snow back and up behind the foot
                 int b = (int)(run * (5f + 8f * powder) * much * luck + R());
@@ -174,14 +187,14 @@ namespace WinterWalk
                     float side = R(-0.05f, 0.05f), back = R(0.9f, 2.4f) * (0.7f + 0.3f * pace), spread = R(-0.5f, 0.5f);
                     Add(false, x - hx * R(0.02f, 0.08f) + sx * side, y + 0.02f, z - hz * R(0.02f, 0.08f) + sz * side,
                         -hx * back + sx * spread, R(1.0f, 2.4f), -hz * back + sz * spread,
-                        R(0.35f, 0.7f), Math.Min(0.05f, 0.010f + 0.026f * R() * R() * (1f + powder)), 0.9f, 0f, 0f, floor);
+                        R(0.35f, 0.7f), Math.Min(0.05f, 0.010f + 0.026f * R() * R() * (1f + powder)), 0.9f, pa, pb, pc, R(2.5f, 5f));
                 }
                 // a breath of powder: in fresh snow, or kicked by a run
                 float clouds = powder * 1.3f + run * 0.9f;
                 if (clouds > 0.15f && R() < Math.Min(1f, clouds) * much)
                     Add(true, x - hx * 0.05f * run + hx * 0.06f * (1f - run), y + 0.05f, z - hz * 0.05f * run + hz * 0.06f * (1f - run),
                         hx * R(0.2f, 0.6f) * (1f - 2f * run), R(0.15f, 0.45f), hz * R(0.2f, 0.6f) * (1f - 2f * run),
-                        R(0.7f, 1.3f), R(0.12f, 0.24f) * (0.8f + 0.4f * run), (0.06f + 0.08f * powder + 0.06f * run) * R(0.6f, 1f), 0f, 0f, floor);
+                        R(0.7f, 1.3f), R(0.12f, 0.24f) * (0.8f + 0.4f * run), (0.06f + 0.08f * powder + 0.06f * run) * R(0.6f, 1f), pa, pb, pc);
             }
             else
             {
@@ -191,13 +204,13 @@ namespace WinterWalk
                 {
                     float a = R(0f, 6.2832f), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a), out_ = R(0.2f, 0.6f) * pace;
                     Add(false, x + cs * 0.06f, y + 0.01f, z + sn * 0.05f, cs * out_ + hx * run * R(0.3f, 1.0f), R(0.25f, 0.8f) * (0.8f + 0.4f * run), sn * out_ + hz * run * R(0.3f, 1.0f),
-                        R(0.25f, 0.45f), 0.008f + 0.02f * R() * R(), 0.85f, 0f, 0f, floor);
+                        R(0.25f, 0.45f), 0.008f + 0.02f * R() * R(), 0.85f, pa, pb, pc, R(2.5f, 5f));
                 }
                 if (powder > 0.25f && R() < powder)
                 {
                     float a = R(0f, 6.2832f);
                     Add(true, x + (float)Math.Cos(a) * 0.1f, y + 0.04f, z + (float)Math.Sin(a) * 0.1f, (float)Math.Cos(a) * R(0.2f, 0.5f), R(0.1f, 0.3f), (float)Math.Sin(a) * R(0.2f, 0.5f),
-                        R(0.8f, 1.4f), R(0.12f, 0.22f), (0.06f + 0.08f * powder) * R(0.6f, 1f), 0f, 0f, floor);
+                        R(0.8f, 1.4f), R(0.12f, 0.22f), (0.06f + 0.08f * powder) * R(0.6f, 1f), pa, pb, pc);
                 }
             }
             StepKicks++;
@@ -418,15 +431,26 @@ namespace WinterWalk
                         vx[k] = (vx[k] - wind) * keep + wind; vz[k] = (vz[k] + wind) * keep - wind; vy[k] = vy[k] * keep - 0.5f * dt;
                         size[k] += dt * (0.25f + 0.5f * size[k]);
                     }
-                    else
+                    else if (lain[k] < 0f)
                     {
                         float drag = (float)Math.Exp(-(0.6f + 0.035f / size[k]) * dt);      // (the finer the sooner the air stops it)
                         vx[k] *= drag; vz[k] *= drag; vy[k] = vy[k] * drag - 9.81f * dt;
                     }
-                    px[k] += vx[k] * dt; py[k] += vy[k] * dt; pz[k] += vz[k] * dt;
+                    if (lain[k] < 0f) { px[k] += vx[k] * dt; py[k] += vy[k] * dt; pz[k] += vz[k] * dt; }
                     float ground = ga[k] * px[k] + gb[k] * pz[k] + gc[k];
                     if (cloud[k]) { if (py[k] < ground + size[k] * 0.3f) { py[k] = ground + size[k] * 0.3f; if (vy[k] < 0f) vy[k] = 0f; } }
-                    else if (py[k] < ground && age[k] > 0.05f) dead = true;      // back in the snow it came from
+                    else if (lain[k] < 0f && py[k] < ground && age[k] > 0.05f)
+                    {
+                        if (rest[k] > 0f)
+                        {
+                            // a foot's crumb lies where it lands: on the snow's surface as drawn there (down in a print or a
+                            // trough), a third sunk in, for its rest
+                            float under = Math.Min(0f, SnowSteps.SurfaceMm(px[k], pz[k]) * 0.001f);
+                            py[k] = ground + under + size[k] * 0.3f; vx[k] = 0f; vy[k] = 0f; vz[k] = 0f;
+                            lain[k] = age[k]; life[k] = age[k] + rest[k]; Lying++;
+                        }
+                        else dead = true;      // back in the snow it came from
+                    }
                 }
                 if (dead)
                 {
@@ -434,6 +458,7 @@ namespace WinterWalk
                     px[k] = px[last]; py[k] = py[last]; pz[k] = pz[last]; vx[k] = vx[last]; vy[k] = vy[last]; vz[k] = vz[last];
                     age[k] = age[last]; life[k] = life[last]; size[k] = size[last]; alpha[k] = alpha[last]; cloud[k] = cloud[last];
                     ga[k] = ga[last]; gb[k] = gb[last]; gc[k] = gc[last];
+                    rest[k] = rest[last]; lain[k] = lain[last]; own[k] = own[last];
                 }
             }
             if (count > 0 && Bind())
@@ -451,9 +476,18 @@ namespace WinterWalk
                             a = alpha[k] * Math.Min(1f, age[k] / 0.12f) * (1f - t) * (float)Math.Sqrt(1f - t);
                             ax = 0f; ay = width; az = 0f;
                         }
+                        else if (lain[k] >= 0f)
+                        {
+                            // lying: round, sinking into the snow over its rest (smaller and fainter towards the end)
+                            float u = (age[k] - lain[k]) / Math.Max(rest[k], 0.01f);
+                            float sink = u < 0.35f ? 0f : (u - 0.35f) / 0.65f;
+                            width *= 1f - 0.5f * sink;
+                            a = alpha[k] * (1f - sink * sink);
+                            ax = 0f; ay = width; az = 0f;
+                        }
                         else
                         {
-                            a = alpha[k] * (1f - t * t * t);
+                            a = rest[k] > 0f ? alpha[k] : alpha[k] * (1f - t * t * t);
                             // drawn along its flight, as long as it goes in a fortieth of a second (never shorter than it is wide)
                             ax = vx[k] * 0.025f; ay = vy[k] * 0.025f; az = vz[k] * 0.025f;
                             float len = (float)Math.Sqrt(ax * ax + ay * ay + az * az);
@@ -461,7 +495,11 @@ namespace WinterWalk
                             else if (len > 0.3f) { float down = 0.3f / len; ax *= down; ay *= down; az *= down; }
                         }
                         var mtx = new Matrix4x4();
-                        mtx.m00 = width; mtx.m01 = ax; mtx.m11 = ay; mtx.m21 = az; mtx.m22 = Math.Max(a, 0.0001f);
+                        // (column 0 is as long as the width and points the particle's own way in x and z: BWM/SnowSpray reads its
+                        // number from it)
+                        double turn = (own[k] - 0.5) * 2.0 * Math.PI;
+                        mtx.m00 = width * (float)Math.Cos(turn); mtx.m20 = width * (float)Math.Sin(turn);
+                        mtx.m01 = ax; mtx.m11 = ay; mtx.m21 = az; mtx.m22 = Math.Max(a, 0.0001f);
                         mtx.m03 = px[k]; mtx.m13 = py[k]; mtx.m23 = pz[k]; mtx.m33 = 1f;
                         array[n] = mtx;
                     }
@@ -472,7 +510,7 @@ namespace WinterWalk
             nextState = Time.unscaledTime + 0.5f;
             if (movers.Count > 64) movers.Clear();      // (players who left)
             State = count + " in the air (" + Thrown + " thrown, " + Landings + " landings)" + (mesh == null ? "; no Snow Spray in the island's pack" : "") + "; amount " + Amount.ToString("0.0") + ", kick " + Kick.ToString("0.0") + ", quality " + q
-                + "; last step: lifted at " + LiftSpeed.ToString("0.0") + " m/s (run " + LiftRun.ToString("0.00") + ") threw " + LiftThrown + ", set down at " + DownSpeed.ToString("0.0") + " m/s threw " + DownThrown;
+                + "; " + Lying + " crumbs have lain; last step: lifted at " + LiftSpeed.ToString("0.0") + " m/s (run " + LiftRun.ToString("0.00") + ") threw " + LiftThrown + ", set down at " + DownSpeed.ToString("0.0") + " m/s threw " + DownThrown;
         }
     }
 }

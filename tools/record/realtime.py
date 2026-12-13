@@ -9,7 +9,7 @@ Walk's SnowSounds.TestStep) measures how late the game's sound reaches the recor
 it records whatever window is in front, and the user was using the PC.) A camera of the companion's follows
 the player over its shoulder (follow), and this PC's player is drawn whole (SnowCoat.TestSelf), as others see it.
 
-  python tools\\record\\realtime.py <name> [--seconds 10] [--at x z] [--yaw d] [--storm s] [--hour h] [--cam back up side look] [--coat top side] [--keep]
+  python tools\\record\\realtime.py <name> [--seconds 10] [--at x z] [--yaw d] [--storm s] [--hour h] [--cam back up side look] [--coat top side] [--keep] [--gain db]
 
   --storm s   a storm of s seconds at the weather's quick pace first: fresh powder to walk through, snow on the player
   --keep      keep the test save's snow as the storm left it (otherwise it is put back to the authored winter after)
@@ -177,6 +177,10 @@ def encode(name, seconds, t_sync, audio0, fw, fh):
     quiet = 20 * np.log10(np.percentile(np.abs(clip), 50) + 1e-9)
     peak = np.abs(clip).max() + 1e-9
     gain_db = min(30.0, 20 * np.log10(0.7 / peak))      # (the whole clip raised as one: the sounds keep their levels against each other)
+    if arg("--gain") is not None:
+        # a fixed gain, to compare takes: raised to its own peak, a quieter step came back up to the last one's level
+        gain_db = float(arg("--gain"))
+        if peak * 10 ** (gain_db / 20.0) > 1.0: print("  (--gain %.1f dB clips its loudest %.0f ms)" % (gain_db, 1000 * np.sum(np.abs(clip) * 10 ** (gain_db / 20.0) > 1.0) / sr))
     print("lined up " + how + "; the sound raised %.1f dB; its median level %.1f dBFS before that" % (gain_db, quiet))
     clip_wav = os.path.join(OUT, name + "-clip.wav")
     wavfile.write(clip_wav, sr, np.clip(clip * 10 ** (gain_db / 20.0) * 32767.0, -32768, 32767).astype(np.int16))

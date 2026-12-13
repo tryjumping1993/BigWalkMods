@@ -838,6 +838,13 @@ namespace WinterWalk
             {
                 Material m = o != null ? o.TryCast<Material>() : null;
                 if (m == null || m.shader == null || m.shader.name != "BWM/Snow") continue;
+                // the ground's snow and shade colours, for what is made of the same snow (BWM/SnowSpray: kicked and thrown snow)
+                if (lent == 0)
+                {
+                    Color snowColour = m.GetColor("_Color"), shadeColour = m.GetColor("_ShadeColor");
+                    Shader.SetGlobalColor("_BwmGroundSnow", new Color(snowColour.r, snowColour.g, snowColour.b, 1f));
+                    Shader.SetGlobalColor("_BwmGroundShade", new Color(shadeColour.r, shadeColour.g, shadeColour.b, 1f));
+                }
                 if (granite != null) m.SetTexture("_RockTex", granite);
                 if (heath != null) m.SetTexture("_BareTex", heath);
                 if (sand != null) m.SetTexture("_SandTex", sand);

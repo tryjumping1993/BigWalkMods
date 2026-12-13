@@ -1367,12 +1367,21 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     pace (`0.6 + 0.4 x` speed / 2: a sprint 1.3 times a walk, and its crumbs fly further) and each step's own luck (0.55 to
     1.5); `SnowSpray.Kick` (live, 1) scales it all. Measured per event (a foot set down or lifted): settled snow 2.4 particles
     walking and 4.1 sprinting, 48 mm of fresh snow 10.5 and 16.3 (a sprint also takes 1.6 times the steps a second).
-    `SnowSpray.State` ends with the last lift's and set-down's speed, run share and particles. The crumbs (1 to 3 cm) are
-    shaded as little balls (`BWM/SnowSpray`: the sunlit side, the far side the sky's blue with a third of the light the snow
-    below throws back, an edge lit through against the sun; the skis' spray takes the same shading, not looked at since): lit flat, a crumb over sunlit snow was the
-    snow's own colour, and the kicks, there since the prints were made, could not be seen. Shown best side-on with the sun
-    behind the camera, the walker's shadow on the snow behind the feet (`clip\kick.mp4`, 16 h). The old boot crumbs by
-    distance are left out for a walker whose feet are followed. Prints live for
+    `SnowSpray.State` ends with the last lift's and set-down's speed, run share and particles. **The crumbs are the ground's
+    own snow** (the user, of the first two looks, lit flat and then as little balls: it "stands out a little much compared to
+    the snow on the ground itself. It doesn't feel like the actual snow is being displaced"): `BWM/SnowSpray` lights them by
+    the ground's rule and colours (`BwmSnowCommon.hlsl`; the ground material's `_Color` and `_ShadeColor`, which the Dresser
+    lends as the globals `_BwmGroundSnow` and `_BwmGroundShade`), their normal mostly up (0.3 of their own ball's: at half,
+    the side towards a low sun was a third brighter than the snow and the kicks glittered), with the touch of blue the ground
+    has in its hollows and trodden places, a ragged soft outline of their own (a number in the direction of the matrix's
+    first column), 0.85 opaque, and the lamps and Christmas lights at night. A foot's crumbs land on the snow's slope (one
+    ray at the foot) and its surface as drawn (down in a print or the trough, `SnowSteps.SurfaceMm`), lie there 2.5 to 5 s
+    and sink away (`Add`'s `lie`; the skis' spray and landing bursts still end where they land; `Lying` counts them).
+    Measured frozen just after a walk, the player moved off and no snow falling: crumb pixels 0.97 and 1.03 of the snow
+    behind them (most between 0.93 and 1.10), as blue. In flight over the walker's shadow they are sunlit and show, as
+    thrown snow does. The skis' spray takes the same shading (not looked at since), and nobody has looked at the kicks by
+    night or from a first-person view. `clip\kick3.mp4` (16 h, 48 mm of fresh snow, side-on with the sun behind the
+    camera). The old boot crumbs by distance are left out for a walker whose feet are followed. Prints live for
     the walk on this PC only (a list of 65,536, found by 4 m cells; `Clear` with the walk), drawn into a finer window round
     the camera (`_BwmPrintTex`: 2048 texels of 1.56 cm, 32 m, R16 in 0.01 mm steps about 32768; shown within `Reach` 12 m of
     the eye, gone by 14.5; 2 m tiles sent as they change), weathered as the tracks are (filled by snow fallen since, never
@@ -1618,20 +1627,36 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     voice limits: the game's sliders and mixing apply) holding our clips. The game then plays them itself with its own step
     timing, for every player on every PC; nothing is sent. The clips: 39 mono 44.1 kHz WAVs in
     `unity\Assets\Audio\SnowSteps\` (walk 10, run 10, jump 4, land 5, stop 4, sit 3, stand 3), carried by the island's pack
-    on switched-off AudioSources under "Snow Effects/Snow Steps": the heel's soft thump (a sine falling under 100 Hz and low
-    noise), the powder giving way (tiny breaks of snow, each a few milliseconds of band-passed noise with a soft onset, coming
-    thicker as the weight goes in, all low-passed at 1.5 to 2.4 kHz: muddled), a breath of powder, the toe leaving; peaks at
-    -3 dBFS, centroids 280 to 480 Hz, a third of the energy under 200 Hz. `python tools\snowstepsound.py --preview <dir>`
-    writes them and their spectrograms (rounding the peaks after the low-pass put crisp highs back: it comes first). Tests:
-    `SnowSounds.State`, `Last`, `Gain` (live: the containers' volume against the template's), `TestStep` 1..7 (one at the
-    camera), `TestMeter` (`Meter`: the listener's level now and the loudest of the last second, in dB, whatever plays), `Off`
+    on switched-off AudioSources under "Snow Effects/Snow Steps": the weight going in (a soft whump of low noise), the powder
+    giving way (a hush of noise with tiny breaks of snow in it, a few milliseconds each, some dull and some brighter, coming
+    thicker as the weight goes in), a breath of powder, the toe leaving; all low-passed at 2 to 2.9 kHz; peaks at -3 dBFS.
+    **Nothing in them has a pitch, and only first- and second-order filters** (the user, of the first set: "a bit loud and
+    sounds too much like a sheet of metal. It should be quieter and slightly higher frequency generally": its heel was a sine
+    falling from 100 to 50 Hz, rounded by tanh, which is how a struck sheet sounds). Centroids: walk 665 Hz (0.65 octave
+    over the first set's 423), run 792, land 625, sit 587; under 200 Hz walk 16 % (it was 30); at the same peak about 5 dB
+    quieter to the ear (K-weighted loudness of the loudest 100 ms). `python tools\snowstepsound.py [--preview <dir>] [--out
+    <dir>]` (`--out` writes them elsewhere, to compare before replacing). Tests:
+    `SnowSounds.State`, `Last`, `Gain` (live: the containers' volume against the template's; 0.8 by default), `TestStep` 1..7
+    (one at the camera), `TestTemplate` 1..7 (the same from "audio moss", to compare levels), `TestMeter` (`Meter`: the listener's level now and the loudest of the last second, in dB, whatever plays), `Off`
     (the colliders back to no material: concrete), `TestSync` (a landing's thump and two white frames in the same frame); the
     companion's `footsteps` command names the set a player is using ("sound sets now: audio snow (snow_walk_random)").
     Config `[General] SnowFootsteps`. The set is made again whenever the island's pack is loaded anew and its clips are gone
     (its cues hold them), every player's footsteps repointed from the old set to the new: `TestRebuild` does it now (tested:
     "made 2 times", the steps still "audio snow" and as loud). A `game reload` left the clips loaded and the set as it was.
-    Claude cannot hear them: the level is set by measurement, the judging is the user's. Not tested: a second player hearing
-    them (the game plays them on every PC from the same table).
+    **The level** (2026-12-13): ours and the moss step played in turn at the camera in the Crystal Cavern (the quietest place
+    found: -49 dB of background, against -41 at the airfield), recorded from the PC's output and each measured at the time it
+    was played: at `Gain` 1 ours were 0.9 dB under the game's own step, at 0.75 3.8 dB under; 0.8 is the default, about 3 dB
+    under the game's step and about 7 dB under the first set. **The game frees a clip a minute after it last played**
+    (`AudioManager.Instance.AudioReferenceManager`: `UnLoadThreshold` 60 s) and loads it again from its file when it is
+    next wanted; a pack's file is shut once the SDK has built the pack, so every snow clip fell silent for good a minute
+    after it last played ("Cannot create FMOD::Sound instance for clip "SnowWalk04" (FMOD error: File not found.)", hundreds
+    a session in every log since the steps were made: in a walk the steps went quiet one variation after another within
+    minutes). A clip a sound bank holds is never freed: `Hold` counts each of ours as held by one
+    (`IncreaseClipSoundBankCount`; `Held`). Tested: walk steps 2.5 s apart all at full level before and after 75 s idle, no
+    error. Copies made in memory (`AudioClip.Create`, `SetData`) were tried first: the unloading silenced those too, with no
+    error. Any other pack sound played through the game's containers, not a plain AudioSource, needs the same. Claude cannot
+    hear them: the level is set by measurement, the judging is the user's. Not tested: a second player hearing them (the
+    game plays them on every PC from the same table).
   - **Recording a clip in real time, picture and sound** (2026-12-13; the user: "You could just record the system audio"):
     `python tools\record\realtime.py <name> [--seconds 10] [--at x z] [--yaw d] [--storm s] [--hour h] [--cam back up side look]
     [--coat top side] [--keep]` puts the companion's follow camera on the test player (`follow?on=1&back=..&up=..&side=..&look=..
@@ -1644,7 +1669,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     the clocks; `SnowSounds.TestSync` (a landing's thump at full volume, no mixer, and its Unix time in `Last`) measures how
     late the game's sound reaches the recording: 113 to 146 ms in seven takes (131, 126, 126, 113, 146, 120, 128; the game's own
     containers randomise their volume and the bus can all but hide a test step: three takes with one found nothing). The sound is raised by one gain to peak at -3 dBFS;
-    `--encode` (with `--offset s` to set the delay by hand) encodes a take again from its files. Clips go to
+    `--encode` (with `--offset s` to set the delay by hand) encodes a take again from its files; `--gain db` raises the
+    sound by a fixed amount instead (to compare takes: raised to its own peak, a quieter step came back up to the last one's
+    level). The second set of steps' landing starts softly and the detector read it 185 ms late: give `--offset 0.135`. Clips go to
     `Z:\Temp\claude\BigWalkMods\clip\<name>.mp4`. `--storm` runs a storm first at the weather's quick pace (fresh powder) and
     puts the save's snow back after unless `--keep`; `--coat` starts the player's snow at those loads. **A desktop capture
     (ffmpeg `ddagrab`) records whatever window is in front:** tried first, it recorded the user's own screen while they worked

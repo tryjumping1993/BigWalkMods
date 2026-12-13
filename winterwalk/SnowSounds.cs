@@ -30,9 +30,10 @@ namespace WinterWalk
     internal static class SnowSounds
     {
         public static bool Off;
-        public static float Gain = 1f;
+        public static float Gain = 0.8f;      // (2026-12-13: at 1 the steps measured 0.9 dB under the game's own moss step; the user found the first set "a bit loud")
         public static bool TestMeter;
         public static int TestStep;            // 1 walk, 2 run, 3 jump, 4 land, 5 stop, 6 sit, 7 stand: one played at the camera
+        public static int TestTemplate;        // the same, from the set ours is copied from ("audio moss"): to compare levels
         public static bool TestSync;           // a landing's thump at the camera and the screen white for two frames, in the same frame (lines up a clip's sound and picture)
         // For tests: a block of our own (a box with friction 0.6 and a body: no game prop, so the game never pins it) set down
         // on the ground at TestSlideX/Z and left to slide 1.5 s; Last says how far it went. Run with Off and without: the same
@@ -49,7 +50,7 @@ namespace WinterWalk
 
         static PhysicsMaterial snow;
         static FootstepAudioReferences refs;
-        static FootstepAudioReferences.FootstepSoundData data;
+        static FootstepAudioReferences.FootstepSoundData data, template;
         static AudioClip firstClip;      // one of the pack's clips the set holds: gone (== null) once the island's pack is loaded anew
         static readonly List<AudioRandomContainer> made = new List<AudioRandomContainer>();
         static readonly List<float> baseMin = new List<float>(), baseMax = new List<float>();
@@ -121,12 +122,13 @@ namespace WinterWalk
                     nextCheck = now + 5f;
                     if (!assigned || Stale()) { if (Setup.Turn()) Assign(); }
                 }
-                if (TestStep > 0) { int k = TestStep; TestStep = 0; PlayTest(k); }
+                if (TestStep > 0) { int k = TestStep; TestStep = 0; PlayTest(data, k); }
+                if (TestTemplate > 0) { int k = TestTemplate; TestTemplate = 0; PlayTest(template, k); }
                 if (TestSync) { TestSync = false; Sync(); }
                 if (now >= nextState)
                 {
                     nextState = now + 0.5f;
-                    State = "snow steps on " + Colliders + " colliders (" + made.Count + " containers from \"" + Template + "\", gain " + Gain.ToString("0.00") + "; made " + Builds + " times)";
+                    State = "snow steps on " + Colliders + " colliders (" + made.Count + " containers from \"" + Template + "\", gain " + Gain.ToString("0.00") + "; made " + Builds + " times; " + Held + " clips held loaded)";
                 }
             }
             catch (Exception e)
@@ -167,7 +169,7 @@ namespace WinterWalk
             foreach (string want in new[] { Template, "audio grass", "audio sands dry" })
             {
                 foreach (FootstepAudioReferences.FootstepSoundData d in refs.FootstepSounds)
-                    if (d != null && d.Material != null && d.Material.name == want && d.WalkSound != null) { t = d; Template = want; break; }
+                    if (d != null && d.Material != null && d.Material.name == want && d.WalkSound != null) { t = d; Template = want; template = d; break; }
                 if (t != null) break;
             }
             if (t == null) { State = "no soft footstep set in the game to copy"; failed = true; return; }
@@ -215,6 +217,7 @@ namespace WinterWalk
             }
             data = set;
             firstClip = clips["SnowWalk"][0];
+            try { Hold(clips); } catch (Exception e) { Plugin.L.LogWarning("Winter Walk: footsteps: could not hold the snow's clips loaded (" + e.GetType().Name + ": " + e.Message + "): each will fall silent a minute after it last plays"); }
             // a player's footsteps keep the set they last found while the material underfoot stays the same: theirs too
             if (before != null)
                 foreach (FootstepSound f in UnityEngine.Object.FindObjectsOfType<FootstepSound>())
@@ -231,6 +234,33 @@ namespace WinterWalk
         static int CountClips(Dictionary<string, List<AudioClip>> clips) { int n = 0; foreach (var kv in clips) n += kv.Value.Count; return n; }
 
         // A copy of one of the game's containers holding copies of its first cue, one for each of our clips
+        // The game's audio manager frees a clip's data a minute after it last played (AudioReferenceManager, UnLoadThreshold
+        // 60 s) and loads it again from its file when it is next wanted. A pack's file is shut once the SDK has built the
+        // pack, so each of our clips went silent for good a minute after it last played ("Cannot create FMOD::Sound
+        // instance for clip ... File not found" in the log; found 2026-12-13: in a walk the steps fell silent one variation
+        // after another within minutes). A clip that a sound bank holds is never freed, so ours are counted as held by one
+        // (IncreaseClipSoundBankCount: the game's own way of keeping a clip loaded). Copies made in memory with
+        // AudioClip.Create were tried first: the manager's unloading silenced those too, with no error.
+        static readonly List<AudioClip> held = new List<AudioClip>();
+        public static int Held;
+        static void Hold(Dictionary<string, List<AudioClip>> clips)
+        {
+            AudioManager am = AudioManager.Instance;
+            AudioReferenceManager arm = am != null ? am.AudioReferenceManager : null;
+            if (arm == null) { Plugin.L.LogWarning("Winter Walk: footsteps: the game's audio manager is not there to hold the snow's clips: each will fall silent a minute after it last plays"); return; }
+            foreach (AudioClip c in held) if (c != null) { try { arm.DecreaseClipSoundBankCount(c); } catch (Exception) { } }
+            held.Clear();
+            foreach (var kv in clips)
+                foreach (AudioClip c in kv.Value)
+                {
+                    if (c == null || held.Contains(c)) continue;
+                    if (c.loadState != AudioDataLoadState.Loaded) c.LoadAudioData();
+                    arm.IncreaseClipSoundBankCount(c);
+                    held.Add(c);
+                }
+            Held = held.Count;
+        }
+
         static AudioRandomContainer Make(AudioRandomContainer template, List<AudioClip> clips, string kind, float minPitch, float maxPitch)
         {
             if (template == null || template.Cues == null || template.Cues.Length == 0) throw new InvalidOperationException("the template's " + kind + " container has no cues");
@@ -307,10 +337,10 @@ namespace WinterWalk
         internal static void Clear() { given.Clear(); Colliders = 0; assigned = false; }
 
         // ---- tests ----
-        static void PlayTest(int k)
+        static void PlayTest(FootstepAudioReferences.FootstepSoundData set, int k)
         {
-            if (data == null) return;
-            AudioRandomContainer c = k == 1 ? data.WalkSound : k == 2 ? data.RunSound : k == 3 ? data.JumpSound : k == 4 ? data.LandSound : k == 5 ? data.StopSound : k == 6 ? data.SitSound : data.StandSound;
+            if (set == null) return;
+            AudioRandomContainer c = k == 1 ? set.WalkSound : k == 2 ? set.RunSound : k == 3 ? set.JumpSound : k == 4 ? set.LandSound : k == 5 ? set.StopSound : k == 6 ? set.SitSound : set.StandSound;
             Camera cam = Camera.main;
             if (c == null || cam == null) return;
             Vector3 at = cam.transform.position + cam.transform.forward * 1.2f - Vector3.up * 1.2f;
