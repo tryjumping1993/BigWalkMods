@@ -109,9 +109,11 @@ namespace WinterWalk
             public float lastSeen;
             public bool looked;
             public float lodSize, lodLast = -1f;      // the player's LOD group: its size and its last level's screen height (beyond, the game draws none of it)
+            public int gen;                            // materialGen when its parts were looked for
         }
         static readonly Dictionary<IntPtr, Body> bodies = new Dictionary<IntPtr, Body>();
         static Material material;
+        static int materialGen;      // counts the coat's material being found anew (a pack reload): bodies drawn with an older one look again
         static float nextBind, nextState;
         static int idTop, idSide, idLow, idInfo;
         static bool failed;
@@ -140,7 +142,9 @@ namespace WinterWalk
                 // (seated, the body is a ball on the ground: lower and shorter)
                 bool seated = Time.time < b.seatedUntil;
                 at[i] = new Vector4(b.last.x, b.last.y - 0.75f, b.last.z, 0.27f);
-                vel[i] = new Vector4(b.vx, b.vy, b.vz, seated ? 0.95f : 1.45f);
+                // (this PC's own player pushes no air: the camera is in its head, and the push aside, a seventh of its speed
+                // a metre ahead, would bend every flake coming at the eye; nobody has watched that, so the view is left as it was)
+                vel[i] = b.local ? new Vector4(0f, 0f, 0f, seated ? 0.95f : 1.45f) : new Vector4(b.vx, b.vy, b.vz, seated ? 0.95f : 1.45f);
             }
             return n;
         }
@@ -304,6 +308,7 @@ namespace WinterWalk
                 if (s != null && s.real == null && s.views.Count > 0) { s.real = s.views[0].t; s.radius = 0.1f; }
             }
             b.looked = true;
+            b.gen = materialGen;
             // how far off the game stops drawing the player at all (its LOD group lists only its own renderers: ours would
             // go on drawing the snow alone)
             try
@@ -346,6 +351,7 @@ namespace WinterWalk
             MeshRenderer r = coat != null ? coat.GetComponent<MeshRenderer>() : null;
             material = r != null ? r.sharedMaterial : null;
             if (material == null) return false;
+            materialGen++;
             idTop = Shader.PropertyToID("_CoatTop"); idSide = Shader.PropertyToID("_CoatSide"); idLow = Shader.PropertyToID("_CoatLow"); idInfo = Shader.PropertyToID("_CoatInfo");
             return true;
         }
@@ -404,7 +410,7 @@ namespace WinterWalk
 
         static bool Missing(Body b)
         {
-            if (!b.looked) return true;
+            if (!b.looked || b.gen != materialGen) return true;
             for (int k = 0; k < Slots; k++)
             {
                 Slot s = b.slots[k];
