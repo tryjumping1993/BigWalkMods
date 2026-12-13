@@ -75,6 +75,22 @@ namespace WinterWalk
         }
 
         // Only for uniquely named objects in loaded packs. Missing objects may appear later.
+        // A direct child of a pack's root, switched on or off (Transform.Find sees both; GameObject.Find and Find below only
+        // what is switched on). Several drivers found the island's pack through its particle snowfall ("Snowfall"), which is
+        // switched off while the simulated snow runs (SnowFall, 2026-12-13): they find their pieces here instead.
+        static readonly Dictionary<string, Transform> packChildren = new Dictionary<string, Transform>();
+        internal static Transform PackChild(string name)
+        {
+            if (packChildren.TryGetValue(name, out var t) && t != null) return t;
+            foreach (var sdk in Roots())
+            {
+                var root = sdk != null ? sdk.transform.root : null;
+                var child = root != null ? root.Find(name) : null;
+                if (child != null) { packChildren[name] = child; return child; }
+            }
+            return null;
+        }
+
         internal static GameObject Find(string name)
         {
             if (objects.TryGetValue(name, out var go) && go != null && go.activeInHierarchy) return go;

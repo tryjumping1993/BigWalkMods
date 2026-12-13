@@ -183,7 +183,8 @@ namespace WinterWalk
         {
             tripRoot = WalkRuntime.Find("Mine Trips");
             gates = WalkRuntime.Find("Mine Gates");
-            snowfall = WalkRuntime.Find("Snowfall");
+            Transform particles = WalkRuntime.PackChild("Snowfall");      // (switched off while the simulated snow runs: WalkRuntime.Find would not see it)
+            snowfall = particles != null ? particles.gameObject : null;
             if (tripRoot == null) return false;
             if (file == null) file = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location), "WinterIsle.mineline");
             if (!File.Exists(file)) { State = "no WinterIsle.mineline beside the plugin"; tripRoot = null; return false; }

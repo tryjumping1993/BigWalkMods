@@ -347,9 +347,7 @@ namespace WinterWalk
             if (lumpMesh != null && lumpMaterial != null) return true;      // (a destroyed object is == null: the pack was loaded anew)
             if (Time.unscaledTime < nextBind) return false;
             nextBind = Time.unscaledTime + 3f;
-            GameObject snowfall = GameObject.Find("Snowfall");
-            Transform pack = snowfall != null ? snowfall.transform.parent : null;
-            Transform found = pack != null ? pack.Find("Snow Effects") : null;
+            Transform found = WalkRuntime.PackChild("Snow Effects");      // (not through "Snowfall", which is off while the simulated snow runs)
             if (found == null) return false;
             Transform lump = found.Find("Snow Chunk"), drip = found.Find("Snow Drip");
             if (lump == null || drip == null) return false;

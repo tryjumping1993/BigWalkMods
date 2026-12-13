@@ -122,8 +122,8 @@ namespace WinterWalk
                 nextFind = now + 5f;
                 try
                 {
-                    GameObject s = WalkRuntime.Find("Snowfall"); if (s != null) snowfall = s.GetComponent<ParticleSystem>();
-                    GameObject b = WalkRuntime.Find("Blizzard Snowfall"); if (b != null) blizzard = b.GetComponent<ParticleSystem>();
+                    Transform s = WalkRuntime.PackChild("Snowfall"); if (s != null) snowfall = s.GetComponent<ParticleSystem>();
+                    Transform b = WalkRuntime.PackChild("Blizzard Snowfall"); if (b != null) blizzard = b.GetComponent<ParticleSystem>();
                 }
                 catch (Exception) { }
             }

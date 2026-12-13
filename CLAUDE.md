@@ -1509,8 +1509,13 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     and Christmas lights (twice their light on the snow); it hides half the light behind it (all of it, and at night flakes
     before the lamps' pools were dark specks). How many: `Ordinary` 0.35 always (it always snows a little on the Winter Isle,
     as before), all of them as `SnowClimate.Snowing` or the blizzard rises; none under a roof or in a tunnel
-    (`MineDriver.Sheltered`, faded). The particle systems stay in the pack and are switched on only when this cannot run
-    (MineDriver and WeatherDriver ask `SnowFall.Running`). At the plaza (w1, Very High, uncapped): 108 to 109 fps with all
+    (`MineDriver.Sheltered`, faded); a quarter of them at most on the game's Very Low and Low or `SnowEffectsQuality` 1 or 0,
+    half on Medium (each flake is four corners lit one by one). The particle systems stay in the pack and are switched on only
+    when this cannot run (no float render textures, an error: MineDriver and WeatherDriver ask `SnowFall.Running`). **The
+    drivers that found the island's pack through "Snowfall"** (SnowSpray, SnowEffects, TreeSnow, MineDriver, WeatherDriver,
+    DiagFlight) **now use `WalkRuntime.PackChild`**, which sees switched-off children: with the particle snowfall off,
+    `GameObject.Find` no longer found it, and the spray, the footprints' kicks, puffs and tree drops would bind or not by
+    order (found by review the day it was written; checked after a fresh start and a reload). At the plaza (w1, Very High, uncapped): 108 to 109 fps with all
     131,072 flakes, 108 to 110 with the ordinary 47,000, 107 with the old particle snow, 111 with none; 0.03 ms of CPU a
     frame. Tests: `SnowFall.Off` (the particle snow instead), `TestCount`, `State` and every number above live; films of the
     player's own view at real speed: `Z:\Temp\claude\BigWalkMods\snow\filmview.py <name> [frames] [hour] [time scale 0.09]`

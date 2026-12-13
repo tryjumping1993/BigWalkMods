@@ -284,9 +284,7 @@ namespace WinterWalk
             if (mesh != null && material != null) return true;
             if (Time.unscaledTime < nextBind) return false;
             nextBind = Time.unscaledTime + 3f;
-            GameObject snowfall = GameObject.Find("Snowfall");
-            Transform pack = snowfall != null ? snowfall.transform.parent : null;
-            Transform found = pack != null ? pack.Find("Snow Effects") : null;
+            Transform found = WalkRuntime.PackChild("Snow Effects");      // (not through "Snowfall", which is off while the simulated snow runs)
             Transform quad = found != null ? found.Find("Snow Spray") : null;
             if (quad == null) return false;
             mesh = quad.GetComponent<MeshFilter>().sharedMesh; material = quad.GetComponent<MeshRenderer>().sharedMaterial;

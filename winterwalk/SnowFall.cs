@@ -56,25 +56,26 @@ namespace WinterWalk
             root = null; sim = null; draw = null; started = false; meshesOn = -1;
             if (Time.unscaledTime < nextBind) return false;
             nextBind = Time.unscaledTime + 3f;
-            foreach (var sdk in WalkRuntime.Roots())
+            Transform t = WalkRuntime.PackChild("Snow Fall Sim");
+            if (t == null) { State = "waiting for the island's pack"; return false; }
+            Transform m = t.Find("Snow Sim Material");
+            sim = m != null ? m.GetComponent<MeshRenderer>().sharedMaterial : null;
+            for (int i = 0; i < Meshes; i++)
             {
-                Transform r = sdk != null ? sdk.transform.root : null;
-                Transform t = r != null ? r.Find("Snow Fall Sim") : null;
-                if (t == null) continue;
-                Transform m = t.Find("Snow Sim Material");
-                sim = m != null ? m.GetComponent<MeshRenderer>().sharedMaterial : null;
-                for (int i = 0; i < Meshes; i++)
-                {
-                    Transform f = t.Find("Snow Flakes " + i);
-                    flakes[i] = f != null ? f.gameObject : null;
-                    if (f != null && draw == null) draw = f.GetComponent<MeshRenderer>().sharedMaterial;
-                }
-                if (sim == null || draw == null || flakes[Meshes - 1] == null) { State = "the island's pack has the falling snow only in part"; return false; }
-                root = t;
-                return true;
+                Transform f = t.Find("Snow Flakes " + i);
+                flakes[i] = f != null ? f.gameObject : null;
+                if (f != null && draw == null) draw = f.GetComponent<MeshRenderer>().sharedMaterial;
             }
-            State = "waiting for the island's pack";
-            return false;
+            if (sim == null || draw == null || flakes[Meshes - 1] == null) { State = "the island's pack has the falling snow only in part"; return false; }
+            root = t;
+            return true;
+        }
+
+        static void Release()
+        {
+            foreach (RenderTexture rt in new[] { posA, posB, velA, velB })
+                if (rt != null) { rt.Release(); UnityEngine.Object.Destroy(rt); }
+            posA = posB = velA = velB = null;
         }
 
         static RenderTexture Texture(string name)
@@ -85,7 +86,7 @@ namespace WinterWalk
             rt.wrapMode = TextureWrapMode.Clamp;
             rt.useMipMap = false;
             rt.hideFlags = HideFlags.HideAndDontSave;
-            rt.Create();
+            if (!rt.Create()) throw new InvalidOperationException("a float render texture could not be made");
             return rt;
         }
 
@@ -117,6 +118,8 @@ namespace WinterWalk
             Vector3 c = cam.transform.position;
             if (!started)
             {
+                if (!SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBFloat)) throw new InvalidOperationException("this graphics card has no float render textures");
+                Release();      // (a reload binds the pack again: the last walk's textures go)
                 posA = Texture("places A"); posB = Texture("places B"); velA = Texture("speeds A"); velB = Texture("speeds B");
                 SetBox(c, 0f, Vector3.zero, 1f, 0f);
                 Graphics.Blit(posB, posA, sim, 2);      // scattered through the box
@@ -145,6 +148,13 @@ namespace WinterWalk
             float blizzard = WeatherDriver.Blizzard;
             float snowing = Math.Max(SnowClimate.Snowing, blizzard);
             count = TestCount >= 0 ? Math.Min(TestCount, W * H) : (int)(W * H * Math.Min(1f, Ordinary + (1f - Ordinary) * snowing));
+            // fewer on the game's lower settings and the effects' lower quality (each flake is four corners lit one by one)
+            if (TestCount < 0)
+            {
+                int level = QualitySettings.GetQualityLevel(), effects = Plugin.EffectsQuality != null ? Plugin.EffectsQuality.Value : 2;
+                float most = level <= 1 || effects <= 1 ? 0.25f : level == 2 ? 0.5f : 1f;
+                if (count > (int)(W * H * most)) count = (int)(W * H * most);
+            }
             if (shown <= 0f) count = 0;
 
             // the wind: from the north-west, gusting and veering a little

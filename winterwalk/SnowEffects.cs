@@ -117,9 +117,7 @@ namespace WinterWalk
             foreach (var ps in puffs) if (ps != null) Destroy(ps.gameObject);
             if (spindrift != null) Destroy(spindrift.gameObject);
             falls.Clear(); puffs.Clear(); spindrift = null; protos = null; spinOn = false;
-            GameObject snowfall = GameObject.Find("Snowfall");
-            Transform pack = snowfall != null ? snowfall.transform.parent : null;
-            Transform found = pack != null ? pack.Find("Snow Effects") : null;
+            Transform found = WalkRuntime.PackChild("Snow Effects");      // (not through "Snowfall", which is off while the simulated snow runs)
             if (found == null) return false;
             if (holder == null)
             {

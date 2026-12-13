@@ -96,9 +96,8 @@ namespace WinterWalk
                 if (Time.unscaledTime >= nextLook && (snowfall == null || blizzardSnow == null))
                 {
                     nextLook = Time.unscaledTime + 3f;
-                    snowfall = GameObject.Find("Snowfall");
-                    Transform parent = snowfall != null ? snowfall.transform.parent : null;
-                    Transform b = parent != null ? parent.Find("Blizzard Snowfall") : null;
+                    Transform s = WalkRuntime.PackChild("Snowfall"), b = WalkRuntime.PackChild("Blizzard Snowfall");      // (on or off: SnowFall switches them off)
+                    snowfall = s != null ? s.gameObject : null;
                     blizzardSnow = b != null ? b.gameObject : null;
                 }
                 if (blizzardSnow != null)
