@@ -86,6 +86,13 @@ namespace WinterWalk
             return Dec(field[((iz & (PN - 1)) * PN) | (ix & (PN - 1))]);
         }
         public static int Calls, Prints, Plants, Lifts, PathPrints, Errors;
+        // For tests: TestTrace n traces the next n calls of the feet: the body's speed as SnowTrails gives it, the body's own
+        // speed from its place, and which foot (into Trace)
+        public static int TestTrace;
+        public static string Trace = "";
+        static readonly StringBuilder trace = new StringBuilder();
+        static readonly Dictionary<IntPtr, Vector3> traceAt = new Dictionary<IntPtr, Vector3>();
+        static readonly Dictionary<IntPtr, float> traceT = new Dictionary<IntPtr, float>();
         public static int Count => (int)Math.Min(nextId - 1, MaxPrints);
 
         // ---- the hook ----
@@ -441,6 +448,18 @@ namespace WinterWalk
             f.owner = who;
             Vector3 p = foot.position;      // where the game has set it, on the surface of what is under it
             bool onSnow = SnowTrails.WalkerOnSnow(who, out float bodySpeed, out float bvx, out float bvz);
+            if (TestTrace > 0)
+            {
+                TestTrace--;
+                PlayerCharacter tpc = owner.playerCharacter;
+                Vector3 b = tpc != null ? tpc.transform.position : Vector3.zero;
+                float own = -1f;
+                if (traceAt.TryGetValue(who, out Vector3 b0) && traceT.TryGetValue(who, out float t0) && now - t0 > 0.001f)
+                    own = (float)Math.Sqrt((b.x - b0.x) * (b.x - b0.x) + (b.z - b0.z) * (b.z - b0.z)) / (now - t0);
+                if (own >= 0f || !traceAt.ContainsKey(who)) { traceAt[who] = b; traceT[who] = now; }
+                trace.Append(now.ToString("0.000")).Append(' ').Append(foot.name).Append(' ').Append(bodySpeed.ToString("0.00")).Append(' ').Append(own.ToString("0.00")).Append(" | ");
+                if (TestTrace == 0) { Trace = trace.ToString(); trace.Clear(); traceAt.Clear(); traceT.Clear(); }
+            }
             float dt = now - f.t;
             bool fresh = f.seen && dt > 0f && dt < 0.25f;
             if (fresh)
@@ -494,7 +513,7 @@ namespace WinterWalk
             Plants++;
             SnowCoat.Stepped(f.owner, p, Valid(f.print) ? prints[f.print & (MaxPrints - 1)].depth : 0f, true, SnowClimate.FreshAt(f.plantX, f.plantZ));
             sincePlant[f.owner] = 0f;
-            SnowSpray.Step(f.plantX, p.y, f.plantZ, hx, hz, false, 0f);
+            SnowSpray.Step(f.plantX, p.y, f.plantZ, hx, hz, false, (float)Math.Sqrt(bvx * bvx + bvz * bvz));
         }
 
         static void Stand(Foot f, Vector3 p, float dt)

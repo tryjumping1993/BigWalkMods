@@ -129,9 +129,16 @@ namespace WinterWalk
             movers[who] = m;
         }
 
-        // A foot set down (lift false) or lifted (true) at a point of the snow's surface, pointing hx, hz (SnowSteps, 2026-12-13):
-        // set down, loose snow is squeezed out round it, in powder with a puff; lifted, the toe flicks a little forward and up
+        // A foot set down (lift false) or lifted (true) at a point of the snow's surface, pointing hx, hz, its body going at
+        // 'speed' (SnowSteps, 2026-12-13; the user, of the first clip: "I just want the steps to subtly and realistically/
+        // dynamically kick up small amounts of snow when walking, and a little more when running"). Set down, loose snow is
+        // squeezed out round the foot, splashed forward when running, with a puff in powder. Lifted, the toe flicks a little
+        // forward and up as it leaves; running, the push-off throws snow back and up behind the foot, and a faint cloud. How
+        // much goes by the snow (settled snow a little, fresh powder most, a groomed run half, none on bare ground), the pace
+        // (a crouched shuffle least, a sprint most) and each step's own luck (some steps kick more): 'Kick' scales it all.
         internal static int StepKicks;
+        public static float Kick = 1f;
+        static float LiftSpeed, LiftRun, DownSpeed; static int LiftThrown, DownThrown;
         internal static void Step(float x, float y, float z, float hx, float hz, bool lift, float speed)
         {
             if (Off || quality <= 0 || sheltered || !haveCamera) return;
@@ -142,42 +149,59 @@ namespace WinterWalk
             float fresh = SnowClimate.FreshAt(x, z), old = SnowClimate.AgeAt(x, z);
             bool piste = (SnowClimate.FlagsAt(x, z) & 16) != 0;
             float powder = Math.Min(1f, fresh / 60f) * (1f - 0.6f * old);
-            float much = (0.55f + 1.2f * powder) * (1f - 0.4f * old) * (piste ? 0.6f : 1f) * Math.Min(1f, cover / 30f) * Amount * (quality == 1 ? 0.5f : quality == 3 ? 1.5f : 1f);
+            float much = (0.45f + 0.9f * powder) * (1f - 0.35f * old) * (piste ? 0.5f : 1f) * Math.Min(1f, cover / 30f) * Amount * Kick * (quality == 1 ? 0.5f : quality == 3 ? 1.5f : 1f);
             float floor = y - 0.02f, sx = -hz, sz = hx;
-            float pace = 0.7f + 0.3f * Math.Min(speed / 1.8f, 1.6f);
+            float pace = Math.Max(0.35f, Math.Min(speed / 2f, 1.9f));      // (how hard the foot moves: a walk 1, a sprint 1.75, a crouched shuffle half)
+            float more = 0.6f + 0.4f * pace;                                // (how much more of the snow it moves: a sprint 1.3)
+            float run = speed <= 2.6f ? 0f : speed >= 3.3f ? 1f : (speed - 2.6f) / 0.7f;
+            float luck = R(0.55f, 1.5f);      // (no two steps alike)
+            int thrown = count;
             if (lift)
             {
-                int n = (int)((7f + 14f * powder) * much * pace + R());
+                // the toe's flick: a few crumbs forward and up
+                int n = (int)((10f + 6f * powder) * much * more * luck + R());
                 for (int i = 0; i < n; i++)
                 {
-                    float side = R(-0.035f, 0.035f), fling = R(0.5f, 1.7f) * pace, spread = R(-0.35f, 0.35f);
+                    float side = R(-0.035f, 0.035f), fling = R(0.4f, 1.3f) * pace, spread = R(-0.3f, 0.3f);
                     Add(false, x + hx * R(-0.02f, 0.03f) + sx * side, y + 0.015f, z + hz * R(-0.02f, 0.03f) + sz * side,
-                        hx * fling + sx * spread, R(0.7f, 1.9f) * pace, hz * fling + sz * spread,
-                        R(0.3f, 0.6f), 0.008f + 0.026f * R() * R(), 0.9f, 0f, 0f, floor);
+                        hx * fling + sx * spread, R(0.6f, 1.5f) * pace, hz * fling + sz * spread,
+                        R(0.3f, 0.55f), 0.010f + 0.022f * R() * R(), 0.9f, 0f, 0f, floor);      // (1 to 3 cm: finer vanish against the snow)
                 }
-                if (powder > 0.3f && R() < powder)
-                    Add(true, x + hx * 0.08f, y + 0.06f, z + hz * 0.08f, hx * R(0.3f, 0.8f), R(0.15f, 0.5f), hz * R(0.3f, 0.8f), R(0.7f, 1.4f), R(0.12f, 0.22f), (0.08f + 0.1f * powder) * R(0.6f, 1f), 0f, 0f, floor);
+                // running: the push-off throws snow back and up behind the foot
+                int b = (int)(run * (5f + 8f * powder) * much * luck + R());
+                for (int i = 0; i < b; i++)
+                {
+                    float side = R(-0.05f, 0.05f), back = R(0.9f, 2.4f) * (0.7f + 0.3f * pace), spread = R(-0.5f, 0.5f);
+                    Add(false, x - hx * R(0.02f, 0.08f) + sx * side, y + 0.02f, z - hz * R(0.02f, 0.08f) + sz * side,
+                        -hx * back + sx * spread, R(1.0f, 2.4f), -hz * back + sz * spread,
+                        R(0.35f, 0.7f), Math.Min(0.05f, 0.010f + 0.026f * R() * R() * (1f + powder)), 0.9f, 0f, 0f, floor);
+                }
+                // a breath of powder: in fresh snow, or kicked by a run
+                float clouds = powder * 1.3f + run * 0.9f;
+                if (clouds > 0.15f && R() < Math.Min(1f, clouds) * much)
+                    Add(true, x - hx * 0.05f * run + hx * 0.06f * (1f - run), y + 0.05f, z - hz * 0.05f * run + hz * 0.06f * (1f - run),
+                        hx * R(0.2f, 0.6f) * (1f - 2f * run), R(0.15f, 0.45f), hz * R(0.2f, 0.6f) * (1f - 2f * run),
+                        R(0.7f, 1.3f), R(0.12f, 0.24f) * (0.8f + 0.4f * run), (0.06f + 0.08f * powder + 0.06f * run) * R(0.6f, 1f), 0f, 0f, floor);
             }
             else
             {
-                int n = (int)((3f + 10f * powder) * much + R());
+                // set down: crumbs squeezed out round the foot, splashed forward by a running foot
+                int n = (int)((4f + 4f * powder) * much * more * luck + R());
                 for (int i = 0; i < n; i++)
                 {
-                    float a = R(0f, 6.2832f), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a), out_ = R(0.25f, 0.8f);
-                    Add(false, x + cs * 0.06f, y + 0.01f, z + sn * 0.05f, cs * out_, R(0.3f, 0.9f), sn * out_, R(0.25f, 0.45f), 0.007f + 0.018f * R() * R(), 0.85f, 0f, 0f, floor);
+                    float a = R(0f, 6.2832f), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a), out_ = R(0.2f, 0.6f) * pace;
+                    Add(false, x + cs * 0.06f, y + 0.01f, z + sn * 0.05f, cs * out_ + hx * run * R(0.3f, 1.0f), R(0.25f, 0.8f) * (0.8f + 0.4f * run), sn * out_ + hz * run * R(0.3f, 1.0f),
+                        R(0.25f, 0.45f), 0.008f + 0.02f * R() * R(), 0.85f, 0f, 0f, floor);
                 }
-                if (powder > 0.25f)
+                if (powder > 0.25f && R() < powder)
                 {
-                    int c = 1 + (int)(powder * 2f * much);
-                    for (int i = 0; i < c; i++)
-                    {
-                        float a = R(0f, 6.2832f);
-                        Add(true, x + (float)Math.Cos(a) * 0.1f, y + 0.04f, z + (float)Math.Sin(a) * 0.1f, (float)Math.Cos(a) * R(0.2f, 0.6f), R(0.1f, 0.35f), (float)Math.Sin(a) * R(0.2f, 0.6f),
-                            R(0.8f, 1.5f), R(0.14f, 0.26f), (0.07f + 0.1f * powder) * R(0.6f, 1f), 0f, 0f, floor);
-                    }
+                    float a = R(0f, 6.2832f);
+                    Add(true, x + (float)Math.Cos(a) * 0.1f, y + 0.04f, z + (float)Math.Sin(a) * 0.1f, (float)Math.Cos(a) * R(0.2f, 0.5f), R(0.1f, 0.3f), (float)Math.Sin(a) * R(0.2f, 0.5f),
+                        R(0.8f, 1.4f), R(0.12f, 0.22f), (0.06f + 0.08f * powder) * R(0.6f, 1f), 0f, 0f, floor);
                 }
             }
             StepKicks++;
+            if (lift) { LiftSpeed = speed; LiftRun = run; LiftThrown = count - thrown; } else { DownSpeed = speed; DownThrown = count - thrown; }
         }
 
         // How loose the snow is at a point, for what is thrown from it: 'much' scales the count (0: none to throw)
@@ -447,7 +471,8 @@ namespace WinterWalk
             if (Time.unscaledTime < nextState) return;
             nextState = Time.unscaledTime + 0.5f;
             if (movers.Count > 64) movers.Clear();      // (players who left)
-            State = count + " in the air (" + Thrown + " thrown, " + Landings + " landings)" + (mesh == null ? "; no Snow Spray in the island's pack" : "") + "; amount " + Amount.ToString("0.0") + ", quality " + q;
+            State = count + " in the air (" + Thrown + " thrown, " + Landings + " landings)" + (mesh == null ? "; no Snow Spray in the island's pack" : "") + "; amount " + Amount.ToString("0.0") + ", kick " + Kick.ToString("0.0") + ", quality " + q
+                + "; last step: lifted at " + LiftSpeed.ToString("0.0") + " m/s (run " + LiftRun.ToString("0.00") + ") threw " + LiftThrown + ", set down at " + DownSpeed.ToString("0.0") + " m/s threw " + DownThrown;
         }
     }
 }

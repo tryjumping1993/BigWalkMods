@@ -34,14 +34,23 @@ namespace WinterWalk
         public static bool TestMeter;
         public static int TestStep;            // 1 walk, 2 run, 3 jump, 4 land, 5 stop, 6 sit, 7 stand: one played at the camera
         public static bool TestSync;           // a landing's thump at the camera and the screen white for two frames, in the same frame (lines up a clip's sound and picture)
+        // For tests: a block of our own (a box with friction 0.6 and a body: no game prop, so the game never pins it) set down
+        // on the ground at TestSlideX/Z and left to slide 1.5 s; Last says how far it went. Run with Off and without: the same
+        // distance means the snow's material has the friction the ground had with none
+        public static bool TestSlide;
+        public static float TestSlideX, TestSlideZ;
+        // For tests: makes the snow's set again now, as after a pack whose clips were unloaded (repointing every player's
+        // footsteps from the old set to the new one)
+        public static bool TestRebuild;
         internal static int Flash;             // frames of white still to draw (SnowCoatDriver.OnGUI)
         public static string Template = "audio moss";
         public static string State = "not set up", Last = "", Meter = "";
-        public static int Colliders;
+        public static int Colliders, Builds;
 
         static PhysicsMaterial snow;
         static FootstepAudioReferences refs;
         static FootstepAudioReferences.FootstepSoundData data;
+        static AudioClip firstClip;      // one of the pack's clips the set holds: gone (== null) once the island's pack is loaded anew
         static readonly List<AudioRandomContainer> made = new List<AudioRandomContainer>();
         static readonly List<float> baseMin = new List<float>(), baseMax = new List<float>();
         static readonly List<Collider> given = new List<Collider>();
@@ -50,8 +59,41 @@ namespace WinterWalk
 
         static readonly string[] Kinds = { "SnowWalk", "SnowRun", "SnowJump", "SnowLand", "SnowStop", "SnowSit", "SnowStand" };
 
+        static GameObject slideBlock; static Vector3 slideFrom; static float slideUntil;
+        static void Slide()
+        {
+            if (slideBlock != null)
+            {
+                if (Time.time < slideUntil) return;
+                Vector3 p = slideBlock.transform.position;
+                float d = new Vector2(p.x - slideFrom.x, p.z - slideFrom.z).magnitude;
+                Collider under = null;
+                if (Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 3f, 1 << 10, QueryTriggerInteraction.Ignore)) under = hit.collider;
+                Last = "slide test: the block went " + d.ToString("0.000") + " m in 1.5 s on " + (under != null ? under.name + " (" + (under.sharedMaterial != null ? under.sharedMaterial.name : "no material") + ")" : "nothing");
+                UnityEngine.Object.Destroy(slideBlock); slideBlock = null;
+                return;
+            }
+            if (!TestSlide) return;
+            TestSlide = false;
+            if (!Physics.Raycast(new Vector3(TestSlideX, 2000f, TestSlideZ), Vector3.down, out RaycastHit g, 4000f, 1 << 10, QueryTriggerInteraction.Ignore)) { Last = "slide test: no ground there"; return; }
+            slideBlock = new GameObject("Winter Walk Slide Test");
+            slideBlock.layer = 8;      // (the game items' layer: the packs' own, 10, and the default, 0, do not touch the ground, and the block fell through)
+            var box = slideBlock.AddComponent<BoxCollider>();
+            box.size = new Vector3(0.3f, 0.15f, 0.3f);
+            var m = new PhysicsMaterial(); m.dynamicFriction = 0.6f; m.staticFriction = 0.6f; m.bounciness = 0f; m.frictionCombine = PhysicsMaterialCombine.Average; m.bounceCombine = PhysicsMaterialCombine.Average;
+            box.sharedMaterial = m;
+            var body = slideBlock.AddComponent<Rigidbody>();
+            body.mass = 1f;
+            body.constraints = RigidbodyConstraints.FreezeRotation;      // (it slides, never tumbles)
+            slideFrom = g.point + Vector3.up * 0.09f;
+            slideBlock.transform.SetPositionAndRotation(slideFrom, Quaternion.FromToRotation(Vector3.up, g.normal));
+            slideUntil = Time.time + 1.5f;
+            Last = "slide test: set down on " + g.collider.name;
+        }
+
         internal static void Tick()
         {
+            try { Slide(); } catch (Exception e) { Last = "slide test: " + e.GetType().Name + ": " + e.Message; slideBlock = null; }
             if (TestMeter) { try { Metering(Time.unscaledTime); } catch (Exception e) { TestMeter = false; Meter = "no meter: " + e.Message; } }      // (whether the steps are ours or not: the game's own to compare)
             bool want = !Off && !failed && (Plugin.SnowFootsteps == null || Plugin.SnowFootsteps.Value) && SnowTrails.InWalk;
             if (!want)
@@ -63,7 +105,10 @@ namespace WinterWalk
             try
             {
                 float now = Time.unscaledTime;
-                if (data == null || snow == null)
+                if (TestRebuild) { TestRebuild = false; firstClip = null; nextLook = 0f; }
+                // (the set is made again when the island's pack has been loaded anew: a reload, the next walk. Its cues held the
+                // old pack's clips, and the game would look the set up and play nothing)
+                if (data == null || snow == null || firstClip == null)
                 {
                     if (now < nextLook || !WalkRuntime.CanDiscover || !Setup.Turn()) return;
                     nextLook = now + 5f;
@@ -81,7 +126,7 @@ namespace WinterWalk
                 if (now >= nextState)
                 {
                     nextState = now + 0.5f;
-                    State = "snow steps on " + Colliders + " colliders (" + made.Count + " containers from \"" + Template + "\", gain " + Gain.ToString("0.00") + ")";
+                    State = "snow steps on " + Colliders + " colliders (" + made.Count + " containers from \"" + Template + "\", gain " + Gain.ToString("0.00") + "; made " + Builds + " times)";
                 }
             }
             catch (Exception e)
@@ -127,14 +172,21 @@ namespace WinterWalk
             }
             if (t == null) { State = "no soft footstep set in the game to copy"; failed = true; return; }
 
-            // the snow's own physics material: what a collider with none has (nothing moves any differently on it)
-            try { snow = new PhysicsMaterial(); }
-            catch (Exception) { snow = UnityEngine.Object.Instantiate((UnityEngine.Object)t.Material).Cast<PhysicsMaterial>(); }
-            snow.name = "audio snow";
-            snow.dynamicFriction = 0.6f; snow.staticFriction = 0.6f; snow.bounciness = 0f;
-            snow.frictionCombine = PhysicsMaterialCombine.Average; snow.bounceCombine = PhysicsMaterialCombine.Average;
-            snow.hideFlags = HideFlags.HideAndDontSave;
+            // the snow's own physics material: what a collider with none has (nothing moves any differently on it); made once
+            // a game, kept through reloads
+            if (snow == null)
+            {
+                try { snow = new PhysicsMaterial(); }
+                catch (Exception) { snow = UnityEngine.Object.Instantiate((UnityEngine.Object)t.Material).Cast<PhysicsMaterial>(); }
+                snow.name = "audio snow";
+                snow.dynamicFriction = 0.6f; snow.staticFriction = 0.6f; snow.bounciness = 0f;
+                snow.frictionCombine = PhysicsMaterialCombine.Average; snow.bounceCombine = PhysicsMaterialCombine.Average;
+                snow.hideFlags = HideFlags.HideAndDontSave;
+            }
 
+            // a set made before (the pack was loaded anew): the new set takes its place (its copies are left be: a player's
+            // footsteps may hold them this frame)
+            FootstepAudioReferences.FootstepSoundData before = data;
             made.Clear(); baseMin.Clear(); baseMax.Clear();
             var set = new FootstepAudioReferences.FootstepSoundData();
             set.Material = snow;
@@ -147,16 +199,33 @@ namespace WinterWalk
             set.StandSound = Make(t.StandSound ?? t.WalkSound, clips["SnowStand"], "stand", 0.96f, 1.04f);
             set.SlidingSound = t.SlidingSound;
             set.HandSlideSound = t.HandSlideSound;
-            // into the game's table (what it looks the set up in) and its list (what it fills the table from)
+            // into the game's table (what it looks the set up in) and its list (what it fills the table from): in place of the
+            // one made before, if any
             refs._footstepSoundLookup[snow] = set;
             var old = refs.FootstepSounds;
-            var list2 = new Il2CppReferenceArray<FootstepAudioReferences.FootstepSoundData>(old.Length + 1);
-            for (int i = 0; i < old.Length; i++) list2[i] = old[i];
-            list2[old.Length] = set;
-            refs.FootstepSounds = list2;
+            int at = -1;
+            for (int i = 0; i < old.Length; i++) if (old[i] != null && (old[i] == before || old[i].Material == snow)) { at = i; break; }
+            if (at >= 0) old[at] = set;
+            else
+            {
+                var list2 = new Il2CppReferenceArray<FootstepAudioReferences.FootstepSoundData>(old.Length + 1);
+                for (int i = 0; i < old.Length; i++) list2[i] = old[i];
+                list2[old.Length] = set;
+                refs.FootstepSounds = list2;
+            }
             data = set;
+            firstClip = clips["SnowWalk"][0];
+            // a player's footsteps keep the set they last found while the material underfoot stays the same: theirs too
+            if (before != null)
+                foreach (FootstepSound f in UnityEngine.Object.FindObjectsOfType<FootstepSound>())
+                {
+                    if (f == null) continue;
+                    if (f._1stSoundSet == before) f._1stSoundSet = set;
+                    if (f._2ndSoundSet == before) f._2ndSoundSet = set;
+                }
             appliedGain = -1f;
-            Last = "made the snow's footstep set from \"" + Template + "\": " + made.Count + " containers, " + CountClips(clips) + " clips";
+            Builds++;
+            Last = (before != null ? "made the snow's footstep set again (the island's pack was loaded anew)" : "made the snow's footstep set") + " from \"" + Template + "\": " + made.Count + " containers, " + CountClips(clips) + " clips";
             Plugin.L.LogInfo("Winter Walk: footsteps: " + Last);
         }
         static int CountClips(Dictionary<string, List<AudioClip>> clips) { int n = 0; foreach (var kv in clips) n += kv.Value.Count; return n; }
@@ -255,6 +324,7 @@ namespace WinterWalk
         static void Sync()
         {
             Flash = 2;
+            if (syncSource != null && syncSource.clip == null) { UnityEngine.Object.Destroy(syncSource.gameObject); syncSource = null; }      // (its clip went with the old pack)
             if (syncSource == null)
             {
                 Transform steps = WalkRuntime.PackChild("Snow Effects")?.Find("Snow Steps");

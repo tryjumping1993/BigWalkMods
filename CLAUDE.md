@@ -1359,8 +1359,20 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     ragged edge, a rim of pushed-up snow (most ahead of the toe) and, as the foot lifts, a groove where the toe flicks on
     (`Kick`, `KickLen`); longer by as far as the foot slides while it stands, to `MaxSlide` 6 cm (the whole 14 cm slide made
     slots). The foot is drawn sunk into the snow under it (`SinkShare` 0.9 of the depth, eased: the game's leg follows a
-    lowered foot), and the snow is kicked: crumbs squeezed out as it lands, a flick off the toe as it lifts, puffs in powder
-    (`SnowSpray.Step`; the old boot crumbs by distance are left out for a walker whose feet are followed). Prints live for
+    lowered foot), and the snow is kicked (`SnowSpray.Step`; the user, 2026-12-13: "subtly and realistically/dynamically kick
+    up small amounts of snow when walking, and a little more when running"): set down, crumbs squeezed out round the foot
+    (splashed forward by a running foot); lifted, a flick off the toe, forward and up; running (the body over 2.6 m/s, all of
+    it from 3.3), the push-off also throws snow back and up behind the foot, with a faint cloud; a breath of powder in fresh
+    snow. How much goes by the snow (fresh powder most, settled snow little, a groomed run half, none on bare ground), the
+    pace (`0.6 + 0.4 x` speed / 2: a sprint 1.3 times a walk, and its crumbs fly further) and each step's own luck (0.55 to
+    1.5); `SnowSpray.Kick` (live, 1) scales it all. Measured per event (a foot set down or lifted): settled snow 2.4 particles
+    walking and 4.1 sprinting, 48 mm of fresh snow 10.5 and 16.3 (a sprint also takes 1.6 times the steps a second).
+    `SnowSpray.State` ends with the last lift's and set-down's speed, run share and particles. The crumbs (1 to 3 cm) are
+    shaded as little balls (`BWM/SnowSpray`: the sunlit side, the far side the sky's blue with a third of the light the snow
+    below throws back, an edge lit through against the sun; the skis' spray too): lit flat, a crumb over sunlit snow was the
+    snow's own colour, and the kicks, there since the prints were made, could not be seen. Shown best side-on with the sun
+    behind the camera, the walker's shadow on the snow behind the feet (`clip\kick.mp4`, 16 h). The old boot crumbs by
+    distance are left out for a walker whose feet are followed. Prints live for
     the walk on this PC only (a list of 65,536, found by 4 m cells; `Clear` with the walk), drawn into a finer window round
     the camera (`_BwmPrintTex`: 2048 texels of 1.56 cm, 32 m, R16 in 0.01 mm steps about 32768; shown within `Reach` 12 m of
     the eye, gone by 14.5; 2 m tiles sent as they change), weathered as the tracks are (filled by snow fallen since, never
@@ -1562,7 +1574,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     gathers in other clumps. Where a scale's cells are under two pixels it fades out (no glitter far off; standing in for it
     with its average coverage was tried and at a few metres laid a pale film over the whole body).
     The surface is pushed out only where the clumps have run together (amount squared times 0.55 of `Thickness`). Shots:
-    `shots\wool-0..3.png` (loads 0.12, 0.35, 0.6, 0.9 on the top) and `wool-far.png`. **Bodies in the snow:** every 0.05 s each ball of every player on the island's snow is
+    `shots\wool-0..3.png` (loads 0.12, 0.35, 0.6, 0.9 on the top) and `wool-far.png` (that pale film, before it was taken
+    out). **Bodies in the snow:** every 0.05 s each ball of every player on the island's snow is
     tested against the snow under it (a ray from its middle, the parts' real positions, not the first-person copies): one
     within `ContactGap` 4 cm rests on it and presses a round hollow, the ball's own curve with a lip and a rim (`PressMm`: the
     bottom 34 mm, the torso 26, the head 20, a hand 18, plus 0.5 to 0.7 of the fresh snow; half on a piste), into the
@@ -1598,7 +1611,9 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     `DefaultFootstepSounds` (concrete) on a collider with none, which the island's ground had: until that day the Winter
     Isle's snow sounded like concrete. SnowSounds gives the island's snow (every "Island ..." tile, "Piste Sheet" and "Shed
     Lids" collider of every pack: 41) a physics material "audio snow" with Unity's default friction and bounce (0.6, 0.6, 0,
-    averaged: a collider with none has the same, so nothing moves any differently on it), and puts a set for it into the
+    averaged: the same as a collider with none. Tested: a block of our own, `TestSlide` at `TestSlideX`/`Z`, slid 0.684 m in
+    1.5 s down a 50 degree face, -1397, -1183, with the material and 0.684 m without; on gentler faces it stayed put both
+    ways. The block must be on the game items' layer 8: on 10, the packs' own, or 0 it fell through the ground), and puts a set for it into the
     game's table and list, made of copies of "audio moss"'s containers and cues (its volume ranges, its bus, attenuation and
     voice limits: the game's sliders and mixing apply) holding our clips. The game then plays them itself with its own step
     timing, for every player on every PC; nothing is sent. The clips: 39 mono 44.1 kHz WAVs in
@@ -1612,7 +1627,11 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     camera), `TestMeter` (`Meter`: the listener's level now and the loudest of the last second, in dB, whatever plays), `Off`
     (the colliders back to no material: concrete), `TestSync` (a landing's thump and two white frames in the same frame); the
     companion's `footsteps` command names the set a player is using ("sound sets now: audio snow (snow_walk_random)").
-    Config `[General] SnowFootsteps`. Claude cannot hear them: the level is set by measurement, the judging is the user's.
+    Config `[General] SnowFootsteps`. The set is made again whenever the island's pack is loaded anew and its clips are gone
+    (its cues hold them), every player's footsteps repointed from the old set to the new: `TestRebuild` does it now (tested:
+    "made 2 times", the steps still "audio snow" and as loud). A `game reload` left the clips loaded and the set as it was.
+    Claude cannot hear them: the level is set by measurement, the judging is the user's. Not tested: a second player hearing
+    them (the game plays them on every PC from the same table).
   - **Recording a clip in real time, picture and sound** (2026-12-13; the user: "You could just record the system audio"):
     `python tools\record\realtime.py <name> [--seconds 10] [--at x z] [--yaw d] [--storm s] [--hour h] [--cam back up side look]
     [--coat top side] [--keep]` puts the companion's follow camera on the test player (`follow?on=1&back=..&up=..&side=..&look=..
@@ -1623,8 +1642,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     `tools\record\loopback` (`logs\loopback\Loopback.exe <out.wav> <seconds>`, `dotnet build tools\record\loopback`: WASAPI
     loopback of the default output device, folded to stereo from its 7.1, printing its wall-clock start). They are lined up by
     the clocks; `SnowSounds.TestSync` (a landing's thump at full volume, no mixer, and its Unix time in `Last`) measures how
-    late the game's sound reaches the recording: 126 to 131 ms in four takes (the game's own containers randomise their volume
-    and the bus can all but hide a test step: three takes found nothing). The sound is raised by one gain to peak at -3 dBFS;
+    late the game's sound reaches the recording: 113 to 146 ms in seven takes (131, 126, 126, 113, 146, 120, 128; the game's own
+    containers randomise their volume and the bus can all but hide a test step: three takes with one found nothing). The sound is raised by one gain to peak at -3 dBFS;
     `--encode` (with `--offset s` to set the delay by hand) encodes a take again from its files. Clips go to
     `Z:\Temp\claude\BigWalkMods\clip\<name>.mp4`. `--storm` runs a storm first at the weather's quick pace (fresh powder) and
     puts the save's snow back after unless `--keep`; `--coat` starts the player's snow at those loads. **A desktop capture
@@ -1981,6 +2000,11 @@ head of its `PuzzleDef`.
 
 An idle test player falls asleep about 12 s after the walk loads (red screen); asleep it reports no ground and ignores
 `press`, so movement tests must start within those seconds of `play`.
+
+**A `get` or `set` sent while a `press?...&ms=` holds is answered only when the press ends** (found 2026-12-13: every reading
+"during" a walk was of the player stopping, and a step's speed read 0.2 m/s mid-sprint). Arm a test before the press and read
+after it (`SnowSteps.TestTrace` n traces the next n calls of the feet: the speed SnowTrails gives and the body's own), or
+compare totals before and after.
 
 A button is pressed by the test player with `press?action=use` when the crosshair is on it within 2 m (aim with
 `stickLookY`, about 41 degrees a second; `use` with no name says what the reach sees), or from anywhere with
