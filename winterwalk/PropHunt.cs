@@ -27,8 +27,10 @@ namespace WinterWalk
     // cost and the outline, and the outline seen by everyone through walls. Until then there was no clock: n + 1 tries.)
     // Every PC reads it and:
     //  - the seeker's own PC holds its screen dark while hiding, and keeps its player in the booth;
-    //  - every disguised player's model is hidden and a copy of their kind ("Hunt Kinds/<kind>") follows them, turned the way
-    //    they go and bobbing as they walk; standing still 0.6 s it snaps square to the warehouse and sits still;
+    //  - every disguised player's model is hidden and a copy of their kind ("Hunt Kinds/<kind>") follows them, turned as they
+    //    look (2026-12-13; their character turns with their view, and the game sends that to every PC) and bobbing as they
+    //    walk; standing still 0.6 s it sits still, and settles square to the warehouse if they look within SquareWithin of
+    //    it (until then it turned the way they went and always snapped to the nearest quarter turn);
     //  - the tries lamps over the booth show the tries left (all lit when the seeker wins, all dark when the hiders do).
     // A player's PC tells the host (PropHuntControl.Ask): "seek <id>" (use on the SEEKER plate inside the warehouse, in idle
     // or over), "set <id> seek|miss|outline" (use on a switch beside the booth, in idle or over: the setting goes on to its
@@ -47,6 +49,9 @@ namespace WinterWalk
         public PropHunt(IntPtr ptr) : base(ptr) { }
 
         public static float HideSeconds = 60f, OverSeconds = 15f, DisguiseReach = 2.5f, GuessReach = 8f, PlateReach = 3f, SnapAfter = 0.6f;
+        // a disguise turns with its player's view at up to TurnRate degrees a second (other players' turns arrive in steps);
+        // standing still, a view within SquareWithin degrees of the warehouse's square settles square (0: never)
+        public static float TurnRate = 900f, SquareWithin = 8f;
         public static float MissSeconds = 30f, OutlineAfter = 120f, OutlineMove = 10f;
         public static int TestSwitch = -1;      // (an int: the companion cannot set a string)
         static readonly int[] SeekChoices = { 300, 600, 900, 1200 };
@@ -619,7 +624,7 @@ namespace WinterWalk
                 var copy = Instantiate(proto.gameObject).Cast<GameObject>();
                 copy.transform.SetParent(holder, false);
                 copy.SetActive(true);
-                var dr = new Dressed { copy = copy, kind = kv.Value, pc = pc };
+                var dr = new Dressed { copy = copy, kind = kv.Value, pc = pc, yaw = pc != null ? pc.transform.eulerAngles.y : 0f };
                 if (pc != null)
                     foreach (Component c in pc.GetComponentsInChildren(Il2CppInterop.Runtime.Il2CppType.Of<Renderer>(), true))
                     {
@@ -646,10 +651,19 @@ namespace WinterWalk
                 Vector3 p = d.pc.transform.position;
                 foot = p - Vector3.up * 0.75f;
                 float moved = (p - d.lastPos).magnitude;
-                if (moved > 0.02f) { d.stillSince = now; Vector3 v = p - d.lastPos; v.y = 0f; if (v.sqrMagnitude > 1e-4f) d.yaw = Mathf.MoveTowardsAngle(d.yaw, Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg, 360f * Time.unscaledDeltaTime); }
+                if (moved > 0.02f) d.stillSince = now;
                 d.lastPos = p;
                 bool still = now - d.stillSince >= SnapAfter;
-                if (still) { float rel = Mathf.DeltaAngle(yawRoom, d.yaw); d.yaw = Mathf.MoveTowardsAngle(d.yaw, yawRoom + Mathf.Round(rel / 90f) * 90f, 400f * Time.unscaledDeltaTime); }
+                // turned as its player looks (the user, 2026-12-13: "the prop models ... should rotate with the players'
+                // viewport, so they can orient themselves realistically in the warehouse"): a player's character turns with
+                // their view, which the game sends to every PC, so every PC turns the copy alike and nothing is sent
+                float look = d.pc.transform.eulerAngles.y;
+                if (still && SquareWithin > 0f)
+                {
+                    float square = yawRoom + Mathf.Round(Mathf.DeltaAngle(yawRoom, look) / 90f) * 90f;
+                    if (Math.Abs(Mathf.DeltaAngle(square, look)) <= SquareWithin) look = square;      // (a box lines up with its shelf)
+                }
+                d.yaw = Mathf.MoveTowardsAngle(d.yaw, look, TurnRate * Time.unscaledDeltaTime);
                 float bob = still ? 0f : 0.04f * Math.Abs((float)Math.Sin(now * 9f));
                 d.copy.transform.SetPositionAndRotation(foot + Vector3.up * bob, Quaternion.Euler(0f, d.yaw, 0f));
             }

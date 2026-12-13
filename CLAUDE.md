@@ -1511,7 +1511,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     another player's spray.
   - **Falling snow, simulated** (`winterwalk\SnowFall.cs`, `unity\Assets\Shaders\BwmSnowSim.shader`, `BwmSnowFall.shader`,
     `BwmFlakes.hlsl`; the user, 2026-12-13: "adding actual simulated particle effects for snow in the players' viewports"; built
-    on the branch `snow-particles`). Until then the snow fell as the pack's stock particle systems ("Snowfall", "Blizzard
+    on the branch `snow-particles`, merged into `island-spike` on 2026-12-13 at the user's word). Until then the snow fell as the pack's stock particle systems ("Snowfall", "Blizzard
     Snowfall": 9,000 soft discs of 3 to 7.5 cm, ten times a flake, the same however hard it snowed). Now up to 131,072
     flakes live in a box round the camera (`Half` 12 m each way, from `Below` 3 m under it to `Above` 13 m over it), each a
     texel of two float render textures (512 x 256: place, speed) that `BWM/SnowSim` steps every frame with `Graphics.Blit`
@@ -2549,8 +2549,14 @@ These replace what the older notes above say of the same things.
   warehouse signs up (every other player inside then hides; tries = players + 1, the seeker counted); hiding `HideSeconds`
   60: the seeker's own PC holds its screen dark and keeps its player in the
   booth; a hider presses use on a warehouse thing within `DisguiseReach` 2.5 m and every PC hides their model (renderers
-  under their PlayerCharacter, kept off) and draws a copy of that kind at their feet, turning the way they walk and bobbing,
-  snapping square to the room after `SnapAfter` 0.6 s still; seeking: the seeker's use within `GuessReach` 8 m tests the
+  under their PlayerCharacter, kept off) and draws a copy of that kind at their feet, **turned as they look** and bobbing as
+  they walk (2026-12-13; the user: "the prop models ... should rotate with the players' viewport, so they can orient
+  themselves realistically in the warehouse": a player's character turns with their view, measured live: character, body
+  and camera all at 39.4 and then 332.5 degrees after the look stick, and the game sends that turn to every PC, so every PC
+  turns the copy alike and nothing is sent; `TurnRate` 900 degrees a second smooths other players' turns, which arrive in
+  steps), sitting still after `SnapAfter` 0.6 s and settling square to the warehouse if its player looks within
+  `SquareWithin` 8 degrees of it (a box lines up with its shelf; until that day it turned the way they walked and always
+  snapped to the nearest quarter turn); seeking: the seeker's use within `GuessReach` 8 m tests the
   disguises' boxes, then decoys' colliders (a wall in the way: nothing): a hider found, or a wrong guess; all found: the
   seeker wins; the plate again: the seeker gives up; a hider leaving the warehouse is out, the seeker leaving ends it for the
   hiders; over for `OverSeconds` 15 (lamps all lit for the seeker, dark for the hiders). **The clock, the switches, the
