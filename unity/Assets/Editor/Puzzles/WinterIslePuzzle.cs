@@ -3522,12 +3522,18 @@ public sealed class WinterIslePuzzle : PuzzleDef
                             Vector3 wb = new Vector3(verts[shedG[sk1]].x, Mathf.Lerp(drawnY[sk1], lidY[sk1], sf), verts[shedG[sk1]].z) + root;
                             if (WinterIsleMine.InBore(wa, 2.6f, 0.5f) || WinterIsleMine.InBore(wb, 2.6f, 0.5f)) return;
                         }
-                        int s0 = lv.Count;
-                        lv.Add(new Vector3(verts[shedG[sk0]].x, lidY[sk0], verts[shedG[sk0]].z)); lv.Add(new Vector3(verts[shedG[sk1]].x, lidY[sk1], verts[shedG[sk1]].z));
-                        lv.Add(new Vector3(verts[shedG[sk1]].x, drawnY[sk1], verts[shedG[sk1]].z)); lv.Add(new Vector3(verts[shedG[sk0]].x, drawnY[sk0], verts[shedG[sk0]].z));
-                        foreach (int sq in new[] { sk0, sk1, sk1, sk0 }) { lu.Add(uvs[shedG[sq]]); lc.Add(colors[shedG[sq]]); }
-                        lt.Add(s0); lt.Add(s0 + 1); lt.Add(s0 + 2); lt.Add(s0); lt.Add(s0 + 2); lt.Add(s0 + 3);      // (both ways round)
-                        lt.Add(s0); lt.Add(s0 + 2); lt.Add(s0 + 1); lt.Add(s0); lt.Add(s0 + 3); lt.Add(s0 + 2);
+                        // (both ways round, each way on corners of its own: on shared corners the two faces' normals cancelled
+                        // to nothing, the ground's shader made NaN of it, and the game's bloom spread each such pixel into a
+                        // glowing disc: the players' "circles of light" of 2026-12-12, seen from far off as they moved)
+                        for (int way = 0; way < 2; way++)
+                        {
+                            int s0 = lv.Count;
+                            lv.Add(new Vector3(verts[shedG[sk0]].x, lidY[sk0], verts[shedG[sk0]].z)); lv.Add(new Vector3(verts[shedG[sk1]].x, lidY[sk1], verts[shedG[sk1]].z));
+                            lv.Add(new Vector3(verts[shedG[sk1]].x, drawnY[sk1], verts[shedG[sk1]].z)); lv.Add(new Vector3(verts[shedG[sk0]].x, drawnY[sk0], verts[shedG[sk0]].z));
+                            foreach (int sq in new[] { sk0, sk1, sk1, sk0 }) { lu.Add(uvs[shedG[sq]]); lc.Add(colors[shedG[sq]]); }
+                            if (way == 0) { lt.Add(s0); lt.Add(s0 + 1); lt.Add(s0 + 2); lt.Add(s0); lt.Add(s0 + 2); lt.Add(s0 + 3); }
+                            else { lt.Add(s0); lt.Add(s0 + 2); lt.Add(s0 + 1); lt.Add(s0); lt.Add(s0 + 3); lt.Add(s0 + 2); }
+                        }
                         skirtEdges++;
                     }
                     Skirt(0, 1, sfi, sfj - 1);
@@ -3540,6 +3546,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 var lidMesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 lidMesh.SetVertices(lv); lidMesh.SetUVs(0, lu); lidMesh.SetColors(lc); lidMesh.SetTriangles(lt, 0);
                 lidMesh.RecalculateNormals(); lidMesh.RecalculateBounds();
+                Vector3[] lidN = lidMesh.normals; int lidFixed = 0;
+                for (int ln = 0; ln < lidN.Length; ln++) if (lidN[ln].sqrMagnitude < 0.25f) { lidN[ln] = Vector3.up; lidFixed++; }      // (a corner of no face with area)
+                if (lidFixed > 0) lidMesh.normals = lidN;
+                Debug.Log("[BWM] Winter Isle: shed lids' corners with no normal of their own, pointed up: " + lidFixed);
                 b.MeshPiece("Shed Lids", lidMesh, groundMaterial);
             }
             Debug.Log("[BWM] Winter Isle: the ground over the sheds drawn as lids: " + lidCells + " cells, " + skirtEdges + " sides down to the ground");

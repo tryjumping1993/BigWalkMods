@@ -294,6 +294,21 @@ namespace Bwm
             { var hand = new global::Buildings.Hand(builder, root); def.DrawBuildings(builder, hand); hand.Finish(); }
             if (def.DressBuildings) global::Buildings.DressPuzzle(builder, root, def.DressSkip);
             {
+                // drawn meshes with corners of no normal: our shaders make NaN of them, which the game's bloom spreads into a
+                // glowing disc (the shed lids' sides, 2026-12-12)
+                int bad = 0; var named = new List<string>();
+                foreach (MeshFilter mf in root.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    Mesh m = mf.sharedMesh;
+                    if (m == null || mf.GetComponent<Renderer>() == null) continue;
+                    Vector3[] ns; try { ns = m.normals; } catch (Exception) { continue; }
+                    int n = 0;
+                    foreach (Vector3 v in ns) if (!(v.sqrMagnitude > 0.25f)) n++;
+                    if (n > 0) { bad += n; if (named.Count < 12) named.Add(mf.name + " " + n); }
+                }
+                Debug.Log(bad == 0 ? "[BWM] every drawn mesh's corners have a normal" : "[BWM] WARNING: " + bad + " corners of drawn meshes have no normal (NaN in our shaders, a glowing disc in the game): " + string.Join(", ", named));
+            }
+            {
                 // the top of the puzzle's pad, if it is built on one, over its root (for the island: PuzzleBuilder.PadTops)
                 Transform pad = root.transform.Find("Pad") ?? root.transform.Find("Ground Pad");
                 Renderer padRenderer = pad != null ? pad.GetComponent<Renderer>() : null;

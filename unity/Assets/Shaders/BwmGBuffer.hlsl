@@ -34,7 +34,7 @@ BwmGBufferVaryings BwmGBufferVert(BwmGBufferAttributes v)
 
 BwmGBufferOut BwmGBuffer(float3 normalWS, bool front)
 {
-    float3 n = normalize(normalWS);
+    float3 n = dot(normalWS, normalWS) > 1e-10 ? normalize(normalWS) : float3(0, 1, 0);      // (a zero-length normal: NaN)
     if (!front) n = -n;
     BwmGBufferOut o;
     o.g0 = half4(0.8, 0.8, 0.8, 0);      // albedo, no material flags

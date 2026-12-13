@@ -2397,6 +2397,27 @@ not; `docs\engineering.md` is Codex's engineering guide.
   the first start wrote `OldRiding = false` into the game folder's config (the old `PrototypeRiding = false` stays, unread);
   the menu came 8.6 s after a Steam start. Every game start's log has one "BigPuzzleSDK.dll is not registered in il2cpp"
   (Il2CppInterop, at load) and one or two NullReferenceExceptions while the game shuts its network down: not ours, not new.
+- **Glowing circles were NaN pixels from the shed lids** (the user's F8 marks of 2026-12-12 evening: "random circle of
+  light eminating from far away on the island", only while moving, "It did feel like a bloom effect"). The flight recorder
+  (below) caught them on a test walk at the airfield (-725..-760, -937 heading west, 15.6 h) in 2 walks of 2, at the same
+  place each time; switching the tree snow off, hiding our firs or the drifts left them, so it was a fixed place seen at
+  certain angles. Aimed at from (-731.0, 14.4, -936.6), yaw -82.8, pitch 2.7 it showed standing still, with a dark
+  pixel in its middle; hiding "Shed Lids" (and nothing else) took it away. The lids' sides (island step 7a2, 2026-12-11)
+  were drawn both ways round on the same four corners, so `RecalculateNormals` summed opposite faces to a zero normal, the
+  ground's shader made NaN of it, and the bloom spread each such pixel (a sliver of side seen far off) into a disc. Each
+  way now has corners of its own, any corner left with no normal points up, `BWM/Snow` and `BwmGBuffer.hlsl` take a
+  zero-length normal as up, and every build logs drawn meshes with corners of no normal (`Cli.BuildOne`). First taken for
+  near snowflakes (3 to 7.5 cm, whole from 0.75 m): a fade by size on the screen was tried and did not change it, and was
+  taken back.
+- **The mark key's flight recorder** (`winterwalk\DiagFlight.cs`; the user: "the F8 logs should capture enough detail
+  *before* and *after* the press ... even if the screenshot itself didn't capture the bug"). Every 0.25 s in a walk the
+  screen is copied on the card (`ScreenCapture.CaptureScreenshotIntoRenderTexture`, then a blit) into a ring of 68 frames of
+  480 px, and a line noted (camera, speed, snowfall, spray, tree lumps, fire). F8 probes the screen at once and 5 s later
+  (`Flight.OnScreen`: the biggest particles in view of every particle system and of our own drawn-by-hand effects, whose
+  `Each` / `EachLump` give their places and sizes, with their size in pixels, place on the screen and distance; every light
+  in view within 150 m), then writes `<session>-mark<n>-flight.png` (10 s before to 5 s after, 8 across, the press framed
+  in red; packed on a worker) and the lines into the log. A mark's probes take most of a second (a frame of 0.8 s, with
+  the old crosshair census). Config `[Debug] FlightRecorder`; `Flight.State`. Send-Logs takes up to 20 mark pictures.
 - **Memory on this PC:** the game died loading with "Could not allocate memory: System out of memory!" at 7 GB of its own,
   with Windows' commit at 41 of 52 GB (the processes' private bytes came to 20 GB; the kernel's non-paged pool was 5.2 GB).
   Stopping Unity's lingering compiler server (`VBCSCompiler`, 0.8 GB) and `dotnet build-server shutdown` was enough for the

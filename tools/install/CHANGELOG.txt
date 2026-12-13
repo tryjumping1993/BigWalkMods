@@ -1,7 +1,23 @@
 BIG CHRISTMAS WALK: WHAT'S NEW
 ==============================
 
-This version (after 2026.12.12-8a663c4)
+This version (after 2026.12.12-ce75ed9)
+
+Fixed
+  - Glowing circles of light that flashed up in the distance while you moved. They were the snow over the mine's
+    stone sheds (new in the last two versions): the edges of it could not be lit, and a single such point on the
+    screen was blurred into a glowing disc. Fixed, and the snow no longer turns any such point into one.
+
+Reporting problems
+  - F8 now also keeps what was on your screen for the 10 seconds before you pressed it and the 5 seconds after, as one
+    picture of small frames beside the screenshot, and notes every particle and light on the screen. So a mark still
+    shows a thing that had already gone when you pressed. Send-Logs.cmd takes up to 20 of these pictures.
+
+Not yet tried with more than one player.
+
+------------------------------------------------------------------------------------------------------------------------
+
+2026.12.12-ce75ed9 (after 2026.12.12-8a663c4)
 
 Skiing and snowboarding
   - The new handling is now everyone's: the edges bite as you lean into a turn, holding forward at speed tucks, pulling

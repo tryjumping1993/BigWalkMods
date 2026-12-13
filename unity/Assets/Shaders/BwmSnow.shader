@@ -315,7 +315,8 @@ Shader "BWM/Snow"
                 float h0 = Drift(dp), hx = Drift(dp + float2(0.35, 0)), hz = Drift(dp + float2(0, 0.35));
                 // Rock where the ground itself (not the snow's relief) is steep. The snow line is ragged at three
                 // scales and follows the snow's own relief, and its edge is crisp: thin snow lies or it does not
-                float3 ground = normalize(i.normalWS);
+                // (a zero-length normal made the pixel NaN, which the game's bloom spread into a glowing disc: up instead)
+                float3 ground = dot(i.normalWS, i.normalWS) > 1e-10 ? normalize(i.normalWS) : float3(0, 1, 0);
                 // On steep ground the maps laid from above stretch down the slope into streaks: there they are laid from
                 // the side as well (as the rock is), blended by which way the ground faces
                 float3 twS = pow(abs(ground), 4.0);
@@ -665,7 +666,7 @@ Shader "BWM/Snow"
                 return o;
             }
 
-            half4 Frag(Varyings i) : SV_Target { return half4(normalize(i.normalWS), 0); }
+            half4 Frag(Varyings i) : SV_Target { return half4(dot(i.normalWS, i.normalWS) > 1e-10 ? normalize(i.normalWS) : float3(0, 1, 0), 0); }
             ENDHLSL
         }
     }
