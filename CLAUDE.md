@@ -1640,7 +1640,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     <dir>]` (`--out` writes them elsewhere, to compare before replacing). Tests:
     **Each player sets their own volume in the world** (the user, 2026-12-13: "make the snow step sounds configurable for the
     user in the world similar to how prop hunt is configured", "off to the side near the equipment bench"): a board beside
-    the plaza's gear stand (Island Gear's `SnowStepsBoard`, at -681.9, -823.1), "SNOW STEPS" over three lamps and a red
+    the plaza's gear stand (Island Gear's `SnowStepsBoard`, at -682.6, -814.7: before or beside the stand, clear of every tree's crown by `CrownClear`, 1.5 + 4.5 x the tree's scale + 0.8 m; first it stood 4.1 m from a full-size fir with a bough through its face, then behind the stand, hidden), "SNOW STEPS" over three lamps and a red
     button; use on the button (the empty "Snow Steps Switch", its scale the box, within `SnowSounds.Reach` 3 m) steps this
     PC's setting through off, quiet, normal, loud (`Shares` 0, 0.5, 1, 1.6 of `Gain`; config `[General] SnowStepsVolume`
     0..3, kept), plays a step at the new level and lights the lamps "Snow Steps Lamp 1..3" up to it. Nothing is sent.

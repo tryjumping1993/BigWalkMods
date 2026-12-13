@@ -1,4 +1,4 @@
-// Island Gear: the game's own tools laid out for the taking at five gear stations round the Winter Isle, so a group
+﻿// Island Gear: the game's own tools laid out for the taking at five gear stations round the Winter Isle, so a group
 // can kit itself out the way it would on the mainland: binoculars, walkie-talkies, a megaphone, torches, a compass,
 // the GPS and the map, laser pointers, night-vision goggles, and a backpack and belt on hooks to carry it all in.
 // Each station is a little roofed table with lights along its eave: at the causeway's landing, beside the plaza,
@@ -120,6 +120,15 @@ public sealed class IslandGearPuzzle : PuzzleDef
     // plugin): the island does not know where this pack's posts stand, so a post looks for ground they left free.
     // (The first post stood with its sign in a bush's branches.)
     List<(Vector2 at, float keep)> dressing;
+    readonly List<(Vector2 at, float scale)> trees = new List<(Vector2, float)>();
+    // clear of every tree's crown, which grows with its scale (a full-size fir's lowest boughs reach some 4.5 m: the snow
+    // steps' board first stood 4.1 m from one, a bough through its face; 2026-12-13)
+    bool CrownClear(Vector2 p, float margin)
+    {
+        DressingClear(p);      // (loads the dressing)
+        foreach (var t in trees) { float r = 1.5f + 4.5f * t.scale + margin; if ((t.at - p).sqrMagnitude < r * r) return false; }
+        return true;
+    }
     bool DressingClear(Vector2 p)
     {
         if (dressing == null)
@@ -136,6 +145,7 @@ public sealed class IslandGearPuzzle : PuzzleDef
                     if (!float.TryParse(f[1], System.Globalization.NumberStyles.Float, inv, out float x) || !float.TryParse(f[3], System.Globalization.NumberStyles.Float, inv, out float z)
                         || !float.TryParse(f[7], System.Globalization.NumberStyles.Float, inv, out float scale)) continue;
                     // (a rock is about 1.3 m from its middle to its edge for each unit of its scale: the largest, at 20 and more, are cliffs 50 m long)
+                    if (f[0].StartsWith("fir") || f[0].Contains("pine") || f[0].Contains("spruce") || f[0].Contains("birch")) trees.Add((new Vector2(x, z), scale));
                     dressing.Add((new Vector2(x, z), f[0].StartsWith("rock") ? 1.2f + scale * 1.3f : f[0].StartsWith("fir") ? 3f : f[0].Contains("Litter") || f[0].Contains("Grass") || f[0].Contains("Rush") ? 1.4f : 2.4f));
                 }
             else Debug.LogWarning("[BWM] Island Gear: no WinterIsle.dressing (build WinterIsle first): the firework posts cannot keep clear of the island's trees and rocks");
@@ -325,14 +335,15 @@ public sealed class IslandGearPuzzle : PuzzleDef
     {
         Vector2 spot = Vector2.zero; bool placed = false;
         var tries = new List<(float px, float pz)> { (-3.9f, 0.4f), (3.9f, 0.4f), (-4.4f, -1.4f), (4.4f, -1.4f) };
-        foreach (float ring in new[] { 5f, 6.2f, 7.5f })
+        foreach (float ring in new[] { 5f, 6.2f, 7.5f, 9f, 10.5f })
             for (int step = 0; step < 16; step++) { float a = step * Mathf.PI / 8f; tries.Add((Mathf.Cos(a) * ring, Mathf.Sin(a) * ring * 0.8f - 0.5f)); }
         foreach (var (px, pz) in tries)
         {
+            if (pz > 0.6f) continue;      // (beside or before the stand, where it is seen: behind its back board it was hidden)
             Vector3 beside = L(px, 0f, pz);
             var c = new Vector2(at.x + beside.x, at.y + beside.z);
             if ((c - postAt).magnitude < 2.6f || (c - boothAt).magnitude < 3.2f || (c - (boothAt + front2 * 3.6f)).magnitude < 2f) continue;
-            if (!PostSpot(c) || !PostSpot(c + front2 * 1.2f)) continue;
+            if (!PostSpot(c) || !PostSpot(c + front2 * 1.2f) || !CrownClear(c, 0.8f)) continue;
             spot = c; placed = true; break;
         }
         if (!placed) { Debug.LogWarning("[BWM] Island Gear: no clear ground for the snow steps' board beside the plaza's gear"); return; }
