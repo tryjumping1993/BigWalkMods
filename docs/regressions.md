@@ -4,6 +4,29 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-12 (night): release 2026.12.12-f4e4175, the glowing circles, the mark key's flight recorder
+
+The user's "circles of light" were NaN pixels from the shed lids' sides (CLAUDE.md, "Glowing circles were NaN pixels
+from the shed lids"); F8 now keeps the screen 10 s before and 5 s after (`winterwalk\DiagFlight.cs`). Every pack was built
+again for the shared shader include's zero-normal guard.
+
+### Checked alone in the game
+
+- The disc: on the walk west along z -937 from x -690 at 15.6 h it showed in 8 of 8 walks before (with the tree snow off,
+  our firs hidden or the drifts hidden too), standing still at (-731.0, 14.4, -936.6) yaw -82.8 pitch 2.7, and hiding
+  "Shed Lids" alone took it away. After the fix: none in 3 walks along the line and one with the release's own packs.
+- The recorder: contact sheets of 60 frames written beside the log, the press framed in red; the probes name the
+  particles on the screen (snowfall flakes, the trees' lumps) and the lights; a mark's probes take a frame of about 0.8 s.
+- `bwm.ps1 test offline` passes. The zip's 53 packs, plugins and data files are the profile's; its own Install.ps1 kept
+  `CpuAffinity`, wrote `FlightRecorder = true`, and the menu came 10.8 s after a Steam start.
+
+### Not checked
+
+- The new build check names other packs' meshes with corners of no normal (the decoy baubles 1,440, the pizzeria's front
+  1,108, the cavern's boulders 441, the bell ringers' bells 204 and more): probably corners of zero-area triangles, which
+  draw nothing, but not proven; their lit shaders (`BWM/Snowy`, `BWM/Picture`) still normalize without a guard.
+- Anything with a second player.
+
 ## 2026-12-12 (evening): release 2026.12.12-ce75ed9, the new handling for everyone, lighter frames
 
 Since 2026.12.12-8a663c4: the riding model is everyone's handling (`OldRiding = true` rides as before), the uninstaller
