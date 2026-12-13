@@ -1369,7 +1369,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     walking and 4.1 sprinting, 48 mm of fresh snow 10.5 and 16.3 (a sprint also takes 1.6 times the steps a second).
     `SnowSpray.State` ends with the last lift's and set-down's speed, run share and particles. The crumbs (1 to 3 cm) are
     shaded as little balls (`BWM/SnowSpray`: the sunlit side, the far side the sky's blue with a third of the light the snow
-    below throws back, an edge lit through against the sun; the skis' spray too): lit flat, a crumb over sunlit snow was the
+    below throws back, an edge lit through against the sun; the skis' spray takes the same shading, not looked at since): lit flat, a crumb over sunlit snow was the
     snow's own colour, and the kicks, there since the prints were made, could not be seen. Shown best side-on with the sun
     behind the camera, the walker's shadow on the snow behind the feet (`clip\kick.mp4`, 16 h). The old boot crumbs by
     distance are left out for a walker whose feet are followed. Prints live for
