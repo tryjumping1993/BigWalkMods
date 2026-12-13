@@ -116,7 +116,8 @@ namespace WinterWalk
                     Build();
                     return;
                 }
-                if (appliedGain != Gain) ApplyGain();
+                if (appliedGain != Gain * Share()) ApplyGain();
+                Board(now);
                 if (!assigned || now >= nextCheck)
                 {
                     nextCheck = now + 5f;
@@ -261,6 +262,88 @@ namespace WinterWalk
             Held = held.Count;
         }
 
+        // ---- the board by the plaza's gear stand: each player's own volume for the snow steps ----
+        // (the user, 2026-12-13: "make the snow step sounds configurable for the user in the world similar to how prop hunt
+        // is configured"). The Island Gear pack's "Snow Steps Switch" (an empty whose scale is the button's box) and "Snow
+        // Steps Lamp 1..3". Use, looking at the button within Reach, turns this PC's setting on: off, quiet, normal, loud
+        // (config [General] SnowStepsVolume 0..3, kept), plays a step at the new level, and lights the lamps up to it. Nothing
+        // is sent: it is this player's own hearing.
+        static readonly float[] Shares = { 0f, 0.5f, 1f, 1.6f };
+        public static float Reach = 3f;
+        public static bool TestSwitch;
+        static float Share() { int v = Plugin.SnowStepsVolume != null ? Plugin.SnowStepsVolume.Value : 2; return Shares[v < 0 ? 0 : v > 3 ? 3 : v]; }
+        static Transform boardSwitch; static readonly GameObject[] boardLamps = new GameObject[3];
+        static float nextBoardLook; static int boardGen = -1, litLevel = -1, useAction = -1; static float nextAction;
+        static void Board(float now)
+        {
+            if (boardSwitch == null || boardGen != WalkRuntime.Generation)
+            {
+                if (now < nextBoardLook) return;
+                nextBoardLook = now + 5f;
+                boardSwitch = WalkRuntime.PackChild("Snow Steps Switch");
+                for (int j = 0; j < 3; j++) { Transform l = WalkRuntime.PackChild("Snow Steps Lamp " + (j + 1)); boardLamps[j] = l != null ? l.gameObject : null; }
+                boardGen = WalkRuntime.Generation; litLevel = -1;
+                if (boardSwitch == null) return;
+            }
+            int level = Plugin.SnowStepsVolume != null ? Plugin.SnowStepsVolume.Value : 2;
+            if (level != litLevel)
+            {
+                for (int j = 0; j < 3; j++) if (boardLamps[j] != null && boardLamps[j].activeSelf != (j < level)) boardLamps[j].SetActive(j < level);
+                litLevel = level;
+            }
+            bool press = TestSwitch || UseDown();
+            TestSwitch = false;
+            if (!press) return;
+            Camera cam = Camera.main;
+            if (cam == null) return;
+            Transform ct = cam.transform;
+            Vector3 eye = ct.position, dir = ct.forward;
+            if ((eye - boardSwitch.position).sqrMagnitude > (Reach + 1f) * (Reach + 1f)) return;
+            // (its box in its own frame, a unit cube: the scale goes into the ray's direction too)
+            if (!HitsUnitBox(boardSwitch.InverseTransformPoint(eye), boardSwitch.InverseTransformVector(dir), Reach)) return;
+            if (Plugin.SnowStepsVolume == null) return;
+            int next = (level + 1) % 4;
+            Plugin.SnowStepsVolume.Value = next;
+            ApplyGain();
+            if (next > 0) PlayTest(data, 1);
+            Last = "the snow steps' board: " + (next == 0 ? "off" : next == 1 ? "quiet" : next == 2 ? "normal" : "loud");
+            Plugin.L.LogInfo("Winter Walk: " + Last);
+        }
+        static bool HitsUnitBox(Vector3 o, Vector3 d, float reachWorld)
+        {
+            float t0 = 0f, t1 = float.MaxValue;
+            for (int i = 0; i < 3; i++)
+            {
+                float oi = i == 0 ? o.x : i == 1 ? o.y : o.z, di = i == 0 ? d.x : i == 1 ? d.y : d.z;
+                if (Math.Abs(di) < 1e-7f) { if (oi < -0.5f || oi > 0.5f) return false; continue; }
+                float a = (-0.5f - oi) / di, c = (0.5f - oi) / di;
+                if (a > c) { float x = a; a = c; c = x; }
+                if (a > t0) t0 = a;
+                if (c < t1) t1 = c;
+                if (t0 > t1) return false;
+            }
+            return t0 <= reachWorld;      // (t is in world metres: the direction was taken through the same frame)
+        }
+        static bool UseDown()
+        {
+            if (useAction < 0 && Time.unscaledTime >= nextAction)
+            {
+                nextAction = Time.unscaledTime + 5f;
+                try
+                {
+                    for (int id = 0; id < 256; id++)
+                    {
+                        Rewired.InputAction a = Rewired.ReInput.mapping.GetAction(id);
+                        if (a != null && a.name == "use") { useAction = a.id; break; }
+                    }
+                }
+                catch (Exception) { }
+            }
+            if (useAction < 0) return false;
+            try { Rewired.Player p = Rewired.ReInput.players.GetPlayer(0); return p != null && p.GetButtonDown(useAction); }
+            catch (Exception) { return false; }
+        }
+
         static AudioRandomContainer Make(AudioRandomContainer template, List<AudioClip> clips, string kind, float minPitch, float maxPitch)
         {
             if (template == null || template.Cues == null || template.Cues.Length == 0) throw new InvalidOperationException("the template's " + kind + " container has no cues");
@@ -290,10 +373,10 @@ namespace WinterWalk
             for (int i = 0; i < made.Count; i++)
             {
                 if (made[i] == null) continue;
-                made[i]._minVolume = Math.Min(1f, baseMin[i] * Gain);
-                made[i]._maxVolume = Math.Min(1f, baseMax[i] * Gain);
+                made[i]._minVolume = Math.Min(1f, baseMin[i] * Gain * Share());
+                made[i]._maxVolume = Math.Min(1f, baseMax[i] * Gain * Share());
             }
-            appliedGain = Gain;
+            appliedGain = Gain * Share();
         }
 
         // ---- the island's snow ----

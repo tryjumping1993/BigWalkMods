@@ -1638,6 +1638,14 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     over the first set's 423), run 792, land 625, sit 587; under 200 Hz walk 16 % (it was 30); at the same peak about 5 dB
     quieter to the ear (K-weighted loudness of the loudest 100 ms). `python tools\snowstepsound.py [--preview <dir>] [--out
     <dir>]` (`--out` writes them elsewhere, to compare before replacing). Tests:
+    **Each player sets their own volume in the world** (the user, 2026-12-13: "make the snow step sounds configurable for the
+    user in the world similar to how prop hunt is configured", "off to the side near the equipment bench"): a board beside
+    the plaza's gear stand (Island Gear's `SnowStepsBoard`, at -681.9, -823.1), "SNOW STEPS" over three lamps and a red
+    button; use on the button (the empty "Snow Steps Switch", its scale the box, within `SnowSounds.Reach` 3 m) steps this
+    PC's setting through off, quiet, normal, loud (`Shares` 0, 0.5, 1, 1.6 of `Gain`; config `[General] SnowStepsVolume`
+    0..3, kept), plays a step at the new level and lights the lamps "Snow Steps Lamp 1..3" up to it. Nothing is sent.
+    Tested alone with the game's use button: five presses went normal, loud, off, quiet, normal, loud, the config followed
+    and the lamps with it (`shots\snowsteps-sheet.png`). `TestSwitch` presses it from wherever the camera looks.
     `SnowSounds.State`, `Last`, `Gain` (live: the containers' volume against the template's; 0.8 by default), `TestStep` 1..7
     (one at the camera), `TestTemplate` 1..7 (the same from "audio moss", to compare levels), `TestMeter` (`Meter`: the listener's level now and the loudest of the last second, in dB, whatever plays), `Off`
     (the colliders back to no material: concrete), `TestSync` (a landing's thump and two white frames in the same frame); the

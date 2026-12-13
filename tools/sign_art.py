@@ -40,6 +40,8 @@ SIGNS = {
     "HuntSeekTime": (1024, 330, BLUE, "SEEK TIME"),
     "HuntMisses": (1024, 330, BLUE, "MISSES"),
     "HuntOutline": (1024, 330, BLUE, "OUTLINE"),
+    # the snow steps' volume beside the plaza's gear stand (IslandGearPuzzle, 2026-12-13)
+    "SnowSteps": (1024, 330, BLUE, "SNOW STEPS"),
 }
 BOLD = ["segoeuib.ttf", "arialbd.ttf", "verdanab.ttf"]
 
