@@ -114,9 +114,15 @@ namespace WinterWalk
 
             float cdx = p.x - camera.x, cdz = p.z - camera.z;
             bool near = haveCamera && cdx * cdx + cdz * cdz < 70f * 70f;
-            if (onSnow && near && !Off && quality > 0 && !sheltered && speed > 0.5f)
+            if (onSnow && near && !Off && quality > 0 && !sheltered)
             {
-                try { Throw(ref m, who, p, speed, dt, landed, who == SkiDriver.LocalRider ? SkiDriver.Cut : 0f); }
+                try
+                {
+                    // (a landing throws snow at any speed across: until 2026-12-13 only movers faster than 0.5 m/s threw any,
+                    // so a jump straight up and down threw none)
+                    if (landed) Burst(ref m, p);
+                    if (speed > 0.5f) Throw(ref m, who, p, speed, dt, who == SkiDriver.LocalRider ? SkiDriver.Cut : 0f);
+                }
                 catch (Exception) { }
             }
             if (landed) m.air = 0f;
@@ -174,7 +180,103 @@ namespace WinterWalk
             StepKicks++;
         }
 
-        static void Throw(ref Mover m, IntPtr who, Vector3 p, float speed, float dt, bool landed, float cut)
+        // How loose the snow is at a point, for what is thrown from it: 'much' scales the count (0: none to throw)
+        static float Loose(float x, float z, out float powder, out float old)
+        {
+            powder = old = 0f;
+            float cover = SnowClimate.CoverAt(x, z);
+            if (cover < 8f) return 0f;
+            float fresh = SnowClimate.FreshAt(x, z);
+            old = SnowClimate.AgeAt(x, z);
+            bool piste = (SnowClimate.FlagsAt(x, z) & 16) != 0;
+            powder = Math.Min(1f, fresh / 60f) * (1f - 0.6f * old);
+            float loose = Math.Min(1.5f, 0.8f + 0.7f * powder) * (1f - 0.4f * old) * (piste ? 0.8f : 1f) * Math.Min(1f, cover / 40f);
+            return loose * Amount * (quality == 1 ? 0.5f : quality == 3 ? 1.5f : 1f);
+        }
+
+        // Down from a jump: snow bursts out all round, the more the harder they came down (no division by the speed across:
+        // a NaN particle blooms into a disc)
+        static void Burst(ref Mover m, Vector3 p)
+        {
+            float much = Loose(p.x, p.z, out float powder, out _);
+            if (much <= 0f) return;
+            float feet = p.y - 0.75f;
+            float hit = Math.Min(1f, m.fallSpeed / 9f);
+            int n = (int)((40f + 160f * hit) * much);
+            for (int i = 0; i < n; i++)
+            {
+                float a = R(0f, 6.2832f), out_ = R(1.5f, 5f) * (0.5f + hit), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a);
+                Add(false, p.x + cs * 0.3f, feet + 0.05f, p.z + sn * 0.3f, m.vx * 0.5f + cs * out_, R(1f, 4.5f) * (0.5f + hit), m.vz * 0.5f + sn * out_,
+                    R(0.5f, 1.1f), 0.015f + 0.06f * R() * R() * R(), 0.9f, 0f, 0f, feet);
+            }
+            int c = (int)((6f + 22f * hit) * much * (0.3f + powder));
+            for (int i = 0; i < c; i++)
+            {
+                float a = R(0f, 6.2832f);
+                Add(true, p.x + (float)Math.Cos(a) * 0.5f, feet + 0.25f, p.z + (float)Math.Sin(a) * 0.5f, m.vx * 0.3f + (float)Math.Cos(a) * R(0.5f, 2.5f), R(0.3f, 1.6f), m.vz * 0.3f + (float)Math.Sin(a) * R(0.5f, 2.5f),
+                    R(1.2f, 2.6f), R(0.35f, 0.7f), (0.1f + 0.14f * powder) * R(0.6f, 1f), 0f, 0f, feet);
+            }
+            Landings++;
+        }
+
+        // SnowCoat: a ball of the body (a seat, a hand, a head) put down in the snow 'depth' millimetres, 'impact' 0..1.5 by
+        // how hard it came down: loose snow squeezed out round it, and in powder a puff
+        internal static void Plop(float x, float y, float z, float radius, float depth, float impact, float vx, float vz)
+        {
+            if (Off || quality <= 0 || sheltered || !haveCamera) return;
+            float cdx = x - camera.x, cdz = z - camera.z;
+            if (cdx * cdx + cdz * cdz > 40f * 40f) return;
+            float much = Loose(x, z, out float powder, out _);
+            if (much <= 0f) return;
+            float size = Math.Min(1f, radius / 0.22f), hit = 0.3f + impact;
+            int n = (int)((6f + 30f * size) * much * (0.4f + 0.6f * powder + 0.5f * impact) * Math.Min(1f, depth / 25f) + R());
+            for (int i = 0; i < n; i++)
+            {
+                float a = R(0f, 6.2832f), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a), out_ = R(0.3f, 1.2f) * hit;
+                Add(false, x + cs * radius * 0.6f, y + 0.01f, z + sn * radius * 0.6f, vx * 0.4f + cs * out_, R(0.4f, 1.3f) * hit, vz * 0.4f + sn * out_,
+                    R(0.3f, 0.6f), 0.008f + 0.025f * R() * R(), 0.85f, 0f, 0f, y - 0.02f);
+            }
+            if (powder > 0.2f)
+            {
+                int c = 1 + (int)(powder * (2f + 4f * size) * much * hit);
+                for (int i = 0; i < c; i++)
+                {
+                    float a = R(0f, 6.2832f);
+                    Add(true, x + (float)Math.Cos(a) * radius * 0.7f, y + 0.05f, z + (float)Math.Sin(a) * radius * 0.7f, (float)Math.Cos(a) * R(0.2f, 0.7f) * hit, R(0.1f, 0.4f), (float)Math.Sin(a) * R(0.2f, 0.7f) * hit,
+                        R(0.9f, 1.8f), R(0.16f, 0.3f) * (0.5f + size), (0.08f + 0.12f * powder) * R(0.6f, 1f), 0f, 0f, y - 0.02f);
+                }
+            }
+            Plops++;
+        }
+        public static int Plops, ShedBits;
+
+        // SnowCoat: snow coming off a player's part (shaken, slid or blown off): crumbs and clods from a point on it, carried
+        // a little with the body, falling to the ground at 'ground' (the feet's height); 'amount' 0..1.5 by how much went
+        internal static void Shed(float x, float y, float z, float vx, float vy, float vz, float amount, float ground, float radius)
+        {
+            if (Off || quality <= 0 || !haveCamera) return;
+            float cdx = x - camera.x, cdz = z - camera.z;
+            if (cdx * cdx + cdz * cdz > 50f * 50f) return;
+            float q = quality == 1 ? 0.5f : quality == 3 ? 1.5f : 1f;
+            int n = (int)(amount * 55f * q * Amount + R());
+            for (int i = 0; i < n; i++)
+            {
+                float a = R(0f, 6.2832f), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a), out_ = R(0.15f, 0.9f);
+                float fine = R() * R();
+                Add(false, x + cs * radius * R(0f, 0.4f), y + R(-0.02f, 0.03f), z + sn * radius * R(0f, 0.4f),
+                    vx * R(0.3f, 0.8f) + cs * out_, vy * R(0.2f, 0.5f) + R(0.2f, 1.2f), vz * R(0.3f, 0.8f) + sn * out_,
+                    R(0.6f, 1.2f), 0.01f + 0.035f * fine, 0.92f, 0f, 0f, ground);
+            }
+            if (amount > 0.08f)
+            {
+                int c = 1 + (int)(amount * 3f * q);
+                for (int i = 0; i < c; i++)
+                    Add(true, x, y, z, vx * 0.3f + R(-0.4f, 0.4f), R(0f, 0.4f), vz * 0.3f + R(-0.4f, 0.4f), R(0.8f, 1.6f), R(0.12f, 0.24f), 0.1f * R(0.6f, 1f) * Math.Min(1f, amount * 3f), 0f, 0f, ground);
+            }
+            ShedBits += n;
+        }
+
+        static void Throw(ref Mover m, IntPtr who, Vector3 p, float speed, float dt, float cut)
         {
             // the snow here: how loose (fresh powder most, old wet snow least, a groomed run less than open snow), none on bare ground
             float cover = SnowClimate.CoverAt(p.x, p.z);
@@ -194,26 +296,6 @@ namespace WinterWalk
             float planeA = slope * hx, planeB = slope * hz, planeC = feet - planeA * p.x - planeB * p.z;
             float storm = WeatherDriver.Blizzard;
 
-            if (landed)
-            {
-                // down from a jump: snow bursts out all round, the more the harder they came down
-                float hit = Math.Min(1f, m.fallSpeed / 9f);
-                int n = (int)((40f + 160f * hit) * much);
-                for (int i = 0; i < n; i++)
-                {
-                    float a = R(0f, 6.2832f), out_ = R(1.5f, 5f) * (0.5f + hit), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a);
-                    Add(false, p.x + cs * 0.3f, feet + 0.05f, p.z + sn * 0.3f, m.vx * 0.5f + cs * out_, R(1f, 4.5f) * (0.5f + hit), m.vz * 0.5f + sn * out_,
-                        R(0.5f, 1.1f), 0.015f + 0.06f * R() * R() * R(), 0.9f, planeA, planeB, planeC);
-                }
-                int c = (int)((6f + 22f * hit) * much * (0.3f + powder));
-                for (int i = 0; i < c; i++)
-                {
-                    float a = R(0f, 6.2832f);
-                    Add(true, p.x + (float)Math.Cos(a) * 0.5f, feet + 0.25f, p.z + (float)Math.Sin(a) * 0.5f, m.vx * 0.3f + (float)Math.Cos(a) * R(0.5f, 2.5f), R(0.3f, 1.6f), m.vz * 0.3f + (float)Math.Sin(a) * R(0.5f, 2.5f),
-                        R(1.2f, 2.6f), R(0.35f, 0.7f), (0.1f + 0.14f * powder) * R(0.6f, 1f), planeA, planeB, planeC);
-                }
-                Landings++;
-            }
 
             if (speed <= SlideSpeed)
             {

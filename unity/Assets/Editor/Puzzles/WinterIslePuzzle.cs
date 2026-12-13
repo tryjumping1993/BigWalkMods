@@ -1074,6 +1074,22 @@ public sealed class WinterIslePuzzle : PuzzleDef
             rend.sharedMaterial = b.ShaderMaterial("BWM/SnowSpray", "Snow Spray", m => { m.enableInstancing = true; });
             rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
+        // the snow on the players (Winter Walk's SnowCoat draws each of their parts again with this material, where snow
+        // lies on it: BWM/SnowCoat); a renderer that is never drawn, to carry the material
+        {
+            var quad = new Mesh { name = "Snow Coat Quad" };
+            quad.SetVertices(new List<Vector3> { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) });
+            quad.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
+            quad.RecalculateNormals();
+            quad.RecalculateBounds();
+            Piece piece = b.Empty("Snow Coat", 0f, 0f, 0f, false);
+            piece.Transform.SetParent(holder.Transform, false);
+            piece.Go.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh("Snow Coat Quad", quad);
+            var rend = piece.Go.AddComponent<MeshRenderer>();
+            rend.sharedMaterial = b.ShaderMaterial("BWM/SnowCoat", "Snow Coat");
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rend.enabled = false;
+        }
         ParticleSystem Make(string name)
         {
             Piece piece = b.Empty(name, 0f, 0f, 0f, false);

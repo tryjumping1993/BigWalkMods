@@ -29,7 +29,7 @@ namespace WinterWalk
         internal static ConfigEntry<float> HookRange, HookSpeed, HookBoost, HookVolume;
         internal static ConfigEntry<float> BlizzardMean;
         internal static ConfigEntry<bool> MonsterOn;
-        internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn, FootprintsOn;
+        internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn, FootprintsOn, SnowOnPlayers;
         internal const float RockSnowRaise = 0.2f;      // rocks keep more bare granite than the list's snow line says
 
         public override void Load()
@@ -54,6 +54,7 @@ namespace WinterWalk
             SharedIdsOn = Config.Bind("General", "SharedIds", true, "In a friend's walk, check every puzzle part's network id against the host's and take the host's where they differ (so lamps, doors and the like stay in step). Switch off only if it is suspected of breaking a puzzle.");
             StartFadeOn = Config.Bind("General", "StartFade", true, "Show loading progress until the puzzles and scenery are ready, for at most 25 seconds.");
             FootprintsOn = Config.Bind("General", "Footprints", true, "Footprints pressed into the snow where each foot lands, and feet drawn sunk into it (this follows the game's own placing of the feet). Switch off if the game crashes a few seconds into a walk.");
+            SnowOnPlayers = Config.Bind("General", "SnowOnPlayers", true, "Snow settles on the players in the Winter Isle's snowfall, cakes their feet in deep powder and comes off as they move; a player sitting or falling in the snow leaves a hollow in it. Every PC works this out for itself; nothing is sent.");
             Diag.Start(Config, "0.1.0");      // the debug log (Diag.cs), first, so it sees everything after
             Dresser.Prefetch();      // the island's lists, read on threads while the game loads
             Scatter.Prefetch();
@@ -78,6 +79,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<PuzzleSleep>();
             ClassInjector.RegisterTypeInIl2Cpp<SnowTrails>();
             ClassInjector.RegisterTypeInIl2Cpp<SnowEffects>();
+            ClassInjector.RegisterTypeInIl2Cpp<SnowCoatDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<TreeSnow>();
             ClassInjector.RegisterTypeInIl2Cpp<SkiDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<GondolaDriver>();
@@ -118,6 +120,7 @@ namespace WinterWalk
             go.AddComponent<PuzzleSleep>();
             go.AddComponent<SnowTrails>();
             go.AddComponent<SnowEffects>();
+            go.AddComponent<SnowCoatDriver>();      // (snow on the players, their bodies in the snow)
             go.AddComponent<TreeSnow>();
             go.AddComponent<SkiDriver>();
             go.AddComponent<GondolaDriver>();

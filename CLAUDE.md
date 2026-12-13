@@ -1520,6 +1520,66 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     frame. Tests: `SnowFall.Off` (the particle snow instead), `TestCount`, `State` and every number above live; films of the
     player's own view at real speed: `Z:\Temp\claude\BigWalkMods\snow\filmview.py <name> [frames] [hour] [time scale 0.09]`
     into `videos\fall-*.mp4`. Not tried: a friend's PC, a weaker graphics card, flying or skiing through it.
+    **The players are in it** (2026-12-13, afternoon): the nearest eight players (`SnowCoat.Nearest`, capsules from the
+    feet, radius 0.27 m, 1.45 m tall, 0.95 seated) go to `BWM/SnowSim` as `_SimBodies` / `_SimBodyVel`: a flake that meets a
+    body lands (comes back in at the top), and a moving body pushes the air aside ahead of it (as round a cylinder) and drags
+    and stirs it beside and behind (`BodyAir`), so a skier in a snowfall leaves a swirl. `SnowFall.NoBodies` for tests. The
+    wake has not been looked at in motion (a shot camera's streaks follow the player's own camera's speed, so stills of a
+    moving player from outside show nothing useful).
+  - **Snow on the players, and their bodies in the snow** (`winterwalk\SnowCoat.cs`, `unity\Assets\Shaders\BwmSnowCoat.shader`;
+    the user, 2026-12-13: "further improving players' interactions with the snow to make it more dynamic and life like").
+    The game's player is rigid parts: a head (two submeshes, the second its eyes), a torso and a bottom (balls stacked like
+    a snowman's), two hands (small balls) and two feet, each with a LOD0 (33,000 corners a ball) and a LOD1 (2,415; the head
+    623); the limbs are a mesh the game bends in its vertex shader (`househouse/PlayerLImb`, `_startPos` / `_middlePos` /
+    `_endPos`), so they get no snow. For this PC's own player in first person the head, torso and bottom are drawn as shadows
+    only (`ShadowsOnly`) and separate "local" hands and bottom are shown placed for the camera. **The coat:** each part's LOD1
+    renderer gets a child of ours ("BWM Snow Coat", the same mesh, one material so the head's first submesh only, not in the
+    player's LOD group: so it is hidden beyond where the game culls the player, `lodLast`) drawn with `BWM/SnowCoat` (the
+    island pack's "Snow Effects/Snow Coat"), shown where snow lies and the game draws the part (not `ShadowsOnly`, not a
+    PropHunt disguise). Every PC keeps for every player it sees, per part, three patches, each a load and a direction in the
+    part's own frame (the first-person copies take it through the world): the **top** (snowfall settles on what faces up:
+    `FillStorm` 70 s standing in a full storm for a head to reach 63 %, `FillLight` 540 s in the island's ordinary snowfall;
+    less under firs, none under a roof; a cap tipped past 63 degrees slides off), the **windward side** (`WindFill` 80 s of a
+    full blizzard, from `SnowFall.WindNow`; clumpier edge), the **pressed** patch (a part resting on the snow takes it where it
+    touched, `LowMost` 0.55 to 0.6; feet going over 30 mm into fresh powder are caked all over, `SnowSteps` calls `Stepped`,
+    and stamp it off on packed snow or a floor; a drift waded through packs on the feet and over the knees on the bottom,
+    `SnowEffects` calls `Waded`). A fir brushed past drops its snow on the player (`TreeSnow.Brush` calls `Dumped`: 0.16 a
+    clump times the crown's load). It comes off: a jump's take-off throws off `JumpShed` 45 % of a cap, a landing 12 % + 6 % a
+    m/s, a sprint `SprintShed` 5 % a second, speed over `Strip` 6 m/s (skis, vehicles, fliers) 0.08 a second a m/s over, a
+    hand flung about faster than 2.2 m/s (a wave, a sprint's swing) `WaveShed`; what goes falls as crumbs and powder
+    (`SnowSpray.Shed`). It melts under a roof (`MeltIndoors` 35 s; the camera's player by `MineDriver.Sheltered`, others by
+    two of three rays up meeting a pack's collider), slowly in sun with no snowfall (`MeltSun` 420 s), off the island
+    (`MeltAway` 60 s); the sea washes it off. The shader pushes the part's surface out by the snow's thickness (`Thickness`:
+    head 3.4 cm, bottom 4 cm at full load), lumpy, its edge ragged with crumbs stuck beyond it (`CoatSprinkle`), lit as the
+    island's snow (`BwmSnowCommon`). **Bodies in the snow:** every 0.05 s each ball of every player on the island's snow is
+    tested against the snow under it (a ray from its middle, the parts' real positions, not the first-person copies): one
+    within `ContactGap` 4 cm rests on it and presses a round hollow, the ball's own curve with a lip and a rim (`PressMm`: the
+    bottom 34 mm, the torso 26, the head 20, a hand 18, plus 0.5 to 0.7 of the fresh snow; half on a piste), into the
+    footprints' window (`SnowSteps.Round`, prints of `radius` > 0, dragged into a groove if it slides) and into the kept and
+    shared tracks (`SnowTrails.Dent`), with a plop of snow (`SnowSpray.Plop`). A seated player (the bottom resting on the
+    snow) treads no trough and lays no path prints (`SnowCoat.Seated`, asked by `SnowTrails.Follow`). A landing (more than
+    0.25 s off the ground, falling faster than 2.5 m/s) sets `Impact` for 0.3 s: the feet's prints go in deeper (x 1 + 0.9
+    impact), the snow under the feet is dented (`Dent`, 0.18 + 0.025 v m across, 10 + 4 v mm deep) and thrown up
+    (`SnowSpray.Burst`: until that day a landing threw snow only when the mover went faster than 0.5 m/s across, so a jump
+    straight up and down threw none). Sitting (the game's `sit` action) presses the seat and both hands (they rest on the
+    snow) and leaves the bottom white underneath; a fall over 4 m (the daze sits the player) leaves a crater with deep prints,
+    the seat and the hands in it. **A seated player neither slides nor scoots** (tried on a 25-degree slope: the stick spins
+    them in place, `PlayerMover.applySittingSpin`), so seat grooves come only from a sliding ball. Every PC works all of it
+    out alone: nothing is sent. Config `[General] SnowOnPlayers`. Tests: `tools\snow\coattest.py [look] [storm] [shake] [sit]
+    [brush] [indoors] [feet] [--at x z]` (shots `shots\coat-*.png`); `SnowCoat.TestSelf` (this PC's own player drawn whole,
+    as others see it, for shots from outside: its shadow-only parts shown, its first-person ones hidden), `TestTop` /
+    `TestSide` / `TestLow` (0..1 holds every patch of every player; -1 lets go), `Off`, `State` (this player's loads, top /
+    side / pressed, by part), `Last`. Tested alone that day: a blizzard building on a standing player (head 0.40 top and
+    0.39 windward at 40 s, 0.61 / 0.63 at 80 s), a walk keeping it, a sprint shaking it off the hands, a jump (0.90 to 0.35),
+    sitting (seat 0.55, hands 0.6, a hollow and two hand prints left), an 8 m drop (10.9 m/s, dazed: the crater), melting in
+    the lodge (0.30 to 0.08 in 45 s), feet caked walking through 161 mm of fresh snow, a fir's dump (fired as the test player
+    arrived by it), first person looking down (a snowy belly and mitts). Uncapped at Very High at the airfield: 126.7 / 127.3
+    fps with a coat on the test player, 125.6 / 126.9 with `Off`; about 0.02 ms of CPU a frame. Its first look at a player's
+    parts takes 8.7 ms (in a walk's first frames, behind the start fade; a later one 3 ms) and goes through `Setup.Turn`. Not tested: a second player (another PC's view of a coat, their
+    marks), sitting in a vehicle or on a cabin's seat in snow (the rays meet the seat, not the snow, so nothing should press).
+    **Footsteps on the island sound like concrete:** the game's footstep sounds go by the physics material of the collider
+    underfoot (87 loaded: "audio sands dry", "audio grass", "audio moss" and so on; none for snow), and the island's ground has
+    none, so the game plays its fallback set, `fly_lobby_concrete_*` (the companion's `footsteps` command names the set in use).
   - **Effects** (`winterwalk\SnowEffects.cs`, prototypes in the island pack's "Snow Effects"): spindrift streams low in a
     wind (a blizzard; always a little above 250 m); skis, and boots in deep fresh snow, kick up powder; TreeSnow's powder
     and puffs come from the same pools. The pooled copies have light probes off (probes of the base island lit some puffs

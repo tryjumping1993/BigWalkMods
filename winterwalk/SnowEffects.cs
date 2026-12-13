@@ -188,6 +188,7 @@ namespace WinterWalk
             float drift = speed > 0.4f ? DriftDepth(p.x, p.z) : 0f;
             if (drift > 0.1f)
             {
+                SnowCoat.Waded(who, drift);      // (the drift packs on the feet, and over the knees on the body)
                 if (now - last < (speed > 4.2f ? 0.1f : 0.35f)) return;
                 me.lastKick[who] = now;
                 me.Play(me.puffs, ref me.nextPuff, new Vector3(p.x, p.y - 0.75f + drift * 0.6f, p.z), Math.Min(0.55f, 0.16f + drift * 0.5f + speed / 80f));

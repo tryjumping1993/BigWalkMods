@@ -39,6 +39,7 @@ namespace WinterWalk
         public static string State = "not started";
         public static float StepMs;               // the last frame's simulation, on this side (the graphics card's own time is not counted)
         internal static bool Running;             // the particle snowfall stays off meanwhile (MineDriver, WeatherDriver)
+        internal static Vector3 WindNow = new Vector3(0.94f, 0f, -0.33f) * 1.2f;      // the air's speed now (m/s; from the north-west): SnowCoat plasters the windward side
 
         static Transform root;
         static readonly GameObject[] flakes = new GameObject[Meshes];
@@ -163,10 +164,12 @@ namespace WinterWalk
             float gust = 1f + 0.9f * (Mathf.PerlinNoise(clock * 0.23f, 3.1f) - 0.5f) + 0.5f * (Mathf.PerlinNoise(clock * 1.1f, 7.7f) - 0.5f);
             float veer = (Mathf.PerlinNoise(clock * 0.07f, 11.3f) - 0.5f) * 0.6f - 0.34f;
             Vector3 wind = new Vector3((float)Math.Cos(veer) * speed, 0f, (float)Math.Sin(veer) * speed);
+            WindNow = wind * gust;
 
             if (count > 0)
             {
                 SetBox(c, dt, wind, gust, blizzard);
+                SetBodies(c);
                 sim.SetTexture("_FlakePos", posA); sim.SetTexture("_FlakeVel", velA);
                 Graphics.Blit(velA, velB, sim, 0);      // the speeds
                 sim.SetTexture("_FlakeVel", velB);
@@ -193,8 +196,26 @@ namespace WinterWalk
             if (Time.unscaledTime >= nextState)
             {
                 nextState = Time.unscaledTime + 0.5f;
-                State = "running: " + count + " flakes (" + meshes + " meshes), snowing " + snowing.ToString("0.00") + ", wind " + (speed * gust).ToString("0.0") + " m/s, shown " + shown.ToString("0.00") + "; " + StepMs.ToString("0.000") + " ms here";
+                State = "running: " + count + " flakes (" + meshes + " meshes), snowing " + snowing.ToString("0.00") + ", wind " + (speed * gust).ToString("0.0") + " m/s, shown " + shown.ToString("0.00") + "; " + Bodies + " players in it; " + StepMs.ToString("0.000") + " ms here";
             }
+        }
+
+        // The nearest eight players (SnowCoat knows them): flakes land on them and they push the air
+        public static bool NoBodies;
+        static Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector4> bodyAt, bodyVel;
+        static int idBodies, idBodyVel, idBodyCount;
+        internal static int Bodies;
+        static void SetBodies(Vector3 c)
+        {
+            if (bodyAt == null)
+            {
+                bodyAt = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector4>(8); bodyVel = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector4>(8);
+                idBodies = Shader.PropertyToID("_SimBodies"); idBodyVel = Shader.PropertyToID("_SimBodyVel"); idBodyCount = Shader.PropertyToID("_SimBodyCount");
+            }
+            int n = NoBodies ? 0 : SnowCoat.Nearest(c, Half + 2f, bodyAt, bodyVel);
+            if (n > 0) { sim.SetVectorArray(idBodies, bodyAt); sim.SetVectorArray(idBodyVel, bodyVel); }
+            sim.SetFloat(idBodyCount, n);
+            Bodies = n;
         }
 
         static void SetBox(Vector3 c, float dt, Vector3 wind, float gust, float blizzard)

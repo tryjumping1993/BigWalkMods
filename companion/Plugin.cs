@@ -260,6 +260,7 @@ namespace BwmCompanion
                 case "active": yield return SetActive(r); break;
                 case "comp": yield return Components(r); break;
                 case "inspect": yield return InspectFirst(r); break;
+                case "footsteps": yield return Footsteps(r); break;
                 case "actions": yield return InputActions(); break;
                 case "treemat": yield return TreeMaterials(r); break;
                 case "trees": yield return NearTrees(r); break;
@@ -926,6 +927,62 @@ namespace BwmCompanion
         }
 
         // The fields and properties of the first live object of a game type: /inspect?type=Train[&filter=speed]
+        // footsteps[?depth=3]: the loaded physics materials (the game's footsteps go by the name of the one under the foot), and
+        // what the local player's footstep sounds are made of (FootstepSound.AssetReferences, walked by reflection)
+        static string Footsteps(Request r)
+        {
+            var sb = new StringBuilder();
+            var names = new System.Collections.Generic.SortedSet<string>();
+            foreach (UnityEngine.Object o in Resources.FindObjectsOfTypeAll(Il2CppInterop.Runtime.Il2CppType.Of<PhysicsMaterial>()))
+                if (o != null) names.Add(o.name);
+            sb.AppendLine(names.Count + " physics materials: " + string.Join(" | ", names));
+            FootstepSound fs = null;
+            foreach (FootstepSound f in UnityEngine.Object.FindObjectsOfType<FootstepSound>()) if (f != null && (fs == null || (f.PlayerCharacter != null && f.PlayerCharacter.isLocalPlayer))) fs = f;
+            if (fs == null) return sb.AppendLine("no FootstepSound").ToString();
+            sb.AppendLine("last hit material: " + (fs._lastHitMaterial != null ? fs._lastHitMaterial.name : "none") + ", last collider: " + (fs.LastHitCollider != null ? fs.LastHitCollider.name : "none"));
+            string Set(FootstepAudioReferences.FootstepSoundData d) { try { return d == null ? "none" : (d.Material != null ? d.Material.name : "no material") + " (" + (d.WalkSound != null ? d.WalkSound.name : "-") + ")"; } catch (Exception e) { return "(" + e.GetType().Name + ")"; } }
+            sb.AppendLine("sound sets now: " + Set(fs._1stSoundSet) + " x " + fs._1stProportion.ToString("0.00", CultureInfo.InvariantCulture) + ", " + Set(fs._2ndSoundSet) + " x " + fs._2ndProportion.ToString("0.00", CultureInfo.InvariantCulture));
+            DumpObject(sb, fs.AssetReferences, "AssetReferences", "", (int)r.Num("depth", 3));
+            return sb.ToString();
+        }
+
+        static void DumpObject(StringBuilder sb, object o, string label, string indent, int depth)
+        {
+            if (sb.Length > 60000) return;
+            if (o == null) { sb.AppendLine(indent + label + " = null"); return; }
+            Type t = o.GetType();
+            string text;
+            try { text = o.ToString(); } catch (Exception) { text = t.Name; }
+            var nameProp = t.GetProperty("name");
+            if (nameProp != null) { try { text += " \"" + nameProp.GetValue(o) + "\""; } catch (Exception) { } }
+            sb.AppendLine(indent + label + " = " + (text.Length > 140 ? text.Substring(0, 140) : text));
+            if (depth <= 0 || t.IsPrimitive || o is string || t.IsEnum || t.Namespace == "UnityEngine" && t.IsValueType) return;
+            // a list or an array: its entries
+            PropertyInfo count = t.GetProperty("Count") ?? t.GetProperty("Length");
+            PropertyInfo item = t.GetProperty("Item");
+            if (count != null && item != null && item.GetIndexParameters().Length == 1)
+            {
+                int n = 0;
+                try { n = Convert.ToInt32(count.GetValue(o)); } catch (Exception) { }
+                for (int i = 0; i < n && i < 48; i++)
+                {
+                    object e = null;
+                    try { e = item.GetValue(o, new object[] { i }); } catch (Exception) { }
+                    DumpObject(sb, e, "[" + i + "]", indent + "  ", depth - 1);
+                }
+                return;
+            }
+            if (o is UnityEngine.Object && !(o is ScriptableObject) && label != "AssetReferences") return;      // (an asset: its name is enough)
+            foreach (PropertyInfo p in t.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (p.GetIndexParameters().Length > 0 || p.DeclaringType == typeof(UnityEngine.Object) || p.DeclaringType == typeof(ScriptableObject)
+                    || p.DeclaringType == typeof(Il2CppSystem.Object) || p.Name == "Pointer" || p.Name == "ObjectClass" || p.Name == "WasCollected" || p.Name == "hideFlags") continue;
+                object v = null;
+                try { v = p.GetValue(o); } catch (Exception) { continue; }
+                DumpObject(sb, v, p.Name, indent + "  ", depth - 1);
+            }
+        }
+
         static string InspectFirst(Request r)
         {
             Type type = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(r.Str("type", ""))).FirstOrDefault(t => t != null);

@@ -312,6 +312,20 @@ namespace WinterWalk
             Pits++;
         }
         internal static bool IsSnowCollider(Collider c) { SnowTrails me = live; return me != null && c != null && me.IsSnow(c); }
+        internal static bool InWalk { get { SnowTrails me = live; return me != null && me.session != null; } }
+
+        // A round hollow pressed into the snow (SnowCoat: a player sitting, lying or landing in it): its floor 'inner' wide
+        // (m, from the middle), 'depth' millimetres down (the fresh snow already counted), its rim of pushed snow out to
+        // 'outer'; kept, weathered and shared as the tracks are
+        public static int Dents;
+        internal static void Dent(float x, float z, float inner, float depth, float outer)
+        {
+            SnowTrails me = live;
+            if (me == null || me.session == null || depth < 2f) return;
+            if (!me.haveOrigin && !SnowClimate.Loaded) return;
+            me.Stamp(x, z, inner, Math.Max(outer, inner + 0.08f), depth, Math.Min(14f, 2f + 0.3f * depth), 0.05f, 0.0008f, 0f);
+            Dents++;
+        }
         bool IsSnow(Collider first)
         {
             if (!snowCollider.TryGetValue(first.Pointer, out bool snow))
@@ -380,8 +394,12 @@ namespace WinterWalk
                     if (!toldTrack) { toldTrack = true; Plugin.L.LogInfo("Winter Walk: a player is leaving a track in the snow"); }
                     if (w.stroke == 0) { stroke = (byte)(stroke == 255 ? 1 : stroke + 1); w.stroke = stroke; }
                     byte keep = stroke; stroke = w.stroke;
-                    Line(w.last, p, speed, key == SkiDriver.LocalRider ? SkiDriver.Cut : 0);
-                    if (speed <= SlideSpeed) SnowSteps.Walked(key, w.last, p, speed);      // (prints along the way when its feet are not seen)
+                    // (sitting or lying in the snow, sliding on the seat: SnowCoat presses the body's own groove instead)
+                    if (!SnowCoat.Seated(key))
+                    {
+                        Line(w.last, p, speed, key == SkiDriver.LocalRider ? SkiDriver.Cut : 0);
+                        if (speed <= SlideSpeed) SnowSteps.Walked(key, w.last, p, speed);      // (prints along the way when its feet are not seen)
+                    }
                     SnowEffects.Moved(key, p, speed);      // (powder kicked up in deep snow and by skis)
                     stroke = keep;
                     w.last = p; w.lastT = now;

@@ -223,14 +223,14 @@ namespace WinterWalk
                             long key = ((long)t << 20) ^ (pc.Pointer.ToInt64() & 0xFFFFF);
                             if (brushedAt.TryGetValue(key, out float last) && now - last < 8f) continue;
                             brushedAt[key] = now;
-                            Brush(t, dx, dz, now, q, pc.isLocalPlayer, p);
+                            Brush(t, dx, dz, now, q, pc.isLocalPlayer, p, pc.Pointer);
                         }
                     }
             }
         }
 
         // The clumps of a fir's lowest two tiers on the player's side (and the lowest tier round the rest) let their snow go
-        void Brush(int tree, float dx, float dz, float now, int q, bool mine, Vector3 player)
+        void Brush(int tree, float dx, float dz, float now, int q, bool mine, Vector3 player, IntPtr who)
         {
             if (!firs[tree].banded) { firs[tree].band = (byte)SnowClimate.CrownBandAt(firs[tree].x, firs[tree].z); firs[tree].banded = true; }
             Fir f = firs[tree];
@@ -265,8 +265,9 @@ namespace WinterWalk
             if (brushes.Count > 256) brushes.RemoveAt(0);
             Brushes++;
             Last = "brushed the fir at " + f.x.ToString("0.00") + ", " + f.z.ToString("0.00") + " (" + CountBits(drop) + " clumps)";
-            // snow down the neck: a burst of powder at the player's head
+            // snow down the neck: a burst of powder at the player's head, and what fell on them stays on them a while (SnowCoat)
             SnowEffects.Powder(new Vector3(player.x, player.y + 0.9f, player.z), mine ? 1.2f : 0.8f);
+            SnowCoat.Dumped(who, CountBits(drop), load, dx, dz);
         }
         static int CountBits(uint v) { int n = 0; while (v != 0) { n += (int)(v & 1); v >>= 1; } return n; }
 
@@ -426,7 +427,7 @@ namespace WinterWalk
                             int best = -1; float bestD = 64f;
                             foreach (var kv in grid)
                                 foreach (int t in kv.Value) { float dx = firs[t].x - p.x, dz = firs[t].z - p.z, d = dx * dx + dz * dz; if (d < bestD && firs[t].height >= 3f) { bestD = d; best = t; } }
-                            if (best >= 0) Brush(best, p.x - firs[best].x, p.z - firs[best].z, now, q, true, p);
+                            if (best >= 0) Brush(best, p.x - firs[best].x, p.z - firs[best].z, now, q, true, p, me.Pointer);
                         }
                     }
                     if (real >= nextBrush) { nextBrush = real + 0.1f; FindBrushes(now, q, at); }

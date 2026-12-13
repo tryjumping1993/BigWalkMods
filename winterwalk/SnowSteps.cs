@@ -118,6 +118,7 @@ namespace WinterWalk
             public float kick;                  // 0..1: the toe's flick as it lifted
             public float net0;                  // SnowClimate.Net when it was pressed
             public float w1, w2;                // the ragged edge's phases
+            public float radius;                // 0: a foot; else a ball of this radius (m) pressed in (SnowCoat: a seat, a hand, a head), dragged 'slide' along hx, hz
         }
         const int MaxPrints = 1 << 16;
         static readonly Print[] prints = new Print[MaxPrints];
@@ -126,13 +127,16 @@ namespace WinterWalk
         static readonly Dictionary<long, List<long>> cells = new Dictionary<long, List<long>>();
         static long CellKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
         const float Spread = 0.75f;             // the furthest a print's marks reach from where its foot was set down
+        static float SpreadOf(in Print p) => p.radius > 0f ? p.slide + 0.45f : Spread;      // (a ball's hollow: its contact, lip and rim; a slide's length)
 
         static long Add(Print p)
         {
             long id = nextId++;
             p.id = id;
             prints[id & (MaxPrints - 1)] = p;
-            int cx0 = FloorM((p.x - Spread) / Cell), cx1 = FloorM((p.x + Spread) / Cell), cz0 = FloorM((p.z - Spread) / Cell), cz1 = FloorM((p.z + Spread) / Cell);
+            float spread = SpreadOf(p);
+            float ex = p.radius > 0f ? p.x + p.hx * p.slide : p.x, ez = p.radius > 0f ? p.z + p.hz * p.slide : p.z;
+            int cx0 = FloorM((Math.Min(p.x, ex) - spread) / Cell), cx1 = FloorM((Math.Max(p.x, ex) + spread) / Cell), cz0 = FloorM((Math.Min(p.z, ez) - spread) / Cell), cz1 = FloorM((Math.Max(p.z, ez) + spread) / Cell);
             for (int cz = cz0; cz <= cz1; cz++)
                 for (int cx = cx0; cx <= cx1; cx++)
                 {
@@ -203,7 +207,7 @@ namespace WinterWalk
                     if (field[wi] != Untouched) { field[wi] = Untouched; up.Mark(gx & (PN - 1), gz & (PN - 1)); }      // (only tiles that held prints are sent again)
                 }
             }
-            int cx0 = FloorM((gx0 * PTexel - Spread) / Cell), cx1 = FloorM((gx1 * PTexel + Spread) / Cell);
+            int cx0 = FloorM((gx0 * PTexel - Spread) / Cell), cx1 = FloorM((gx1 * PTexel + Spread) / Cell);      // (a print is listed in every cell its marks reach)
             int cz0 = FloorM((gz0 * PTexel - Spread) / Cell), cz1 = FloorM((gz1 * PTexel + Spread) / Cell);
             for (int cz = cz0; cz <= cz1; cz++)
                 for (int cx = cx0; cx <= cx1; cx++)
@@ -220,6 +224,7 @@ namespace WinterWalk
         // older one), and heaped snow only rises where nothing is pressed
         static void Press(ref Print p, int cgx0, int cgz0, int cgx1, int cgz1)
         {
+            if (p.radius > 0f) { PressRound(ref p, cgx0, cgz0, cgx1, cgz1); return; }
             float cover = SnowClimate.CoverAt(p.x, p.z);
             if (cover <= 3f) return;
             float d = p.depth, rim = p.rim;
@@ -284,6 +289,84 @@ namespace WinterWalk
             up.MarkWorld(gx0, gz0, gx1, gz1);
         }
 
+        // A ball pressed into the snow (SnowCoat): the hollow its lower side leaves, round-bottomed, as wide as the ball is where
+        // it meets the surface, a soft lip, a little snow heaped round it; dragged along (a slide on the seat) it is a groove
+        // of that section. What is deeper stays, as for feet.
+        static void PressRound(ref Print p, int cgx0, int cgz0, int cgx1, int cgz1)
+        {
+            float cover = SnowClimate.CoverAt(p.x, p.z);
+            if (cover <= 3f) return;
+            float d = p.depth, rim = p.rim;
+            if (d > cover) d = cover;
+            float fill = SnowClimate.NetAt(p.x, p.z) - p.net0;
+            if (fill > 0f) { float keep = Clamp01(1f - fill / (d < 20f ? 20f : d)); d *= keep; rim *= keep; }
+            if (d < 0.3f) return;
+            float R = p.radius, dm = Math.Min(d * 0.001f, R * 0.9f);
+            float a = (float)Math.Sqrt(Math.Max(1e-6f, 2f * R * dm - dm * dm));      // where the ball met the surface
+            float lip = 0.01f + 0.15f * a, rimW = RimWidth + 0.25f * a;
+            float reach = a + lip + rimW + 2f * PTexel;
+            float ex = p.x + p.hx * p.slide, ez = p.z + p.hz * p.slide;
+            int gx0 = FloorM((Math.Min(p.x, ex) - reach) / PTexel), gx1 = FloorM((Math.Max(p.x, ex) + reach) / PTexel) + 1;
+            int gz0 = FloorM((Math.Min(p.z, ez) - reach) / PTexel), gz1 = FloorM((Math.Max(p.z, ez) + reach) / PTexel) + 1;
+            if (gx0 < cgx0) gx0 = cgx0; if (gz0 < cgz0) gz0 = cgz0; if (gx1 > cgx1) gx1 = cgx1; if (gz1 > cgz1) gz1 = cgz1;
+            if (gx0 < pox) gx0 = pox; if (gz0 < poz) gz0 = poz; if (gx1 > pox + PN) gx1 = pox + PN; if (gz1 > poz + PN) gz1 = poz + PN;
+            if (gx1 <= gx0 || gz1 <= gz0) return;
+            uint seed = (uint)p.id;
+            for (int gz = gz0; gz < gz1; gz++)
+            {
+                int row = (gz & (PN - 1)) * PN;
+                float pz = (gz + 0.5f) * PTexel - p.z;
+                for (int gx = gx0; gx < gx1; gx++)
+                {
+                    float px = (gx + 0.5f) * PTexel - p.x;
+                    // the distance from the ball's path (a point, or the segment it slid along)
+                    float along = p.slide > 0f ? px * p.hx + pz * p.hz : 0f;
+                    if (along < 0f) along = 0f; else if (along > p.slide) along = p.slide;
+                    float qx = px - p.hx * along, qz = pz - p.hz * along;
+                    float dist = (float)Math.Sqrt(qx * qx + qz * qz);
+                    float ang = (float)Math.Atan2(qz, qx);
+                    dist += Crumble * 0.7f * ((float)Math.Sin(5f * ang + p.w1) * 0.6f + (float)Math.Sin(9f * ang + p.w2) * 0.4f) + Grain * (Hash(gx, gz, seed) * 2f - 1f);
+                    float h;
+                    if (dist < a + lip)
+                    {
+                        // the ball's own curve below the surface, eased into a soft lip at its edge
+                        float sr = dist < R ? dist : R;
+                        float cap = -(dm - (R - (float)Math.Sqrt(Math.Max(0f, R * R - sr * sr)))) * 1000f;      // mm (negative: down)
+                        if (cap > 0f) cap = 0f;
+                        float ease = dist > a - lip ? Smoother((a + lip - dist) / (2f * lip)) : 1f;
+                        h = Math.Min(cap, -d * 0.15f) * ease;
+                    }
+                    else
+                    {
+                        float o = (dist - a - lip) / rimW;
+                        h = o < 1f ? rim * 4f * o * (1f - o) * (0.7f + 0.6f * Hash(gx >> 1, gz >> 1, seed + 7u)) : 0f;
+                    }
+                    if (h > -0.05f && h < 0.05f) continue;
+                    int wi = row | (gx & (PN - 1));
+                    float cur = Dec(field[wi]);
+                    float nh = h < 0f ? (h < cur ? h : cur) : (cur >= 0f && h > cur ? h : cur);
+                    if (nh != cur) field[wi] = Enc(nh);
+                }
+            }
+            up.MarkWorld(gx0, gz0, gx1, gz1);
+        }
+
+        // SnowCoat: a ball of radius r pressed 'depthMm' into the snow at x, z (the fresh snow already counted), dragged
+        // 'slide' metres along ux, uz from there
+        internal static void Round(float x, float z, float r, float depthMm, float ux, float uz, float slide)
+        {
+            if (Off || depthMm < 1f || field == null) return;
+            uint s = (uint)(nextId * 2654435761L);
+            long id = Add(new Print
+            {
+                x = x, z = z, hx = ux, hz = uz, slide = slide, press = 1f, depth = depthMm, rim = RimMm + RimPerMm * depthMm, radius = r,
+                net0 = SnowClimate.NetAt(x, z), w1 = (s & 1023) * 0.00614f, w2 = ((s >> 10) & 1023) * 0.00614f
+            });
+            PressNew(id);
+            RoundPrints++;
+        }
+        public static int RoundPrints;
+
         // A print's half-width along it, t from 0 at the heel to 1 at the toe
         static float Width(float t, float hw0)
         {
@@ -303,10 +386,11 @@ namespace WinterWalk
             return d > cover ? cover : d;
         }
 
-        static long NewPrint(float x, float z, float hx, float hz, float press, float slide, float kick)
+        static long NewPrint(float x, float z, float hx, float hz, float press, float slide, float kick, float deeper = 1f)
         {
             float d = DepthFor(x, z);
             if (d < 1f) return -1;
+            if (deeper > 1f) { float cover = SnowClimate.CoverAt(x, z); d = Math.Min(cover, d * deeper); }
             uint s = (uint)(nextId * 2654435761L);
             return Add(new Print
             {
@@ -381,6 +465,7 @@ namespace WinterWalk
         static void Plant(Foot f, Transform foot, Vector3 p, bool onSnow, float bvx, float bvz)
         {
             f.down = true; f.print = -1;
+            if (!onSnow) SnowCoat.Stepped(f.owner, p, 0f, false, 0f);      // (on a floor or bare ground the snow is stamped off the feet)
             if (!onSnow || !have) return;
             // which way the foot points: from its bone to its toe's end; else the way the body goes
             float hx = bvx, hz = bvz;
@@ -403,8 +488,11 @@ namespace WinterWalk
             hx /= l; hz /= l;
             f.hx = hx; f.hz = hz;
             f.plantX = p.x + hx * FootFwd; f.plantZ = p.z + hz * FootFwd;
-            f.print = NewPrint(f.plantX, f.plantZ, hx, hz, 0f, 0f, 0f);
+            // (just down from a jump or a fall: the foot goes in deeper, by how hard it came down: SnowCoat)
+            float impact = SnowCoat.Impact(f.owner);
+            f.print = NewPrint(f.plantX, f.plantZ, hx, hz, impact > 0f ? 0.6f : 0f, 0f, 0f, 1f + 0.9f * impact);
             Plants++;
+            SnowCoat.Stepped(f.owner, p, Valid(f.print) ? prints[f.print & (MaxPrints - 1)].depth : 0f, true, SnowClimate.FreshAt(f.plantX, f.plantZ));
             sincePlant[f.owner] = 0f;
             SnowSpray.Step(f.plantX, p.y, f.plantZ, hx, hz, false, 0f);
         }
