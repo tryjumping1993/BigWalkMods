@@ -26,8 +26,9 @@ built again (`build-changed`: all 38 stale, shared builder code and shaders), in
 
 ### The release
 
-- Packaged from a1c3d33 (clean tree; the plugin's stamp had to be recorded again by hand: the last `companion` run's was not
-  saved): 283 files, zip 357 MB; the plugin and the island's, prop hunt's and dinosaurs' packs byte for byte the tested
+- Packaged from a1c3d33 (clean tree). `package` first refused ("Stale build"): every `companion` run that session had been
+  piped into `Select-Object -First 2`, which stops bwm.ps1 before it records the plugin's stamp (confirmed afterwards). The
+  stamp was recorded by hand for the profile's plugin, built at 15:19 from the committed sources and tested: 283 files, zip 357 MB; the plugin and the island's, prop hunt's and dinosaurs' packs byte for byte the tested
   build's. Published as https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.13-a1c3d33.
 - Installed on this PC with its own `Install.ps1 -Yes` over 2026.12.13-f40c1e1; the `CpuAffinity` line kept; a Steam start
   reached the menu in 9.8 s (`logs\startup-20261213-154017.csv`).
@@ -37,6 +38,8 @@ built again (`build-changed`: all 38 stale, shared builder code and shaders), in
 - Everything with a second player: another player's snow, hollows and kicked snow, hearing their steps, their disguise
   turning (it follows the turn the game sends; only this PC's own was seen).
 - The skis' spray and the kicks by night or from a first-person view (the crumbs' new shading applies to them).
+- The published notes first said the snow footsteps' silence was fixed; players never had snow footsteps before this release,
+  so that line was taken out of the release's notes the same hour.
 
 ## 2026-12-13: release 2026.12.13-f40c1e1, footprints, soft troughs, the march's slices, two old track bugs
 

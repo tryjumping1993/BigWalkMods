@@ -1375,8 +1375,10 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     the side towards a low sun was a third brighter than the snow and the kicks glittered), with the touch of blue the ground
     has in its hollows and trodden places, a ragged soft outline of their own (a number in the direction of the matrix's
     first column), 0.85 opaque, and the lamps and Christmas lights at night. A foot's crumbs land on the snow's slope (one
-    ray at the foot) and its surface as drawn (down in a print or the trough, `SnowSteps.SurfaceMm`), lie there 2.5 to 5 s
-    and sink away (`Add`'s `lie`; the skis' spray and landing bursts still end where they land; `Lying` counts them).
+    ray at the foot), lie there 2.5 to 5 s and sink away (`Add`'s `lie`; the skis' spray and landing bursts still end where
+    they land; `Lying` counts them). One that lands in a print or the trough is set at its floor (`SnowSteps.SurfaceMm`),
+    under the ground's mesh, and the ground hides it there: its march draws the floor but writes only the mesh's depth (no
+    `SV_Depth`), so such a crumb is gone as it lands.
     Measured frozen just after a walk, the player moved off and no snow falling: crumb pixels 0.97 and 1.03 of the snow
     behind them (most between 0.93 and 1.10), as blue. In flight over the walker's shadow they are sunlit and show, as
     thrown snow does. The skis' spray takes the same shading (not looked at since), and nobody has looked at the kicks by
@@ -2057,6 +2059,11 @@ the user and friends, who must all have the same packs and SDK version.
 - **Shader variants:** never turn URP's variant stripping off to "be safe". The stock Lit shader alone becomes
   221,000 variants and the build runs for hours. `Cli.KeepShaderVariants` enables the lighting features in our
   pipeline asset instead, so stripping keeps the variants the game may ask for.
+- **Never pipe a `bwm.ps1` command into `Select-Object -First n`:** PowerShell stops the whole script once it has n lines.
+  `companion` ends by recording the plugin's stamp (`pipeline.py plugin`) after its two builds, so `companion | Select-String
+  'Build succeeded' | Select-Object -First 2` built the plugin and never recorded it, and `package` then refused ("Stale
+  build", found 2026-12-13 and confirmed: the piped run left `logs\build-receipt.json` untouched, a plain run updated it).
+  Use `Select-Object -Last n`, or no filter. Do not record the stamp by hand: it certifies whatever DLL is in the profile.
 - **Do not `Start-Process -Wait` Unity:** it also waits for Unity's compiler server, which lingers for minutes.
 - **Stripped engine methods:** the game is IL2CPP, so engine methods it never calls are missing. In the
   companion prefer the generic forms (`FindObjectOfType<T>()`), and test each new call live.
