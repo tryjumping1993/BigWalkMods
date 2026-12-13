@@ -1324,10 +1324,65 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     seated players leave none). 2 m blocks in 16 m tiles, made only where pressed: per 6.25 cm texel the relief (2 mm
     steps), the snowpack's Net at the pass and the stroke. What shows is weathered as drawn:
     `relief x clamp01(1 - (Net - net0) / max(|relief|, 20))`, never deeper (or a bank taller) than the cover left, so
-    snowfall fills a track, a thaw brings it back, and a pass through fresh powder cuts `72-105 mm + 0.8 x fresh` deep (to
-    the cover; `Limit` 250). A 64 m window goes to the ground shader (`_BwmTrailTex`, R8, 128 untouched), sent at most
-    ten times a second. `tools\snow\snowtest.py [x z] [--rate 20]` walks, storms, thaws and walks again, probing the track;
-    the walk must be on open sunny ground to see the thaw (a north slope under firs barely melts, by design).
+    snowfall fills a track, a thaw brings it back. Since 2026-12-13 a walker treads a shallow **trough** (`WalkDepth` 16 mm
+    into settled snow; where the fresh snow is deeper than `WalkPlowFrom` 30 mm the legs plow `WalkPlow` 0.7 of the rest:
+    86 mm through 125 mm of powder) with walls as wide as it is deep (`WalkWall` 7 cm + `WalkWallPerMm`, a rounded lip) and
+    a low bank; slides the old groove with softer walls (`SlideWall`). Before, every walked track was `72-105 mm + 0.8 x
+    fresh`, cut to the ground in the lowland, with a wall of half its width. A 64 m window goes to the ground shader
+    (`_BwmTrailTex`, R8, 128 untouched), sent in 4 m tiles as they change, the same frame (`TileUpload.cs`: a tile into a
+    small texture, `Graphics.CopyTexture` of a region into the big one; `Budget` 16 tiles a frame; it was the whole window
+    at most ten times a second, 0.56 ms, so a track showed a tenth of a second late). `tools\snow\snowtest.py [x z] [--rate
+    20]` walks, storms, thaws and walks again, probing the track; the walk must be on open sunny ground to see the thaw (a
+    north slope under firs barely melts, by design). Since the trough is shallow, 20 mm of fresh snow hides it. **Two old
+    bugs found that day:** the speed a press was made at was the distance since the last press over one frame's time, and
+    a walker is pressed once it has gone 3 cm, so above about 60 fps (the players' PCs; the tests run at 30) every walk read
+    as faster than `SlideSpeed` and pressed a ski's groove, 46 mm with 30 mm banks and the old steep walls (the user's
+    "tiered cliffs"; `SnowEffects.Moved` was given the same speed): it is now the time since the last press. And the ray
+    that tells whether a walker is on the snow is hidden for a frame now and then (a foot or a stick under the body); each
+    time a new stroke began and deepened the track by `Deepen` 8 mm, so a walker's own trough grew to 40 mm in one walk: a
+    stroke now ends only after half a second off the snow.
+  - **Footprints** (`winterwalk\SnowSteps.cs`, `unity\Assets\Shaders\BwmPrints.hlsl`; the user, 2026-12-13, of the tracks up
+    close: they "look like tiered cliffs rather than smooth graduations of powder", and "players just step in the snow and
+    it will deform at a slight time lag. It should look like players are *actually* walking through real snow"). Winter
+    Walk follows the game's own foot placement (a Harmony postfix on `PlayerFeet.UpdateForFoot(Transform)`, every
+    character it draws, about 60 calls a second a player): from each foot's speed (down while slower than `DownSlack`
+    0.35 + `DownShare` 0.45 of its body's) it tells when a foot is set down and lifted (measured: a walking foot stands
+    0.37 s sliding forward at 0.4 m/s, swings 0.3 s at 3 to 6 m/s, 13 cm up; 2.9 steps a second; the feet splay 17 degrees
+    and step about 15 cm apart). Set down on the island's snow, a print is pressed in over `PressTime` 0.08 s: a tapered
+    capsule as the shoe is (`FootLen` 0.19, `FootWid` 0.095 m, narrower at the heel), `PrintDepth` 38 mm into settled snow
+    plus `FreshShare` 0.8 of the fresh snow (never deeper than the snow; `PisteShare` 0.45 on a groomed run; on a trodden
+    path `PackedMm` 12 mm below the trough already there, which deepens with each pass), a rounded wall
+    (`Wall` 1.6 cm, never over 3/4 of the heel's half-width: wider, a deep print's floor never reached its depth), a
+    ragged edge, a rim of pushed-up snow (most ahead of the toe) and, as the foot lifts, a groove where the toe flicks on
+    (`Kick`, `KickLen`); longer by as far as the foot slides while it stands, to `MaxSlide` 6 cm (the whole 14 cm slide made
+    slots). The foot is drawn sunk into the snow under it (`SinkShare` 0.9 of the depth, eased: the game's leg follows a
+    lowered foot), and the snow is kicked: crumbs squeezed out as it lands, a flick off the toe as it lifts, puffs in powder
+    (`SnowSpray.Step`; the old boot crumbs by distance are left out for a walker whose feet are followed). Prints live for
+    the walk on this PC only (a list of 65,536, found by 4 m cells; `Clear` with the walk), drawn into a finer window round
+    the camera (`_BwmPrintTex`: 2048 texels of 1.56 cm, 32 m, R16 in 0.01 mm steps about 32768; shown within `Reach` 12 m of
+    the eye, gone by 14.5; 2 m tiles sent as they change), weathered as the tracks are (filled by snow fallen since, never
+    deeper than the cover left). Neither saved nor sent: every PC presses the prints of the players it draws, and the trough
+    is what is saved and shared. A walker whose feet are not set here, or who goes 2.5 strides without setting one down
+    (the companion's `walk` slides the player), gets prints along its path every `StepLen` 0.6 m. **The hook is made 3 s
+    into a walk** (made as the plugin loaded, together with one on `FootstepSound.DoWalkRunLand`, the game crashed in
+    Steam's tier0 1.4 s into the first walk; this one alone, made live, runs); do not hook the footstep sounds. **The
+    ground shader** (`BWM/Snow`) takes the lower of the trough and the prints (`BwmSnowSurface`; a print's rim only where
+    the trough leaves the snow untouched), follows the eye's ray down into it in steps of 1.25 texels of the finer window
+    in use (8 to 64; as deep as the snow lies here, from the cover map), then halves the crossing six times: eight fixed
+    steps over 0.26 m and one guess drew every steep wall as a stack of slices (the "tiered cliffs"). The walls shade the
+    floor from the sun (six steps from the point seen up towards it), a point lower than the snow 6 cm round it is darker
+    (a print in a trench's floor), a print's floor is packed (a touch greyer, no glints), and the trodden snow's texture of
+    boot prints shows only beyond the prints' reach. `BwmPressed` (what drifts, grass and sticks read) is full at 20 mm
+    (it was 30) for the shallower trough. Tracks already in a save keep their stored steep shape; only the march's fix
+    reaches them. Tests: `SnowSteps.TestPattern` (14 prints ahead of the camera), `TestList` n (the last n prints and the
+    window's depth at each into `Last`), `ProbeX`/`ProbeZ`/`ProbeHere` (the surface, trough and prints there), `TestRecord`
+    s (every foot's place into `Z:\Temp\claude\BigWalkMods\snow\feet-n.csv`), `Off`, `NoSink`, `State` and every shape
+    number above live. Tested alone on 2026-12-13 on the airfield's strip: prints under each foot as it lands (74 mm of
+    snow: prints 68 mm, the trough 16; 255 mm of powder: a 25 cm trench with post-holes in its floor and the legs sunk to
+    the shins), the walls smooth in both, sprinting (a print every 0.7 m) and walking crouched (short shuffling steps), a
+    drift still cut where the trough crosses it, the sync's round trip (the copy the same as the host's 13,822 blocks), 112
+    fps looking along the tracks at Very High with the prints and 111 to 112 without. Not tested: another player's prints
+    (from the feet this PC draws for them), a joiner, a board or skis at walking pace.
   - **The host's save** (`winterwalk\SnowTrails.Sync.cs`): `user_data\WinterWalk\snow-<save uid>.bwsnow` (snowpack, the
     weather's clock, deflated blocks with their ground's fingerprint), every 30 s, on the game's save (Harmony on
     `SaveManager.WriteCurrentSaveData`) and when the walk ends, written on a worker and swapped in (`.prev` kept, read

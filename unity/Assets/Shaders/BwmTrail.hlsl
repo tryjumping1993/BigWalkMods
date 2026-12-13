@@ -15,7 +15,7 @@ float BwmTrailHeight(float2 xz)      // metres: below 0 pressed down, above 0 he
 // How trodden the snow is about a point, 0..1: pressed down by a few centimetres or more here, and less the further off
 // the nearest pressed snow is within 'radius' (nine taps at half of it and at all of it): what stands on the snow has its
 // points further apart than a footprint is wide, and slopes down into a track instead of breaking off in a step
-float BwmPressed(float2 xz) { return saturate(-BwmTrailHeight(xz) / 0.03); }
+float BwmPressed(float2 xz) { return saturate(-BwmTrailHeight(xz) / 0.02); }      // (0.03 until 2026-12-13, when a walker's trough became a shallow swale: the prints in it are BwmPrints.hlsl)
 float BwmTrodden(float2 xz, float radius)
 {
     if (_BwmTrail < 0.5) return 0.0;

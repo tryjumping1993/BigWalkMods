@@ -153,6 +153,8 @@ namespace WinterWalk
             walkers.Clear(); windowBlocks.Clear(); windowBlockSet.Clear(); refreshAt = 0;
             for (int k = 0; k < window.Length; k++) window[k] = 128;
             haveOrigin = false; dirty = true;
+            if (sender != null) sender.MarkAll();
+            SnowSteps.Clear();      // (the feet's prints belong to the walk too)
             saveDirty.Clear();
             snowCollider.Clear();
         }
@@ -710,16 +712,16 @@ namespace WinterWalk
         int helloTries;
         float helloAt;
         // what this PC pressed itself lately, to press again over a block the host sends
-        struct Press { public double t; public float x, z, inner, outer, depth, bank, cover, net, fresh; }
+        struct Press { public double t; public float x, z, inner, outer, depth, bank, cover, net, fresh, wall, wallPerMm, freshShare; }
         readonly List<Press> replayLog = new List<Press>();
         readonly Dictionary<long, Block> ghost = new Dictionary<long, Block>();      // the host's test copy (TestPeer)
 
-        void Log(float x, float z, float inner, float outer, float depth, float bank, float cover, float net, float fresh)
+        void Log(float x, float z, float inner, float outer, float depth, float bank, float cover, float net, float fresh, float wall, float wallPerMm, float freshShare)
         {
             if (session != "client" || !helloSent) return;
             double t = 0;
             try { t = NetworkTime.time; } catch (Exception) { }
-            replayLog.Add(new Press { t = t, x = x, z = z, inner = inner, outer = outer, depth = depth, bank = bank, cover = cover, net = net, fresh = fresh });
+            replayLog.Add(new Press { t = t, x = x, z = z, inner = inner, outer = outer, depth = depth, bank = bank, cover = cover, net = net, fresh = fresh, wall = wall, wallPerMm = wallPerMm, freshShare = freshShare });
         }
 
         void ClientTick()
@@ -829,7 +831,7 @@ namespace WinterWalk
                 bool over = false;
                 for (int bz = gz0; bz <= gz1 && !over; bz++) for (int bx = gx0; bx <= gx1 && !over; bx++) over = keys.Contains(Key(bx, bz));
                 if (!over) continue;
-                StampWith(p.x, p.z, p.inner, p.outer, p.depth, p.bank, p.cover, p.net, p.fresh, false);
+                StampWith(p.x, p.z, p.inner, p.outer, p.depth, p.bank, p.cover, p.net, p.fresh, false, p.wall, p.wallPerMm, p.freshShare);
                 again++;
             }
             Replays += again;

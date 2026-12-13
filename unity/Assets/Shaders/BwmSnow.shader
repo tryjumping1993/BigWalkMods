@@ -208,6 +208,7 @@ Shader "BWM/Snow"
             #include "BwmLamps.hlsl"
             #include "BwmGlow.hlsl"
             #include "BwmCover.hlsl"
+            #include "BwmPrints.hlsl"      // footprints (Winter Walk's SnowSteps): a finer window than the tracks'
 
             struct Attributes
             {
@@ -251,45 +252,82 @@ Shader "BWM/Snow"
                 float viewDistance = length(viewVector);
                 float3 v = viewVector / max(viewDistance, 1e-4);
 
-                // Tracks: where players have pressed the snow down and heaped it aside. The eye's ray is followed
-                // down into the trench (a short march through the height field), so its floor and far wall sit
-                // below the surface instead of being painted on it.
+                // Tracks and footprints: where players have pressed the snow down and heaped it aside. The eye's ray is
+                // followed down into them (a march through the height field), so floors and far walls sit below the
+                // surface instead of being painted on it.
                 float trail = 0.0;              // metres at the point seen: below 0 pressed down, above 0 heaped
+                float trailH = 0.0, trough = 0.0;      // the same before fading, and the tracks' trough alone there
                 float2 trailSlope = 0.0;        // its lean, to add to the normal
+                float2 trailSeen = positionWS.xz;      // where the ray meets the pressed snow
                 float trailFade = _BwmTrail * (1.0 - smoothstep(_BwmTrailParams.y, _BwmTrailParams.z, viewDistance));
+                float printFade = BwmPrintFade(viewDistance) * step(0.5, _BwmTrail);
                 if (trailFade > 0.0)
                 {
-                    const float deepest = 0.26;      // (0.1 until tracks went through fresh powder)
-                    float2 across = -v.xz / max(v.y, 0.22);      // metres sideways for each metre the ray goes down
+                    // how deep to look: as deep as the snow lies here (a track is never deeper than its snow)
+                    float deepest = clamp(BwmCoverAt(positionWS).x * 0.001 + 0.015, 0.03, 0.26);
+                    float2 across = -v.xz / max(v.y, 0.12);      // metres sideways for each metre the ray goes down
                     float2 seen = positionWS.xz;
-                    float here = TrailHeight(seen), far = TrailHeight(seen + across * deepest), mid = TrailHeight(seen + across * deepest * 0.5);
-                    if (min(here, min(far, mid)) < -0.003)
+                    float2 run = across * deepest;
+                    float lowest = min(min(BwmSnowSurface(seen, printFade), BwmSnowSurface(seen + run * 0.25, printFade)),
+                        min(min(BwmSnowSurface(seen + run * 0.5, printFade), BwmSnowSurface(seen + run * 0.75, printFade)), BwmSnowSurface(seen + run, printFade)));
+                    if (lowest < -0.002)
                     {
-                        float lastDepth = 0.0, lastGap = -here;      // gap: how far the floor is below the ray (negative once the ray is under it)
-                        float hit = max(-here, 0.0);
-                        for (int k = 1; k <= 8; k++)
+                        // steps of a texel and a quarter of the finest window here, then the crossing halved six times
+                        // between the last step above the snow and the first below it (eight fixed steps and one guess
+                        // between them drew every steep wall as a stack of slices: the user's "tiered cliffs", 2026-12-13)
+                        float texel = printFade > 0.01 ? _BwmPrintParams.w : _BwmTrailParams.w;
+                        int steps = (int)clamp(length(run) / (texel * 1.25), 8.0, 64.0);
+                        float lo = 0.0, hi = deepest;
+                        bool found = false;
+                        [loop] for (int k = 1; k <= steps; k++)
                         {
-                            float depth = deepest * k / 8.0;
-                            float gap = -TrailHeight(seen + across * depth) - depth;
-                            if (gap <= 0.0)
-                            {
-                                hit = lerp(lastDepth, depth, saturate(lastGap / max(lastGap - gap, 1e-5)));
-                                break;
-                            }
-                            lastDepth = depth; lastGap = gap; hit = depth;
+                            float depth = deepest * k / steps;
+                            if (-BwmSnowSurface(seen + across * depth, printFade) - depth <= 0.0) { hi = depth; found = true; break; }
+                            lo = depth;
                         }
-                        seen += across * hit;
+                        if (found)
+                        {
+                            [unroll] for (int r = 0; r < 6; r++)
+                            {
+                                float middle = (lo + hi) * 0.5;
+                                if (-BwmSnowSurface(seen + across * middle, printFade) - middle <= 0.0) hi = middle; else lo = middle;
+                            }
+                        }
+                        seen += across * (found ? (lo + hi) * 0.5 : deepest);
                     }
-                    float texel = _BwmTrailParams.w;
-                    float h = TrailHeight(seen);
-                    trail = h * trailFade;
-                    // (its lean taken across three texels, 19 cm: taken across one, every track's wall was a hard dark line)
-                    float reach = texel * 1.5;
-                    trailSlope = float2(TrailHeight(seen - float2(reach, 0)) - TrailHeight(seen + float2(reach, 0)), TrailHeight(seen - float2(0, reach)) - TrailHeight(seen + float2(0, reach))) / (2.0 * reach) * trailFade;
+                    trailSeen = seen;
+                    trough = BwmTrailHeight(seen);
+                    trailH = BwmSnowSurface(seen, printFade);
+                    trail = trailH * trailFade;
+                    // its lean: the trough's across a texel and a half of its window (19 cm: across one, every wall was a
+                    // hard dark line), a print's across a texel and a half of the prints' window, wherever a print is seen
+                    float reach = _BwmTrailParams.w * 1.5;
+                    float2 slope = float2(TrailHeight(seen - float2(reach, 0)) - TrailHeight(seen + float2(reach, 0)), TrailHeight(seen - float2(0, reach)) - TrailHeight(seen + float2(0, reach))) / (2.0 * reach);
+                    if (printFade > 0.0)
+                    {
+                        float pr = _BwmPrintParams.w * 1.5;
+                        float2 slopeP = float2(BwmSnowSurface(seen - float2(pr, 0), printFade) - BwmSnowSurface(seen + float2(pr, 0), printFade),
+                            BwmSnowSurface(seen - float2(0, pr), printFade) - BwmSnowSurface(seen + float2(0, pr), printFade)) / (2.0 * pr);
+                        slope = lerp(slope, slopeP, saturate(abs(trailH - trough) / 0.004));
+                    }
+                    trailSlope = slope * trailFade;
+                }
+                // how far the point seen lies below the snow round it (6 cm each way): a print in the floor of a trench is a
+                // hole in it, though the trench is already as deep as the shade of depth goes
+                float cavity = 0.0;
+                if (trailFade > 0.0 && trailH < -0.003)
+                {
+                    const float around = 0.06;
+                    float level = (BwmSnowSurface(trailSeen + float2(around, 0), printFade) + BwmSnowSurface(trailSeen - float2(around, 0), printFade)
+                        + BwmSnowSurface(trailSeen + float2(0, around), printFade) + BwmSnowSurface(trailSeen - float2(0, around), printFade)) * 0.25;
+                    cavity = saturate((level - trailH) / 0.035) * trailFade;
                 }
                 // (a walked trench is deeper than a slid groove; the trodden colour creeps raggedly up its wall: over 14 mm of depth
                 // it switched at one height, a hard line along every track until 2026-11-30)
-                float walked = smoothstep(0.025, 0.09, -trail + (ValueNoise(positionWS.xz * 7.0) - 0.5) * 0.024);
+                // (since 2026-12-13 a walker's trough is a swale of 15 to 25 mm with the prints in it: near the eye the prints are
+                // what is trodden, and the trodden snow's texture of boot prints only shows further off, where the prints have gone)
+                float walked = smoothstep(0.012, 0.05, -trough * trailFade + (ValueNoise(positionWS.xz * 7.0) - 0.5) * 0.016) * (1.0 - 0.8 * printFade);
+                float printed = saturate((trough - trailH) / 0.012) * trailFade;      // a print's floor: packed by the foot
 
                 // Paths: trodden snow, packed and covered in boot prints, without glints. The edge is ragged and
                 // follows the prints themselves, so stray ones wander off it
@@ -500,6 +538,19 @@ Shader "BWM/Snow"
                 // Light, shade, colour, sheen and glints are the island's shared snow (BwmSnowCommon.hlsl): the snow on
                 // rocks, trees and roofs is lit by the same functions
                 float lit = BwmSnowLight(n, sun.direction, windH.g, relief) * sun.shadowAttenuation;
+                // the walls of tracks and prints shade what lies below them from the sun: followed from the point seen
+                // up towards the sun until the snow's surface, any snow higher than the way up casts its shadow
+                if (trailH < -0.003 && trailFade > 0.0)
+                {
+                    float2 toward = sun.direction.xz / max(sun.direction.y, 0.1);      // metres sideways a metre up towards the sun
+                    float occluded = 0.0;
+                    [unroll] for (int sk = 1; sk <= 6; sk++)
+                    {
+                        float up = -trailH * sk / 6.0;
+                        occluded = max(occluded, saturate((BwmSnowSurface(trailSeen + toward * up, printFade) - (trailH + up)) / 0.004));
+                    }
+                    lit *= 1.0 - occluded * trailFade * snowy;
+                }
                 float3 ambient = SampleSH(n);
                 float3 shade = BwmSnowShade(_ShadeColor.rgb, ambient);
                 float3 snowAlbedo = BwmSnowAlbedo(_Color.rgb, positionWS, windH.g, windH.b);
@@ -509,6 +560,7 @@ Shader "BWM/Snow"
                 snowAlbedo *= lerp(float3(1, 1, 1), float3(0.88, 0.875, 0.86) * (1.0 - grit * (0.22 + 0.4 * underTrees) * saturate(1.0 - viewDistance / 40.0)) * (1.0 - 0.1 * cupHollow), aged);
                 // trodden snow: packed and a little greyer, each print bluer and darker than the snow round it
                 float3 pathAlbedo = _PathColor.rgb * (0.94 + 0.06 * ValueNoise(positionWS.xz * 1.3)) * lerp(float3(0.82, 0.87, 0.97), float3(1.0, 1.0, 1.0), smoothstep(0.15, 0.5, trackCavity));
+                snowAlbedo *= lerp(float3(1, 1, 1), float3(0.93, 0.95, 0.99), printed * 0.7);      // a print's packed floor: a touch greyer
                 float3 snowColor = lerp(lerp(lerp(snowAlbedo, pathAlbedo, path), earth, earthy), rockColor, rock);
                 float3 earthShade = earth * _ShadeColor.rgb * BwmShadeLight(ambient, 0.16);
                 shade = lerp(lerp(shade * lerp(1.0, 0.9, path), earthShade, earthy), rockColor * lerp(float3(1, 1, 1), _ShadeColor.rgb, 0.35) * BwmShadeLight(ambient, 0.16), rock);      // rock in shade stays grey, not snow-blue
@@ -521,6 +573,7 @@ Shader "BWM/Snow"
                 float groove = pressed * (1.0 - walked) * snowy;
                 color *= lerp(float3(1, 1, 1), float3(0.84, 0.89, 0.97), groove)
                     * lerp(float3(1, 1, 1), float3(0.74, 0.81, 0.95), smoothstep(0.0, 0.09, -trail) * 0.75 * snowy)
+                    * lerp(float3(1, 1, 1), float3(0.80, 0.86, 0.96), cavity * 0.8 * snowy)
                     * (1.0 + 0.04 * bank);
                 // a trail is trodden down into the snow: the low wall along each side of it is in shade
                 color *= lerp(float3(1, 1, 1), float3(0.80, 0.86, 0.97), authoredPath * (1.0 - authoredPath) * 4.0 * 0.7 * (1.0 - rock) * (1.0 - earthy));
@@ -551,7 +604,7 @@ Shader "BWM/Snow"
                 float snowOnly = (1.0 - path * 0.5) * (1.0 - rock) * (1.0 - earthy);
                 color += BwmSnowSheen(n, v, sun.direction, saturate(windH.b + icy * 3.0)) * snowOnly * sun.color * sun.shadowAttenuation;
                 color += BwmSnowGlints(positionWS, n, v, sun.direction, viewDistance, _SparkleScale, _SparkleAmount, _SparkleDistance)
-                    * (1.0 - path) * (1.0 - rock) * (1.0 - earthy) * (1.0 - icy) * (1.0 - 0.6 * aged) * sun.color * sun.shadowAttenuation;      // (fresh powder sparkles; old snow glistens instead)
+                    * (1.0 - path) * (1.0 - printed) * (1.0 - rock) * (1.0 - earthy) * (1.0 - icy) * (1.0 - 0.6 * aged) * sun.color * sun.shadowAttenuation;      // (fresh powder sparkles; old snow glistens instead, packed snow neither)
 
                 color += pow(1.0 - saturate(dot(n, v)), 4.0) * _Rim * (ambient + 0.1 * BwmDaylight()) * (1.0 - earthy);
                 if (_BwmNight > 0.001 && _GlowBox.z > 0.0)

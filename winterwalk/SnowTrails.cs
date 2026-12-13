@@ -11,8 +11,10 @@
 // in 2 m blocks inside 16 m tiles, made only where something has passed, for the whole island (nothing is forgotten as it
 // used to be 100 m away; saving to disk and sharing with the other players are the next stage). What a player sees is
 // the relief as weathered now: a 64 m window of it round the camera lives in a texture the ground shader reads (BWM/Snow,
-// "_BwmTrail..." globals; 128 is untouched, a step is 2 mm), refreshed a few blocks a frame and sent at most ten times a
-// second. Every PC records from where it sees the players itself; the host's record is the one saved and handed to the
+// "_BwmTrail..." globals; 128 is untouched, a step is 2 mm), refreshed a few blocks a frame and sent in 4 m tiles as they
+// change, the same frame (TileUpload; until 2026-12-13 the whole window at most ten times a second). Since that day a
+// walker's trough is shallow with soft walls as wide as it is deep (the user: the tracks looked "like tiered cliffs rather
+// than smooth graduations of powder"), and the feet press their own prints into a finer window (SnowSteps). Every PC records from where it sees the players itself; the host's record is the one saved and handed to the
 // others (SnowTrails.Sync.cs, stage 3).
 using System;
 using System.Collections.Generic;
@@ -36,7 +38,14 @@ namespace WinterWalk
         public const float Reach = 22f;        // tracks are drawn in full this near the camera (and fade over 5 m)
         public static float Limit = 250f;      // the deepest a track gets (millimetres)
         public static float Deepen = 8f;       // what a later pass adds to a track's depth
-        public static float SendEvery = 0.1f;  // seconds between sends of the window to the texture
+        public static int Budget = 16;         // tiles of the window sent a frame (4 m, 4 KB each)
+        // A walker's trough (the prints in it are SnowSteps'): a trodden swale this deep into settled snow (mm), and where
+        // the fresh snow is deeper than WalkPlowFrom (mm) the legs plow through it, WalkPlow of the rest; its floor this wide
+        // (m, from the middle to the top of its wall), its wall this wide plus a share of the depth; a low bank of snow pushed
+        // aside. Before 2026-12-13: 72 to 105 mm and 0.8 of all the fresh snow (cut to the ground in the lowland's 7 cm), a
+        // wall of half the floor's width (10 cm for up to 25 cm of depth) and a bank of 28 to 50 mm
+        public static float WalkDepth = 16f, WalkPlowFrom = 30f, WalkPlow = 0.7f, WalkInner = 0.2f, WalkWall = 0.07f, WalkWallPerMm = 0.0008f, WalkBank = 10f, WalkOuter = 0.5f;
+        public static float SlideWall = 0.05f, SlideWallPerMm = 0.0006f;
         public static float RefreshEvery = 0.5f;      // seconds for the weathering to go round every touched block in the window
         public static int Tiles, Blocks, Stamps, Uploads;
         public static float UploadMs;          // the last send's time
@@ -61,16 +70,14 @@ namespace WinterWalk
         readonly List<long> windowBlocks = new List<long>();      // touched blocks in the window, for the weathering's rounds
         readonly HashSet<long> windowBlockSet = new HashSet<long>();
         int refreshAt;                         // where the weathering's round has got to in windowBlocks
-        GCHandle pin;
         Texture2D texture;
-        int upload;                            // which way of sending the window to the texture works here (0 = untried)
+        TileUpload sender;
         bool dirty, active, haveOrigin, toldGround, toldTrack, failed;
-        float lastSend;
         int ox, oz;                            // the window's lowest texel, in world texels
         static SnowTrails live;
         byte stroke = 1;                       // the stroke being drawn (one per walker's continuous movement)
 
-        struct Walker { public Vector3 last; public bool onSnow; public byte stroke; }
+        struct Walker { public Vector3 last; public float lastT; public bool onSnow; public byte stroke; public float px, pz, pt, vx, vz, offAt; }
         readonly Dictionary<IntPtr, Walker> walkers = new Dictionary<IntPtr, Walker>();
         readonly Dictionary<IntPtr, bool> snowCollider = new Dictionary<IntPtr, bool>();
 
@@ -78,6 +85,7 @@ namespace WinterWalk
         // (plain arithmetic in the loops: every Mathf call from this plugin is a call into the game)
         static float Clamp01(float t) => t < 0f ? 0f : t > 1f ? 1f : t;
         static float Smooth(float t) { t = Clamp01(t); return t * t * (3f - 2f * t); }
+        static float Smoother(float t) { t = Clamp01(t); return t * t * t * (t * (t * 6f - 15f) + 10f); }
         static int Round(float v) => v >= 0f ? (int)(v + 0.5f) : -(int)(0.5f - v);
         static int Floor(float v) { int i = (int)v; return v < i ? i - 1 : i; }
 
@@ -144,6 +152,7 @@ namespace WinterWalk
             float cx = (bx * BlockSide + BlockSide * 0.5f) * Texel, cz = (bz * BlockSide + BlockSide * 0.5f) * Texel;
             float net = SnowClimate.NetAt(cx, cz), cover = SnowClimate.CoverAt(cx, cz);
             int gx0 = bx * BlockSide, gz0 = bz * BlockSide;
+            bool changed = false;
             for (int j = 0; j < BlockSide; j++)
             {
                 int gz = gz0 + j;
@@ -153,10 +162,12 @@ namespace WinterWalk
                 {
                     int gx = gx0 + i;
                     if (gx < ox || gx >= ox + N) continue;
-                    window[row | (gx & (N - 1))] = block == null ? (byte)128 : Encode(Visible(block, (j << BlockBits) | i, net, cover));
+                    byte value = block == null ? (byte)128 : Encode(Visible(block, (j << BlockBits) | i, net, cover));
+                    int wi = row | (gx & (N - 1));
+                    if (window[wi] != value) { window[wi] = value; changed = true; }
                 }
             }
-            dirty = true;
+            if (changed) { dirty = true; if (sender != null) sender.MarkWorld(gx0, gz0, gx0 + BlockSide, gz0 + BlockSide); }
         }
 
         // Refills the window wholly (a new place) or the strips the camera has moved onto
@@ -167,7 +178,7 @@ namespace WinterWalk
             bool whole = !haveOrigin || Mathf.Abs(nox - ox) >= N || Mathf.Abs(noz - oz) >= N;
             int oldX = ox, oldZ = oz;
             ox = nox; oz = noz; haveOrigin = true;
-            if (whole) for (int k = 0; k < window.Length; k++) window[k] = 128;
+            if (whole) { for (int k = 0; k < window.Length; k++) window[k] = 128; if (sender != null) sender.MarkAll(); }
             // the blocks now in the window: drawn where they are new to it, listed for the weathering
             windowBlocks.Clear(); windowBlockSet.Clear();
             int bx0 = ox >> BlockBits, bx1 = (ox + N - 1) >> BlockBits, bz0 = oz >> BlockBits, bz1 = (oz + N - 1) >> BlockBits;
@@ -197,51 +208,29 @@ namespace WinterWalk
             }
         }
 
-        void Send()
-        {
-            float t0 = Time.realtimeSinceStartup;
-            if (upload == 0 || upload == 1)
-            {
-                try
-                {
-                    if (!pin.IsAllocated) pin = GCHandle.Alloc(window, GCHandleType.Pinned);
-                    texture.LoadRawTextureData(pin.AddrOfPinnedObject(), N * N);
-                    texture.Apply(false, false);
-                    if (upload == 0) Plugin.L.LogInfo("Winter Walk: snow tracks are sent to the texture straight from memory");
-                    upload = 1;
-                    UploadMs = (Time.realtimeSinceStartup - t0) * 1000f; Uploads++;
-                    return;
-                }
-                catch (Exception e)
-                {
-                    Plugin.L.LogWarning("Winter Walk: sending tracks from memory failed (" + e.GetType().Name + ": " + e.Message + "); trying an array");
-                    upload = 2;
-                }
-            }
-            texture.LoadRawTextureData(new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>(window));
-            texture.Apply(false, false);
-            UploadMs = (Time.realtimeSinceStartup - t0) * 1000f; Uploads++;
-        }
-
         // ---- pressing the snow ----
 
         // One press of the snow at a point: a flat-floored dent, and outside it a bank of the snow pushed aside. Sizes in
         // metres; depth and bank in millimetres for settled snow (fresh powder adds to the depth)
-        void Stamp(float x, float z, float inner, float outer, float depth, float bank)
+        // 'wall' > 0: the dent's wall is this wide plus wallPerMm a millimetre of depth, ending in a rounded lip just past
+        // 'inner' (walking, sliding); 0: the old shape, a wall half the dent's width (pits from the trees)
+        void Stamp(float x, float z, float inner, float outer, float depth, float bank, float wall = 0f, float wallPerMm = 0f, float freshShare = 0.8f)
         {
             float cover = SnowClimate.CoverAt(x, z);
             if (cover <= 5f) return;      // bare ground: nothing to press
             float net = SnowClimate.NetAt(x, z), fresh = SnowClimate.FreshAt(x, z);
-            Log(x, z, inner, outer, depth, bank, cover, net, fresh);      // (a joining PC replays its own after a block from the host)
-            StampWith(x, z, inner, outer, depth, bank, cover, net, fresh, true);
+            Log(x, z, inner, outer, depth, bank, cover, net, fresh, wall, wallPerMm, freshShare);      // (a joining PC replays its own after a block from the host)
+            StampWith(x, z, inner, outer, depth, bank, cover, net, fresh, true, wall, wallPerMm, freshShare);
         }
 
         // The press itself, with the snowpack as it was then; replays leave out the deepening (so twice is the same as once)
-        void StampWith(float x, float z, float inner, float outer, float depth, float bank, float cover, float net, float fresh, bool deepen)
+        void StampWith(float x, float z, float inner, float outer, float depth, float bank, float cover, float net, float fresh, bool deepen, float wall = 0f, float wallPerMm = 0f, float freshShare = 0.8f)
         {
-            float d = depth + 0.8f * fresh;
+            float d = depth + freshShare * fresh;
             if (d > cover) d = cover;
             if (d > Limit) d = Limit;
+            float w = wall > 0f ? wall + wallPerMm * d : 0f;
+            float edge = w > 0f ? inner + 0.35f * w : inner;      // where the dent meets the surface
             float grow = d / depth; if (grow < 0.6f) grow = 0.6f; if (grow > 2f) grow = 2f;
             float bk = bank * grow;
             int nr = Round(net); short n0 = (short)(nr < short.MinValue ? short.MinValue : nr > short.MaxValue ? short.MaxValue : nr);
@@ -257,17 +246,18 @@ namespace WinterWalk
                     int i = Index(gx, gz);
                     float old = Visible(block, i, net, cover);
                     float h = old;
-                    if (dd < inner)
+                    if (dd < edge)
                     {
-                        // flat over the middle, then a wall rising to the surface at the dent's edge
-                        float floor = -d * (1f - Smooth((dd - inner * 0.5f) / (inner * 0.5f)));
+                        // flat over the middle, then a wall rising to the surface at the dent's edge: a soft S as wide as
+                        // the dent is deep (walking, sliding), or the old steep one over half its width
+                        float floor = w > 0f ? -d * (1f - Smoother((dd - (inner - w)) / (1.35f * w))) : -d * (1f - Smooth((dd - inner * 0.5f) / (inner * 0.5f)));
                         if (floor < h - 1f) h = floor;
                         else if (deepen && block.pass[i] != stroke && old <= floor + 6f && floor < -10f) { h = old - Deepen; if (h < -Limit) h = -Limit; }      // a later pass deepens a track a little
                     }
                     else if (old >= -4f)
                     {
                         // the bank: steep on the track's side, tailing off outwards; never heaped into another track
-                        float t = (dd - inner) / (outer - inner);
+                        float t = (dd - edge) / (outer - edge);
                         float heap = bk * Smooth(t / 0.3f) * (1f - Smooth((t - 0.3f) / 0.7f));
                         if (heap > h) h = heap;
                     }
@@ -280,6 +270,7 @@ namespace WinterWalk
                     {
                         window[((gz & (N - 1)) * N) | (gx & (N - 1))] = Encode(value * Step);
                         dirty = true;
+                        if (sender != null) sender.Mark(gx & (N - 1), gz & (N - 1));
                     }
                 }
             lastChanged = null;
@@ -297,12 +288,14 @@ namespace WinterWalk
             for (int s = 1; s <= steps; s++)
             {
                 float x = Mathf.Lerp(a.x, b.x, (float)s / steps), z = Mathf.Lerp(a.z, b.z, (float)s / steps);
-                if (slide) Stamp(x, z, 0.24f + .08f*cut, 0.46f + .12f*cut, 46f + 16f*cut, 30f + 12f*cut);
+                if (slide) Stamp(x, z, 0.24f + .08f*cut, 0.46f + .12f*cut, 46f + 16f*cut, 30f + 12f*cut, SlideWall, SlideWallPerMm);
                 else
                 {
-                    // a walked trench is uneven: each step sinks a little more or less than the last
+                    // a walked trough is uneven: each step sinks a little more or less than the last (the prints in it are SnowSteps')
                     float uneven = Mathf.PerlinNoise(x * 3.1f + 17f, z * 3.1f + 5f);
-                    Stamp(x, z, 0.2f + 0.05f * uneven, 0.48f, Mathf.Lerp(72f, 105f, uneven), Mathf.Lerp(28f, 50f, Mathf.PerlinNoise(x * 5.3f, z * 5.3f + 9f)));
+                    float plow = SnowClimate.FreshAt(x, z) - WalkPlowFrom;
+                    float depth = WalkDepth * (0.85f + 0.3f * uneven) + (plow > 0f ? WalkPlow * plow : 0f);
+                    Stamp(x, z, WalkInner + 0.04f * uneven, WalkOuter, depth, WalkBank * (0.7f + 0.6f * Mathf.PerlinNoise(x * 5.3f, z * 5.3f + 9f)), WalkWall, WalkWallPerMm, 0f);
                 }
             }
         }
@@ -351,32 +344,79 @@ namespace WinterWalk
             return snow && best - 0.6f < BodyHeight + 0.25f;
         }
 
-        void Follow(PlayerCharacter pc)
+        void Follow(PlayerCharacter pc, float now)
         {
             IntPtr key = pc.Pointer;
             walkers.TryGetValue(key, out Walker w);
             Vector3 p = pc.transform.position;
+            // how fast it goes, smoothed over a tenth of a second (for the feet: SnowSteps)
+            float idt = now - w.pt;
+            if (w.pt > 0f && idt > 0f && idt < 0.5f)
+            {
+                float k = 1f - (float)Math.Exp(-idt / 0.12f);
+                w.vx += ((p.x - w.px) / idt - w.vx) * k; w.vz += ((p.z - w.pz) / idt - w.vz) * k;
+            }
+            else if (idt >= 0.5f) { w.vx = 0f; w.vz = 0f; }
+            w.px = p.x; w.pz = p.z; w.pt = now;
             bool onSnow = OnSnow(pc, p);
             SnowSpray.Seen(key, p, onSnow);      // (the snow skis, boards and boots throw up)
             if (onSnow && w.onSnow)
             {
                 float moved = new Vector2(p.x - w.last.x, p.z - w.last.z).magnitude;
-                float dt = Mathf.Max(Time.deltaTime, 0.001f);
-                if (moved > Mathf.Max(1.5f, 30f * dt)) { w.last = p; w.stroke = 0; }      // carried or put somewhere else: no track between
+                // the time since the last press (until 2026-12-13 it was one frame's: a walker is pressed once it has gone
+                // 3 cm, every few frames above about 60 fps, so a walk read as faster than SlideSpeed and pressed a ski's
+                // groove, 46 mm with 30 mm banks; at the test's 30 fps it never showed)
+                float span = now - w.lastT; if (span < 0.001f) span = 0.001f;
+                if (moved > Mathf.Max(1.5f, 30f * span)) { w.last = p; w.lastT = now; w.stroke = 0; }      // carried or put somewhere else: no track between
                 else if (moved > 0.03f)
                 {
+                    float speed = moved / span;
                     if (!toldTrack) { toldTrack = true; Plugin.L.LogInfo("Winter Walk: a player is leaving a track in the snow"); }
                     if (w.stroke == 0) { stroke = (byte)(stroke == 255 ? 1 : stroke + 1); w.stroke = stroke; }
                     byte keep = stroke; stroke = w.stroke;
-                    Line(w.last, p, moved / dt, key == SkiDriver.LocalRider ? SkiDriver.Cut : 0);
-                    SnowEffects.Moved(key, p, moved / dt);      // (powder kicked up in deep snow and by skis)
+                    Line(w.last, p, speed, key == SkiDriver.LocalRider ? SkiDriver.Cut : 0);
+                    if (speed <= SlideSpeed) SnowSteps.Walked(key, w.last, p, speed);      // (prints along the way when its feet are not seen)
+                    SnowEffects.Moved(key, p, speed);      // (powder kicked up in deep snow and by skis)
                     stroke = keep;
-                    w.last = p;
+                    w.last = p; w.lastT = now;
                 }
             }
-            else { w.last = p; w.stroke = 0; }
+            else
+            {
+                // off the snow: a new stroke only once it has been off for half a second (a foot or a stick under the body
+                // hides the snow from the ray for a frame now and then, and each new stroke deepened the track by Deepen: a
+                // walker's 16 mm trough came out 40 deep and hid the prints in it, 2026-12-13)
+                if (!onSnow && w.onSnow) w.offAt = now;
+                if (now - w.offAt > 0.5f) w.stroke = 0;
+                w.last = p; w.lastT = now;
+            }
             w.onSnow = onSnow;
             walkers[key] = w;
+        }
+
+        // A character's state for its feet (SnowSteps): on the island's snow, and how fast it goes
+        internal static bool WalkerOnSnow(IntPtr who, out float speed, out float vx, out float vz)
+        {
+            speed = vx = vz = 0f;
+            SnowTrails me = live;
+            if (me == null || !me.walkers.TryGetValue(who, out Walker w)) return false;
+            vx = w.vx; vz = w.vz; speed = (float)Math.Sqrt(vx * vx + vz * vz);
+            return w.onSnow;
+        }
+
+        // The trough's relief under a point as drawn (millimetres; 0 outside the window)
+        internal static float ReliefMmAt(float x, float z)
+        {
+            SnowTrails me = live;
+            if (me == null || !me.haveOrigin) return 0f;
+            float fx = x / Texel - 0.5f, fz = z / Texel - 0.5f;
+            int ix = Floor(fx), iz = Floor(fz);
+            if (ix < me.ox || iz < me.oz || ix + 1 >= me.ox + N || iz + 1 >= me.oz + N) return 0f;
+            float tx = fx - ix, tz = fz - iz;
+            byte[] wdw = me.window;
+            int r0 = (iz & (N - 1)) * N, r1 = ((iz + 1) & (N - 1)) * N, c0 = ix & (N - 1), c1 = (ix + 1) & (N - 1);
+            float v = (wdw[r0 | c0] * (1f - tx) + wdw[r0 | c1] * tx) * (1f - tz) + (wdw[r1 | c0] * (1f - tx) + wdw[r1 | c1] * tx) * tz;
+            return (v - 128f) * Step;
         }
 
         void DrawTest(Camera cam)
@@ -436,12 +476,14 @@ namespace WinterWalk
 
                 // every player on the island's snow leaves a track, wherever this PC's camera is
                 Il2CppSystem.Collections.Generic.List<PlayerCharacter> all = PlayerCharacter.allPlayerCharacters;
+                float now = Time.time;
                 if (all != null && SnowClimate.Loaded && session != null)
                     for (int i = 0; i < all.Count; i++)
                     {
                         PlayerCharacter pc = all[i];
-                        if (pc != null) Follow(pc);
+                        if (pc != null) Follow(pc, now);
                     }
+                SnowSteps.Tick(cam, session != null && SnowClimate.Loaded, near);      // (the feet's prints: their own window)
 
                 if (!near)
                 {
@@ -456,13 +498,19 @@ namespace WinterWalk
                     texture.wrapMode = TextureWrapMode.Repeat;
                     texture.filterMode = FilterMode.Bilinear;
                     texture.hideFlags = HideFlags.HideAndDontSave;
+                    sender = new TileUpload(texture, window, N, 6, 1, TextureFormat.R8);
+                    sender.MarkAll();
                     haveOrigin = false;
                     active = false;
                 }
                 Centre(c);
                 if (TestPattern) { TestPattern = false; DrawTest(cam); }
                 Weather(Time.unscaledDeltaTime);
-                if (dirty && Time.unscaledTime - lastSend >= SendEvery) { Send(); dirty = false; lastSend = Time.unscaledTime; }
+                if (dirty || sender.Pending)
+                {
+                    sender.Send(Budget, Floor(c.x / Texel) & (N - 1), Floor(c.z / Texel) & (N - 1));
+                    dirty = sender.Pending; Uploads = sender.Sent; UploadMs = sender.Ms;
+                }
 
                 if (!active)
                 {
@@ -472,7 +520,7 @@ namespace WinterWalk
                 }
                 // x: texture coordinates per metre; y: full strength this near the camera; z: fades to nothing by here; w: metres per texel
                 Shader.SetGlobalVector("_BwmTrailParams", new Vector4(1f / (N * Texel), Reach, Reach + 5f, Texel));
-                if (tell) State = SnowClimate.State + " | " + tiles.Count + " tiles, " + Blocks + " blocks, " + windowBlocks.Count + " in the window; " + Uploads + " sends, the last " + UploadMs.ToString("0.00") + " ms";
+                if (tell) State = SnowClimate.State + " | " + tiles.Count + " tiles, " + Blocks + " blocks, " + windowBlocks.Count + " in the window; " + Uploads + " tiles sent (" + sender.Wholes + " whole), the last frame's " + UploadMs.ToString("0.000") + " ms" + (sender.Problem != "" ? "; " + sender.Problem : "");
             }
             catch (Exception e)
             {

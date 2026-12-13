@@ -4,6 +4,43 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-13: release (packaged from this commit), footprints, soft troughs, the march's slices, two old track bugs
+
+From the user's F8 marks 6 and 7 of 2026-12-12 (`session-20261212-215245`): tracks seen up close "look like tiered cliffs
+rather than smooth graduations of powder", and players "just step in the snow and it will deform at a slight time lag".
+CLAUDE.md's "Tracks" and "Footprints" paragraphs say what was done. Every pack was built again (`BwmTrail.hlsl`, which
+every pack's snowy shaders include, changed; the island's ground shader took the march and `BwmPrints.hlsl`).
+
+### Checked alone in the game
+
+- The causes: the ground shader's march (8 fixed slices over 0.26 m, one guess between) drew steep walls as stacked
+  slices; the walking trough's wall was half its width; above about 60 fps every walk pressed a ski's 46 mm groove with
+  30 mm banks (the speed was the distance since the last press over one frame's time); the trough was sent ten times a
+  second and pressed at the body, half a stride behind the planted foot.
+- Footprints on the airfield's strip (-575..-545, -950..-840): prints under each foot as it lands (`shots\w2-*.png`,
+  `shots\wt1.png`), the feet sunk into them, the line of prints forming behind a walker in a slow-motion film
+  (`Z:\Temp\claude\BigWalkMods\videos\steps-walk.mp4`); 255 mm of powder after a forced storm: a 25 cm trench, smooth
+  walls, post-holes in its floor once a print's wall was capped (`shots\w5-*.png`); sprinting (a print every 0.7 m) and
+  walking crouched; the trough 16 to 18 mm along a whole walk once a stroke outlives a frame off the snow (it grew to
+  40 mm and hid the prints), and at 100 fps uncapped a walk pressed the walking trough, not a slide.
+- The tile sends: the region copy (`Graphics.CopyTexture`) works in the game's build; standing still nothing is sent;
+  the window following the camera sends only tiles that held prints.
+- `tools\snow\snowtest.py`: the storm fills the (now shallow) trough, the thaw brings it back faintly, a walk through
+  125 mm of powder plows 86 mm. `alivetest.py cut`: the trough (16 to 18 mm) crosses the drift and the drift is cut
+  there (`shots\cut-top.png`; the script's own cameras stood in a fir). `SnowTrails.TestPeer`: the copy the same as the
+  host's 13,822 blocks.
+- Frame rate at Very High, uncapped, looking along the tracks on the strip: 112.5 and 112.4 fps with the prints, 111.4 and
+  112.1 without.
+- The hook on `PlayerFeet.UpdateForFoot` made 3 s into a walk, in every game start since (no crash); made as the plugin
+  loaded together with one on `FootstepSound.DoWalkRunLand`, the game crashed in Steam's tier0 1.4 s into the walk.
+
+### Not checked
+
+- Another player's prints (from the feet this PC draws for them), a joiner's, two players on one path.
+- A board or skis at walking pace (the slide groove is unchanged; the feet may or may not step).
+- Night (the prints' self-shadow is the sun's only).
+- How the old tracks in a player's save look beside new ones (they keep their stored shape).
+
 ## 2026-12-13: release 2026.12.13-8589601, prop hunt's clock, switches and outline, the pick modules, gates opened
 
 From the user's walk of 2026-12-12 (`session-20261212-215245`, F8 marks 1 to 5): prop hunt's seekers had too little time

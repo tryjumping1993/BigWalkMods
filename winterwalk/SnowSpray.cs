@@ -116,14 +116,65 @@ namespace WinterWalk
             bool near = haveCamera && cdx * cdx + cdz * cdz < 70f * 70f;
             if (onSnow && near && !Off && quality > 0 && !sheltered && speed > 0.5f)
             {
-                try { Throw(ref m, p, speed, dt, landed, who == SkiDriver.LocalRider ? SkiDriver.Cut : 0f); }
+                try { Throw(ref m, who, p, speed, dt, landed, who == SkiDriver.LocalRider ? SkiDriver.Cut : 0f); }
                 catch (Exception) { }
             }
             if (landed) m.air = 0f;
             movers[who] = m;
         }
 
-        static void Throw(ref Mover m, Vector3 p, float speed, float dt, bool landed, float cut)
+        // A foot set down (lift false) or lifted (true) at a point of the snow's surface, pointing hx, hz (SnowSteps, 2026-12-13):
+        // set down, loose snow is squeezed out round it, in powder with a puff; lifted, the toe flicks a little forward and up
+        internal static int StepKicks;
+        internal static void Step(float x, float y, float z, float hx, float hz, bool lift, float speed)
+        {
+            if (Off || quality <= 0 || sheltered || !haveCamera) return;
+            float cdx = x - camera.x, cdz = z - camera.z;
+            if (cdx * cdx + cdz * cdz > 40f * 40f) return;
+            float cover = SnowClimate.CoverAt(x, z);
+            if (cover < 8f) return;
+            float fresh = SnowClimate.FreshAt(x, z), old = SnowClimate.AgeAt(x, z);
+            bool piste = (SnowClimate.FlagsAt(x, z) & 16) != 0;
+            float powder = Math.Min(1f, fresh / 60f) * (1f - 0.6f * old);
+            float much = (0.55f + 1.2f * powder) * (1f - 0.4f * old) * (piste ? 0.6f : 1f) * Math.Min(1f, cover / 30f) * Amount * (quality == 1 ? 0.5f : quality == 3 ? 1.5f : 1f);
+            float floor = y - 0.02f, sx = -hz, sz = hx;
+            float pace = 0.7f + 0.3f * Math.Min(speed / 1.8f, 1.6f);
+            if (lift)
+            {
+                int n = (int)((7f + 14f * powder) * much * pace + R());
+                for (int i = 0; i < n; i++)
+                {
+                    float side = R(-0.035f, 0.035f), fling = R(0.5f, 1.7f) * pace, spread = R(-0.35f, 0.35f);
+                    Add(false, x + hx * R(-0.02f, 0.03f) + sx * side, y + 0.015f, z + hz * R(-0.02f, 0.03f) + sz * side,
+                        hx * fling + sx * spread, R(0.7f, 1.9f) * pace, hz * fling + sz * spread,
+                        R(0.3f, 0.6f), 0.008f + 0.026f * R() * R(), 0.9f, 0f, 0f, floor);
+                }
+                if (powder > 0.3f && R() < powder)
+                    Add(true, x + hx * 0.08f, y + 0.06f, z + hz * 0.08f, hx * R(0.3f, 0.8f), R(0.15f, 0.5f), hz * R(0.3f, 0.8f), R(0.7f, 1.4f), R(0.12f, 0.22f), (0.08f + 0.1f * powder) * R(0.6f, 1f), 0f, 0f, floor);
+            }
+            else
+            {
+                int n = (int)((3f + 10f * powder) * much + R());
+                for (int i = 0; i < n; i++)
+                {
+                    float a = R(0f, 6.2832f), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a), out_ = R(0.25f, 0.8f);
+                    Add(false, x + cs * 0.06f, y + 0.01f, z + sn * 0.05f, cs * out_, R(0.3f, 0.9f), sn * out_, R(0.25f, 0.45f), 0.007f + 0.018f * R() * R(), 0.85f, 0f, 0f, floor);
+                }
+                if (powder > 0.25f)
+                {
+                    int c = 1 + (int)(powder * 2f * much);
+                    for (int i = 0; i < c; i++)
+                    {
+                        float a = R(0f, 6.2832f);
+                        Add(true, x + (float)Math.Cos(a) * 0.1f, y + 0.04f, z + (float)Math.Sin(a) * 0.1f, (float)Math.Cos(a) * R(0.2f, 0.6f), R(0.1f, 0.35f), (float)Math.Sin(a) * R(0.2f, 0.6f),
+                            R(0.8f, 1.5f), R(0.14f, 0.26f), (0.07f + 0.1f * powder) * R(0.6f, 1f), 0f, 0f, floor);
+                    }
+                }
+            }
+            StepKicks++;
+        }
+
+        static void Throw(ref Mover m, IntPtr who, Vector3 p, float speed, float dt, bool landed, float cut)
         {
             // the snow here: how loose (fresh powder most, old wet snow least, a groomed run less than open snow), none on bare ground
             float cover = SnowClimate.CoverAt(p.x, p.z);
@@ -166,7 +217,9 @@ namespace WinterWalk
 
             if (speed <= SlideSpeed)
             {
-                // boots: a little kicked forward and up from each step in loose snow
+                // boots: a little kicked forward and up from each step in loose snow (a walker whose feet are followed kicks
+                // it at each step instead: Step)
+                if (SnowSteps.FeetSeen(who)) return;
                 if (powder < 0.12f && !(cover > 100f && old < 0.4f)) return;
                 m.crumbs += dt * speed * 9f * much * pulse;
                 while (m.crumbs >= 1f)
