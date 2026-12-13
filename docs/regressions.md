@@ -33,7 +33,11 @@ every pack's snowy shaders include, changed; the island's ground shader took the
   112.1 without. The twelve viewpoints (`tools\perf\measure.ps1`): 144.2 fps, 145.0 with the tracks' shader path off
   (`_BwmTrail` 0), 145.5 with the monster and Mothra away; Winter Walk's own time 0.45 ms a frame (tracks 0.05). Six
   lowland views facing the mountain (w2, w4, w6, w7, w8, w12) were 9 to 13 % under the 2026-12-12 run (153.3) in all three:
-  not this change; the cause is not found (each walk's cloud differs since the walk's seed: a guess).
+  not this change. Followed up the same day: a fresh start of the same build read 150.8 (w2 151.8, w12 163.7), so it was the
+  long test session's state (forced storms and thaws); the snow's state moves the lowland views (the scatter about 5 % at
+  w7), and the PC was short of memory (commit 52 of 56 GB, non-paged pool 5.3 GB, the game paged out to 1.4 GB resident
+  in one run; back-to-back readings 10 fps apart), so nothing finer could be measured. No release was bisected: nothing
+  pointed at one.
 - A review found that the "put somewhere else" test had been tied to the time since the last press: after 20 s of standing,
   a set-down 90 m away at ground level pressed a track across the airfield (relief -16 mm at its middle, 117 prints along
   it). Judged frame by frame since: the same repro left no track, and an uncapped walk (98 fps) still presses the walking

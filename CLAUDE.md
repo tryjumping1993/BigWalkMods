@@ -1792,7 +1792,12 @@ for tests. Found with the companion's `comp` command: `comp?list=1` counts compo
 their SDK part count down: a running puzzle, and every puzzle near a player, pays in full.
 
 Measuring needs a quiet PC: another game or emulator running (the user's Sonic build, 2026-11-22) took about a
-third off every reading, base game included, and readings drifted down while it ran.
+third off every reading, base game included, and readings drifted down while it ran. **And enough free memory**
+(2026-12-13): with the commit charge at 52 of 56 GB (the kernel's non-paged pool at 5.3 GB, the PC up for a week) Windows
+paged the game out to 1.4 GB resident mid-run (`measure.ps1`'s "GB in RAM") and two readings of one view in one state
+differed by 10 fps; check the commit charge before trusting a comparison. The snow's state moves the lowland views too: the
+grass and sticks of the scatter cost about 5 % at w7 when not buried; a long session of forced storms and thaws read 6 % under
+a fresh start of the same build.
 
 **Winter Walk's own time** (the heartbeat's "Winter Walk x ms/frame") was 0.45 ms and is 0.2: every method of a
 game type called from the plugin, even `Vector2.Distance`, `Mathf.Sqrt` or a `Vector3` constructor, is a call into
