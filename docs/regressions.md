@@ -4,6 +4,15 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-13: release 2026.12.13-0894044, the snow steps' board moved clear of a fir
+
+The user: "move the sign so the branch doesn't clip through the sign". The board kept 3 m from any fir (the stand's rule),
+and stood 4.1 m from a full-size one; now `CrownClear` (1.5 + 4.5 x scale + 0.8 m) and only before or beside the stand
+(the first new spot was behind it, hidden). At -682.6, -814.7, the nearest crown 2.6 m off; its button pressed with the
+game's use there; `shots\snowsteps-sheet.png`. Every pack built again; only Island Gear's scene changed. Published as
+https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.13-0894044; installed here over e834cdb, `CpuAffinity`
+kept, the menu in 6.6 s from Steam.
+
 ## 2026-12-13: release 2026.12.13-e834cdb, a board for each player's snow step volume
 
 The user: "make the snow step sounds configurable for the user in the world similar to how prop hunt is configured", "off
