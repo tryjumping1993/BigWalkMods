@@ -4,6 +4,31 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-14: release 2026.12.14-bb4dcfc, the radios' microphone buttons as the game starts them; passes in slices
+
+Found after cc0f78c (a review of that release): its re-apply gave 29 radio microphones a desk button the game's own radios
+start without, and each pass took 46 to 65 ms in one frame, two of them after the start fade (`[start] +17.36 s: a 64 ms
+frame ... worn gear 49.10`, `+47.38 s: a 77 ms frame ... worn gear 65.32`).
+
+### Checked, alone
+
+- The game's own lookout radios in a fresh walk: "microphone-desktop-Button" and its "-Depressed" both hidden (Lookout_RedCone,
+  Lookout_BlueTube); after this release all 40 in the walk hidden, the copies included.
+- The copied FM radios silent at state 0 (only ambience, a GPS's fan and the voice microphones within 3 m: `WornGear.TestSounds`),
+  so their switch shown off is right.
+- In a fresh walk: the first pass done before the fade lifted, no frame of the passes in the start-up trace, Winter Walk about
+  1 ms a frame in the heartbeats; the copied belts' and backpacks' looks still managed (10).
+
+### The release
+
+- Packaged from bb4dcfc (clean tree; `verify-package` passed; the plugin the same as the profile's), published as
+  https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.14-bb4dcfc; installed here over cc0f78c, `CpuAffinity`
+  kept, the menu in 6.5 s from Steam. cc0f78c's published notes corrected the same day.
+
+### Not checked
+
+- As cc0f78c's.
+
 ## 2026-12-14: release 2026.12.14-cc0f78c, worn gear as its wearer sees it
 
 The user: wearing a belt, "the player can no longer see themselves and just sees the beltstrap floating in space. Other
@@ -18,7 +43,8 @@ changed).
   floating loop in first person (`shots\belt-vs-none.png`: with and without the belt, the body present in both).
 - The re-apply in a fresh walk: 33 models switched (29 microphone desk buttons: 4 intercoms and our 25 radio sets; 2 FM radios'
   switch, both sides), none on the later passes, none of the parts Radios.cs trims; no copy's effect wired outside its own copy
-  (`TestCensus`).
+  (`TestCensus`). **Wrong in part**: the 29 buttons were not out of step (the game's own radios start without one), and the
+  passes caused slow frames after the start fade; see bb4dcfc.
 - First person (`shots\fix-fp.png`): the copied belt worn shows the game's fake belt on the body and nothing floating; the
   copied backpack worn has the same models on as the game's own backpack; a jetpack worn shows no belt. The copied belt held
   and dropped shows its closed look, on its hook its hung look (`hooks-fixed.png`, as before the change).
