@@ -345,6 +345,9 @@ namespace WinterWalk
         }
 
         // ---- the lie of the land, for whatever walks it (the monster) ----
+        // the ground's height grid (decimetres), for the firs' boughs to rest on the snow (TreeSway)
+        internal static bool GroundGrid(out ushort[] heights, out int w, out int d)
+        { heights = elev; w = cw; d = cd; return Loaded && elev != null; }
         public static float ElevAt(float x, float z) { if (!Loaded) return 0f; int c = CellAt(x, z); return c < 0 || (flags[c] & 1) == 0 ? -1f : elev[c] / 10f; }      // -1: sea, or off the map
         public static int SlopeAt(float x, float z) { if (!Loaded) return 0; int c = CellAt(x, z); return c < 0 ? 0 : slope[c]; }
         // a place on land no higher than 'top' and no steeper than 'steep' degrees, clear of what is built, at random

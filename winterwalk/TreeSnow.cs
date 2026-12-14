@@ -75,6 +75,21 @@ namespace WinterWalk
         const int Sectors = 5;                     // (Kit.FirSectors)
         static long Cell(int i, int j) => ((long)i << 32) ^ (uint)j;
 
+        // ---- the firs for TreeSway (players pushing through boughs; boughs against what is built) ----
+        internal static int FirCount => loadState == 2 && firs != null ? firs.Length : 0;
+        internal static void FirInfo(int i, out float x, out float y, out float z, out float height, out float crown)
+        { Fir f = firs[i]; x = f.x; y = f.y; z = f.z; height = f.height; crown = f.crown; }
+        internal static void FirsNear(float x, float z, float r, List<int> into)
+        {
+            into.Clear();
+            if (loadState != 2 || grid == null) return;
+            int i0 = (int)Math.Floor((x - r) / Square), i1 = (int)Math.Floor((x + r) / Square);
+            int j0 = (int)Math.Floor((z - r) / Square), j1 = (int)Math.Floor((z + r) / Square);
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
+                    if (grid.TryGetValue(Cell(i, j), out List<int> list)) into.AddRange(list);
+        }
+
         static void Load(string folder)
         {
             try
@@ -433,6 +448,7 @@ namespace WinterWalk
                     if (real >= nextBrush) { nextBrush = real + 0.1f; FindBrushes(now, q, at); }
                 }
                 if (loadState == 2) SendBrushes(at, now, Time.unscaledDeltaTime);
+                using (Diag.Time("tree sway")) TreeSway.Tick(at, loadState == 2 && isle);
                 bool bound = isle && Bind();
                 Move(now, dt);
                 if (bound) Draw();

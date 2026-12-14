@@ -1491,6 +1491,37 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
       lowest tier, which seldom has a spray in the top quarter of its height, was left out and the tier above went bare.
       Each PC works this out from the players it sees, so it is close, not exact, between PCs. Tests: `TestBrush` 1,
       `TestBrushMask` (an int of clump bits), `LastBrush`; `TreeSnow.Debug` draws fir sprays red where they hold no snow.
+    - **Boughs that part round players, rest on the snow and stop short of what is built** (`winterwalk\TreeSway.cs`,
+      `BwmCanopy.hlsl`'s `BwmFirSway`, `BwmFirRest`, `BwmFirReach`; the user, 2026-12-13: "give the trees and their branches
+      realistic interactions with the environment and the players (i.e., players should push branches aside as they walk
+      realistically, and instead of clipping, branches brush up against buildings and other geometry)"). All in
+      `BwmFirPlace`, which every pass of BWM/Fir calls, so shadows and depth move with the boughs. **Players:** a fir a body
+      is in (TreeSnow's list, players this PC draws within `Reach` 60 m, the nearest four) gets eight springs, one an eighth
+      round its trunk (world-aligned), pushed where the body meets that eighth's boughs (out of its way, dragged a little the
+      way it goes) and swinging back with lag and overshoot (`Hz` 1.7, `Damping` 0.17); the shader moves a listed fir's boughs
+      by the two springs either side, more towards their tips (`smoothstep(0.25, 1.1)` of the distance from the trunk: the
+      trunk never moves), in the band of height the bodies pushed at, then out of any body there now (capsules of
+      `BodyRadius` 0.36 + 0.08 m; this PC's own reaching up to its eyes). At most 16 firs are sent (`_BwmSwayTree`,
+      `_BwmSwaySector`), usually none, so the shader's loop costs nothing away from players. **Ground:** 5,030 of the 8,603
+      firs had ground higher than their lowest boughs' tips round them (the lowest whorl starts about 1.5 m up and droops a
+      metre or more over 3 m: on 20 degrees the uphill tips were most of a metre in the snow); every bough of the island's
+      firs (code > 0) under the snow's surface is lifted to lie a hand's breadth over it, eased over 0.3 m either side,
+      from the island's height grid (SnowClimate's 8 m grid in decimetres as an R16 texture, `_BwmGroundTex`, read relative
+      to the tree's foot so the coarse grid only gives the rise across the crown). **Built things and rocks:** at the start
+      of every walk each fir's crown (spheres at 0.25 and 0.5 of its height) is tried against colliders that are not the
+      ground, the dressing (but rocks), triggers, players, items or over 40 m: 4 firs reached into something built (the mine
+      yard's gear stand, the train tower, a radio stand) and 11 into a rock; for those, rays from the trunk eight ways at
+      0.9 m, 0.3 and 0.55 of the height find how far its boughs may reach (0.3 m short of what they hit), and the nearest
+      eight such firs within 150 m have their boughs drawn in short of it with a soft limit, lifted a little as they bend
+      (`_BwmReachTree`, `_BwmReach`). Tested alone on 2026-12-13 (A/B stills, `shots\sway-ab.png`, `reach-ab.png`,
+      `ground-ab.png`; a walk through a fir, `clip\fir.mp4`): the player standing in low boughs hidden inside them with it
+      off, the boughs parting round the body with it on; the mine yard's fir no longer through the stand's back board; slope
+      firs' lower boughs along the snow. The same frame rate with it all off and on (a grove 159 and 159 fps, the plaza 140
+      and 141, uncapped at Very High). Only our firs, spruces and pines (8,603); not the birches, the game's own trees and
+      logs (6,902, its shaders) or puzzles' firs. Each PC works it out from the players it draws: not tried with two. Tests:
+      `TreeSway.Off`, `NoGround`, `NoReach`, `State`, `Scan` (`TestScan` runs it again and writes
+      `Z:\Temp\claude\BigWalkMods\tree-clips.txt`), `TestPush` (a still body at `TestX`/`TestZ` for `TestSeconds`),
+      the springs' numbers live.
     - Tests: `tools\snow\alivetest.py [cycle] [cut] [roofs] [brush] [film]` (a drift field by -700, -1058, the hamlet;
       `film` records `videos\snow_alive.mp4`: the field by -740, -1215 from the east, a chase camera through a drift,
       a fir found with a clear view of the side walked into). Measured on 2026-11-30: the twelve review viewpoints 151.8
@@ -1640,7 +1671,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     <dir>]` (`--out` writes them elsewhere, to compare before replacing). Tests:
     **Each player sets their own volume in the world** (the user, 2026-12-13: "make the snow step sounds configurable for the
     user in the world similar to how prop hunt is configured", "off to the side near the equipment bench"): a board beside
-    the plaza's gear stand (Island Gear's `SnowStepsBoard`, at -682.6, -814.7: before or beside the stand, clear of every tree's crown by `CrownClear`, 1.5 + 4.5 x the tree's scale + 0.8 m; first it stood 4.1 m from a full-size fir with a bough through its face, then behind the stand, hidden), "SNOW STEPS" over three lamps and a red
+    the plaza's gear stand (Island Gear's `SnowStepsBoard`, at -675.7, -813.3: to the left of the teleporter to Cast Iron Pizza as its users see it, in line with its board, the user's choice; clear of every tree's crown by `CrownClear`, 1.5 + 4.5 x the tree's scale + 0.8 m: first it stood 4.1 m from a full-size fir with a bough through its face), "SNOW STEPS" over three lamps and a red
     button; use on the button (the empty "Snow Steps Switch", its scale the box, within `SnowSounds.Reach` 3 m) steps this
     PC's setting through off, quiet, normal, loud (`Shares` 0, 0.5, 1, 1.6 of `Gain`; config `[General] SnowStepsVolume`
     0..3, kept), plays a step at the new level and lights the lamps "Snow Steps Lamp 1..3" up to it. Nothing is sent.

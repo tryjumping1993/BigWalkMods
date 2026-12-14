@@ -333,21 +333,23 @@ public sealed class IslandGearPuzzle : PuzzleDef
     // in their config, and lights the lamps up to the choice (none: off).
     void SnowStepsBoard(Vector2 at, float yaw, System.Func<float, float, float, Vector3> L, Vector2 postAt, Vector2 boothAt, Vector2 front2)
     {
+        // to the left of the teleporter to Cast Iron Pizza as its users see it (the user, 2026-12-13: "Move the board to be to
+        // the left of the cast iron pizza teleporter"), in line with its board and facing the same way: the booth's own +x
+        // (a reader facing the booth looks the other way: the booth's right is their left)
         Vector2 spot = Vector2.zero; bool placed = false;
-        var tries = new List<(float px, float pz)> { (-3.9f, 0.4f), (3.9f, 0.4f), (-4.4f, -1.4f), (4.4f, -1.4f) };
-        foreach (float ring in new[] { 5f, 6.2f, 7.5f, 9f, 10.5f })
-            for (int step = 0; step < 16; step++) { float a = step * Mathf.PI / 8f; tries.Add((Mathf.Cos(a) * ring, Mathf.Sin(a) * ring * 0.8f - 0.5f)); }
-        foreach (var (px, pz) in tries)
-        {
-            if (pz > 0.6f) continue;      // (beside or before the stand, where it is seen: behind its back board it was hidden)
-            Vector3 beside = L(px, 0f, pz);
-            var c = new Vector2(at.x + beside.x, at.y + beside.z);
-            if ((c - postAt).magnitude < 2.6f || (c - boothAt).magnitude < 3.2f || (c - (boothAt + front2 * 3.6f)).magnitude < 2f) continue;
-            if (!PostSpot(c) || !PostSpot(c + front2 * 1.2f) || !CrownClear(c, 0.8f)) continue;
-            spot = c; placed = true; break;
-        }
-        if (!placed) { Debug.LogWarning("[BWM] Island Gear: no clear ground for the snow steps' board beside the plaza's gear"); return; }
-        float face = yaw + 180f;      // (its face the way the stand's open front looks)
+        float face = yaw + 180f;      // (the booth's facing, and the stand's open front)
+        Vector2 side = IsleKit.Turn(1f, 0f, face);
+        foreach (float off in new[] { 2.4f, 2.8f, 3.2f, 3.6f, 4.2f })
+            foreach (float fwd in new[] { 0f, 0.5f, -0.5f, 1.0f })
+            {
+                if (placed) break;
+                Vector2 c = boothAt + side * off + front2 * fwd;
+                if ((c - postAt).magnitude < 2.2f) continue;
+                if (!PostSpot(c) || !PostSpot(c + front2 * 1.2f) || !CrownClear(c, 0.8f)) continue;
+                spot = c; placed = true;
+            }
+        if (!placed) Debug.LogWarning("[BWM] Island Gear: no clear ground for the snow steps' board left of the pizza teleporter");
+        if (!placed) return;
         float cx = spot.x - site.x, cz = spot.y - site.z;
         IsleKit.BoardOnPosts(b, "Snow Steps Board", cx, cz, face, 1.0f, 0.85f, 2.05f, new Color(0.14f, 0.15f, 0.18f));
         float ground = b.WorldPoint(cx, cz, 0f).y;
