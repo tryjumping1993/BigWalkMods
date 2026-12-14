@@ -31,6 +31,16 @@ snow and stop short of what is built" says how. Every pack built again (BwmCanop
 - Another player pushing through boughs as this PC draws them; a weaker graphics card's cost of the ground rule; the birches,
   the game's own trees and logs, and puzzles' firs (not covered); the sway seen in first person through a grove.
 
+### Found after the release
+
+- **The push was wrong.** It moved single vertices by one spring for each eighth round the trunk, so every bough of an eighth
+  went one way and boughs on a body's far side were driven into it: the "on" picture at the 30-degree spot in `sway-ab.png`
+  (sent to the user) has fronds across the torso that the "off" one does not. The release notes' "Branches no longer pass
+  through players" was taken out of the published notes the same evening. Fixed in the next release (each bough moved as one
+  piece); see its entry.
+- The scan's crown was 0.3 of a fir's height, short of where its sprays reach: with the sprays' own reach it finds 7 firs into
+  something built and 32 into rocks (4 and 11 here).
+
 ## 2026-12-13: release 2026.12.13-0894044, the snow steps' board moved clear of a fir
 
 The user: "move the sign so the branch doesn't clip through the sign". The board kept 3 m from any fir (the stand's rule),

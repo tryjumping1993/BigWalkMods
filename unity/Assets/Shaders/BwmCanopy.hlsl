@@ -23,15 +23,15 @@ float4 _BwmBrushA[16];       // firs brushed by players: the trunk's x and z, wh
 float4 _BwmBrushB[16];       // seconds since, the share of their snow back (0..1)
 float _BwmBrushCount;
 float _BwmSnowDebug;         // for tests (TreeSnow.Debug): firs drawn red where a bough holds no snow, drifts by their state
-// Boughs that part round players and swing back (Winter Walk's TreeSway): the firs a player is in, by their trunk's place
-// (x, lowest, z, highest height the bodies pushed at), and for each eight springs (world-aligned eighths round the trunk:
-// x and z the push at full bend); the bodies there now (x, feet, z, radius; top)
+// Boughs moved by the players in a fir (Winter Walk's TreeSway): the firs a player is in, by their trunk's place (x, the
+// lowest feet, z, the highest top of the bodies in it), and for each up to six pushers (x, z, strength, the body's top: a
+// point following a body, whose strength springs up while it is there and back past nothing after; a body's wake trails it
+// with a strength below nothing)
 float _BwmSwayCount;
 float4 _BwmSwayTree[16];
-float4 _BwmSwaySector[128];
-float _BwmBodyCount;
-float4 _BwmBody[4];
-float4 _BwmBodyTop[4];
+float4 _BwmSwayPush[96];
+// This PC's player's eye (xyz) and how far round it no frond is drawn (w; 0: none): BwmFirEyeClip
+float4 _BwmEye;
 // The snow under a bough (TreeSway): the island's height grid in decimetres (R16, on the cover texture's grid)
 TEXTURE2D(_BwmGroundTex);
 float _BwmGroundOn;
@@ -120,13 +120,19 @@ int BwmCanopyBand(float3 origin)
     return clamp((int)(_BwmCoverTex.Load(int3(texel, 0)).a * 255.0 + 0.5), 0, 15);
 }
 
-// A listed fir's boughs pushed by the players in it (TreeSway): the springs either side of the bough's way from the trunk,
-// more towards the tips (the trunk and the wood by it never move), in the band of height the bodies pushed at; then out
-// of any body still there, so no frond passes through a player
-void BwmFirSway(inout float3 positionWS, float3 origin)
+float BwmWrapAngle(float a) { return a - 6.2831853 * floor((a + 3.14159265) / 6.2831853); }
+
+// A listed fir's boughs moved by the players in it (TreeSway), each bough as one piece by its frame (Kit.AddFir: its
+// root's height over the tree's foot, its angle, its length and its droop, in the tree's own frame; every spray of a bough,
+// its side sprays and lower layer too, carries the same): for each body that meets the bough (its lowest spray at the
+// body's distance from the trunk, its width there, against the body), the bough is lifted about its root until it clears
+// the body's top, as far as a bough lifts, and swung round the trunk to the side of the body it lies on for what the lift
+// leaves. Up to the body it turns; beyond it the bough is carried (it bends there). Moving single vertices could not part
+// them: a spray is two cards 1.2 to 1.6 m long, and a card with corners either side of a body still passes through it.
+void BwmFirSway(inout float3 positionWS, float3 origin, float4 frame)
 {
     int n = (int)_BwmSwayCount;
-    if (n <= 0) return;
+    if (n <= 0 || frame.z <= 0.0) return;
     int t = -1;
     [loop] for (int i = 0; i < n; i++)
     {
@@ -134,30 +140,65 @@ void BwmFirSway(inout float3 positionWS, float3 origin)
         if (abs(a.x - origin.x) + abs(a.z - origin.z) < 0.02) { t = i; break; }
     }
     if (t < 0) return;
-    float2 from = positionWS.xz - origin.xz;
-    float flex = smoothstep(0.25, 1.1, length(from));
-    if (flex <= 0.0) return;
-    float4 tree = _BwmSwayTree[t];
-    float band = smoothstep(tree.y - 0.5, tree.y, positionWS.y) * (1.0 - smoothstep(tree.w, tree.w + 0.8, positionWS.y));
-    float a8 = atan2(from.y, from.x) * (8.0 / (2.0 * PI));
-    a8 = a8 < 0.0 ? a8 + 8.0 : a8;
-    int s0 = ((int)floor(a8)) % 8, s1 = (s0 + 1) % 8;
-    float2 sway = lerp(_BwmSwaySector[t * 8 + s0].xz, _BwmSwaySector[t * 8 + s1].xz, frac(a8)) * flex * band;
-    positionWS.xz += sway;
-    positionWS.y += 0.12 * length(sway);      // (a bough pushed aside turns up a little about where it grows)
-    int bodies = (int)_BwmBodyCount;
-    [loop] for (int k = 0; k < bodies; k++)
+    float3 along = mul((float3x3)GetObjectToWorldMatrix(), float3(cos(frame.y), 0.0, sin(frame.y)));
+    float scale = length(along);
+    float2 way = along.xz / max(scale, 0.0001);
+    float rootY = origin.y + frame.x * scale, len = frame.z * scale;
+    float thetaS = atan2(way.y, way.x);
+    float lift = 0.0, swing = 0.0, rc = 0.0, strongest = 0.0;
+    [unroll] for (int k = 0; k < 6; k++)
     {
-        float4 b = _BwmBody[k];
-        float top = _BwmBodyTop[k].x;
-        float h = smoothstep(b.y - 0.15, b.y + 0.05, positionWS.y) * (1.0 - smoothstep(top, top + 0.15, positionWS.y));
-        if (h <= 0.0) continue;
-        float2 v = positionWS.xz - b.xz;
-        float dist = length(v);
-        if (dist >= b.w) continue;
-        float2 dir = dist > 0.001 ? v / dist : normalize(from + 0.0001);
-        positionWS.xz += dir * (b.w - dist) * h * flex;
+        float4 q = _BwmSwayPush[t * 6 + k];
+        if (abs(q.z) < 0.001) continue;
+        float2 pb = q.xy - origin.xz;
+        float rb = max(length(pb), 0.35);
+        float reaches = smoothstep(len * 0.95 + 0.48, len * 0.95 + 0.15, rb);      // (its sprays reach the body)
+        if (reaches <= 0.0) continue;
+        // its half-width at the body's distance: the main spray's card, widest at its middle, then the side sprays fanning
+        // out from there
+        float mid = 0.36 * len;
+        float half = min(0.2 * len * lerp(0.39, 1.0, saturate(rb / mid)) + max(0.0, rb - mid) * 0.55, 0.6 * len);
+        float d = BwmWrapAngle(thetaS - atan2(pb.y, pb.x));
+        float gap = atan2(half, rb) + asin(saturate(0.48 / rb));       // (round the trunk, nearer than this it meets the body)
+        if (abs(d) >= gap * 1.25) continue;
+        // (each of these fades in, so a bough rises and settles as a body comes and goes rather than snapping: whole within
+        // the gap, fading out beyond it)
+        float edge = smoothstep(gap * 1.25, gap, abs(d));
+        // its lowest spray there (the lower layer, drooping more, and the cards' wings falling away from the spine) and its
+        // highest, against the body's top and feet
+        float lateral = min(rb * sin(abs(d)), half);
+        float low = rootY - 0.07 * len - rb * tan(frame.w + 0.3) - 0.3 * lateral;
+        float high = rootY - rb * tan(frame.w) + 0.08;
+        float top = q.w;
+        float over = smoothstep(top - 1.75, top - 1.5, high);            // (not under the body's feet)
+        float need = top + 0.06 - low;                                    // (how far it must rise there to clear the top)
+        if (need <= 0.0) continue;
+        float up = min(atan2(need, rb), 0.6);                             // (a bough lifts so far, then gives sideways)
+        float left = need - rb * tan(up);
+        float aside = (d < 0.0 ? -1.0 : 1.0) * max(0.0, gap - abs(d)) * smoothstep(0.0, 0.25, left);
+        float w = reaches * edge * over;
+        up *= w; aside *= w;
+        float s = q.z;
+        if (abs(up * s) > abs(lift)) lift = up * s;
+        if (abs(aside * s) > abs(swing)) swing = aside * s;          // (the strongest push of each: a wake does not undo its body's)
+        if (abs(s) > strongest) { strongest = abs(s); rc = rb; }
     }
+    if (rc <= 0.0) return;
+    swing = clamp(swing, -1.2, 1.2);
+    float2 from = positionWS.xz - origin.xz;
+    float r = max(length(from), 0.0001);
+    float carried = -0.25 * log(exp(-r / 0.25) + exp(-rc / 0.25));      // (a smooth min of r and the body's distance)
+    positionWS.y += max(0.0, carried - 0.25) * tan(lift);
+    positionWS.xz += float2(-from.y, from.x) / r * (carried * swing);
+}
+
+// No frond within _BwmEye.w of this PC's player's eye (the camera is in the head: a card there filled the view); every pass
+// asks, so the depth and the shadows agree
+void BwmFirEyeClip(float3 positionWS)
+{
+    if (_BwmEye.w <= 0.0) return;
+    float3 d = positionWS - _BwmEye.xyz;
+    clip(dot(d, d) - _BwmEye.w * _BwmEye.w);
 }
 
 // A fir's vertex in the world, moved as its bough hangs or springs; 'holds' is the share of its authored snow it holds
@@ -213,7 +254,7 @@ void BwmFirCanopyPlace(float3 positionOS, float code, out float3 positionWS, out
     if (since < 3.0) hang = lerp(hang, (0.5 - 0.7) * 0.13, exp(-2.0 * since) * cos(8.0 * since));
     positionWS.y += reach * hang;
 }
-void BwmFirPlace(float3 positionOS, float code, out float3 positionWS, out float holds, out float wet)
+void BwmFirPlace(float3 positionOS, float code, float4 frame, out float3 positionWS, out float holds, out float wet)
 {
     BwmFirCanopyPlace(positionOS, code, positionWS, holds, wet);
     float3 origin = float3(GetObjectToWorldMatrix()._m03, GetObjectToWorldMatrix()._m13, GetObjectToWorldMatrix()._m23);
@@ -221,7 +262,7 @@ void BwmFirPlace(float3 positionOS, float code, out float3 positionWS, out float
     {
         BwmFirReach(positionWS, origin);
         BwmFirRest(positionWS, origin);
+        BwmFirSway(positionWS, origin, frame);
     }
-    BwmFirSway(positionWS, origin);
 }
 #endif

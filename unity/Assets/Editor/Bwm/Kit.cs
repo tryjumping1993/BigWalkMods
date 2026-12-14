@@ -619,6 +619,9 @@ namespace Bwm
                     var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                     Vector3 root = foot + Vector3.up * y + dir * trunkR * 0.8f;
                     mb.Tag = boughs != null ? Clump(t, a) : 0;
+                    // (and its frame, which every spray of it carries, side sprays and lower layer too, so Winter Walk's
+                    // TreeSway can lift or swing the whole bough as one piece: BwmCanopy.hlsl's BwmFirSway)
+                    mb.Frame = boughs != null ? new Vector4(y, a, len, droop) : Vector4.zero;
                     var inner = new Color(tint.r, tint.g, tint.b, 0.25f);
                     var mid = new Color(tint.r, tint.g, tint.b, 0.75f);
                     var outer = new Color(tint.r, tint.g, tint.b, 1f);
@@ -643,7 +646,7 @@ namespace Bwm
                     }
                 }
             }
-            mb.Tag = 0;
+            mb.Tag = 0; mb.Frame = Vector4.zero;
             // the top: a slim leader up the middle (the core's dark green, not a card) with small whorls of short,
             // nearly level sprays up it, each smaller than the one below, so the crown ends in a narrow spire
             // (a tuft of sprays pointing up read as a feather duster or a palm crown)
@@ -669,10 +672,11 @@ namespace Bwm
                         float a = spin + w * 2.39996f + 2f * Mathf.PI * k / sprays;
                         var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                         mb.Tag = boughs != null ? Clump(Mathf.Lerp(0.88f, 0.999f, f), a) : 0;
+                        mb.Frame = boughs != null ? new Vector4(height * Mathf.Lerp(0.895f, 0.965f, f), a, height * Mathf.Lerp(0.05f, 0.02f, f), Mathf.Lerp(0.15f, -0.08f, f)) : Vector4.zero;
                         Bough(foot + Vector3.up * height * Mathf.Lerp(0.895f, 0.965f, f), d, height * Mathf.Lerp(0.05f, 0.02f, f), Mathf.Lerp(0.15f, -0.08f, f), 0.5f, top, top, top, false);
                     }
                 }
-                mb.Tag = 0;
+                mb.Tag = 0; mb.Frame = Vector4.zero;
             }
 
             // One spray along a curving bough from 'from', out along 'dirFlat' and drooping: a shallow roof of two
@@ -1213,6 +1217,11 @@ namespace Bwm
         bool anyNormals;
         readonly List<Vector2> tags = new List<Vector2>();
         bool anyTags;
+        readonly List<Vector4> frames = new List<Vector4>();
+        bool anyFrames;
+        // Four numbers the vertices added from now on carry in the third UV channel (zero: none, and no channel at all if
+        // no vertex has any): a fir's bough's frame, its root's height, angle, length and droop (AddFir, BwmCanopy.hlsl)
+        public Vector4 Frame;
         // A number the vertices added from now on carry in the second UV channel (0: none, and no channel at all if no
         // vertex has one): a fir's boughs are numbered by the clump of snow they hold (AddFir, BwmFir.shader)
         public int Tag;
@@ -1220,6 +1229,8 @@ namespace Bwm
         {
             if (Tag != 0) anyTags = true;
             for (int i = 0; i < count; i++) tags.Add(new Vector2(Tag, 0f));
+            if (Frame != Vector4.zero) anyFrames = true;
+            for (int i = 0; i < count; i++) frames.Add(Frame);
         }
 
         public int VertexCount => verts.Count;
@@ -1294,6 +1305,7 @@ namespace Bwm
             mesh.SetColors(colors);
             mesh.SetUVs(0, uvs);
             if (anyTags) mesh.SetUVs(1, tags);
+            if (anyFrames) mesh.SetUVs(2, frames);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             if (anyNormals)

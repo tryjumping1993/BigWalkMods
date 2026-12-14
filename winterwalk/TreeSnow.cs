@@ -62,6 +62,7 @@ namespace WinterWalk
             public float xx, xy, xz, yx, yy, yz, zx, zy, zz;      // its turn, as a matrix (rows)
             public int model; public byte band; public bool banded;
             public float height, crown;                            // its height and crown radius (m)
+            public float reach;                                    // how far its drawn boughs reach from the trunk (m: its sprays, scaled)
         }
         struct Spray { public float x, y, z, length; }
         sealed class Rank { public int clump, rank; public Spray[] sprays; }
@@ -78,7 +79,7 @@ namespace WinterWalk
         // ---- the firs for TreeSway (players pushing through boughs; boughs against what is built) ----
         internal static int FirCount => loadState == 2 && firs != null ? firs.Length : 0;
         internal static void FirInfo(int i, out float x, out float y, out float z, out float height, out float crown)
-        { Fir f = firs[i]; x = f.x; y = f.y; z = f.z; height = f.height; crown = f.crown; }
+        { Fir f = firs[i]; x = f.x; y = f.y; z = f.z; height = f.height; crown = f.reach; }      // (the boughs' drawn reach: TreeSway)
         internal static void FirsNear(float x, float z, float r, List<int> into)
         {
             into.Clear();
@@ -111,11 +112,16 @@ namespace WinterWalk
                     if (m > most) most = m;
                 }
                 var ranks = new Rank[most + 1][];
+                var modelReach = new float[most + 1];
                 foreach (var kv in byModel)
                 {
                     var all = new List<Rank>();
                     foreach (var c in kv.Value) all.Add(new Rank { clump = (c.Key - 1) >> 2, rank = (c.Key - 1) & 3, sprays = c.Value.ToArray() });
                     ranks[kv.Key] = all.ToArray();
+                    // how far this model's boughs reach: the furthest spray's middle from the trunk and half its length
+                    float far = 0f;
+                    foreach (var c in kv.Value) foreach (Spray sp in c.Value) far = Math.Max(far, (float)Math.Sqrt(sp.x * sp.x + sp.z * sp.z) + sp.length * 0.5f);
+                    modelReach[kv.Key] = far;
                 }
                 // the firs: kind, x, y, z, yaw, pitch, roll, scale
                 var trees = new List<Fir>();
@@ -130,6 +136,7 @@ namespace WinterWalk
                     // (the island's tree models, WinterIsleDressing.Models: height, and crown radius as a share of it)
                     float tall = m < 20 ? 4.5f + m / 2 : m < 30 ? 7f + (m - 20) / 2 * 2.5f : 9f + (m - 38) / 2 * 2.5f, share = m < 20 ? 0.3f : m < 30 ? 0.19f : 0.22f;
                     t.height = tall * t.scale; t.crown = Math.Max(0.8f, t.height * share);
+                    t.reach = Math.Max(t.crown, modelReach[m] * t.scale);
                     // Unity's Euler: roll about z first, then pitch about x, then yaw about y
                     double yaw = F(f[4]) * Math.PI / 180.0, pitch = F(f[5]) * Math.PI / 180.0, roll = F(f[6]) * Math.PI / 180.0;
                     double cy = Math.Cos(yaw), sy = Math.Sin(yaw), cp = Math.Cos(pitch), sp = Math.Sin(pitch), cr = Math.Cos(roll), sr = Math.Sin(roll);

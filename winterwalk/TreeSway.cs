@@ -3,25 +3,34 @@
 // push branches aside as they walk realistically, and instead of clipping, branches brush up against buildings and other
 // geometry)").
 //
-// Only the island's firs from WinterIsle.dressing (TreeSnow's list), and only those a player is in: each gets eight
-// springs, one for each eighth round its trunk (world-aligned), which the players' bodies push (the boughs where the body
-// meets them are pushed out of its way and dragged a little the way it goes) and which swing back with a lag and an
-// overshoot once nothing pushes them. BWM/Fir (BwmCanopy.hlsl, BwmFirSway) moves a listed tree's boughs by the springs
-// either side of each, more towards their tips (the trunk never moves), in the band of height the bodies were in, and
-// pushes any bough still inside a body out round it. Every pass of the shader moves them alike, so the shadows and the
-// depth follow. Every PC works this out from the players it sees: nothing is sent.
+// Only the island's firs from WinterIsle.dressing (TreeSnow's list), and only those a player is in. Each body in a fir has
+// two pushers there: its own, a point that follows the body on a spring (a little behind it as it moves, staying where the
+// body left the crown) with a strength that springs up while the body is in the crown and back down when it has gone,
+// past nothing, so the boughs swing back past where they hang; and its wake, trailing further behind it with a strength
+// below nothing while it moves, so each bough it passes dips below where it hangs and bounces back. BWM/Fir (BwmCanopy.hlsl,
+// BwmFirSway) moves each bough as one piece: every spray of a bough carries the bough's frame (its root's height, angle,
+// length and droop: Kit.AddFir bakes it into the island firs' third UV channel), and from it, for each pusher, the shader
+// works out whether the bough's lowest spray meets the body at the body's distance from the trunk (and how wide the bough is
+// there: the main card widest at its middle, the side sprays fanning beyond), lifts the bough about its root until it clears
+// the body's top (as far as 0.6 rad: up to the body it turns, beyond it it is carried, bending there), and swings it round
+// the trunk to its own side of the body for what the lift leaves; whole within the contact's reach, fading beyond it, so a
+// bough rises and settles as a body comes and goes. And no frond is drawn within EyeClip of this PC's player's eye (the
+// camera is in the head). Every pass of the shader does the same, so the shadows and the depth follow. Every PC works this
+// out from the players it sees: nothing is sent. (Two earlier versions moved single vertices, by one spring for each eighth
+// round the trunk and then straight away from each pusher: a spray is two cards each 1.2 to 1.6 m long, and a card with
+// corners either side of a body still passed through it, or was stretched across it, a frond across the neck.)
 //
 // Against what is there: a fir's boughs rest on the snow rather than going under it (on a slope the uphill boughs reached
-// most of a metre into it: 5,032 of the 8,603 firs have ground higher than their lowest boughs' tips round them): the shader
+// most of a metre into it: 5,664 of the 8,603 firs have ground higher than their lowest boughs' tips round them): the shader
 // lifts any bough under the snow's surface to lie on it, from the island's height grid (SnowClimate's, 8 m; as a texture,
 // _BwmGroundTex, relative to the tree's foot so the coarse grid only gives the rise across the crown). And short of what is
-// built, or a rock: at the start of every walk each fir's crown is tried against the colliders round it (4 firs reached into
-// something built and 13 into a rock on 2026-12-13); for those, rays from the trunk eight ways at three heights find how
-// far each way its boughs may reach, and the shader draws those boughs in (and a little up) short of it, for the nearest
-// eight such firs (_BwmReachTree, _BwmReach).
+// built, or a rock: at the start of every walk each fir's crown (as far as its sprays reach: TreeSnow's `reach`, from
+// WinterIsle.boughs) is tried against the colliders round it (7 firs reached into something built and 32 into a rock on
+// 2026-12-13); for those, rays from the trunk eight ways at three heights find how far each way its boughs may reach, and
+// the shader draws those boughs in (and a little up) short of it, for the nearest eight such firs (_BwmReachTree, _BwmReach).
 //
-// Tests: Off, State, Hz, Damping, BodyRadius, Influence, Drag (live); TestPush puts a still body at TestX/TestZ (this
-// PC's camera's place when 0) for TestSeconds, as if a player stood there.
+// Tests: Off, State, EyeClip, Wake, WakeLag, FollowHz, PressHz, Hz, Damping (live); TestPush puts a still body at
+// TestX/TestZ (this PC's camera's place when 0) for TestSeconds, as if a player stood there.
 using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
@@ -33,7 +42,10 @@ namespace WinterWalk
     {
         public static bool Off;
         public static string State = "not started";
-        public static float Hz = 1.7f, Damping = 0.17f, BodyRadius = 0.36f, Influence = 0.45f, Drag = 0.12f, Reach = 60f;
+        public static float Hz = 1.7f, Damping = 0.28f, PressHz = 2.7f, PressDamping = 0.9f, FollowHz = 2.6f, FollowDamping = 0.55f;
+        public static float BodyRadius = 0.36f, Influence = 0.45f, Reach = 60f;
+        public static float Wake = 0.35f, WakeLag = 0.4f;      // the wake's pull below where boughs hang (a share of the lift) and how far it trails
+        public static float EyeClip = 0.35f;      // no frond drawn within this of this PC's player's eye (0: none; for shots from outside)
         public static bool TestPush; public static float TestX, TestZ, TestSeconds = 3f;
         // For tests: TestScan counts the firs whose crowns reach into something built (a collider of a pack's, not the
         // ground, the dressing, a trigger or anything over 40 m), into Scan and Z:\Temp\claude\BigWalkMods\tree-clips.txt
@@ -41,15 +53,21 @@ namespace WinterWalk
         public static bool NoGround, NoReach;      // (for tests: the boughs go under the snow, or through what is built, as before)
         public static int Listed, Bodies;
 
-        const int MaxTrees = 16, Sectors = 8, MaxBodies = 4;
+        const int MaxTrees = 16, Sectors = 8, MaxBodies = 4, Pushers = 6;
 
+        sealed class Pusher
+        {
+            public long body; public bool here, wake;
+            public float aim = 1f;                 // the strength it springs to while its body is there
+            public float x, z, vx, vz, s, sv;      // where it is and how fast it moves; its strength and how fast that changes
+            public float tx, tz, top;              // where its body is, and the height of its top
+        }
         sealed class Tree
         {
             public int index; public float x, y, z, height, crown, low, high, touched;
-            public readonly float[] px = new float[Sectors], pz = new float[Sectors], vx = new float[Sectors], vz = new float[Sectors];
-            public readonly float[] tx = new float[Sectors], tz = new float[Sectors];
+            public readonly List<Pusher> pushers = new List<Pusher>();
         }
-        struct Body { public float x, z, feet, top, vx, vz, d2; }
+        struct Body { public float x, z, feet, top, vx, vz, d2; public long key; }
 
         static readonly Dictionary<int, Tree> active = new Dictionary<int, Tree>();
         static readonly List<int> near = new List<int>();
@@ -57,8 +75,8 @@ namespace WinterWalk
         static readonly Dictionary<IntPtr, Vector3> lastPos = new Dictionary<IntPtr, Vector3>();
         static readonly List<Tree> send = new List<Tree>();
         static readonly List<int> gone = new List<int>();
-        static Il2CppStructArray<Vector4> trees, sectors, bodyAt, bodyTop;
-        static int idCount, idTrees, idSectors, idBodyCount, idBody, idBodyTop;
+        static Il2CppStructArray<Vector4> trees, sectors;
+        static int idCount, idTrees, idSectors, idEye;
         static bool sent;
         static float testUntil, nextState;
         static Vector3 testAt;
@@ -216,10 +234,9 @@ namespace WinterWalk
         {
             if (trees == null)
             {
-                trees = new Il2CppStructArray<Vector4>(MaxTrees); sectors = new Il2CppStructArray<Vector4>(MaxTrees * Sectors);
-                bodyAt = new Il2CppStructArray<Vector4>(MaxBodies); bodyTop = new Il2CppStructArray<Vector4>(MaxBodies);
-                idCount = Shader.PropertyToID("_BwmSwayCount"); idTrees = Shader.PropertyToID("_BwmSwayTree"); idSectors = Shader.PropertyToID("_BwmSwaySector");
-                idBodyCount = Shader.PropertyToID("_BwmBodyCount"); idBody = Shader.PropertyToID("_BwmBody"); idBodyTop = Shader.PropertyToID("_BwmBodyTop");
+                trees = new Il2CppStructArray<Vector4>(MaxTrees); sectors = new Il2CppStructArray<Vector4>(MaxTrees * Pushers);
+                idCount = Shader.PropertyToID("_BwmSwayCount"); idTrees = Shader.PropertyToID("_BwmSwayTree"); idSectors = Shader.PropertyToID("_BwmSwayPush");
+                idEye = Shader.PropertyToID("_BwmEye");
                 reachTree = new Il2CppStructArray<Vector4>(8); reachData = new Il2CppStructArray<Vector4>(48);
                 idReachCount = Shader.PropertyToID("_BwmReachCount"); idReachTree = Shader.PropertyToID("_BwmReachTree"); idReachData = Shader.PropertyToID("_BwmReach");
                 idGroundOn = Shader.PropertyToID("_BwmGroundOn"); idGroundTex = Shader.PropertyToID("_BwmGroundTex");
@@ -228,9 +245,10 @@ namespace WinterWalk
             Shader.SetGlobalFloat(idGroundOn, !Off && !NoGround && ready && groundTex != null ? 1f : 0f);
             if (ready && !Off) SendReach(camera); else if (reachSent) { Shader.SetGlobalFloat(idReachCount, 0f); reachSent = false; }
             if (ready) StepScan();
+            Shader.SetGlobalVector(idEye, new Vector4(camera.x, camera.y, camera.z, !Off && ready ? EyeClip : 0f));
             if (Off || !ready)
             {
-                if (sent) { Shader.SetGlobalFloat(idCount, 0f); Shader.SetGlobalFloat(idBodyCount, 0f); sent = false; }
+                if (sent) { Shader.SetGlobalFloat(idCount, 0f); sent = false; }
                 active.Clear();
                 State = Off ? "off" : "waiting for the firs";
                 return;
@@ -247,7 +265,7 @@ namespace WinterWalk
                 Vector3 p = pc.transform.position;
                 float cx = p.x - camera.x, cz = p.z - camera.z, d2 = cx * cx + cz * cz;
                 if (d2 > Reach * Reach) continue;
-                var b = new Body { x = p.x, z = p.z, feet = p.y - 0.75f, top = p.y + 0.75f, d2 = d2 };
+                var b = new Body { x = p.x, z = p.z, feet = p.y - 0.75f, top = p.y + 0.75f, d2 = d2, key = pc.Pointer.ToInt64() };
                 if (lastPos.TryGetValue(pc.Pointer, out Vector3 was) && dt > 1e-4f)
                 {
                     float vx = (p.x - was.x) / dt, vz = (p.z - was.z) / dt;
@@ -263,13 +281,13 @@ namespace WinterWalk
             {
                 float ground = testAt.y;
                 if (Physics.Raycast(new Vector3(testAt.x, testAt.y + 50f, testAt.z), Vector3.down, out RaycastHit hit, 120f, 1 << 10, QueryTriggerInteraction.Ignore)) { Vector3 hp = hit.point; ground = hp.y; }
-                bodies.Add(new Body { x = testAt.x, z = testAt.z, feet = ground, top = ground + 1.5f });
+                bodies.Add(new Body { x = testAt.x, z = testAt.z, feet = ground, top = ground + 1.5f, key = -1 });
             }
             bodies.Sort((a, b) => a.d2.CompareTo(b.d2));
             if (bodies.Count > MaxBodies) bodies.RemoveRange(MaxBodies, bodies.Count - MaxBodies);
 
-            // the trees they are in
-            foreach (var kv in active) { Tree t = kv.Value; for (int s = 0; s < Sectors; s++) { t.tx[s] = 0f; t.tz[s] = 0f; } }
+            // the trees they are in, and their pushers there
+            foreach (var kv in active) foreach (Pusher q in kv.Value.pushers) q.here = false;
             float r = BodyRadius, reachOut = BodyRadius + Influence;
             foreach (Body b in bodies)
             {
@@ -288,49 +306,60 @@ namespace WinterWalk
                     if (now - t.touched > 0.5f) { t.low = b.feet; t.high = b.top; }
                     t.low = Math.Min(t.low, b.feet); t.high = Math.Max(t.high, b.top);
                     t.touched = now;
-                    // each eighth's boughs where the body meets them (at the body's own distance from the trunk), pushed out
-                    // of its way and dragged a little the way it goes
-                    float at = Math.Max(0.3f, Math.Min(rb, crown));
+                    // two pushers a body: its own, and its wake further behind it, which pulls the boughs it has just passed a
+                    // little below where they hang, so each bounces as the body goes by (no wake while it stands)
                     float speed = (float)Math.Sqrt(b.vx * b.vx + b.vz * b.vz);
-                    for (int s = 0; s < Sectors; s++)
+                    for (int w = 0; w < 2; w++)
                     {
-                        double a = s * (2.0 * Math.PI / Sectors);
-                        float ux = (float)Math.Cos(a), uz = (float)Math.Sin(a);
-                        float qx = fx + ux * at - b.x, qz = fz + uz * at - b.z, d = (float)Math.Sqrt(qx * qx + qz * qz);
-                        if (d >= reachOut) continue;
-                        float k = 1f - d / reachOut; k = k * k * (3f - 2f * k);
-                        float m = (r + 0.1f) * k;
-                        float nx, nz;
-                        if (d > 0.04f) { nx = qx / d; nz = qz / d; }
-                        else if (speed > 0.2f) { nx = b.vx / speed; nz = b.vz / speed; }
-                        else { nx = -uz; nz = ux; }
-                        t.tx[s] += nx * m + b.vx * Drag * k; t.tz[s] += nz * m + b.vz * Drag * k;
+                        long key = w == 0 ? b.key : b.key ^ 0x5bd1e995L;
+                        Pusher q = null;
+                        foreach (Pusher o in t.pushers) if (o.body == key) { q = o; break; }
+                        if (q == null)
+                        {
+                            if (w == 1 && speed < 0.3f) continue;
+                            if (t.pushers.Count >= Pushers) { Pusher weakest = t.pushers[0]; foreach (Pusher o in t.pushers) if (Math.Abs(o.s) < Math.Abs(weakest.s)) weakest = o; t.pushers.Remove(weakest); }
+                            q = new Pusher { body = key, wake = w == 1, x = b.x, z = b.z, top = b.top };
+                            t.pushers.Add(q);
+                        }
+                        q.here = true;
+                        q.aim = w == 0 ? 1f : -Wake * Math.Min(1f, speed / 1.6f);
+                        q.tx = b.x; q.tz = b.z; q.top = b.top;      // (the point follows the body; where it left the crown it stays)
                     }
                 }
             }
 
-            // the springs: towards the push, swinging back with a lag and an overshoot when it is gone
-            float stiff = (float)(2.0 * Math.PI * Hz), kk = stiff * stiff, cc = 2f * Damping * stiff;
+            // the springs: each pusher's point after its body, its strength up while the body is there and back down after,
+            // past nothing (the boughs swing back past where they hang)
+            float follow = (float)(2.0 * Math.PI * FollowHz), kf = follow * follow, cf = 2f * FollowDamping * follow;
+            float trail = (float)(2.0 * Math.PI * FollowHz * WakeLag), kw = trail * trail, cw = 2f * 0.75f * trail;
+            float stiff = (float)(2.0 * Math.PI * Hz), ks = stiff * stiff, cs = 2f * Damping * stiff;
+            float press = (float)(2.0 * Math.PI * PressHz), kIn = press * press, cIn = 2f * PressDamping * press;
             int steps = Math.Max(1, (int)Math.Ceiling(dt / (1f / 120f)));
             float h = dt / steps;
             gone.Clear();
             foreach (var kv in active)
             {
                 Tree t = kv.Value;
-                float most = 0f;
-                for (int s = 0; s < Sectors; s++)
+                for (int k = t.pushers.Count - 1; k >= 0; k--)
                 {
+                    Pusher q = t.pushers[k];
+                    // (pressed by a body the boughs follow it, well damped: they lie against it; let go they spring back past
+                    // where they hang and swing to rest)
+                    float aimS = q.here ? q.aim : 0f, kq = q.here ? kIn : ks, cq = q.here ? cIn : cs;
+                    float kp = q.wake ? kw : kf, cp = q.wake ? cw : cf;
                     for (int n = 0; n < steps; n++)
                     {
-                        t.vx[s] += (kk * (t.tx[s] - t.px[s]) - cc * t.vx[s]) * h; t.vz[s] += (kk * (t.tz[s] - t.pz[s]) - cc * t.vz[s]) * h;
-                        t.px[s] += t.vx[s] * h; t.pz[s] += t.vz[s] * h;
+                        if (q.here)
+                        {
+                            q.vx += (kp * (q.tx - q.x) - cp * q.vx) * h; q.vz += (kp * (q.tz - q.z) - cp * q.vz) * h;
+                            q.x += q.vx * h; q.z += q.vz * h;
+                        }
+                        q.sv += (kq * (aimS - q.s) - cq * q.sv) * h;
+                        q.s += q.sv * h;
                     }
-                    // (never further than a bough bends)
-                    float len = (float)Math.Sqrt(t.px[s] * t.px[s] + t.pz[s] * t.pz[s]);
-                    if (len > 0.9f) { t.px[s] *= 0.9f / len; t.pz[s] *= 0.9f / len; }
-                    most = Math.Max(most, Math.Abs(t.px[s]) + Math.Abs(t.pz[s]) + 0.1f * (Math.Abs(t.vx[s]) + Math.Abs(t.vz[s])));
+                    if (!q.here && Math.Abs(q.s) < 0.004f && Math.Abs(q.sv) < 0.02f) t.pushers.RemoveAt(k);
                 }
-                if (now - t.touched > 0.2f && most < 0.002f) gone.Add(kv.Key);
+                if (t.pushers.Count == 0 && now - t.touched > 0.2f) gone.Add(kv.Key);
             }
             foreach (int i in gone) active.Remove(i);
 
@@ -343,31 +372,21 @@ namespace WinterWalk
             {
                 Tree t = send[i];
                 trees[i] = new Vector4(t.x, t.low - 0.2f, t.z, t.high + 0.2f);
-                for (int s = 0; s < Sectors; s++) sectors[i * Sectors + s] = new Vector4(t.px[s], 0f, t.pz[s], 0f);
+                for (int k = 0; k < Pushers; k++)
+                    sectors[i * Pushers + k] = k < t.pushers.Count ? new Vector4(t.pushers[k].x, t.pushers[k].z, t.pushers[k].s, t.pushers[k].top) : Vector4.zero;
             }
-            int nb = 0;
-            foreach (Body b in bodies)
-            {
-                if (nb >= MaxBodies) break;
-                bodyAt[nb] = new Vector4(b.x, b.feet, b.z, BodyRadius + 0.08f);
-                bodyTop[nb] = new Vector4(b.top, 0f, 0f, 0f);
-                nb++;
-            }
+            int nb = bodies.Count;
             if (count > 0 || sent)
             {
                 Shader.SetGlobalFloat(idCount, count);
-                Shader.SetGlobalFloat(idBodyCount, count > 0 ? nb : 0);
-                if (count > 0)
-                {
-                    Shader.SetGlobalVectorArray(idTrees, trees); Shader.SetGlobalVectorArray(idSectors, sectors);
-                    Shader.SetGlobalVectorArray(idBody, bodyAt); Shader.SetGlobalVectorArray(idBodyTop, bodyTop);
-                }
+                if (count > 0) { Shader.SetGlobalVectorArray(idTrees, trees); Shader.SetGlobalVectorArray(idSectors, sectors); }
                 sent = count > 0;
             }
             Listed = count; Bodies = nb;
             if (Time.unscaledTime < nextState) return;
             nextState = Time.unscaledTime + 0.5f;
-            State = active.Count + " firs swaying (" + count + " sent), " + nb + " bodies near" + (now < testUntil ? "; a test body at " + testAt.x.ToString("0.0") + ", " + testAt.z.ToString("0.0") : "");
+            int pushers = 0; foreach (var kv in active) pushers += kv.Value.pushers.Count;
+            State = active.Count + " firs swaying (" + count + " sent, " + pushers + " pushers), " + nb + " bodies near" + (now < testUntil ? "; a test body at " + testAt.x.ToString("0.0") + ", " + testAt.z.ToString("0.0") : "");
         }
     }
 }

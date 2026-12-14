@@ -1491,37 +1491,51 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
       lowest tier, which seldom has a spray in the top quarter of its height, was left out and the tier above went bare.
       Each PC works this out from the players it sees, so it is close, not exact, between PCs. Tests: `TestBrush` 1,
       `TestBrushMask` (an int of clump bits), `LastBrush`; `TreeSnow.Debug` draws fir sprays red where they hold no snow.
-    - **Boughs that part round players, rest on the snow and stop short of what is built** (`winterwalk\TreeSway.cs`,
-      `BwmCanopy.hlsl`'s `BwmFirSway`, `BwmFirRest`, `BwmFirReach`; the user, 2026-12-13: "give the trees and their branches
-      realistic interactions with the environment and the players (i.e., players should push branches aside as they walk
-      realistically, and instead of clipping, branches brush up against buildings and other geometry)"). All in
-      `BwmFirPlace`, which every pass of BWM/Fir calls, so shadows and depth move with the boughs. **Players:** a fir a body
-      is in (TreeSnow's list, players this PC draws within `Reach` 60 m, the nearest four) gets eight springs, one an eighth
-      round its trunk (world-aligned), pushed where the body meets that eighth's boughs (out of its way, dragged a little the
-      way it goes) and swinging back with lag and overshoot (`Hz` 1.7, `Damping` 0.17); the shader moves a listed fir's boughs
-      by the two springs either side, more towards their tips (`smoothstep(0.25, 1.1)` of the distance from the trunk: the
-      trunk never moves), in the band of height the bodies pushed at, then out of any body there now (capsules of
-      `BodyRadius` 0.36 + 0.08 m; this PC's own reaching up to its eyes). At most 16 firs are sent (`_BwmSwayTree`,
-      `_BwmSwaySector`), usually none, so the shader's loop costs nothing away from players. **Ground:** 5,030 of the 8,603
-      firs had ground higher than their lowest boughs' tips round them (the lowest whorl starts about 1.5 m up and droops a
-      metre or more over 3 m: on 20 degrees the uphill tips were most of a metre in the snow); every bough of the island's
-      firs (code > 0) under the snow's surface is lifted to lie a hand's breadth over it, eased over 0.3 m either side,
-      from the island's height grid (SnowClimate's 8 m grid in decimetres as an R16 texture, `_BwmGroundTex`, read relative
-      to the tree's foot so the coarse grid only gives the rise across the crown). **Built things and rocks:** at the start
-      of every walk each fir's crown (spheres at 0.25 and 0.5 of its height) is tried against colliders that are not the
-      ground, the dressing (but rocks), triggers, players, items or over 40 m: 4 firs reached into something built (the mine
-      yard's gear stand, the train tower, a radio stand) and 11 into a rock; for those, rays from the trunk eight ways at
-      0.9 m, 0.3 and 0.55 of the height find how far its boughs may reach (0.3 m short of what they hit), and the nearest
-      eight such firs within 150 m have their boughs drawn in short of it with a soft limit, lifted a little as they bend
-      (`_BwmReachTree`, `_BwmReach`). Tested alone on 2026-12-13 (A/B stills, `shots\sway-ab.png`, `reach-ab.png`,
-      `ground-ab.png`; a walk through a fir, `clip\fir.mp4`): the player standing in low boughs hidden inside them with it
-      off, the boughs parting round the body with it on; the mine yard's fir no longer through the stand's back board; slope
-      firs' lower boughs along the snow. The same frame rate with it all off and on (a grove 159 and 159 fps, the plaza 140
-      and 141, uncapped at Very High). Only our firs, spruces and pines (8,603); not the birches, the game's own trees and
-      logs (6,902, its shaders) or puzzles' firs. Each PC works it out from the players it draws: not tried with two. Tests:
-      `TreeSway.Off`, `NoGround`, `NoReach`, `State`, `Scan` (`TestScan` runs it again and writes
-      `Z:\Temp\claude\BigWalkMods\tree-clips.txt`), `TestPush` (a still body at `TestX`/`TestZ` for `TestSeconds`),
-      the springs' numbers live.
+    - **Boughs that lift and part round players, rest on the snow and stop short of what is built** (`winterwalk\TreeSway.cs`,
+      `BwmCanopy.hlsl`'s `BwmFirSway`, `BwmFirRest`, `BwmFirReach`, `BwmFirEyeClip`; the user, 2026-12-13: "give the trees and
+      their branches realistic interactions with the environment and the players (i.e., players should push branches aside as
+      they walk realistically, and instead of clipping, branches brush up against buildings and other geometry)"). All in
+      `BwmFirPlace`, which every pass of BWM/Fir calls, so shadows and depth move with the boughs. **Players:** each bough moves
+      as one piece. `Kit.AddFir` bakes each bough's frame (its root's height over the foot, its angle, length and droop) into
+      the third UV channel of all its sprays, side sprays and lower layer too (island firs only, `boughs != null`; no new random
+      numbers: the island's files came out byte-identical). A fir a body is in (TreeSnow's list, players this PC draws within
+      `Reach` 60 m, the nearest four) gets, for each body, a pusher (a point following the body on a spring, `FollowHz` 2.6;
+      strength springing to 1 while it is there, `PressHz` 2.7 well damped, and back past nothing when it has left the crown,
+      `Hz` 1.7, `Damping` 0.28) and a wake (trailing further, `WakeLag`, strength `-Wake` 0.35 by its speed, none standing):
+      `_BwmSwayPush` (x, z, strength, the body's top), six a fir, 16 firs. For each, the shader finds whether the bough's lowest
+      spray meets the body at the body's distance from the trunk (the bough's width there: the main card widest at its middle,
+      the side sprays fanning beyond), lifts it about its root to clear the body's top (at most 0.6 rad: up to the body it
+      turns, beyond it it is carried, bending there), and swings it round the trunk to its own side of the body for what the
+      lift leaves; whole within the contact's reach, fading beyond it, so boughs rise and settle as a body comes and goes, and
+      the wake makes each bough passed dip and bounce back. No frond is drawn within `EyeClip` 0.35 m of this PC's player's eye
+      (`_BwmEye`, in all five passes). **Two versions before it moved single vertices and failed** (the same day; the release
+      3d401c1 had the first): a spring for each eighth round the trunk pushed every bough of an eighth one way, driving those on
+      a body's far side into it; then straight away from a pusher stretched cards across the body (a frond across the neck in
+      a side view, absent with it off). A spray is two cards 1.2 to 1.6 m long and as wide: a card with corners either side of
+      a body still passes through it, so no per-vertex push can work on these meshes. **Ground:** 5,664 of the 8,603 firs had
+      ground higher than their lowest boughs' tips round them (the lowest whorl starts about 1.5 m up and droops a metre or more
+      over 3 m: on 20 degrees the uphill tips were most of a metre in the snow); every bough of the island's firs (code > 0)
+      under the snow's surface is lifted to lie a hand's breadth over it, eased over 0.3 m either side, from the island's height
+      grid (SnowClimate's 8 m grid in decimetres as an R16 texture, `_BwmGroundTex`, read relative to the tree's foot so the
+      coarse grid only gives the rise across the crown). **Built things and rocks:** at the start of every walk each fir's crown
+      (spheres at 0.25 and 0.5 of its height, as far as its sprays reach: TreeSnow's `reach` from `WinterIsle.boughs`; the crown
+      estimate of 0.3 of the height fell short, fir:18's sprays reach 4.93 m against 4.05) is tried against colliders that are
+      not the ground, the dressing (but rocks), triggers, players, items or over 40 m: 7 firs reach into something built (Big
+      Air's masts and confetti, the mine yard's gear stand and hook, the train tower, a radio stand) and 32 into a rock; for
+      those, rays from the trunk eight ways at 0.9 m, 0.3 and 0.55 of the height find how far its boughs may reach (0.3 m short
+      of what they hit), and the nearest eight such firs within 150 m have their boughs drawn in short of it with a soft limit,
+      lifted a little as they bend (`_BwmReachTree`, `_BwmReach`; still per vertex, and fine against walls). Tested alone on
+      2026-12-13 with no falling snow (`MineDriver.NoSnow`, `SnowFall.TestCount` 0): a player standing at six places in a fir
+      (1 to 2.3 m from the trunk, on and between the old eighths), side and outward views with it off and on (`shots\sw2-third-*.png`,
+      the eye clip off for shots from outside, since only this PC clips round its own eye), and first person facing out and in
+      (`sw2-first-*.png`): with it on no frond crosses the body or fills the view; a sapling (2.3 m) and a spruce (`sw3-kinds.png`);
+      the whole fir from 8.5 m (`sw2-wide.png`); a walk through (`clip\fir.mp4`, the head clear passing the trunk); the mine
+      yard's fir short of the stand (`reach-ab.png`); slope firs on the snow (`ground-ab.png`). The same frame rate with it off and
+      on standing inside a fir (110.9 and 110.7 fps) and by the mine yard's (163.1 and 162.6), uncapped at Very High. Only our
+      firs, spruces and pines (8,603); not the birches, the game's own trees and logs (6,902, its shaders) or puzzles' firs. Each
+      PC works it out from the players it draws: not tried with two. Tests: `TreeSway.Off`, `NoGround`, `NoReach`, `EyeClip`,
+      `Wake`, `State`, `Scan` (`TestScan` runs it again and writes `Z:\Temp\claude\BigWalkMods\tree-clips.txt`), `TestPush`
+      (a still body at `TestX`/`TestZ` for `TestSeconds`), the springs' numbers live.
     - Tests: `tools\snow\alivetest.py [cycle] [cut] [roofs] [brush] [film]` (a drift field by -700, -1058, the hamlet;
       `film` records `videos\snow_alive.mp4`: the field by -740, -1215 from the east, a chase camera through a drift,
       a fir found with a clear view of the side walked into). Measured on 2026-11-30: the twelve review viewpoints 151.8
