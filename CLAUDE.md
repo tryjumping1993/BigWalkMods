@@ -1521,20 +1521,31 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
       (spheres at 0.25 and 0.5 of its height, as far as its sprays reach: TreeSnow's `reach` from `WinterIsle.boughs`; the crown
       estimate of 0.3 of the height fell short, fir:18's sprays reach 4.93 m against 4.05) is tried against colliders that are
       not the ground, the dressing (but rocks), triggers, players, items or over 40 m: 7 firs reach into something built (Big
-      Air's masts and confetti, the mine yard's gear stand and hook, the train tower, a radio stand) and 32 into a rock; for
-      those, rays from the trunk eight ways at 0.9 m, 0.3 and 0.55 of the height find how far its boughs may reach (0.3 m short
-      of what they hit), and the nearest eight such firs within 150 m have their boughs drawn in short of it with a soft limit,
-      lifted a little as they bend (`_BwmReachTree`, `_BwmReach`; still per vertex, and fine against walls). Tested alone on
+      Air's masts and confetti, the mine yard's gear stand and hook, the train tower, a radio stand). **Rocks are solid only
+      while the Dresser has their cell switched on** (by distance from the camera), so that scan finds only the rocks round
+      where it ran (8, 32 or 231 firs by where: the release d3b5e6d had only that); since then the firs within `LocalRadius`
+      150 m of the camera are tried again whenever it has gone `LocalStep` 60 m, or 2 s after a jump of over 30 m
+      (`StepLocal`, 250 firs a frame, limits replaced fir by fir): a walk that began at the plaza found 45 there and, at Big
+      Air with no other scan, 67 (2 built, 65 rocks). For those, rays from the trunk eight ways at 0.9 m, 0.3 and 0.55 of the
+      height find how far its boughs may reach (0.3 m short of what they hit), and the nearest eight such firs within 150 m
+      have their boughs drawn in short of it with a soft limit, lifted a little as they bend (`_BwmReachTree`, `_BwmReach`;
+      still per vertex, and fine against walls). Only the mine yard's fir has been looked at with the rule off and on; the
+      rest are counts. **Left for the next pack rebuild:** `BwmFirPlace` runs Reach, Rest, then Sway, so the wake's dip can
+      take a slope's low uphill boughs briefly into the snow as someone passes, and a swing can carry a bough Reach drew in
+      back towards a wall: call Sway first (it works from the bough's frame, so nothing else changes). Tested alone on
       2026-12-13 with no falling snow (`MineDriver.NoSnow`, `SnowFall.TestCount` 0): a player standing at six places in a fir
       (1 to 2.3 m from the trunk, on and between the old eighths), side and outward views with it off and on (`shots\sw2-third-*.png`,
       the eye clip off for shots from outside, since only this PC clips round its own eye), and first person facing out and in
-      (`sw2-first-*.png`): with it on no frond crosses the body or fills the view; a sapling (2.3 m) and a spruce (`sw3-kinds.png`);
+      (`sw2-first-*.png`): with it on, from outside the tree, no frond crosses the body at any of the six, and none fills the
+      view in first person; from the side a bough swung aside can stand in front of or over part of the head (at 30 and 45
+      degrees), as a pushed branch would; a sapling (2.3 m) and a spruce (`sw3-kinds.png`);
       the whole fir from 8.5 m (`sw2-wide.png`); a walk through (`clip\fir.mp4`, the head clear passing the trunk); the mine
       yard's fir short of the stand (`reach-ab.png`); slope firs on the snow (`ground-ab.png`). The same frame rate with it off and
       on standing inside a fir (110.9 and 110.7 fps) and by the mine yard's (163.1 and 162.6), uncapped at Very High. Only our
       firs, spruces and pines (8,603); not the birches, the game's own trees and logs (6,902, its shaders) or puzzles' firs. Each
       PC works it out from the players it draws: not tried with two. Tests: `TreeSway.Off`, `NoGround`, `NoReach`, `EyeClip`,
-      `Wake`, `State`, `Scan` (`TestScan` runs it again and writes `Z:\Temp\claude\BigWalkMods\tree-clips.txt`), `TestPush`
+      `Wake`, `State`, `Local`, `LocalRadius`, `LocalStep`, `Scan` (`TestScan` runs the whole scan again and writes
+      `Z:\Temp\claude\BigWalkMods\tree-clips.txt`, each rock fir with its rock's place), `TestPush`
       (a still body at `TestX`/`TestZ` for `TestSeconds`), the springs' numbers live.
     - Tests: `tools\snow\alivetest.py [cycle] [cut] [roofs] [brush] [film]` (a drift field by -700, -1058, the hamlet;
       `film` records `videos\snow_alive.mp4`: the field by -740, -1215 from the east, a chase camera through a drift,

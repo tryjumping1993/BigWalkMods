@@ -25,9 +25,12 @@
 // lifts any bough under the snow's surface to lie on it, from the island's height grid (SnowClimate's, 8 m; as a texture,
 // _BwmGroundTex, relative to the tree's foot so the coarse grid only gives the rise across the crown). And short of what is
 // built, or a rock: at the start of every walk each fir's crown (as far as its sprays reach: TreeSnow's `reach`, from
-// WinterIsle.boughs) is tried against the colliders round it (7 firs reached into something built and 32 into a rock on
-// 2026-12-13); for those, rays from the trunk eight ways at three heights find how far each way its boughs may reach, and
-// the shader draws those boughs in (and a little up) short of it, for the nearest eight such firs (_BwmReachTree, _BwmReach).
+// WinterIsle.boughs) is tried against the colliders round it: 7 firs reach into something built. Rocks of the dressing are
+// solid only while the Dresser has their cell switched on (by distance from the camera), so the firs within 150 m of the
+// camera are tried again whenever it has gone 60 m (StepLocal; at Big Air 67 of them drawn in, 65 by rocks, which the
+// walk's first scan at the plaza never saw). For those, rays from the trunk eight ways at three heights find how far each
+// way its boughs may reach, and the shader draws those boughs in (and a little up) short of it, for the nearest eight such
+// firs (_BwmReachTree, _BwmReach).
 //
 // Tests: Off, State, EyeClip, Wake, WakeLag, FollowHz, PressHz, Hz, Damping (live); TestPush puts a still body at
 // TestX/TestZ (this PC's camera's place when 0) for TestSeconds, as if a player stood there.
@@ -84,7 +87,7 @@ namespace WinterWalk
         static int scanAt = -1, scannedGen = -1;
         static readonly HashSet<int> flagged = new HashSet<int>();
         sealed class Limits { public int index; public float x, y, z, height; public readonly float[] limit = new float[24]; }
-        static readonly List<Limits> reaches = new List<Limits>();
+        static readonly Dictionary<int, Limits> reaches = new Dictionary<int, Limits>();      // by fir (a rescan replaces its own)
         static readonly List<Limits> reachSend = new List<Limits>();
         static Il2CppStructArray<Vector4> reachTree, reachData;
         static int idReachCount, idReachTree, idReachData, idGroundOn, idGroundTex;
@@ -111,7 +114,7 @@ namespace WinterWalk
         }
 
         // rays from a flagged fir's trunk, eight ways at three heights: how far its boughs may reach each way
-        static void Rays(int index)
+        static Limits Rays(int index)
         {
             TreeSnow.FirInfo(index, out float x, out float y, out float z, out float height, out float crown);
             var r = new Limits { index = index, x = x, y = y, z = z, height = height };
@@ -133,7 +136,7 @@ namespace WinterWalk
                     }
                     r.limit[t * Sectors + s] = limit;
                 }
-            reaches.Add(r);
+            return r;
         }
         static bool Accept(Collider col)
         {
@@ -150,7 +153,7 @@ namespace WinterWalk
         {
             reachSend.Clear();
             if (!NoReach)
-                foreach (Limits r in reaches) { float dx = r.x - camera.x, dz = r.z - camera.z; if (dx * dx + dz * dz < 150f * 150f) reachSend.Add(r); }
+                foreach (Limits r in reaches.Values) { float dx = r.x - camera.x, dz = r.z - camera.z; if (dx * dx + dz * dz < 150f * 150f) reachSend.Add(r); }
             if (reachSend.Count > 8) reachSend.Sort((a, b) => ((a.x - camera.x) * (a.x - camera.x) + (a.z - camera.z) * (a.z - camera.z)).CompareTo((b.x - camera.x) * (b.x - camera.x) + (b.z - camera.z) * (b.z - camera.z)));
             int n = Math.Min(8, reachSend.Count);
             if (n == 0 && !reachSent) return;
@@ -168,6 +171,92 @@ namespace WinterWalk
             if (n > 0) { Shader.SetGlobalVectorArray(idReachTree, reachTree); Shader.SetGlobalVectorArray(idReachData, reachData); }
             reachSent = n > 0;
         }
+        // Whether a fir's crown (spheres at 0.25 and 0.5 of its height, as far as its sprays reach) meets something built or a
+        // rock of the dressing switched on now (the Dresser switches its cells by distance from the camera), and whether the
+        // ground round it stands over its lowest boughs' tips
+        static readonly HashSet<int> seen = new HashSet<int>();
+        static bool Probe(int i, bool count, out bool built, out bool rocky, out string what, out Vector3 rockAt, out bool groundOver)
+        {
+            built = false; rocky = false; what = ""; rockAt = default; groundOver = false;
+            TreeSnow.FirInfo(i, out float x, out float y, out float z, out float height, out float crown);
+            if (height < 1.5f) return false;
+            seen.Clear();
+            foreach (float up in new[] { 0.25f, 0.5f })
+            {
+                Vector3 c = new Vector3(x, y + height * up, z);
+                float rad = crown * (up < 0.3f ? 0.85f : 0.6f);
+                foreach (Collider col in Physics.OverlapSphere(c, rad, ~((1 << 8) | (1 << 11) | (1 << 13) | (1 << 15)), QueryTriggerInteraction.Ignore))
+                {
+                    if (col == null || !seen.Add(col.GetInstanceID())) continue;
+                    Transform ct = col.transform;
+                    string nm = ct.name;
+                    if (nm.StartsWith("Island ", StringComparison.Ordinal) || nm.StartsWith("Piste Sheet", StringComparison.Ordinal) || nm == "Shed Lids") continue;
+                    if (dressing != null && ct.IsChildOf(dressing))
+                    {
+                        string pn = ct.parent != null ? ct.parent.name : "";
+                        if ((nm.StartsWith("rock") || pn.StartsWith("rock")) && up < 0.3f && !rocky) { rocky = true; rockAt = ct.position; if (!built) what = nm; }
+                        continue;
+                    }
+                    Bounds bb = col.bounds; Vector3 ext = bb.extents;
+                    if (ext.x > 20f || ext.y > 20f || ext.z > 20f) continue;
+                    built = true; what = nm;
+                    if (count) { scanColliders++; scanNames[nm] = scanNames.TryGetValue(nm, out int k) ? k + 1 : 1; }
+                }
+            }
+            if (count)
+                for (int k = 0; k < 8; k++)
+                {
+                    double a = k * Math.PI / 4.0;
+                    Vector3 from = new Vector3(x + (float)Math.Cos(a) * crown * 0.9f, y + 6f, z + (float)Math.Sin(a) * crown * 0.9f);
+                    if (Physics.Raycast(from, Vector3.down, out RaycastHit g, 12f, 1 << 10, QueryTriggerInteraction.Ignore) && g.collider.name.StartsWith("Island ", StringComparison.Ordinal))
+                    { Vector3 gp = g.point; if (gp.y > y + 0.35f + 0.04f * height) { groundOver = true; break; } }
+                }
+            return built || rocky;
+        }
+
+        // Round the camera, as it goes: the walk's first scan finds the rocks of the dressing switched on where it ran (where
+        // the player first came onto the isle), and none further off, since the Dresser switches its cells on by distance from
+        // the camera (it found 8, 32 or 231 firs into rocks by where it ran). So once the camera is LocalStep from where the
+        // last look was (or a second or two after a jump, when the cells round the new place have woken), the firs within
+        // LocalRadius are tried again (every tier is on within the Dresser's NearAll 200 m), a few hundred a frame, and their
+        // limits replaced; SendReach sends only firs within 150 m anyway
+        public static float LocalRadius = 150f, LocalStep = 60f;
+        public static string Local = "";
+        static readonly List<int> localList = new List<int>();
+        static int localAt = -1, localDrawn, localRocks, localBuilt;
+        static Vector3 localCenter = new Vector3(1e9f, 0f, 1e9f), lastCamera = new Vector3(1e9f, 0f, 1e9f);
+        static float localDueAt = -1f;
+        static void StepLocal(Vector3 camera)
+        {
+            float now = Time.time;
+            float jx = camera.x - lastCamera.x, jz = camera.z - lastCamera.z;
+            if (jx * jx + jz * jz > 30f * 30f) localDueAt = now + 2f;      // (a jump: let the dressing round the new place wake first)
+            lastCamera = camera;
+            if (localAt < 0)
+            {
+                if (localDueAt > 0f) { if (now < localDueAt) return; }
+                else { float dx = camera.x - localCenter.x, dz = camera.z - localCenter.z; if (dx * dx + dz * dz < LocalStep * LocalStep) return; }
+                localDueAt = -1f;
+                localCenter = camera;
+                TreeSnow.FirsNear(camera.x, camera.z, LocalRadius, localList);
+                localAt = 0; localDrawn = 0; localRocks = 0; localBuilt = 0;
+            }
+            int end = Math.Min(localList.Count, localAt + 250);
+            for (; localAt < end; localAt++)
+            {
+                int i = localList[localAt];
+                TreeSnow.FirInfo(i, out float x, out float y, out float z, out float height, out float crown);
+                float dx = x - localCenter.x, dz = z - localCenter.z;
+                if (dx * dx + dz * dz > LocalRadius * LocalRadius) continue;
+                if (Probe(i, false, out bool built, out bool rocky, out string what, out Vector3 rockAt, out bool groundOver))
+                { reaches[i] = Rays(i); localDrawn++; if (built) localBuilt++; else localRocks++; }
+                else reaches.Remove(i);
+            }
+            if (localAt < localList.Count) return;
+            localAt = -1;
+            Local = "round " + localCenter.x.ToString("0") + ", " + localCenter.z.ToString("0") + ": " + localDrawn + " firs within " + LocalRadius.ToString("0") + " m drawn in short of what is there (" + localBuilt + " built, " + localRocks + " rocks); " + reaches.Count + " in all";
+        }
+
         static readonly List<string> scanHits = new List<string>();
         static readonly Dictionary<string, int> scanNames = new Dictionary<string, int>();
         static int scanTrees, scanColliders, scanRocks, scanGround;
@@ -175,55 +264,29 @@ namespace WinterWalk
         static void StepScan()
         {
             // every walk (the packs' buildings can change with them), and on TestScan
-            if (TestScan || scannedGen != WalkRuntime.Generation) { TestScan = false; scannedGen = WalkRuntime.Generation; scanAt = 0; scanHits.Clear(); scanNames.Clear(); flagged.Clear(); reaches.Clear(); scanTrees = 0; scanColliders = 0; scanRocks = 0; scanGround = 0; Scan = "scanning"; }
+            if (TestScan || scannedGen != WalkRuntime.Generation) { TestScan = false; scannedGen = WalkRuntime.Generation; scanAt = 0; scanHits.Clear(); scanNames.Clear(); flagged.Clear(); reaches.Clear(); localCenter = new Vector3(1e9f, 0f, 1e9f); localAt = -1; scanTrees = 0; scanColliders = 0; scanRocks = 0; scanGround = 0; Scan = "scanning"; }
             if (scanAt < 0) return;
             if (dressing == null) { GameObject d = GameObject.Find("Winter Dressing"); dressing = d != null ? d.transform : null; }
             int n = TreeSnow.FirCount, end = Math.Min(n, scanAt + 1500);
-            var seen = new HashSet<int>();
             for (int i = scanAt; i < end; i++)
             {
+                if (!Probe(i, true, out bool built, out bool rocky, out string what, out Vector3 rockAt, out bool groundOver)) { if (groundOver) scanGround++; continue; }
+                if (groundOver) scanGround++;
+                if (rocky) scanRocks++;
+                flagged.Add(i);
                 TreeSnow.FirInfo(i, out float x, out float y, out float z, out float height, out float crown);
-                if (height < 1.5f) continue;
-                seen.Clear();
-                bool hit = false, rocky = false; string what = "";
-                foreach (float up in new[] { 0.25f, 0.5f })
-                {
-                    Vector3 c = new Vector3(x, y + height * up, z);
-                    float rad = crown * (up < 0.3f ? 0.85f : 0.6f);
-                    foreach (Collider col in Physics.OverlapSphere(c, rad, ~((1 << 8) | (1 << 11) | (1 << 13) | (1 << 15)), QueryTriggerInteraction.Ignore))
-                    {
-                        if (col == null || !seen.Add(col.GetInstanceID())) continue;
-                        Transform ct = col.transform;
-                        string nm = ct.name;
-                        if (nm.StartsWith("Island ", StringComparison.Ordinal) || nm.StartsWith("Piste Sheet", StringComparison.Ordinal) || nm == "Shed Lids") continue;
-                        if (dressing != null && ct.IsChildOf(dressing)) { string pn = ct.parent != null ? ct.parent.name : ""; if ((nm.StartsWith("rock") || pn.StartsWith("rock")) && up < 0.3f) rocky = true; continue; }
-                        Bounds bb = col.bounds; Vector3 ext = bb.extents;
-                        if (ext.x > 20f || ext.y > 20f || ext.z > 20f) continue;
-                        hit = true; what = nm;
-                        scanColliders++;
-                        scanNames[nm] = scanNames.TryGetValue(nm, out int k) ? k + 1 : 1;
-                    }
-                }
-                if (rocky) { scanRocks++; flagged.Add(i); }
-                if (hit) flagged.Add(i);
-                // the ground round it higher than its lowest boughs' tips (a fir on a slope: its uphill boughs in the snow)
-                for (int k = 0; k < 8; k++)
-                {
-                    double a = k * Math.PI / 4.0;
-                    Vector3 from = new Vector3(x + (float)Math.Cos(a) * crown * 0.9f, y + 6f, z + (float)Math.Sin(a) * crown * 0.9f);
-                    if (Physics.Raycast(from, Vector3.down, out RaycastHit g, 12f, 1 << 10, QueryTriggerInteraction.Ignore) && g.collider.name.StartsWith("Island ", StringComparison.Ordinal))
-                    { Vector3 gp = g.point; if (gp.y > y + 0.35f + 0.04f * height) { scanGround++; break; } }
-                }
-                if (hit) { scanTrees++; if (scanHits.Count < 400) scanHits.Add(x.ToString("0.0") + "\t" + z.ToString("0.0") + "\t" + height.ToString("0.0") + "\t" + crown.ToString("0.0") + "\t" + what); }
+                if (built) scanTrees++;
+                if (scanHits.Count < 600) scanHits.Add(x.ToString("0.0") + "\t" + z.ToString("0.0") + "\t" + height.ToString("0.0") + "\t" + crown.ToString("0.0") + "\t"
+                    + (built ? what : "rock " + what + " at " + rockAt.x.ToString("0.0") + " " + rockAt.z.ToString("0.0")));
             }
             scanAt = end;
             if (scanAt < n) { Scan = "scanning " + scanAt + " of " + n; return; }
             scanAt = -1;
-            foreach (int f in flagged) Rays(f);
+            foreach (int f in flagged) reaches[f] = Rays(f);
             var top = new List<KeyValuePair<string, int>>(scanNames);
             top.Sort((a, b) => b.Value.CompareTo(a.Value));
             var sb = new System.Text.StringBuilder();
-            sb.Append(reaches.Count + " firs drawn in short of what is there; " + scanTrees + " of " + n + " firs reach into something built (" + scanColliders + " touches); " + scanRocks + " into a rock of the dressing; " + scanGround + " have ground higher than their lowest boughs' tips round them; built, by what:");
+            sb.Append(reaches.Count + " firs drawn in short of what is there; " + scanTrees + " of " + n + " firs reach into something built (" + scanColliders + " touches); " + scanRocks + " into a rock of the dressing switched on now (rocks are looked for again round the camera as it goes); " + scanGround + " have ground higher than their lowest boughs' tips round them; built, by what:");
             for (int i = 0; i < Math.Min(12, top.Count); i++) sb.Append(" " + top[i].Key + " " + top[i].Value + ",");
             Scan = sb.ToString();
             try { System.IO.File.WriteAllText(@"Z:\Temp\claude\BigWalkMods\tree-clips.txt", Scan + "\n" + string.Join("\n", scanHits)); } catch (Exception) { }
@@ -245,6 +308,7 @@ namespace WinterWalk
             Shader.SetGlobalFloat(idGroundOn, !Off && !NoGround && ready && groundTex != null ? 1f : 0f);
             if (ready && !Off) SendReach(camera); else if (reachSent) { Shader.SetGlobalFloat(idReachCount, 0f); reachSent = false; }
             if (ready) StepScan();
+            if (ready && scanAt < 0 && !Off) StepLocal(camera);
             Shader.SetGlobalVector(idEye, new Vector4(camera.x, camera.y, camera.z, !Off && ready ? EyeClip : 0f));
             if (Off || !ready)
             {
