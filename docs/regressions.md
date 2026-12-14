@@ -4,6 +4,33 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-13: release 2026.12.13-3d401c1, boughs that part, rest on the snow and stop short of buildings
+
+The user: "Move the board to be to the left of the cast iron pizza teleporter. Also give the trees and their branches
+realistic interactions with the environment and the players". CLAUDE.md's "Boughs that part round players, rest on the
+snow and stop short of what is built" says how. Every pack built again (BwmCanopy.hlsl is in every pack's fir shader).
+
+### Checked, alone
+
+- A/B stills with each rule off and on: a player standing in a fir's low boughs hidden inside them (off), the boughs parted
+  round the body (on), `shots\sway-ab.png`; the mine yard's gear-stand fir short of the stand's back board, `reach-ab.png`;
+  a slope fir's lower boughs along the snow, `ground-ab.png`; a still test body's push in the frame difference, with the
+  tree's shadow moving too. A walk through a fir at real speed, `Z:\Temp\claude\BigWalkMods\clip\fir.mp4`.
+- The walk's scan: 15 firs drawn in short of something (4 built, 11 rocks); 5,030 of 8,603 with ground above their lowest
+  tips.
+- The frame rate the same off and on (grove 159/159 fps, plaza 140/141, uncapped at Very High, three rounds each).
+- The board left of the pizza teleporter (`shots\board-left.png`).
+
+### The release
+
+- Packaged from 3d401c1 (clean tree), published as https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.13-3d401c1;
+  installed here over 0894044, `CpuAffinity` kept, the menu in 10.8 s from Steam.
+
+### Not checked
+
+- Another player pushing through boughs as this PC draws them; a weaker graphics card's cost of the ground rule; the birches,
+  the game's own trees and logs, and puzzles' firs (not covered); the sway seen in first person through a grove.
+
 ## 2026-12-13: release 2026.12.13-0894044, the snow steps' board moved clear of a fir
 
 The user: "move the sign so the branch doesn't clip through the sign". The board kept 3 m from any fir (the stand's rule),
