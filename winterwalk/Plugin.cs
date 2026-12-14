@@ -111,6 +111,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<FightClub>();
             ClassInjector.RegisterTypeInIl2Cpp<BoardReader>();
             ClassInjector.RegisterTypeInIl2Cpp<Telescopes>();
+            ClassInjector.RegisterTypeInIl2Cpp<WornGear>();
             var go = new GameObject("WinterWalk");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.hideFlags = HideFlags.HideAndDontSave;
@@ -148,6 +149,7 @@ namespace WinterWalk
             go.AddComponent<Teleporter>();    // the pads to Cast Iron Pizza and back
             go.AddComponent<DiscGolf>();      // baskets that stand up, discs that fly like discs and come back to the rack
             go.AddComponent<OtherGear>();     // skis, boards and jetpacks drawn on the other players who wear them
+            go.AddComponent<WornGear>();      // (worn gear as its wearer sees it)
             go.AddComponent<Radios>();        // the fixed radios in the vehicles and by the towers, on the walkie-talkies' channel
             go.AddComponent<SeatReach>();     // a seated player's own seat's click box off, so they can reach what is in front
             go.AddComponent<LiftDismount>();  // off a lift chair onto the station's deck beside it (the game stands a rider up on the chair)

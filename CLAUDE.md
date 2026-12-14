@@ -535,6 +535,37 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   saves meshes by piece name, and a second "Piste Sheet" asset replaces the first). The ski lift (lodge to the bench
   at the tree line) is a second `GondolaDriver`, set up by `ConfigureLift`, and opens with the gondola; its state is
   `GondolaDriver.LiftState`.
+- **Worn gear as its wearer sees it** (`winterwalk\WornGear.cs`, 2026-12-14; the user: "In the basegame, players viewing
+  themselves with a backpack or belt on could look and see the belt properly placed on their body. In the mod, when wearing
+  a belt, the player can no longer see themselves and just sees the beltstrap floating in space. Other objects in the mod
+  also exhibit unexpected visuals in the players viewport"). **How the game draws your own gear:** your own body is a
+  separate first-person copy (`PlayerRegistry.localBum`, "localBottom_mesh" with its "local bottom" balls; the real body is
+  drawn as shadows only); a belt you wear shows as a fake belt on that copy (`PlayerRegistry.fakeHolster`,
+  "fakeHolsterBelt"), the real one as shadows only. A belt has three looks under its kernal's "holster" ("belt" worn,
+  "belt_closed" in a hand or on the ground, "belt_hung" on a hanger), a backpack three straps under "backpack"
+  ("backpack_straps_open/closed/hung", the frame always), each switched by a `PeckEffectToggle` on "IsWornEffects" from the
+  prop's states ('backpackWornSystem', 'backpack not worn', 'placed on hanger'). **What was wrong:** (1) **The SDK's copies
+  keep the look of the thing they were copied from while their states start afresh at 0**, and a toggle acts only when its
+  state changes: Island Gear's belts and backpacks are copies of ones hanging in the pavilions, so "belt_hung" and
+  "backpack_straps_hung" stayed on whatever they did, and a worn belt showed its hung strap loop floating in front of the
+  wearer's legs (the body itself was there, lower in the view). The same had 4 intercom microphones and our 25 vehicle and
+  tower radios ("Radio Set", Radios.cs) without their desk button, and 2 FM radios showing their switch on while off. Now
+  3, 15 and 45 s after each walk's packs change, every toggle under an object named "Vanilla..." or "Radio Set" is applied
+  for its state's value through its own `Peck` (33 models on 2026-12-14, none on the later passes; none of the parts
+  Radios.cs trims is a toggle's target). The copied belts and backpacks are left out of that: on Island Gear's hooks (the
+  SDK's "Standard" hook, not the game's hanger: the game sets 'placed on hanger' only on its own hangers) all their states
+  stay 0, and applied they showed only a buckle or a frame; so WornGear picks their look every frame from where each one
+  is: worn in a player's pocket, hung in any other home, closed in a hand or on the ground. (2) **The jetpack is worn in the
+  belt's slot**, and the game shows its fake belt for anything there: a jetpack wearer saw a belt round their middle. The
+  fake belt is kept off while the slot holds anything but a belt (a prop with no "holster" under its kernal). Each PC does
+  both for itself; nothing is sent. **Reviewed and fine:** the nine Island Gear tools held in first person (binoculars,
+  walkie-talkies, megaphone, laser, clock, map, torch, night-vision goggles), our hookshot, light gun and skis, a worn
+  blindfold (the game's blur, no mask in view), the 125 custom items (each draws its own model, never the cowbell's it is
+  built on); no copy's effect is wired to the thing it was copied from (`TestCensus`). Tested alone with the game's own
+  pick-up and pocket actions (`TestWearNear` 1 belt, 2 backpack, 3 blindfold; `TestHold`, `TestDrop`, `TestEmpty`;
+  `Report` lists the pockets, the fake belt and every worn renderer with its states): the copied belt and backpack worn look
+  exactly as the game's own (`shots\fix-fp.png`), held and dropped closed, hung again on their hooks. Not tried: another
+  player's view of them (each PC switches the looks from where the prop is, which the game syncs).
 - **Other players' gear** (`winterwalk\OtherGear.cs`): every PC looks at every `PlayerCharacter`'s hand
   (`hands.heldProp`) four times a second, and for a jetpack also its pockets (`prop.currentHome.parentCharacter`: the
   back pocket JetpackDriver puts it in, or a belt or backpack). A held "Skis n" or "Snowboard n" and a worn "Jetpack n"
@@ -2123,6 +2154,10 @@ the user and friends, who must all have the same packs and SDK version.
 - **Shader variants:** never turn URP's variant stripping off to "be safe". The stock Lit shader alone becomes
   221,000 variants and the build runs for hours. `Cli.KeepShaderVariants` enables the lighting features in our
   pipeline asset instead, so stripping keeps the variants the game may ask for.
+- **A copy of a game object keeps the look of the original as it was, while its states start at 0** (the SDK's copies,
+  ours in Radios.cs): a `PeckEffectToggle` switches its models only when its state changes, so a copy of something in a
+  non-default state shows that state's models until something changes it (WornGear applies every copy's toggles once a
+  walk; see "Worn gear as its wearer sees it"). Check a new copied thing in every state it can be in.
 - **Never pipe a `bwm.ps1` command into `Select-Object -First n`:** PowerShell stops the whole script once it has n lines.
   `companion` ends by recording the plugin's stamp (`pipeline.py plugin`) after its two builds, so `companion | Select-String
   'Build succeeded' | Select-Object -First 2` built the plugin and never recorded it, and `package` then refused ("Stale
