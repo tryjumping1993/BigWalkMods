@@ -11,13 +11,13 @@
 //    afresh: the belts and backpacks at Island Gear's stations are copies of ones hanging on the pavilions' hangers, so
 //    each kept its "hung" model switched on ("belt_hung", "backpack_straps_hung", which the game shows only while
 //    'placed on hanger' is 1) whatever it was doing, and a worn belt showed its hung strap loop floating in front of the
-//    wearer's legs; two FM radios showed their switch on while off, four intercom microphones lacked their desk button.
+//    wearer's legs; two FM radios (copies of playing ones, silent themselves) showed their switch on.
 //    A model switch (PeckEffectToggle) acts only when its state changes, so nothing ever put them right. So once each
 //    walk's packs are built (and a few times after, for things that wake later), every switch of the SDK's copies (any
-//    object under one named "Vanilla...") and of our own radio sets ("Radio Set", Radios.cs) is applied for its state's
-//    value now through its own Peck. On 2026-12-14 that switched 33 models: the desk button of 4 intercom microphones and
-//    of our 25 vehicle and tower radios, and the on/off switch of 2 FM radios; the next passes switched none (it leaves
-//    alone the parts Radios.cs trims off a vehicle's radio: none of them is a switch's target). The copied belts and
+//    object under one named "Vanilla...") is applied for its state's
+//    value now through its own Peck, a slice of the game's toggles a frame (in one frame a pass took 46 to 65 ms, after
+//    the start fade). The radios' microphone buttons are left alone (state 'stationary radio': the game's own lookout
+//    radios start with no desk button shown, as the copies do; applied, 29 copies gained one). The copied belts and
 //    backpacks are left out of that: on Island Gear's hooks (not the game's hangers) all their states stay 0, and applied
 //    they showed only a buckle or a frame, so which of their three looks shows is decided here from where each one is
 //    (worn in a player's pocket, hung in any other home, closed in a hand or on the ground), as the game's own look.
@@ -50,6 +50,10 @@ namespace WinterWalk
         public static int Resyncs, FakeBeltHidden;        // how many times the switches were applied, and the fake belt kept off
         public static string LastResync = "";
         static int resyncGen = -1, resyncLeft; static float resyncAt;
+        static Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<UnityEngine.Object> pass;
+        static int passAt, passToggles, passChanged;
+        static readonly List<string> passList = new List<string>();
+        public static int Slice = 120;      // toggles looked at a frame
 
         // The SDK's copies of the belt and the backpack: which of their three looks shows (worn, hung, closed) is decided
         // here from where each is, as the game's own do: worn in a player's pocket, hung while in any other home (Island
@@ -68,7 +72,8 @@ namespace WinterWalk
         public static string Resynced = "";
         static Prop pending; static PropHome pendingHome; static float pendingAt;
         public static int TestWearNear;
-        public static bool TestHold, TestDrop;      // pick up the prop nearest TestHoldX/Y/Z (within 1.5 m) with the game's own action; drop what is held
+        public static bool TestHold, TestDrop, TestSounds;      // TestSounds: every sound within 3 m of TestHoldX/Y/Z into Sounds
+        public static string Sounds = "";      // pick up the prop nearest TestHoldX/Y/Z (within 1.5 m) with the game's own action; drop what is held
         public static float TestHoldX, TestHoldY, TestHoldZ;      // 1: the nearest belt within 8 m into the belt's slot; 2: the nearest backpack onto the back
         public static string Report = "", State = "";
 
@@ -105,20 +110,32 @@ namespace WinterWalk
             // 1. the SDK's copies' model switches, a few times as each walk begins (3, 15 and 45 s after its packs change)
             if (!NoResync)
             {
-                if (WalkRuntime.Generation != resyncGen) { resyncGen = WalkRuntime.Generation; resyncLeft = 3; resyncAt = now + 3f; looks.Clear(); lookOf.Clear(); }
-                if (resyncLeft > 0 && now >= resyncAt)
+                if (WalkRuntime.Generation != resyncGen) { resyncGen = WalkRuntime.Generation; resyncLeft = 2; resyncAt = now + 3f; looks.Clear(); lookOf.Clear(); pass = null; }
+                // a pass in slices (one in one frame took 46 to 65 ms over some 3,000 toggles of the whole game): the list
+                // in one frame, then Slice toggles a frame
+                if (pass == null && resyncLeft > 0 && now >= resyncAt)
                 {
-                    resyncLeft--; resyncAt = now + (resyncLeft == 2 ? 12f : 30f);
+                    resyncLeft--; resyncAt = now + 12f;
+                    try { using (Diag.Time("worn gear find")) { pass = Resources.FindObjectsOfTypeAll(Il2CppInterop.Runtime.Il2CppType.Of<PeckEffectToggle>()); passAt = 0; passToggles = 0; passChanged = 0; passList.Clear(); } }
+                    catch (Exception e) { WalkRuntime.Warn("worn gear: the switches", e); }
+                }
+                else if (pass != null)
+                {
                     try
                     {
                         using (Diag.Time("worn gear"))
                         {
-                            LastResync = ResyncAll(true);
-                            Resyncs++;
-                            if (!LastResync.Contains(" 0 targets changed")) Plugin.L.LogInfo("Winter Walk: worn gear: " + LastResync.Replace("\n", " |"));
+                            int end = Math.Min(pass.Length, passAt + Slice);
+                            for (; passAt < end; passAt++) Resync(pass[passAt], true);
+                            if (passAt >= pass.Length)
+                            {
+                                pass = null; Resyncs++;
+                                LastResync = passToggles + " toggles of the SDK's copies, " + passChanged + " targets changed" + string.Join("", passList);
+                                if (passChanged > 0) Plugin.L.LogInfo("Winter Walk: worn gear: " + LastResync.Replace("\n", " |"));
+                            }
                         }
                     }
-                    catch (Exception e) { WalkRuntime.Warn("worn gear: the switches", e); }
+                    catch (Exception e) { pass = null; WalkRuntime.Warn("worn gear: the switches", e); }
                 }
             }
             // 1b. the copied belts' and backpacks' looks by where they are
@@ -177,6 +194,20 @@ namespace WinterWalk
                 catch (Exception e) { State = "failed: " + e.GetType().Name + ": " + e.Message; }
             }
             if (TestResync) { TestResync = false; Resynced = ResyncAll(true); }
+            if (TestSounds)
+            {
+                TestSounds = false;
+                var sb = new StringBuilder();
+                var at = new Vector3(TestHoldX, TestHoldY, TestHoldZ);
+                foreach (AudioSource a in UnityEngine.Object.FindObjectsOfType<AudioSource>())
+                {
+                    if (a == null) continue;
+                    Vector3 d = a.transform.position - at;
+                    if (d.x * d.x + d.y * d.y + d.z * d.z > 9f) continue;
+                    sb.Append(Path(a.transform)).Append(": ").Append(a.isPlaying ? "playing " : "silent ").Append(a.clip != null ? a.clip.name : "no clip").Append(", volume ").Append(a.volume.ToString("0.00")).Append(a.enabled ? "" : ", disabled").Append('\n');
+                }
+                Sounds = sb.Length > 0 ? sb.ToString() : "no sound within 3 m";
+            }
             if (TestCensus) { TestCensus = false; Census = CensusAll(); }
             if (!TestWear && !TestEmpty && !TestReport && TestWearNear == 0 && !TestHold && !TestDrop) return;
             PlayerCharacter pc = Me();
@@ -265,47 +296,53 @@ namespace WinterWalk
         // state's look while its states start afresh, and a toggle acts only when its state changes
         static string ResyncAll(bool list)
         {
-            var sb = new StringBuilder();
-            int toggles = 0, changed = 0;
-            foreach (UnityEngine.Object o in Resources.FindObjectsOfTypeAll(Il2CppInterop.Runtime.Il2CppType.Of<PeckEffectToggle>()))
-            {
-                PeckEffectToggle t = o != null ? o.TryCast<PeckEffectToggle>() : null;
-                if (t == null || !t.gameObject.scene.IsValid() || !UnderVanilla(t.transform)) continue;
-                TrackedPeckState st = null;
-                try { var sys = t.peckSystemReference != null ? t.peckSystemReference.peckSystem : null; st = sys != null ? sys.TryCast<TrackedPeckState>() : null; } catch (Exception) { }
-                if (st == null) continue;
-                string tn = t.target != null ? t.target.name : "";
-                if (Array.IndexOf(Managed, tn) >= 0)
-                {
-                    // a copied belt or backpack: its looks are decided by where it is (1b), not by its states
-                    Prop pr = st.GetComponent<Prop>();
-                    if (pr != null && lookOf.Add(pr.Pointer))
-                    {
-                        Transform k = null; try { k = pr.kernal; } catch (Exception) { }
-                        if (k != null)
-                        {
-                            Transform belt = k.Find("holster"), pack = k.Find("backpack");
-                            if (belt != null) looks.Add(new Look { prop = pr, worn = Child(belt, "belt"), closed = Child(belt, "belt_closed"), hung = Child(belt, "belt_hung") });
-                            else if (pack != null) looks.Add(new Look { prop = pr, worn = Child(pack, "backpack_straps_open"), closed = Child(pack, "backpack_straps_closed"), hung = Child(pack, "backpack_straps_hung") });
-                        }
-                    }
-                    continue;
-                }
-                toggles++;
-                var before = new List<bool>(); var objs = new List<GameObject>();
-                if (t.target != null) objs.Add(t.target.gameObject);
-                try { var ts = t.targets; if (ts != null) for (int i = 0; i < ts.Length; i++) if (ts[i] != null) objs.Add(ts[i].gameObject); } catch (Exception) { }
-                foreach (GameObject g in objs) before.Add(g.activeSelf);
-                try { t.Peck(st.currentPeckContext); } catch (Exception e) { sb.Append("\n  ").Append(Path(t.transform)).Append(": ").Append(e.GetType().Name); continue; }
-                for (int i = 0; i < objs.Count; i++)
-                    if (objs[i].activeSelf != before[i])
-                    {
-                        changed++;
-                        if (list && changed <= 80) sb.Append("\n  ").Append(Path(objs[i].transform)).Append(": ").Append(before[i] ? "on" : "off").Append(" -> ").Append(objs[i].activeSelf ? "on" : "off").Append(" ('").Append(st.label).Append("' = ").Append(st.currentPeckContext.state).Append(")");
-                    }
-            }
-            return toggles + " toggles of the SDK's copies, " + changed + " targets changed" + sb.ToString();
+            passToggles = 0; passChanged = 0; passList.Clear();
+            foreach (UnityEngine.Object o in Resources.FindObjectsOfTypeAll(Il2CppInterop.Runtime.Il2CppType.Of<PeckEffectToggle>())) Resync(o, list);
+            return passToggles + " toggles of the SDK's copies, " + passChanged + " targets changed" + string.Join("", passList);
         }
+
+        // One toggle: if it belongs to a copy of the SDK's, applied for its state now (a copied belt's or backpack's taken
+        // into 'looks' instead). Left alone: the radios' microphone buttons (state 'stationary radio'): the game's own lookout
+        // radios start with neither desk button shown, as the copies do, and show one only once used
+        static void Resync(UnityEngine.Object o, bool list)
+        {
+            PeckEffectToggle t = o != null ? o.TryCast<PeckEffectToggle>() : null;
+            if (t == null || !t.gameObject.scene.IsValid() || !UnderVanilla(t.transform)) return;
+            TrackedPeckState st = null;
+            try { var sys = t.peckSystemReference != null ? t.peckSystemReference.peckSystem : null; st = sys != null ? sys.TryCast<TrackedPeckState>() : null; } catch (Exception) { }
+            if (st == null) return;
+            if (st.label == "stationary radio") return;
+            string tn = t.target != null ? t.target.name : "";
+            if (Array.IndexOf(Managed, tn) >= 0)
+            {
+                // a copied belt or backpack: its looks are decided by where it is (1b), not by its states
+                Prop pr = st.GetComponent<Prop>();
+                if (pr != null && lookOf.Add(pr.Pointer))
+                {
+                    Transform k = null; try { k = pr.kernal; } catch (Exception) { }
+                    if (k != null)
+                    {
+                        Transform belt = k.Find("holster"), pack = k.Find("backpack");
+                        if (belt != null) looks.Add(new Look { prop = pr, worn = Child(belt, "belt"), closed = Child(belt, "belt_closed"), hung = Child(belt, "belt_hung") });
+                        else if (pack != null) looks.Add(new Look { prop = pr, worn = Child(pack, "backpack_straps_open"), closed = Child(pack, "backpack_straps_closed"), hung = Child(pack, "backpack_straps_hung") });
+                    }
+                }
+                return;
+            }
+            passToggles++;
+            var before = new List<bool>(); var objs = new List<GameObject>();
+            if (t.target != null) objs.Add(t.target.gameObject);
+            try { var ts = t.targets; if (ts != null) for (int i = 0; i < ts.Length; i++) if (ts[i] != null) objs.Add(ts[i].gameObject); } catch (Exception) { }
+            foreach (GameObject g in objs) before.Add(g.activeSelf);
+            try { t.Peck(st.currentPeckContext); } catch (Exception e) { if (list && passList.Count < 80) passList.Add("\n  " + Path(t.transform) + ": " + e.GetType().Name); return; }
+            for (int i = 0; i < objs.Count; i++)
+                if (objs[i].activeSelf != before[i])
+                {
+                    passChanged++;
+                    if (list && passList.Count < 80) passList.Add("\n  " + Path(objs[i].transform) + ": " + (before[i] ? "on" : "off") + " -> " + (objs[i].activeSelf ? "on" : "off") + " ('" + st.label + "' = " + st.currentPeckContext.state + ")");
+                }
+        }
+
         static Transform VanillaRoot(Transform t)
         {
             for (Transform x = t; x != null; x = x.parent) if (x.name.StartsWith("Vanilla", StringComparison.Ordinal) || x.name == "Radio Set") return x;
@@ -349,7 +386,7 @@ namespace WinterWalk
 
         static bool UnderVanilla(Transform t)
         {
-            for (Transform x = t; x != null; x = x.parent) if (x.name.StartsWith("Vanilla", StringComparison.Ordinal) || x.name == "Radio Set") return true;
+            for (Transform x = t; x != null; x = x.parent) if (x.name.StartsWith("Vanilla", StringComparison.Ordinal)) return true;
             return false;
         }
         static string Path(Transform t)

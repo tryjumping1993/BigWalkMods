@@ -548,11 +548,15 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   keep the look of the thing they were copied from while their states start afresh at 0**, and a toggle acts only when its
   state changes: Island Gear's belts and backpacks are copies of ones hanging in the pavilions, so "belt_hung" and
   "backpack_straps_hung" stayed on whatever they did, and a worn belt showed its hung strap loop floating in front of the
-  wearer's legs (the body itself was there, lower in the view). The same had 4 intercom microphones and our 25 vehicle and
-  tower radios ("Radio Set", Radios.cs) without their desk button, and 2 FM radios showing their switch on while off. Now
-  3, 15 and 45 s after each walk's packs change, every toggle under an object named "Vanilla..." or "Radio Set" is applied
-  for its state's value through its own `Peck` (33 models on 2026-12-14, none on the later passes; none of the parts
-  Radios.cs trims is a toggle's target). The copied belts and backpacks are left out of that: on Island Gear's hooks (the
+  wearer's legs (the body itself was there, lower in the view). The same had 2 FM radios (copies of playing ones, silent
+  themselves) showing their switch on. Now 3 and 15 s after each walk's packs change, every toggle under an object named
+  "Vanilla..." is applied for its state's value through its own `Peck`, `Slice` 120 of the game's ~3,000 toggles a frame
+  (done in one frame a pass took 46 to 65 ms, and the later passes came after the start fade: the debug log's `[start]`
+  lines; sliced, no frame of it shows there and Winter Walk stays about 1 ms a frame). On 2026-12-14 that switched the 2 FM
+  radios' switch (4 models). **The radios' microphone buttons are left alone** (state 'stationary radio'): the game's own
+  lookout radios start with neither "microphone-desktop-Button" nor its "-Depressed" shown, as the copies do, and show one
+  once used; applied, 29 copies (4 intercoms, our 25 radio sets) gained a button the game's radios start without (released
+  in cc0f78c, taken back in the next release). The copied belts and backpacks are left out of that: on Island Gear's hooks (the
   SDK's "Standard" hook, not the game's hanger: the game sets 'placed on hanger' only on its own hangers) all their states
   stay 0, and applied they showed only a buckle or a frame; so WornGear picks their look every frame from where each one
   is: worn in a player's pocket, hung in any other home, closed in a hand or on the ground. (2) **The jetpack is worn in the
