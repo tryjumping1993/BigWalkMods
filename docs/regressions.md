@@ -4,6 +4,41 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-13: release 2026.12.13-d3b5e6d, fir boughs moved as whole boughs
+
+The fix for what the release before got wrong (its entry's "Found after the release"). CLAUDE.md's "Boughs that lift and
+part round players, rest on the snow and stop short of what is built" says how. Every pack built again (BWM/Fir's passes
+take the bough's frame; Kit.cs changed).
+
+### Checked, alone
+
+- The island's twelve files beside the plugin byte-identical after the bough frames went into the meshes (so the dressing
+  check's cache holds).
+- No falling snow (`MineDriver.NoSnow`, `SnowFall.TestCount` 0). A player standing at six places in fir:26 (1 to 2.3 m from
+  the trunk, on and between the old eighths), from the side and from outside looking in, off and on, the eye clip off for
+  these (`shots\sw2-third-a.png`, `-b`): with it on no frond crosses the body at any of them; at 30 degrees a bough swung
+  aside stands between the side camera and the head (the outward view shows it beside the head). First person facing out and
+  in (`sw2-first-a.png`, `-b`): with it off fronds filled the view at three of six; on, none within reach of the eye.
+- A sapling (2.3 m) and a spruce, and the whole fir from 8.5 m with a player inside (the crown's shape as before).
+- A walk through the fir at real speed (`shots\fir-walk.mp4`): the head stays clear passing the trunk.
+- The frame rate off and on, uncapped at Very High, three rounds each, with it live: inside the fir 110.9 and 110.7 fps, by the
+  mine yard's reach-listed fir 163.1 and 162.6.
+- The scan with the sprays' own reach: 39 firs drawn in short of something (7 built, 32 rocks); 5,664 with ground above their
+  lowest tips.
+- The snow steps' board at its new place: its button pressed four times with the game's use (normal, loud, off, quiet, normal).
+
+### The release
+
+- Packaged from d3b5e6d (clean tree; `verify-package` passed; the plugin, the island's and Island Gear's packs the same as the
+  tested profile's), published as https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.13-d3b5e6d; installed
+  here over 3d401c1, `CpuAffinity` kept, the menu in 11.4 s from Steam.
+
+### Not checked
+
+- Another player pushing through boughs as this PC draws them (each PC works it out alone); a player sprinting or skiing
+  through a fir; a weaker graphics card; the wake's bounce looked at only in the walk's frames; birches, the game's own trees
+  and logs, and puzzles' firs (not covered).
+
 ## 2026-12-13: release 2026.12.13-3d401c1, boughs that part, rest on the snow and stop short of buildings
 
 The user: "Move the board to be to the left of the cast iron pizza teleporter. Also give the trees and their branches
