@@ -4,6 +4,38 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-14: release 2026.12.14-cc0f78c, worn gear as its wearer sees it
+
+The user: wearing a belt, "the player can no longer see themselves and just sees the beltstrap floating in space. Other
+objects in the mod also exhibit unexpected visuals in the players viewport; review these implementations across the SDK".
+CLAUDE.md's "Worn gear as its wearer sees it" says what was wrong and how it is fixed. Plugin only (`WornGear.cs`; no pack
+changed).
+
+### Checked, alone
+
+- Found with the game's own pick-up and pocket actions (`WornGear.TestWearNear`, `TestHold`) and `Report`: the game's own
+  belt worn has "belt_hung" off; the SDK's copy had it on (state 'placed on hanger' 0, its switch never applied); the
+  floating loop in first person (`shots\belt-vs-none.png`: with and without the belt, the body present in both).
+- The re-apply in a fresh walk: 33 models switched (29 microphone desk buttons: 4 intercoms and our 25 radio sets; 2 FM radios'
+  switch, both sides), none on the later passes, none of the parts Radios.cs trims; no copy's effect wired outside its own copy
+  (`TestCensus`).
+- First person (`shots\fix-fp.png`): the copied belt worn shows the game's fake belt on the body and nothing floating; the
+  copied backpack worn has the same models on as the game's own backpack; a jetpack worn shows no belt. The copied belt held
+  and dropped shows its closed look, on its hook its hung look (`hooks-fixed.png`, as before the change).
+- Held in first person, nothing out of place: the nine Island Gear tools (`hold-sheet.png`), the hookshot, a light gun and
+  skis (`hold-sheet2.png`), a worn blindfold (the game's blur). The 125 custom items each draw their own model.
+
+### The release
+
+- Packaged from cc0f78c (clean tree; `verify-package` passed; the plugin the same as the profile's), published as
+  https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.14-cc0f78c; installed here over c0be29f,
+  `CpuAffinity` kept, the menu in 7.1 s from Steam.
+
+### Not checked
+
+- Another player's view of the copied belts and backpacks and of a jetpack wearer; a joiner's copies (each PC re-applies its
+  own); the night-vision goggles worn on the face.
+
 ## 2026-12-13: release 2026.12.13-c0be29f, firs by rocks found round the camera as it goes
 
 Found while checking d3b5e6d's claim about rocks: the walk's one scan finds only the rocks the Dresser has switched on round
