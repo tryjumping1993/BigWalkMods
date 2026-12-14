@@ -4,6 +4,30 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-13: release 2026.12.13-c0be29f, firs by rocks found round the camera as it goes
+
+Found while checking d3b5e6d's claim about rocks: the walk's one scan finds only the rocks the Dresser has switched on round
+the camera when it runs (8, 32 or 231 firs into rocks by where it ran), so a player's walk caught rocks only near where they
+first came onto the isle. Plugin only (`TreeSway.StepLocal`); no pack changed (`build-changed -DryRun`: up to date).
+
+### Checked, alone
+
+- A walk whose first scan ran at the plaza (24 firs: 7 built, 17 rocks; then 45 within 150 m once the cells there had woken),
+  then a teleport to Big Air with no other scan: 2 s later the rescan there drew in 67 firs within 150 m (2 built, 65 rocks).
+  `TestScan` from Big Air: 237 (7 built, 231 rocks), its file listing each rock fir with its rock's place.
+- Not by picture: two tries at an A/B of one rock contact by Big Air came out from under the slope and then with another
+  boulder filling the view. The mine yard's fir (a building) is still the only contact looked at with the rule off and on.
+
+### The release
+
+- Packaged from c0be29f (clean tree; `verify-package` passed; the plugin the same as the profile's), published as
+  https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.13-c0be29f; installed here over d3b5e6d, `CpuAffinity`
+  kept, the menu in 6.5 s from Steam.
+
+### Not checked
+
+- A rock contact by picture; two players; the order of `BwmFirPlace`'s steps (left for the next pack rebuild: CLAUDE.md).
+
 ## 2026-12-13: release 2026.12.13-d3b5e6d, fir boughs moved as whole boughs
 
 The fix for what the release before got wrong (its entry's "Found after the release"). CLAUDE.md's "Boughs that lift and
