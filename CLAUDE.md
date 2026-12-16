@@ -2189,7 +2189,7 @@ the user and friends, who must all have the same packs and SDK version.
 
 **Work on `main`, the default branch, and only there** (the user, 2026-12-16: "Merge all work into the default branch, and
 only work there"): no feature branches. That day `main` was fast-forwarded to `island-spike`, which already held
-`snow-particles` and `gondola-wip`; those three are history, none has a commit `main` lacks.
+`snow-particles` and `gondola-wip`; all three were deleted here and on GitHub later that day (the user asked), with every commit in `main`.
 
 The repo is on GitHub (`origin`), public since 2026-11-22 by the user's choice (it was private before). The user has given standing permission to commit and push whenever
 the work forms a meaningful commit (a feature working in game, a spike answered, notes updated); do not ask

@@ -321,7 +321,7 @@ and finished assets for the puzzles.
   code), not only smooth runs to slide down.
 - The gondola must run much faster than the base game's lift, because it climbs so much higher.
 - Order of work: finish the terrain review goal first (tools\review\README.md), then this. The forked session's
-  untested gondola, summit and plinth work is on branch `gondola-wip`.
+  untested gondola, summit and plinth work was on branch `gondola-wip` (since merged into `main`, the branch deleted 2026-12-16).
 - **The mine** (added by the user later the same day): a complete underground coal mine under the island, partly
   lit, with vehicles players ride to get around it. It is unlocked by a second tower on the island that takes
   another five gourds. The vehicle is modelled on a mine "mantrip": the user's reference picture is
