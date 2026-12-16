@@ -57,6 +57,34 @@ namespace Bwm
         // One-off after creating the project: a URP pipeline asset (the game uses URP)
         public static void SetupProject() => Run(() => { EnsureUrp(); AssetDatabase.SaveAssets(); });
 
+        // Winter Walk's own pictures-making shaders (bounced light, extra frames), in a bundle beside the plugin rather than in a
+        // puzzle's pack: they work wherever the player is, and a change to one is tried in half a minute
+        static readonly string[] GraphicsShaders = { "Assets/Shaders/BwmBounce.shader", "Assets/Shaders/BwmExtraFrame.shader" };
+        public static void Graphics() => Run(() =>
+        {
+            EnsureUrp();
+            KeepShaderVariants();
+            string made = Path.Combine(Path.GetTempPath(), "bwm-graphics");
+            Directory.CreateDirectory(made);
+            string[] assets = GraphicsShaders.Where(File.Exists).ToArray();
+            foreach (string a in assets)
+            {
+                AssetDatabase.ImportAsset(a, ImportAssetOptions.ForceUpdate);
+                var shader = AssetDatabase.LoadAssetAtPath<Shader>(a);
+                foreach (var m in ShaderUtil.GetShaderMessages(shader))
+                    Debug.Log("[BWM] " + m.severity + " " + Path.GetFileName(a) + ":" + m.line + ": " + m.message + " " + m.messageDetails);
+                if (ShaderUtil.ShaderHasError(shader)) throw new Exception(a + " does not compile");
+            }
+            var manifest = BuildPipeline.BuildAssetBundles(made, new[] { new AssetBundleBuild { assetBundleName = "winterwalk.graphics", assetNames = assets } },
+                BuildAssetBundleOptions.ChunkBasedCompression | BuildAssetBundleOptions.ForceRebuildAssetBundle, BuildTarget.StandaloneWindows64);
+            if (manifest == null) throw new Exception("the graphics bundle did not build");
+            string to = Path.Combine(RepoDir, "winterwalk", "WinterWalk.graphics");
+            File.Copy(Path.Combine(made, "winterwalk.graphics"), to, true);
+            string live = Path.Combine(RepoDir, "profile", "BepInEx", "plugins", "WinterWalk", "WinterWalk.graphics");
+            if (Directory.Exists(Path.GetDirectoryName(live))) File.Copy(to, live, true);
+            Debug.Log("[BWM] " + assets.Length + " shaders into " + to + " (" + new FileInfo(to).Length + " bytes)");
+        });
+
         public static void List() => Run(() =>
         {
             foreach (PuzzleDef d in Defs()) Debug.Log("[BWM] Puzzle: " + d.Name + " (" + d.GetType().Name + ", " + d.Footprint.x + " x " + d.Footprint.y + " m)");

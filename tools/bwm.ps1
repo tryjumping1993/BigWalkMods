@@ -10,7 +10,7 @@
 # is logs\unity-<command>.log. Exit code 0 means the command succeeded.
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('build', 'build-all', 'list', 'clipcheck', 'dump-world', 'part-metrics', 'survey', 'setup', 'launch', 'log', 'logs', 'companion', 'game', 'play', 'package', 'release', 'doctor', 'build-changed', 'validate', 'test', 'bench', 'compare', 'verify-package', 'report')]
+    [ValidateSet('build', 'build-all', 'list', 'clipcheck', 'dump-world', 'part-metrics', 'survey', 'setup', 'launch', 'log', 'logs', 'companion', 'game', 'play', 'package', 'release', 'doctor', 'build-changed', 'validate', 'test', 'bench', 'compare', 'verify-package', 'report', 'graphics')]
     [string]$Command,
     [Parameter(Position = 1)][string]$Puzzle,
     [switch]$DryRun,
@@ -43,6 +43,7 @@ $SteamGameArgs = @('-applaunch', '1478500', '--doorstop-enabled', 'true',
     '--doorstop-target-assembly', (Join-Path $Repo 'profile\BepInEx\core\BepInEx.Unity.IL2CPP.dll'),
     '--doorstop-clr-runtime-coreclr-path', (Join-Path $Repo 'profile\dotnet\coreclr.dll'),
     '--doorstop-clr-corlib-dir', (Join-Path $Repo 'profile\dotnet'))
+if ($env:BWM_GAME_ARGS) { $SteamGameArgs += $env:BWM_GAME_ARGS -split ' ' }      # (for tests: -force-d3d12)
 
 # Optional, for a machine with a faulty CPU core: BWM_AFFINITY is a hex mask of the logical CPUs Unity and the game
 # may use (FFFFFFCF leaves out CPUs 4 and 5); processes they start inherit it. Unset, nothing changes.
@@ -246,6 +247,7 @@ switch ($Command) {
     }
     'build-all' { $extra = @(); if ($NoPreview) { $extra += '-bwmNoPreview' }; $out = Invoke-BwmUnity 'BuildAll' $extra }
     'list' { $out = Invoke-BwmUnity 'List' @() }
+    'graphics' { $out = Invoke-BwmUnity 'Graphics' @() }      # Winter Walk's own shaders (bounced light, extra frames) into winterwalk\WinterWalk.graphics
     'clipcheck' { $out = Invoke-BwmUnity 'ClipCheckAll' @() }
     'dump-world' { $out = Invoke-BwmUnity 'DumpWorld' @() }
     'part-metrics' { $out = Invoke-BwmUnity 'PartMetrics' @() }

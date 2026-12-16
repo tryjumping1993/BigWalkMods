@@ -30,7 +30,8 @@ namespace WinterWalk
         internal static ConfigEntry<float> BlizzardMean;
         internal static ConfigEntry<bool> MonsterOn;
         internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn, FootprintsOn, SnowOnPlayers, SnowFootsteps;
-        internal static ConfigEntry<int> SnowStepsVolume;
+        internal static ConfigEntry<int> SnowStepsVolume, BouncedLight;
+        internal static ConfigEntry<bool> FrameGeneration;
         internal const float RockSnowRaise = 0.2f;      // rocks keep more bare granite than the list's snow line says
 
         public override void Load()
@@ -57,6 +58,10 @@ namespace WinterWalk
             FootprintsOn = Config.Bind("General", "Footprints", true, "Footprints pressed into the snow where each foot lands, and feet drawn sunk into it (this follows the game's own placing of the feet). Switch off if the game crashes a few seconds into a walk.");
             SnowOnPlayers = Config.Bind("General", "SnowOnPlayers", true, "Snow settles on the players in the Winter Isle's snowfall, cakes their feet in deep powder and comes off as they move; a player sitting or falling in the snow leaves a hollow in it. Every PC works this out for itself; nothing is sent.");
             SnowFootsteps = Config.Bind("General", "SnowFootsteps", true, "Footsteps on the Winter Isle's snow sound like soft powder (the game's own footstep set made from the island's sounds, on a material given to the snow's ground; without it the game plays concrete there).");
+            BouncedLight = Config.Bind("Graphics", "BouncedLight", 0, "Global illumination: light that has fallen on one thing shines on the things round it (snow lights the trees from below, fires their walls). 0 off, 1 low, 2 medium, 3 high. Costs the graphics card more the higher it is; on this PC only.");
+            BounceLight.Level = Math.Max(0, Math.Min(3, BouncedLight.Value));
+            FrameGeneration = Config.Bind("Graphics", "FrameGeneration", false, "Frame generation: between every two frames the game draws, one made from the last and the way you are looking now. About twice the frames on screen where the graphics card is what holds the game back, on any card, with no added delay; edges near you can shimmer in fast turns. Switches vertical sync on while it runs. On this PC only.");
+            ExtraFrames.On = FrameGeneration.Value;
             SnowStepsVolume = Config.Bind("General", "SnowStepsVolume", 2, "How loud the snow's footsteps are for you: 0 off, 1 quiet, 2 normal, 3 loud. The board beside the plaza's gear stand changes it (press use on its button).");
             Diag.Start(Config, "0.1.0");      // the debug log (Diag.cs), first, so it sees everything after
             Dresser.Prefetch();      // the island's lists, read on threads while the game loads
@@ -113,6 +118,8 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<Telescopes>();
             ClassInjector.RegisterTypeInIl2Cpp<WornGear>();
             ClassInjector.RegisterTypeInIl2Cpp<Fireworks>();
+            ClassInjector.RegisterTypeInIl2Cpp<BounceLight>();
+            ClassInjector.RegisterTypeInIl2Cpp<ExtraFrames>();
             ClassInjector.RegisterTypeInIl2Cpp<GearLate>();
             var go = new GameObject("WinterWalk");
             UnityEngine.Object.DontDestroyOnLoad(go);
@@ -162,6 +169,8 @@ namespace WinterWalk
             go.AddComponent<Session>();      // the walk's own random seed, picked by the host as each walk starts
             go.AddComponent<PropHunt>();     // prop hunt in the summit's warehouse
             go.AddComponent<Fireworks>();    // a big shell, in the launcher's colour, where each firework station's flare bursts
+            go.AddComponent<BounceLight>();    // bounced light, if asked for (config [Graphics] BouncedLight)
+            go.AddComponent<ExtraFrames>();    // frame generation, if asked for (config [Graphics] FrameGeneration)
             go.AddComponent<Unlocks>();      // what the towers have unlocked: planes, lifts, gear, mantrips, trains, jetpacks     // every puzzle part's network id checked against the host's
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));
         }

@@ -8,6 +8,7 @@
     <AssemblyName>WinterWalk</AssemblyName>
     <RootNamespace>WinterWalk</RootNamespace>
     <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -32,6 +33,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="WinterWalk.graphics" Condition="Exists('WinterWalk.graphics')" CopyToOutputDirectory="PreserveNewest" />
     <None Include="WinterIsle.tickets" Condition="Exists('WinterIsle.tickets')" CopyToOutputDirectory="PreserveNewest" />
     <None Include="WinterIsle.dresscheck" Condition="Exists('WinterIsle.dresscheck')" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
