@@ -4,6 +4,37 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-16: release 2026.12.16-3e4267a, boughs that bend where they are touched and rest on what is there
+
+The user: the tree interactions "currently do not rest up against the environment realistically, and fling out of the way
+cartoonishly when a player approaches branches"; and "Merge all work into the default branch, and only work there". `main` was
+fast-forwarded to `island-spike` (b14f98a) and everything since is on `main`. CLAUDE.md's "Boughs that bend where they are
+touched" says what replaced the formula of 2026-12-13. Every pack rebuilt (`build-changed`: all 39, 947 s).
+
+### Checked, alone
+
+- The simulation offline (`tools\tests\Boughs.cs`, in `bwm.ps1 test offline`): nothing moves before it is touched, every bough
+  comes to rest, no rod stretches, much the same at 30, 60 and 144 fps, a settled bough stays out of the ground and sleeps.
+- Films and stills in the game (`Z:\Temp\claude\BigWalkMods\trees`, `tools\record\boughs.py`): walks past a trunk on level and
+  steep ground, a sprint, first person, standing and crouched in a fir; firs at rest with the bends off and on on slopes, by
+  three rocks, Big Air's mast and the mine yard's stand.
+- The twelve viewpoints: 155.5 fps on average against 155.4 with bb4dcfc's island and plugin the same hour (single views from
+  3.5 % slower, w4, to 9 % faster, w12); the densest forest, walking: 143 and 151 fps with it on, 151 and a disturbed 113 off.
+- `bwm.ps1 test game` to its end (before the first-use compile was moved behind the start's black screen). It had stopped at
+  `SnowTrails.RoundTrip`: the companion could not set a text; now it can.
+- Every file the island writes but `WinterIsle.boughs` the same as before; The Tree's and Hold the Star's firs as before.
+
+### The release
+
+- Packaged from 3e4267a (clean tree; `verify-package` passed; plugin and island pack the same as the profile's), published as
+  https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.16-3e4267a; installed here over bb4dcfc, `CpuAffinity`
+  kept, the menu in 11.5 s from Steam (`logs\startup-20261216-015722.csv`).
+
+### Not checked
+
+- A second real player among the boughs (a test body sent through at 2 and 15 m/s moved them, seen by its counts only); skiing
+  or flying through a wood by film; the snow's puffs at night.
+
 ## 2026-12-14: release 2026.12.14-bb4dcfc, the radios' microphone buttons as the game starts them; passes in slices
 
 Found after cc0f78c (a review of that release): its re-apply gave 29 radio microphones a desk button the game's own radios

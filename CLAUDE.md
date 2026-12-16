@@ -1558,7 +1558,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
       rows (the mountain's forest has 800 in reach) the nearest 256 have them and the bends fade out before the last. Fronds
       thin out in patches within `EyeClip` 0.5 m of this PC's player's eye. A bough lying on something does not sink with
       its load of snow. Every PC works it out from the players it draws; nothing is sent.
-      **Cost:** the twelve viewpoints 155.5 fps against 155.4 for release bb4dcfc's island and plugin the same hour, video memory
+      **Cost:** the twelve viewpoints 155.5 fps against 155.4 for release bb4dcfc's island and plugin the same hour (single views 3.5 % slower to 9 % faster), video memory
       6.85 against 6.80 GB; walking in the densest forest (-1011, -1586) 143 and 151 fps against 151 with it off; 0.1 to 0.4 ms
       of CPU a frame with a player in a fir; a walk's first look 3 to 5 ms (9 to 36 until the dressing was asked for
       (`Dresser.Holder`), not searched for by name, and the code compiled behind the start's black screen: `TreeSway.Warm`).
@@ -2180,7 +2180,7 @@ the user and friends, who must all have the same packs and SDK version.
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
   Winter Walk also patches `GameRefs.Light.ExactPath` (`SdkSpeedups.cs`, Circle lamps' place) with Harmony.
 - **Game folder:** `Z:\SteamLibrary\steamapps\common\Big Walk` (moved from G:'s Steam library on 2026-11-23: G: is a
-  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.14-bb4dcfc, updated in place by each release's own Install.cmd) is in it, so a plain
+  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.16-3e4267a, updated in place by each release's own Install.cmd) is in it, so a plain
   Steam start runs that; `play`/`launch` still load the dev profile. Tools find the folder through Steam's library list
   (`Find-Game` in `tools\install\Install-Common.ps1`); `World.GameData` (the Unity side) names it.
 - **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
