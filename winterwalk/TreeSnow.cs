@@ -7,7 +7,7 @@
 // up), the same on every PC with nothing kept or sent for any tree. This driver gives the shader the crowns' numbers,
 // works the same rule out for the firs near the camera, and where a bough lets go drops its snow from there: lumps that
 // fall, burst where they land and lie a while, with powder off the bough; and in a thaw, drops of meltwater.
-// A player who brushes through a fir's low boughs (any player this PC sees) knocks their snow off: it falls round them,
+// A player who pushes a fir's boughs aside (any player this PC sees: TreeSway says which) knocks their snow off: it falls round them,
 // and those boughs hold none (the shader is told: _BwmBrushA/B) until snowfall loads them again. Fallen lumps melt away
 // within seconds in a thaw (a while in cold air), sink under new snow, and burst when anyone steps on them. Every lump
 // and every drop leaves its pit in the snow where it lands (SnowTrails.Pit): kept, weathered and shared as tracks are, so
@@ -43,7 +43,6 @@ namespace WinterWalk
         public static bool Off;
         public static int TestDrop;
         public static float TestX, TestZ;          // for tests: TestDrop takes the firs nearest here (0, 0: those ahead)
-        public static float BrushReach = 0.62f;    // a player this share of a fir's crown radius from its trunk brushes its low boughs
         public static int TestBrush;               // for tests: this PC's player brushes the nearest fir now, from where it stands
         public static int TestBrushMask = -1;      // for tests: the clumps TestBrush knocks bare (bit sector + 5 x tier), -1 the usual
         public static string LastBrush = "";
@@ -80,6 +79,15 @@ namespace WinterWalk
         internal static int FirCount => loadState == 2 && firs != null ? firs.Length : 0;
         internal static void FirInfo(int i, out float x, out float y, out float z, out float height, out float crown)
         { Fir f = firs[i]; x = f.x; y = f.y; z = f.z; height = f.height; crown = f.reach; }      // (the boughs' drawn reach: TreeSway)
+        // A fir's shape, for its boughs to bend: its model's sprays, its turn (rows) and its scale. Null: none listed
+        static BoughModel[] bending;
+        internal static BoughModel FirShape(int i, float[] turn, out float scale)
+        {
+            Fir f = firs[i];
+            turn[0] = f.xx; turn[1] = f.xy; turn[2] = f.xz; turn[3] = f.yx; turn[4] = f.yy; turn[5] = f.yz; turn[6] = f.zx; turn[7] = f.zy; turn[8] = f.zz;
+            scale = f.scale;
+            return bending[f.model];
+        }
         internal static void FirsNear(float x, float z, float r, List<int> into)
         {
             into.Clear();
@@ -97,8 +105,10 @@ namespace WinterWalk
             {
                 var inv = CultureInfo.InvariantCulture;
                 float F(string s) => float.Parse(s, NumberStyles.Float, inv);
-                // the sprays: model, clump code, x, y, z, length
+                // the sprays: model, clump code, x, y, z, length; then the spray's number, its bough, its part, its start and
+                // its tip (for the boughs to bend: BoughSim)
                 var byModel = new Dictionary<int, SortedDictionary<int, List<Spray>>>();
+                var shapes = new Dictionary<int, List<(int, BoughModel.Spray)>>();
                 int most = -1;
                 foreach (string line in File.ReadLines(Path.Combine(folder, "WinterIsle.boughs")))
                 {
@@ -110,7 +120,16 @@ namespace WinterWalk
                     if (!codes.TryGetValue(code, out var list)) codes[code] = list = new List<Spray>();
                     list.Add(new Spray { x = F(f[2]), y = F(f[3]), z = F(f[4]), length = F(f[5]) });
                     if (m > most) most = m;
+                    if (f.Length < 15) continue;
+                    if (!shapes.TryGetValue(m, out var shape)) shapes[m] = shape = new List<(int, BoughModel.Spray)>();
+                    shape.Add((int.Parse(f[6], inv), new BoughModel.Spray
+                    {
+                        code = code, bough = int.Parse(f[7], inv), part = int.Parse(f[8], inv), middle = new System.Numerics.Vector3(F(f[2]), F(f[3]), F(f[4])),
+                        start = new System.Numerics.Vector3(F(f[9]), F(f[10]), F(f[11])), tip = new System.Numerics.Vector3(F(f[12]), F(f[13]), F(f[14])),
+                    }));
                 }
+                var bends = new BoughModel[most + 1];
+                foreach (var kv in shapes) bends[kv.Key] = BoughModel.From(kv.Value);
                 var ranks = new Rank[most + 1][];
                 var modelReach = new float[most + 1];
                 foreach (var kv in byModel)
@@ -160,7 +179,7 @@ namespace WinterWalk
                     foreach (Rank r in ranks[m]) set.Add(r.clump);
                     clumps[m] = new int[set.Count]; set.CopyTo(clumps[m]);
                 }
-                firs = trees.ToArray(); models = ranks; clumpsOf = clumps; grid = g;
+                firs = trees.ToArray(); bending = bends; models = ranks; clumpsOf = clumps; grid = g;
                 loadState = 2;
             }
             catch (Exception e) { loadError = e.GetType().Name + ": " + e.Message; loadState = 3; }
@@ -197,7 +216,11 @@ namespace WinterWalk
         // ---- boughs brushed by players ----
         struct BrushMark { public int tree; public uint mask; public float at, back; }
         readonly List<BrushMark> brushes = new List<BrushMark>();
-        readonly Dictionary<long, float> brushedAt = new Dictionary<long, float>();      // a tree and a player: when, so one pass is one brush
+        struct Strike { public int tree; public uint clumps; public float dx, dz; public bool mine; public Vector3 player; public IntPtr who; }
+        static readonly List<Strike> strikes = new List<Strike>();
+        // TreeSway: a player has pushed boughs of these clumps aside (bit sector + 5 x tier), standing dx, dz from the trunk
+        internal static void Struck(int tree, uint clumps, float dx, float dz, bool mine, Vector3 player, IntPtr who)
+        { if (strikes.Count < 64) strikes.Add(new Strike { tree = tree, clumps = clumps, dx = dx, dz = dz, mine = mine, player = player, who = who }); }
         Il2CppStructArray<Vector4> brushA, brushB;
         int idBrushA, idBrushB, idBrushCount;
         float nextBrush;
@@ -209,8 +232,8 @@ namespace WinterWalk
             return false;
         }
 
-        // Every player near a fir's trunk, among its low boughs
-        void FindBrushes(float now, int q, Vector3 camera)
+        // Every player on fallen snow
+        void FindTrodden()
         {
             Il2CppSystem.Collections.Generic.List<PlayerCharacter> all = PlayerCharacter.allPlayerCharacters;
             for (int i = 0; all != null && i < all.Count; i++)
@@ -229,29 +252,10 @@ namespace WinterWalk
                     lying.RemoveAt(k);
                     Trodden++;
                 }
-                int i0 = (int)Math.Floor((p.x - 6f) / Square), i1 = (int)Math.Floor((p.x + 6f) / Square);
-                int j0 = (int)Math.Floor((p.z - 6f) / Square), j1 = (int)Math.Floor((p.z + 6f) / Square);
-                for (int j = j0; j <= j1; j++)
-                    for (int ii = i0; ii <= i1; ii++)
-                    {
-                        if (!grid.TryGetValue(Cell(ii, j), out List<int> list)) continue;
-                        foreach (int t in list)
-                        {
-                            Fir f = firs[t];
-                            if (f.height < 3f || Math.Abs(feet - f.y) > 1.6f) continue;
-                            float dx = p.x - f.x, dz = p.z - f.z;
-                            float reach = Math.Max(0.9f, BrushReach * f.crown);
-                            if (dx * dx + dz * dz > reach * reach) continue;
-                            long key = ((long)t << 20) ^ (pc.Pointer.ToInt64() & 0xFFFFF);
-                            if (brushedAt.TryGetValue(key, out float last) && now - last < 8f) continue;
-                            brushedAt[key] = now;
-                            Brush(t, dx, dz, now, q, pc.isLocalPlayer, p, pc.Pointer);
-                        }
-                    }
             }
         }
 
-        // The clumps of a fir's lowest two tiers on the player's side (and the lowest tier round the rest) let their snow go
+        // For tests (TestBrush): the clumps of a fir's lowest tier on the player's side, and the one above them, let their snow go
         void Brush(int tree, float dx, float dz, float now, int q, bool mine, Vector3 player, IntPtr who)
         {
             if (!firs[tree].banded) { firs[tree].band = (byte)SnowClimate.CrownBandAt(firs[tree].x, firs[tree].z); firs[tree].banded = true; }
@@ -268,22 +272,33 @@ namespace WinterWalk
                 int off = (s - sector + Sectors) % Sectors;
                 if (off == 0 || off == 1 || off == Sectors - 1) mask |= 1u << s;
             }
+            if (TestBrushMask >= 0 && mine) mask = (uint)TestBrushMask;
+            Bare(tree, mask, dx, dz, now, q, mine, player, who);
+        }
+
+        // Clumps of a fir let their snow go at a touch
+        void Bare(int tree, uint clumps, float dx, float dz, float now, int q, bool mine, Vector3 player, IntPtr who)
+        {
+            if (!firs[tree].banded) { firs[tree].band = (byte)SnowClimate.CrownBandAt(firs[tree].x, firs[tree].z); firs[tree].banded = true; }
+            Fir f = firs[tree];
             uint drop = 0;
             float load = nowLoad[f.band];
             // (by clump, whatever ranks it has: picking clumps by their top rank's sprays left out the lowest tier, which
             // seldom has a spray in the top quarter of its height, and the tier above went bare instead)
             foreach (int clump in clumpsOf[f.model])
             {
-                if ((mask & (1u << clump)) == 0) continue;
+                if ((clumps & (1u << clump)) == 0) continue;
                 Point(f, clump, 0, out float hold, out _);
                 if (load > hold && !BrushedClump(tree, clump)) drop |= 1u << clump;
             }
-            if (TestBrushMask >= 0 && mine) drop = (uint)TestBrushMask;
-            LastBrush = "fir " + tree + " (model " + f.model + ") at " + f.x.ToString("0.00") + ", " + f.z.ToString("0.00") + ": the player in sector " + sector + ", mask 0x" + mask.ToString("x") + ", bare 0x" + drop.ToString("x");
+            LastBrush = "fir " + tree + " (model " + f.model + ") at " + f.x.ToString("0.00") + ", " + f.z.ToString("0.00") + ": touched 0x" + clumps.ToString("x") + ", bare 0x" + drop.ToString("x");
             if (drop == 0) return;
             foreach (Rank r in models[f.model])
-                if ((drop & (1u << r.clump)) != 0) Drop(tree, r, now + 0.1f * r.rank + Rand(0f, 0.15f), Math.Max(q, 2));
-            brushes.Add(new BrushMark { tree = tree, mask = drop, at = now, back = 0f });
+                if ((drop & (1u << r.clump)) != 0) Drop(tree, r, now + 0.06f * r.rank + Rand(0f, 0.1f), q < 3 ? 1 : 2);      // (fewer lumps than a thaw's: every bough pushed past drops some, and with all of it the puffs where they land hid the player)
+            // (the shader takes sixteen marks: clumps touched within a moment of each other share one)
+            int with = brushes.FindLastIndex(b => b.tree == tree && now - b.at < 0.3f);
+            if (with >= 0) { BrushMark b = brushes[with]; b.mask |= drop; brushes[with] = b; }
+            else brushes.Add(new BrushMark { tree = tree, mask = drop, at = now, back = 0f });
             if (brushes.Count > 256) brushes.RemoveAt(0);
             Brushes++;
             Last = "brushed the fir at " + f.x.ToString("0.00") + ", " + f.z.ToString("0.00") + " (" + CountBits(drop) + " clumps)";
@@ -452,8 +467,10 @@ namespace WinterWalk
                             if (best >= 0) Brush(best, p.x - firs[best].x, p.z - firs[best].z, now, q, true, p, me.Pointer);
                         }
                     }
-                    if (real >= nextBrush) { nextBrush = real + 0.1f; FindBrushes(now, q, at); }
+                    if (real >= nextBrush) { nextBrush = real + 0.1f; FindTrodden(); }
+                    foreach (Strike k in strikes) if (firs[k.tree].height >= 1.5f) Bare(k.tree, k.clumps, k.dx, k.dz, now, q, k.mine, k.player, k.who);
                 }
+                strikes.Clear();
                 if (loadState == 2) SendBrushes(at, now, Time.unscaledDeltaTime);
                 using (Diag.Time("tree sway")) TreeSway.Tick(at, loadState == 2 && isle);
                 bool bound = isle && Bind();

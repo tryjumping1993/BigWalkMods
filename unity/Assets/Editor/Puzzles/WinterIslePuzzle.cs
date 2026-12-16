@@ -4046,7 +4046,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         Material birchMaterial = b.ShaderMaterial("BWM/Fir", "Birch", m => Kit.SetTreeMaps(m, "BirchBark"));
         var models = new List<(Mesh near, Mesh far, float height, Material material)>();
         // where each model's sprays are, by the clump of snow they hold: Winter Walk drops that snow from them (TreeSnow)
-        var boughText = new System.Text.StringBuilder("# the island firs' sprays, written by WinterIslePuzzle's build. model, clump code (Kit.AddFir), x, y, z of its middle, length\n");
+        var boughText = new System.Text.StringBuilder("# the island firs' sprays, written by WinterIslePuzzle's build. model, clump code (Kit.AddFir), x, y, z of its middle, length, its number, its bough, its part (0 main, 1 lower layer, 2 and 3 sides), x, y, z of its start, x, y, z of its tip\n");
         int boughCount = 0;
         for (int v = 0; v < WinterIsleDressing.TreeModels.Count; v++)
         {
@@ -4064,7 +4064,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
                 foreach (var s in sprays)
                 {
                     boughText.Append(v).Append('\t').Append(s.code).Append('\t').Append(s.middle.x.ToString("0.###", inv)).Append('\t').Append(s.middle.y.ToString("0.###", inv))
-                        .Append('\t').Append(s.middle.z.ToString("0.###", inv)).Append('\t').Append(s.length.ToString("0.###", inv)).Append('\n');
+                        .Append('\t').Append(s.middle.z.ToString("0.###", inv)).Append('\t').Append(s.length.ToString("0.###", inv))
+                        .Append('\t').Append(s.id).Append('\t').Append(s.bough).Append('\t').Append(s.part)
+                        .Append('\t').Append(s.start.x.ToString("0.###", inv)).Append('\t').Append(s.start.y.ToString("0.###", inv)).Append('\t').Append(s.start.z.ToString("0.###", inv))
+                        .Append('\t').Append(s.tip.x.ToString("0.###", inv)).Append('\t').Append(s.tip.y.ToString("0.###", inv)).Append('\t').Append(s.tip.z.ToString("0.###", inv)).Append('\n');
                     boughCount++;
                 }
             }

@@ -748,6 +748,7 @@ namespace BwmCompanion
                     if (target == typeof(float)) value = float.Parse(text, CultureInfo.InvariantCulture);
                     else if (target == typeof(int)) value = int.Parse(text, CultureInfo.InvariantCulture);
                     else if (target == typeof(bool)) value = text == "1" || string.Equals(text, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (target == typeof(string)) value = text;
                     else if (target.IsEnum) value = Enum.Parse(target, text, true);
                     else if (target == typeof(Color))
                     {
@@ -941,7 +942,7 @@ namespace BwmCompanion
         internal static GameObject followGo;
         static Camera followCam;
         static float fBack = 3.4f, fUp = 1.5f, fSide = 1.0f, fLook = 0.9f, fSmooth = 0.3f;
-        static Vector3 fPos, fLookAt; static bool fHave;
+        static Vector3 fPos, fLookAt; static bool fHave, fStands, fEye;
         static string Follow(Request r)
         {
             if (r.Num("on", 1f) < 0.5f) { if (followGo != null) UnityEngine.Object.Destroy(followGo); followGo = null; return "follow camera off"; }
@@ -959,9 +960,18 @@ namespace BwmCompanion
             }
             fBack = r.Num("back", fBack); fUp = r.Num("up", fUp); fSide = r.Num("side", fSide); fLook = r.Num("look", fLook); fSmooth = r.Num("smooth", fSmooth);
             if (r.Has("fov")) followCam.fieldOfView = r.Num("fov");
+            // (cx, cy, cz, tx, ty, tz: it stands there looking at that, and follows nobody)
+            fStands = r.Has("cx");
+            fEye = !fStands && r.Num("eye", 0f) > 0.5f;      // (eye=1: at the game's own camera, to grab what the player sees)
+            if (fStands)
+            {
+                followGo.transform.position = new Vector3(r.Num("cx"), r.Num("cy"), r.Num("cz"));
+                followGo.transform.LookAt(new Vector3(r.Num("tx"), r.Num("ty"), r.Num("tz")));
+                return "camera standing at " + V(followGo.transform.position);
+            }
             return "follow camera on: " + F(fBack) + " m back, " + F(fUp) + " up, " + F(fSide) + " aside";
         }
-        // grab?on=1&file=<raw>&w=1280&fps=30: the follow camera's picture (follow?on=1 first), rendered into a texture of its own
+        // grab?on=1&file=<raw>&w=1280[&h=720]&fps=30: the follow camera's picture (follow?on=1 first), rendered into a texture of its own
         // rather than the screen while grabbing, read back on the frame after it is drawn, every 1/fps s of real time, appended
         // to <raw> as RGBA rows, each with the wall-clock time (Unix ms) of the frame it shows in <raw>.times; grab?on=0 closes
         // them and gives the camera back to the screen. For clips recorded in real time beside the PC's sound
@@ -987,12 +997,12 @@ namespace BwmCompanion
             if (followGo == null || followCam == null) return "ERROR no follow camera (follow?on=1 first)";
             grabName = r.Str("file", System.IO.Path.Combine(Plugin.RepoDir, "logs", "grab.raw"));
             int sw = Screen.width, sh = Screen.height;
-            grabW = (int)r.Num("w", 1280f) & ~1; grabH = ((int)Math.Round(grabW * (double)sh / sw)) & ~1;
+            grabW = (int)r.Num("w", 1280f) & ~1; grabH = (r.Has("h") ? (int)r.Num("h") : (int)Math.Round(grabW * (double)sh / sw)) & ~1;
             grabEvery = 1f / Math.Max(1f, r.Num("fps", 30f));
             grabRt = new RenderTexture(grabW, grabH, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); grabRt.Create();
             grabTex = new Texture2D(grabW, grabH, TextureFormat.RGBA32, false);
             grabBuffer = new byte[grabW * grabH * 4];
-            followCam.targetTexture = grabRt;
+            followCam.targetTexture = grabRt; followCam.ResetAspect();
             grabFile = new System.IO.FileStream(grabName, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read, 1 << 22);
             grabTimes = new System.Text.StringBuilder();
             grabFrames = 0; grabNext = 0f; grabPendingAt = -1;
@@ -1041,7 +1051,15 @@ namespace BwmCompanion
 
         internal static void FollowStep()
         {
-            if (followGo == null) return;
+            if (followGo == null || fStands) return;
+            if (fEye)
+            {
+                Camera seen = Camera.main;
+                if (seen == null) return;
+                followGo.transform.SetPositionAndRotation(seen.transform.position, seen.transform.rotation);
+                followCam.fieldOfView = seen.fieldOfView;
+                return;
+            }
             PlayerCharacter me = null;
             var all = PlayerCharacter.allPlayerCharacters;
             for (int i = 0; all != null && i < all.Count; i++) if (all[i] != null && all[i].isLocalPlayer) me = all[i];

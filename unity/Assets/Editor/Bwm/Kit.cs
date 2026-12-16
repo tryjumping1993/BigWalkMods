@@ -523,7 +523,11 @@ namespace Bwm
         // fewer, more drooping boughs. clear above 0 makes a pine: that share of the height is bare trunk, with a
         // shorter, broader crown above it that a walker passes under.
         public const int FirSectors = 5, FirTiers = 6;
-        public struct FirBough { public int code; public Vector3 middle; public float length; }
+        public const float LowSprays = 3.4f;      // sprays whose tip is lower than this have points enough to bend round a player
+        // A spray of a fir whose boughs are numbered: its clump of snow, its middle and length, its own number (from 1, in
+        // the order they are made, from the bottom whorl up), the bough it belongs to and which of its parts it is (0 the
+        // main spray, 1 the lower layer, 2 and 3 the side sprays), and where it starts and ends
+        public struct FirBough { public int code; public Vector3 middle; public float length; public int id, bough, part; public Vector3 start, tip; }
 
         public static void AddFir(MeshBuilder mb, Vector3 foot, float height, int seed, float detail = 1f, float girth = 1f, float clear = 0f, List<FirBough> boughs = null)
         {
@@ -539,6 +543,10 @@ namespace Bwm
                 int cSector = Mathf.Min(FirSectors - 1, (int)(Mathf.Repeat(around / (2f * Mathf.PI), 1f) * FirSectors));
                 return 1 + cRank + 4 * (cSector + FirSectors * cTier);
             }
+            // (the near version of a numbered fir: each spray carries its number and how it lies about its stem, so Winter
+            // Walk's TreeSway can bend it: BwmCanopy.hlsl)
+            bool bends = boughs != null && detail >= 0.7f;
+            int sprayCount = 0, boughNo = -1;
             var random = new System.Random(seed * 7919 + 3);
             float R(float a, float b) => a + (b - a) * (float)random.NextDouble();
             var tint = new Color(R(0.82f, 1.05f), R(0.85f, 1.08f), R(0.8f, 1.0f), 1f);
@@ -619,9 +627,7 @@ namespace Bwm
                     var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                     Vector3 root = foot + Vector3.up * y + dir * trunkR * 0.8f;
                     mb.Tag = boughs != null ? Clump(t, a) : 0;
-                    // (and its frame, which every spray of it carries, side sprays and lower layer too, so Winter Walk's
-                    // TreeSway can lift or swing the whole bough as one piece: BwmCanopy.hlsl's BwmFirSway)
-                    mb.Frame = boughs != null ? new Vector4(y, a, len, droop) : Vector4.zero;
+                    boughNo++;
                     var inner = new Color(tint.r, tint.g, tint.b, 0.25f);
                     var mid = new Color(tint.r, tint.g, tint.b, 0.75f);
                     var outer = new Color(tint.r, tint.g, tint.b, 1f);
@@ -633,20 +639,20 @@ namespace Bwm
                     }
                     // a bough is not one blade: its main spray reaches two thirds of the way, and from its middle two side
                     // sprays fan out and droop further, each from a different part of the atlas
-                    Vector3 joint = Bough(root, dir, len * 0.72f, droop, widthShare * 0.9f, inner, mid, outer, false);
+                    Vector3 joint = Bough(root, dir, len * 0.72f, droop, widthShare * 0.9f, inner, mid, outer, false, 0);
                     // a second, lower layer turned a little aside, so the bough has depth from the side and from below
                     // (a card hung straight down from the bough showed its straight top edge as a spoke)
                     float aside = R(-0.25f, 0.25f);
-                    Bough(root + Vector3.down * len * 0.07f, new Vector3(Mathf.Cos(a + aside), 0f, Mathf.Sin(a + aside)), len * 0.62f, droop + 0.14f, widthShare * 0.72f, inner, mid, outer, false);
+                    Bough(root + Vector3.down * len * 0.07f, new Vector3(Mathf.Cos(a + aside), 0f, Mathf.Sin(a + aside)), len * 0.62f, droop + 0.14f, widthShare * 0.72f, inner, mid, outer, false, 1);
                     for (int sideSign = -1; sideSign <= 1; sideSign += 2)
                     {
                         float fan = R(0.4f, 0.75f) * sideSign;
                         var sideDir = new Vector3(Mathf.Cos(a + fan), 0f, Mathf.Sin(a + fan));
-                        Bough(joint, sideDir, len * R(0.45f, 0.62f), droop + R(0.1f, 0.3f), widthShare * 0.75f, mid, mid, outer, false);
+                        Bough(joint, sideDir, len * R(0.45f, 0.62f), droop + R(0.1f, 0.3f), widthShare * 0.75f, mid, mid, outer, false, sideSign < 0 ? 2 : 3);
                     }
                 }
             }
-            mb.Tag = 0; mb.Frame = Vector4.zero;
+            mb.Tag = 0;
             // the top: a slim leader up the middle (the core's dark green, not a card) with small whorls of short,
             // nearly level sprays up it, each smaller than the one below, so the crown ends in a narrow spire
             // (a tuft of sprays pointing up read as a feather duster or a palm crown)
@@ -672,17 +678,17 @@ namespace Bwm
                         float a = spin + w * 2.39996f + 2f * Mathf.PI * k / sprays;
                         var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                         mb.Tag = boughs != null ? Clump(Mathf.Lerp(0.88f, 0.999f, f), a) : 0;
-                        mb.Frame = boughs != null ? new Vector4(height * Mathf.Lerp(0.895f, 0.965f, f), a, height * Mathf.Lerp(0.05f, 0.02f, f), Mathf.Lerp(0.15f, -0.08f, f)) : Vector4.zero;
+                        boughNo++;
                         Bough(foot + Vector3.up * height * Mathf.Lerp(0.895f, 0.965f, f), d, height * Mathf.Lerp(0.05f, 0.02f, f), Mathf.Lerp(0.15f, -0.08f, f), 0.5f, top, top, top, false);
                     }
                 }
-                mb.Tag = 0; mb.Frame = Vector4.zero;
+                mb.Tag = 0;
             }
 
             // One spray along a curving bough from 'from', out along 'dirFlat' and drooping: a shallow roof of two
             // half-cards from one of the atlas's sprays, and with 'hang' a spray hanging under it. Returns the
             // bough's middle, where side sprays can grow.
-            Vector3 Bough(Vector3 from, Vector3 dirFlat, float length, float droopBy, float widthShare, Color cInner, Color cMid, Color cOuter, bool hang)
+            Vector3 Bough(Vector3 from, Vector3 dirFlat, float length, float droopBy, float widthShare, Color cInner, Color cMid, Color cOuter, bool hang, int part = 0)
             {
                 var side = new Vector3(-dirFlat.z, 0f, dirFlat.x);
                 Vector3 p0 = from;
@@ -694,7 +700,40 @@ namespace Bwm
                 Vector3 wingL = (side * Mathf.Cos(roof) + Vector3.down * Mathf.Sin(roof)) * (width * 0.5f);
                 Vector3 wingR = (-side * Mathf.Cos(roof) + Vector3.down * Mathf.Sin(roof)) * (width * 0.5f);
                 int which = random.Next(4);
-                if (boughs != null && mb.Tag != 0) boughs.Add(new FirBough { code = mb.Tag, middle = p1 - foot, length = length });
+                if (boughs != null && mb.Tag != 0) boughs.Add(new FirBough { code = mb.Tag, middle = p1 - foot, length = length, id = ++sprayCount, bough = boughNo, part = part, start = p0 - foot, tip = p2 - foot });
+                if (bends)
+                {
+                    // A bending spray: each half a ribbon whose points share their normals, each with how far along the
+                    // stem it is (0..1) and its way from the stem. Sprays a player can touch have twice the points each way,
+                    // or a bent one shows as two flat cards
+                    bool low = p2.y - foot.y < LowSprays;
+                    int along = low ? 4 : 2, across = low ? 2 : 1;
+                    mb.SprayNo = sprayCount;
+                    for (int half = 0; half < 2; half++)
+                    {
+                        Vector3 w = half == 0 ? wingL : wingR;
+                        float v = half == 0 ? 0f : 1f;
+                        var grid = new Vector3[(along + 1) * (across + 1)]; var gridUV = new Vector2[grid.Length]; var gridColour = new Color[grid.Length]; var gridFrame = new Vector4[grid.Length];
+                        for (int i = 0; i <= along; i++)
+                        {
+                            float s = (float)i / along, inHalf = s <= 0.5f ? s * 2f : s * 2f - 1f;
+                            Vector3 stem = s <= 0.5f ? Vector3.Lerp(p0, p1, inHalf) : Vector3.Lerp(p1, p2, inHalf);
+                            Vector3 edge = w * (s <= 0.5f ? Mathf.Lerp(0.35f, 0.9f, inHalf) : Mathf.Lerp(0.9f, 0.25f, inHalf));
+                            float edgeV = s <= 0.5f ? v : Mathf.Lerp(v, Mathf.Lerp(0.5f, v, 0.3f), inHalf);
+                            Color c = s <= 0.5f ? Color.Lerp(cInner, cMid, inHalf) : Color.Lerp(cMid, cOuter, inHalf);
+                            for (int j = 0; j <= across; j++)
+                            {
+                                float q = (float)j / across;
+                                int g = i * (across + 1) + j;
+                                grid[g] = stem + edge * q; gridUV[g] = Spray(new Vector2(s, Mathf.Lerp(0.5f, edgeV, q)), which); gridColour[g] = c;
+                                gridFrame[g] = new Vector4(s, edge.x * q, edge.y * q, edge.z * q);
+                            }
+                        }
+                        mb.Ribbon(grid, gridUV, gridColour, gridFrame, along, across);
+                    }
+                    mb.SprayNo = 0;
+                    return p1;
+                }
                 for (int half = 0; half < 2; half++)
                 {
                     Vector3 w = half == 0 ? wingL : wingR;
@@ -1219,18 +1258,15 @@ namespace Bwm
         bool anyTags;
         readonly List<Vector4> frames = new List<Vector4>();
         bool anyFrames;
-        // Four numbers the vertices added from now on carry in the third UV channel (zero: none, and no channel at all if
-        // no vertex has any): a fir's bough's frame, its root's height, angle, length and droop (AddFir, BwmCanopy.hlsl)
-        public Vector4 Frame;
+        // With the tag, a fir's spray's own number (AddFir; 0: none)
+        public int SprayNo;
         // A number the vertices added from now on carry in the second UV channel (0: none, and no channel at all if no
         // vertex has one): a fir's boughs are numbered by the clump of snow they hold (AddFir, BwmFir.shader)
         public int Tag;
         void Tagged(int count)
         {
             if (Tag != 0) anyTags = true;
-            for (int i = 0; i < count; i++) tags.Add(new Vector2(Tag, 0f));
-            if (Frame != Vector4.zero) anyFrames = true;
-            for (int i = 0; i < count; i++) frames.Add(Frame);
+            for (int i = 0; i < count; i++) { tags.Add(new Vector2(Tag, SprayNo)); frames.Add(Vector4.zero); }
         }
 
         public int VertexCount => verts.Count;
@@ -1257,6 +1293,28 @@ namespace Bwm
             Tagged(4);
             tris.Add(v); tris.Add(v + 2); tris.Add(v + 1);
             tris.Add(v); tris.Add(v + 3); tris.Add(v + 2);
+        }
+
+        // A grid of textured quads whose points are shared (smooth normals), 'along' quads one way and 'across' the other,
+        // point (i, j) at i * (across + 1) + j; each point with four numbers of its own in the third UV channel: a bending
+        // spray's points, how far along its stem (0..1) and the way from the stem to the point (AddFir, BwmCanopy.hlsl)
+        public void Ribbon(Vector3[] p, Vector2[] uv, Color[] c, Vector4[] f, int along, int across)
+        {
+            int start = verts.Count;
+            Tagged(p.Length);
+            for (int i = 0; i < p.Length; i++)
+            {
+                verts.Add(p[i]); uvs.Add(uv[i]); colors.Add(c[i]); normals.Add(Vector3.zero);
+                frames[start + i] = f[i];
+            }
+            anyFrames = true;
+            for (int i = 0; i < along; i++)
+                for (int j = 0; j < across; j++)
+                {
+                    int a = start + i * (across + 1) + j, b = a + across + 1, d = a + 1, e = b + 1;
+                    tris.Add(a); tris.Add(e); tris.Add(b);
+                    tris.Add(a); tris.Add(d); tris.Add(e);
+                }
         }
 
         // A textured triangle (flat-shaded, one colour)

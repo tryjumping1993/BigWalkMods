@@ -199,6 +199,17 @@ namespace WinterWalk
             if (drift > 0.3f && b.slots[Bottom] != null) AddLow(b.slots[Bottom], b, dt * 0.8f * Math.Min(1f, (drift - 0.3f) / 0.4f), new Vector3(b.vx, -1.2f, b.vz));
         }
 
+        // TreeSway: where a player's head really is (lower when they crouch or sit)
+        internal static bool HeadOf(IntPtr who, out Vector3 at)
+        {
+            at = default;
+            if (Off || !bodies.TryGetValue(who, out Body b)) return false;
+            Slot s = b.slots[Head];
+            if (s == null || s.real == null) return false;
+            at = s.real.position;
+            return true;
+        }
+
         // TreeSnow: a fir brushed past dropped this many clumps of snow (its crown's load 0..1) on the player standing at
         // dx, dz from its trunk
         internal static void Dumped(IntPtr who, int clumps, float load, float dx, float dz)

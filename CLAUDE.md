@@ -1518,70 +1518,58 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     - **Fallen lumps** lie 24 s in cold air, a quarter of that in a thaw, sink under new snow, burst when anyone steps on
       them, and every lump and meltwater drop leaves a pit in the snow where it lands (`SnowTrails.Pit`: kept, weathered
       and shared as tracks are), so the snow under an unloading fir is pocked until the next snowfall smooths it.
-    - **Brushing past a fir** (TreeSnow): any player this PC sees within `BrushReach` 0.62 of a fir's crown radius of
-      its trunk knocks the snow off the boughs they push through, the lowest tier on their side (their sector and both
-      beside it) and the tier above in their own sector: it falls round them, with powder at their head, and those
-      clumps hold none until snowfall loads them again (the shader's `_BwmBrushA/B`: the 16 brushed firs nearest the
-      camera). Clumps are chosen by clump whatever ranks they have (`clumpsOf`): picked by their top rank's sprays, the
-      lowest tier, which seldom has a spray in the top quarter of its height, was left out and the tier above went bare.
-      Each PC works this out from the players it sees, so it is close, not exact, between PCs. Tests: `TestBrush` 1,
-      `TestBrushMask` (an int of clump bits), `LastBrush`; `TreeSnow.Debug` draws fir sprays red where they hold no snow.
-    - **Boughs that lift and part round players, rest on the snow and stop short of what is built** (`winterwalk\TreeSway.cs`,
-      `BwmCanopy.hlsl`'s `BwmFirSway`, `BwmFirRest`, `BwmFirReach`, `BwmFirEyeClip`; the user, 2026-12-13: "give the trees and
-      their branches realistic interactions with the environment and the players (i.e., players should push branches aside as
-      they walk realistically, and instead of clipping, branches brush up against buildings and other geometry)"). All in
-      `BwmFirPlace`, which every pass of BWM/Fir calls, so shadows and depth move with the boughs. **Players:** each bough moves
-      as one piece. `Kit.AddFir` bakes each bough's frame (its root's height over the foot, its angle, length and droop) into
-      the third UV channel of all its sprays, side sprays and lower layer too (island firs only, `boughs != null`; no new random
-      numbers: the island's files came out byte-identical). A fir a body is in (TreeSnow's list, players this PC draws within
-      `Reach` 60 m, the nearest four) gets, for each body, a pusher (a point following the body on a spring, `FollowHz` 2.6;
-      strength springing to 1 while it is there, `PressHz` 2.7 well damped, and back past nothing when it has left the crown,
-      `Hz` 1.7, `Damping` 0.28) and a wake (trailing further, `WakeLag`, strength `-Wake` 0.35 by its speed, none standing):
-      `_BwmSwayPush` (x, z, strength, the body's top), six a fir, 16 firs. For each, the shader finds whether the bough's lowest
-      spray meets the body at the body's distance from the trunk (the bough's width there: the main card widest at its middle,
-      the side sprays fanning beyond), lifts it about its root to clear the body's top (at most 0.6 rad: up to the body it
-      turns, beyond it it is carried, bending there), and swings it round the trunk to its own side of the body for what the
-      lift leaves; whole within the contact's reach, fading beyond it, so boughs rise and settle as a body comes and goes, and
-      the wake makes each bough passed dip and bounce back. No frond is drawn within `EyeClip` 0.35 m of this PC's player's eye
-      (`_BwmEye`, in all five passes). **Two versions before it moved single vertices and failed** (the same day; the release
-      3d401c1 had the first): a spring for each eighth round the trunk pushed every bough of an eighth one way, driving those on
-      a body's far side into it; then straight away from a pusher stretched cards across the body (a frond across the neck in
-      a side view, absent with it off). A spray is two cards 1.2 to 1.6 m long and as wide: a card with corners either side of
-      a body still passes through it, so no per-vertex push can work on these meshes. **Ground:** 5,664 of the 8,603 firs had
-      ground higher than their lowest boughs' tips round them (the lowest whorl starts about 1.5 m up and droops a metre or more
-      over 3 m: on 20 degrees the uphill tips were most of a metre in the snow); every bough of the island's firs (code > 0)
-      under the snow's surface is lifted to lie a hand's breadth over it, eased over 0.3 m either side, from the island's height
-      grid (SnowClimate's 8 m grid in decimetres as an R16 texture, `_BwmGroundTex`, read relative to the tree's foot so the
-      coarse grid only gives the rise across the crown). **Built things and rocks:** at the start of every walk each fir's crown
-      (spheres at 0.25 and 0.5 of its height, as far as its sprays reach: TreeSnow's `reach` from `WinterIsle.boughs`; the crown
-      estimate of 0.3 of the height fell short, fir:18's sprays reach 4.93 m against 4.05) is tried against colliders that are
-      not the ground, the dressing (but rocks), triggers, players, items or over 40 m: 7 firs reach into something built (Big
-      Air's masts and confetti, the mine yard's gear stand and hook, the train tower, a radio stand). **Rocks are solid only
-      while the Dresser has their cell switched on** (by distance from the camera), so that scan finds only the rocks round
-      where it ran (8, 32 or 231 firs by where: the release d3b5e6d had only that); since then the firs within `LocalRadius`
-      150 m of the camera are tried again whenever it has gone `LocalStep` 60 m, or 2 s after a jump of over 30 m
-      (`StepLocal`, 250 firs a frame, limits replaced fir by fir): a walk that began at the plaza found 45 there and, at Big
-      Air with no other scan, 67 (2 built, 65 rocks). For those, rays from the trunk eight ways at 0.9 m, 0.3 and 0.55 of the
-      height find how far its boughs may reach (0.3 m short of what they hit), and the nearest eight such firs within 150 m
-      have their boughs drawn in short of it with a soft limit, lifted a little as they bend (`_BwmReachTree`, `_BwmReach`;
-      still per vertex, and fine against walls). Only the mine yard's fir has been looked at with the rule off and on; the
-      rest are counts. **Left for the next pack rebuild:** `BwmFirPlace` runs Reach, Rest, then Sway, so the wake's dip can
-      take a slope's low uphill boughs briefly into the snow as someone passes, and a swing can carry a bough Reach drew in
-      back towards a wall: call Sway first (it works from the bough's frame, so nothing else changes). Tested alone on
-      2026-12-13 with no falling snow (`MineDriver.NoSnow`, `SnowFall.TestCount` 0): a player standing at six places in a fir
-      (1 to 2.3 m from the trunk, on and between the old eighths), side and outward views with it off and on (`shots\sw2-third-*.png`,
-      the eye clip off for shots from outside, since only this PC clips round its own eye), and first person facing out and in
-      (`sw2-first-*.png`): with it on, from outside the tree, no frond crosses the body at any of the six, and none fills the
-      view in first person; from the side a bough swung aside can stand in front of or over part of the head (at 30 and 45
-      degrees), as a pushed branch would; a sapling (2.3 m) and a spruce (`sw3-kinds.png`);
-      the whole fir from 8.5 m (`sw2-wide.png`); a walk through (`clip\fir.mp4`, the head clear passing the trunk); the mine
-      yard's fir short of the stand (`reach-ab.png`); slope firs on the snow (`ground-ab.png`). The same frame rate with it off and
-      on standing inside a fir (110.9 and 110.7 fps) and by the mine yard's (163.1 and 162.6), uncapped at Very High. Only our
-      firs, spruces and pines (8,603); not the birches, the game's own trees and logs (6,902, its shaders) or puzzles' firs. Each
-      PC works it out from the players it draws: not tried with two. Tests: `TreeSway.Off`, `NoGround`, `NoReach`, `EyeClip`,
-      `Wake`, `State`, `Local`, `LocalRadius`, `LocalStep`, `Scan` (`TestScan` runs the whole scan again and writes
-      `Z:\Temp\claude\BigWalkMods\tree-clips.txt`, each rock fir with its rock's place), `TestPush`
-      (a still body at `TestX`/`TestZ` for `TestSeconds`), the springs' numbers live.
+    - **Brushing past a fir** (TreeSnow): a bough a body has put `TreeSway.ShedAt` 12 cm aside drops its clump's snow
+      (`TreeSnow.Struck`, until 2026-12-16 every clump within a share of the crown's radius at once): it falls round the
+      player, with powder at their head (two lumps a rank, not four: every bough pushed past drops some, and the puffs where
+      they land hid the player), and those clumps hold none until snowfall loads them again (the shader's `_BwmBrushA/B`:
+      the 16 marks nearest the camera; clumps touched within 0.3 s share one). Clumps are chosen by clump whatever ranks they
+      have (`clumpsOf`): picked by their top rank's sprays, the lowest tier was left out. Each PC works this out from the
+      players it sees, so it is close, not exact, between PCs. Tests: `TestBrush` 1, `TestBrushMask` (an int of clump
+      bits), `LastBrush`; `TreeSnow.Debug` draws fir sprays red where they hold no snow. The puffs and powder (`BWM/Snowflake`)
+      are lit by the ground's rule since that day; they were cream clouds, as bright in shade as in sun.
+    - **Boughs that bend where they are touched, and rest on what is there** (2026-12-16; `winterwalk\BoughSim.cs`,
+      `TreeSway.cs`, `BwmCanopy.hlsl`'s `BwmFirBend`; the user, of the three versions of 2026-12-13, which moved whole boughs by a
+      formula (up to 34 degrees up, 69 aside) as soon as a body was near: "they currently do not rest up against the
+      environment realistically, and fling out of the way cartoonishly when a player approaches branches").
+      **The mesh** (`Kit.AddFir`): every spray of the island firs' near meshes has a number (second UV channel's y, from 1) and
+      each of its points how far along its stem it is and its way from it (third channel); sprays whose tip is under
+      `LowSprays` 3.4 m have twice the points each way (`MeshBuilder.Ribbon`, shared points: about as many vertices in all as
+      before). `WinterIsle.boughs` lists each spray's number, bough, part, start, middle and tip. No random number was added:
+      every other file the island writes came out byte-identical.
+      **The simulation** (`BoughSim`, plain numbers, run in `tools\tests\Boughs.cs` too): a bough is eight rods: the stem in
+      two, the lower layer in two, each side spray in two. Each keeps its length and is drawn by a damped spring to where it
+      grows on its parent, pulling back on that a little (`Back`: at 0.35 a whole bough rose stiff off a slope, at 0.14 the
+      stem stays and the tip curves up it). A body (a capsule from the hips to the head, narrower at the head, and one for the
+      legs) puts out a rod that overlaps it **no faster than the body itself moves** (`Push` brings a point up to that pace;
+      added to the way the point already went, each step's push rode on the last one's and boughs were flung), rubs it along,
+      and once the bough is `RideFrom` 14 cm aside lets it ride up over the shoulder and head (a low one under the feet); by
+      the trunk a bough is thick wood and hardly gives (`FirmTo`, `GivesFrom`). Let go, it swings once or twice and hangs still
+      within about 3 s. Nothing moves before it is touched (the tests check it at 30, 60 and 144 fps). The head is where the
+      game has it (`SnowCoat.HeadOf`), so a crouching player passes under more.
+      **At rest** (`TreeSway.Gather`): for every fir within `RestReach` 80 m, nearest first, `RestMs` 1 ms a frame, rays find
+      the ground as drawn, rocks, logs, other trunks and built things under each bough's ends and before each rod; a bough
+      that meets one is settled against it on a worker (`Settle`: the same simulation, overdamped), and lies there. On snow it
+      presses in a share of what it would be under (`Sink` 0.3, at most 0.22 m), so its tips lie half buried, and higher
+      boughs lie on lower ones; a thing narrow across its way (a post, a trunk) puts it to the nearer side.
+      **The shader:** each fir with a bend has a row of a texture (4096 x 256 half floats, four texels a spray: its stem's
+      start, middle and tip moved, and the surface it lies against), found by the trunk's place in a small table; only a live
+      fir's changed texels are sent. The spray's points follow the stem's curve and turn with it (normals too), then are laid
+      over the surface and folded round the bodies (`BwmOver`), so no needle goes through either. With more bent firs than
+      rows (the mountain's forest has 800 in reach) the nearest 256 have them and the bends fade out before the last. Fronds
+      thin out in patches within `EyeClip` 0.5 m of this PC's player's eye. A bough lying on something does not sink with
+      its load of snow. Every PC works it out from the players it draws; nothing is sent.
+      **Cost:** the twelve viewpoints 155.5 fps against 155.4 for release bb4dcfc's island and plugin the same hour, video memory
+      6.85 against 6.80 GB; walking in the densest forest (-1011, -1586) 143 and 151 fps against 151 with it off; 0.1 to 0.4 ms
+      of CPU a frame with a player in a fir; a walk's first look 3 to 5 ms (9 to 36 until the dressing was asked for
+      (`Dresser.Holder`), not searched for by name, and the code compiled behind the start's black screen: `TreeSway.Warm`).
+      **Tests:** `tools\record\boughs.py walk|eye|rest <name>` films the test player through a fir, or what they see, or a
+      fir's rest with the bends off and on. `TreeSway.Off`, `NoRest`, `TestAgain` (settles them again after a change to
+      the live numbers), `State`, `Rest`; `TestPush` sends a body through (`TestX`, `TestZ`, `TestVX`, `TestVZ`,
+      `TestSeconds`); `BoughSim`'s numbers are live. Filmed alone that day: walks past and nearly at a trunk, a sprint, first
+      person, standing and crouched in a fir, steep and level ground, three rocks, Big Air's mast, the mine yard's stand; a
+      second body by `TestPush` at 2 and 15 m/s by its counts only. Not tried: a second real player. Only our firs, spruces and
+      pines (8,603): not the birches, the game's own trees, or puzzles' firs (The Tree, Hold the Star); the dinosaurs and the
+      monster do not move boughs.
     - Tests: `tools\snow\alivetest.py [cycle] [cut] [roofs] [brush] [film]` (a drift field by -700, -1058, the hamlet;
       `film` records `videos\snow_alive.mp4`: the field by -740, -1215 from the east, a chase camera through a drift,
       a fir found with a clear view of the side walked into). Measured on 2026-11-30: the twelve review viewpoints 151.8
@@ -1761,9 +1749,10 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   - **Recording a clip in real time, picture and sound** (2026-12-13; the user: "You could just record the system audio"):
     `python tools\record\realtime.py <name> [--seconds 10] [--at x z] [--yaw d] [--storm s] [--hour h] [--cam back up side look]
     [--coat top side] [--keep]` puts the companion's follow camera on the test player (`follow?on=1&back=..&up=..&side=..&look=..
-    &fov=..&smooth=..`, a negative `back` ahead of the player looking back; `follow?on=0`; a camera of ours, `Camera.main` left
+    &fov=..&smooth=..`, a negative `back` ahead of the player looking back; `follow?on=1&cx=..&cy=..&cz=..&tx=..&ty=..&tz=..` stands
+    it still, `follow?on=1&eye=1` holds it at the player's own eye; `follow?on=0`; a camera of ours, `Camera.main` left
     alone) with the player drawn whole (`SnowCoat.TestSelf`), and records two things side by side: the picture with the
-    companion's `grab?on=1&file=..&w=1280&fps=30` (the follow camera renders into a texture of its own while grabbing, read back
+    companion's `grab?on=1&file=..&w=1280[&h=720]&fps=30` (the follow camera renders into a texture of its own while grabbing, read back
     on the next frame, 30 fps steady, each frame with the wall-clock time it shows; `grab?on=0`), and the sound with
     `tools\record\loopback` (`logs\loopback\Loopback.exe <out.wav> <seconds>`, `dotnet build tools\record\loopback`: WASAPI
     loopback of the default output device, folded to stereo from its 7.1, printing its wall-clock start). They are lined up by
@@ -2197,6 +2186,10 @@ the user and friends, who must all have the same packs and SDK version.
 - **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
 
 ## Git
+
+**Work on `main`, the default branch, and only there** (the user, 2026-12-16: "Merge all work into the default branch, and
+only work there"): no feature branches. That day `main` was fast-forwarded to `island-spike`, which already held
+`snow-particles` and `gondola-wip`; those three are history, none has a commit `main` lacks.
 
 The repo is on GitHub (`origin`), public since 2026-11-22 by the user's choice (it was private before). The user has given standing permission to commit and push whenever
 the work forms a meaningful commit (a feature working in game, a spike answered, notes updated); do not ask

@@ -108,8 +108,8 @@ Shader "BWM/Fir"
                 float4 tangentOS : TANGENT;
                 half4 color : COLOR;
                 float2 uv : TEXCOORD0;
-                float2 bough : TEXCOORD1;      // x: the clump of snow the bough holds (0: none)
-                float4 frame : TEXCOORD2;      // the bough's frame: its root's height, angle, length, droop (Kit.AddFir; 0: none)
+                float2 bough : TEXCOORD1;      // x: the clump of snow the bough holds (0: none), y: its spray's number (0: it does not bend)
+                float4 frame : TEXCOORD2;      // how far along its spray's stem the point is (0..1), and its way from the stem (Kit.AddFir)
             };
 
             struct Varyings
@@ -128,11 +128,12 @@ Shader "BWM/Fir"
             {
                 Varyings o;
                 float3 positionWS;
-                BwmFirPlace(v.positionOS.xyz, v.bough.x, v.frame, positionWS, o.canopy.x, o.canopy.y);
+                float3 from, to;
+                BwmFirPlace(v.positionOS.xyz, v.bough, v.frame, v.tangentOS.xyz, positionWS, o.canopy.x, o.canopy.y, from, to);
                 o.positionCS = TransformWorldToHClip(positionWS);
                 o.positionWS = positionWS;
-                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                o.tangentWS = float4(TransformObjectToWorldDir(v.tangentOS.xyz), v.tangentOS.w);
+                o.normalWS = BwmTurn(TransformObjectToWorldNormal(v.normalOS), from, to);
+                o.tangentWS = float4(BwmTurn(TransformObjectToWorldDir(v.tangentOS.xyz), from, to), v.tangentOS.w);
                 o.uv = v.uv;
                 o.fogFactor = ComputeFogFactor(o.positionCS.z);
                 o.color = v.color;
@@ -259,14 +260,14 @@ Shader "BWM/Fir"
             float3 _LightPosition;
 
             #pragma target 4.5
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; float4 frame : TEXCOORD2; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tangentOS : TANGENT; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; float4 frame : TEXCOORD2; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 positionWS : TEXCOORD1; };
 
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                float3 positionWS; float holds, wet;
-                BwmFirPlace(v.positionOS.xyz, v.bough.x, v.frame, positionWS, holds, wet);
+                float3 positionWS, from, to; float holds, wet;
+                BwmFirPlace(v.positionOS.xyz, v.bough, v.frame, v.tangentOS.xyz, positionWS, holds, wet, from, to);
                 o.positionWS = positionWS;
                 float3 normalWS = TransformObjectToWorldNormal(v.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
@@ -285,7 +286,7 @@ Shader "BWM/Fir"
                 return o;
             }
 
-            half4 Frag(Varyings i) : SV_Target { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); return 0; }
+            half4 Frag(Varyings i) : SV_Target { clip(Alpha(i.uv) - _Cutoff); return 0; }
             ENDHLSL
         }
         // The game renders deferred and URP copies depth before our forward passes draw: this pass puts the
@@ -304,9 +305,9 @@ Shader "BWM/Fir"
             #pragma fragment Frag
             #pragma target 4.5
             #include "BwmGBuffer.hlsl"
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; float4 frame : TEXCOORD2; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tangentOS : TANGENT; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; float4 frame : TEXCOORD2; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 positionWS : TEXCOORD1; float3 normalWS : TEXCOORD7; };
-            Varyings Vert(Attributes v) { Varyings o; float3 p; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough.x, v.frame, p, holds, wet); o.positionCS = TransformWorldToHClip(p); o.positionWS = p; o.uv = v.uv; o.normalWS = TransformObjectToWorldNormal(v.normalOS); return o; }
+            Varyings Vert(Attributes v) { Varyings o; float3 p, from, to; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough, v.frame, v.tangentOS.xyz, p, holds, wet, from, to); o.positionCS = TransformWorldToHClip(p); o.positionWS = p; o.uv = v.uv; o.normalWS = BwmTurn(TransformObjectToWorldNormal(v.normalOS), from, to); return o; }
             BwmGBufferOut Frag(Varyings i, bool front : SV_IsFrontFace) { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); return BwmGBuffer(i.normalWS, front); }
             ENDHLSL
         }
@@ -324,9 +325,9 @@ Shader "BWM/Fir"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma target 4.5
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; float4 frame : TEXCOORD2; };
+            struct Attributes { float4 positionOS : POSITION; float4 tangentOS : TANGENT; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; float4 frame : TEXCOORD2; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 positionWS : TEXCOORD1; };
-            Varyings Vert(Attributes v) { Varyings o; float3 p; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough.x, v.frame, p, holds, wet); o.positionCS = TransformWorldToHClip(p); o.positionWS = p; o.uv = v.uv; return o; }
+            Varyings Vert(Attributes v) { Varyings o; float3 p, from, to; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough, v.frame, v.tangentOS.xyz, p, holds, wet, from, to); o.positionCS = TransformWorldToHClip(p); o.positionWS = p; o.uv = v.uv; return o; }
             half4 Frag(Varyings i) : SV_Target { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); return i.positionCS.z; }
             ENDHLSL
         }
@@ -342,15 +343,15 @@ Shader "BWM/Fir"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma target 4.5
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; float4 frame : TEXCOORD2; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tangentOS : TANGENT; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; float4 frame : TEXCOORD2; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float2 uv : TEXCOORD1; float3 positionWS : TEXCOORD2; };
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                float3 p; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough.x, v.frame, p, holds, wet);
+                float3 p, from, to; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough, v.frame, v.tangentOS.xyz, p, holds, wet, from, to);
                 o.positionCS = TransformWorldToHClip(p);
                 o.positionWS = p;
-                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                o.normalWS = BwmTurn(TransformObjectToWorldNormal(v.normalOS), from, to);
                 o.uv = v.uv;
                 return o;
             }

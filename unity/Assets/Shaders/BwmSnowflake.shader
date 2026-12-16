@@ -1,6 +1,8 @@
 // A falling snowflake: a soft round dot drawn on a particle's quad, no texture. Made for this edition.
-// It takes the sun's and the sky's colour, so flakes are white by day and dim blue at night instead of glowing,
-// and it fades out right in front of the camera so flakes never smear across the view.
+// Lit as the snow it is thrown from or falls on (BwmSnowCommon, as BWM/SnowSpray is): the sky's blue, the sun's light added
+// where the sun reaches it. (Until 2026-12-16 the sun's and the sky's colours were mixed by a rule of its own and held to
+// 1.15, the same in shade: the puffs where a fir's snow lands were cream clouds under the tree.) It fades out right in
+// front of the camera so flakes never smear across the view.
 Shader "BWM/Snowflake"
 {
     Properties
@@ -26,13 +28,17 @@ Shader "BWM/Snowflake"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "BwmSunShadowKeywords.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "BwmSunShadow.hlsl"
+            #include "BwmSnowCommon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
                 float _Softness;
                 float _NearFade;
             CBUFFER_END
+            float4 _BwmGroundSnow, _BwmGroundShade;      // the ground's snow and shade colours (Winter Walk; unset in the editor)
 
             struct Attributes
             {
@@ -57,9 +63,11 @@ Shader "BWM/Snowflake"
                 o.positionCS = p.positionCS;
                 o.color = v.color;
                 o.uv = v.uv;
-                Light sun = GetMainLight();
-                float3 sky = max(SampleSH(float3(0, 1, 0)), 0.0);
-                o.light = sun.color * 0.55 + sky * 0.9 + 0.04 * saturate(dot(sky, float3(0.3, 0.5, 0.2)) / 0.3);      // no light of their own at night
+                Light sun = BwmSun(p.positionWS);
+                float3 up = float3(0.0, 1.0, 0.0);
+                float3 snowColor = _BwmGroundSnow.a > 0.0 ? _BwmGroundSnow.rgb : float3(0.94, 0.96, 1.0);
+                float3 shadeColor = _BwmGroundShade.a > 0.0 ? _BwmGroundShade.rgb : float3(0.58, 0.70, 0.93);
+                o.light = BwmSnowShade(shadeColor, SampleSH(up)) + snowColor * sun.color * (sun.shadowAttenuation * BwmSnowLight(up, sun.direction, 0.5, 0.0));
                 o.viewDepth = -p.positionVS.z;
                 return o;
             }
@@ -70,7 +78,7 @@ Shader "BWM/Snowflake"
                 float alpha = smoothstep(1.0, 1.0 - _Softness, r);
                 alpha *= saturate((i.viewDepth - 0.15) / _NearFade);
                 half4 c = _Color * i.color;
-                return half4(c.rgb * min(i.light, 1.15), c.a * alpha);
+                return half4(c.rgb * i.light, c.a * alpha);
             }
             ENDHLSL
         }

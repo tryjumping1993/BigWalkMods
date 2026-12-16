@@ -792,6 +792,7 @@ namespace WinterWalk
 
         // Copying or switching copies on (the debug log holds its counts back meanwhile)
         public static bool Busy;
+        internal static Transform Holder;      // every copy's parent's parent ("Winter Dressing"), for whoever asks whether a thing is of the dressing
 
         // What the dresser did in a frame, for the debug log's start-up trace (the last two)
         static string stepWhat = "", prevStepWhat = "";
@@ -895,6 +896,7 @@ namespace WinterWalk
             try { LendTextures(); } catch (Exception ex) { Plugin.L.LogWarning("Winter Walk: textures not lent: " + ex.Message); }
             try { LendSnowMaps(); } catch (Exception ex) { Plugin.L.LogWarning("Winter Walk: snow maps not lent: " + ex.GetType().Name + ": " + ex.Message); }
             holder = new GameObject("Winter Dressing");
+            Holder = holder.transform;
             holder.SetActive(false);      // nothing wakes until every copy is made
             var prototypes = new GameObject("Prototypes");
             prototypes.SetActive(false);
