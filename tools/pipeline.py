@@ -10,6 +10,7 @@ PLUGINS = ROOT/'profile/BepInEx/plugins'
 PACKS = PLUGINS/'BigPuzzleSDK'
 WW = PLUGINS/'WinterWalk'
 DATA = 'boughs coast dresscheck dressing drifts glow lamps mineline railline scatter snowclimate tickets'.split()
+GRAPHICS = ('BwmBounce','BwmBounceRT','BwmExtraFrame')      # (Winter Walk's own shaders, in no pack: bwm.ps1 graphics)
 RECEIPT = ROOT/'logs/build-receipt.json'
 ISLE = 'WinterIsle'
 TUTORIAL = 'BwmTutorial'
@@ -45,7 +46,7 @@ def island_files():
 
 def plugin_stamp():
     return {'src':fingerprint([*ROOT.glob('winterwalk/*.cs'),*ROOT.glob('winterwalk/*.csproj'),
-                               *ROOT.glob('winterwalk/WinterIsle.*')]), 'dll':sha(WW/'WinterWalk.dll')}
+                               *ROOT.glob('winterwalk/WinterIsle.*'),ROOT/'winterwalk/WinterWalk.graphics']), 'dll':sha(WW/'WinterWalk.dll')}
 
 def read():
     return json.loads(RECEIPT.read_text()) if RECEIPT.exists() else {}
@@ -62,7 +63,7 @@ def snapshot():
     refs = '\n'.join(f.read_text(encoding='utf-8-sig') for f in (A/'Editor').rglob('*.cs'))
     local = {f for f in defs.values() if f.stem != 'WinterIslePuzzle' and not re.search(r'\b'+f.stem+r'\s*\.', refs)}
     common = [f for d in ('Editor','Shaders','PuzzleScripts','Audio','Textures','Settings','Resources')
-              for f in (A/d).rglob('*') if f not in local]
+              for f in (A/d).rglob('*') if f not in local and f.name.split('.')[0] not in GRAPHICS]
     common.extend([*U.glob('Land/Strings/*.strings'), *ROOT.glob('tools/*tex.py'),*ROOT.glob('tools/*art.py'),ROOT/'docs/puzzle-variety/howto.json',
                    *U.glob('Land/WinterIsle.*'), *(p for p in A.glob('Puzzles/*/site.json') if p.parent.name!=TUTORIAL),U/'ProjectSettings/BigWalkPuzzleIds.json',
                    *U.glob('Packages/*.json'), U/'ProjectSettings/ProjectVersion.txt'])

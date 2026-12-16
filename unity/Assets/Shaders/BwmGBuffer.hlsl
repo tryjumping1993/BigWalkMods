@@ -32,12 +32,14 @@ BwmGBufferVaryings BwmGBufferVert(BwmGBufferAttributes v)
     return o;
 }
 
-BwmGBufferOut BwmGBuffer(float3 normalWS, bool front)
+// (albedo: how the surface looks to light that bounces off it or onto it, BWM/Bounce; until 2026-12-16 every one said 0.8, and dark
+// wood beside snow lit up like snow. About right is enough: the forward pass works out the real colour)
+BwmGBufferOut BwmGBuffer(float3 normalWS, bool front, half3 albedo)
 {
     float3 n = dot(normalWS, normalWS) > 1e-10 ? normalize(normalWS) : float3(0, 1, 0);      // (a zero-length normal: NaN)
     if (!front) n = -n;
     BwmGBufferOut o;
-    o.g0 = half4(0.8, 0.8, 0.8, 0);      // albedo, no material flags
+    o.g0 = half4(saturate(albedo), 0);   // no material flags
     o.g1 = half4(0, 0, 0, 1);            // no specular, no occlusion
     if (_BwmGBufferOct > 0.5)
     {

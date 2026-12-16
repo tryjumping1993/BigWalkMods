@@ -56,6 +56,7 @@ namespace WinterWalk
         public static bool RideOff;
         public static string RideState = "not riding", RideLast = "", SneakState = "";
         public static float Alert;                     // read-only: this player's alert for the nearest calm dinosaur
+        internal static Transform Mount;                   // the one this PC's player rides (Travellers)
         public static bool RidingDino;                 // read-only: this PC's player rides one
 
         // per species: half the body's length and width, and heights over the ground of the rays that look ahead
@@ -510,7 +511,7 @@ namespace WinterWalk
         // ---- each frame, every PC ----
         void Riding(PlayerCharacter me, bool host, double now, float dt)
         {
-            RidingDino = riding >= 0;
+            RidingDino = riding >= 0; Mount = riding >= 0 && riding < dinos.Count ? dinos[riding].root : null;
             if (fallBackAt >= 0f && Time.unscaledTime >= fallBackAt)
             {
                 fallBackAt = -1f;
@@ -546,7 +547,7 @@ namespace WinterWalk
             }
             if (riding >= 0) Ride(me, myId, host, now, dt);
             else RideState = "not riding";
-            RidingDino = riding >= 0;
+            RidingDino = riding >= 0; Mount = riding >= 0 && riding < dinos.Count ? dinos[riding].root : null;
         }
 
         void HostTests(double now)

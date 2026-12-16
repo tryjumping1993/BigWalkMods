@@ -335,18 +335,23 @@ Shader "BWM/Snowy"
             #pragma fragment Frag
             #pragma multi_compile_instancing
             #include "BwmGBuffer.hlsl"
-            struct GAttributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct GVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD7; float3 positionWS : TEXCOORD0; float4 drift : TEXCOORD1; };
+            struct GAttributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float4 uv1 : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct GVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD7; float3 positionWS : TEXCOORD0; float4 drift : TEXCOORD1; half4 color : COLOR; };
             GVaryings Vert(GAttributes v)
             {
                 GVaryings o;
                 UNITY_SETUP_INSTANCE_ID(v);
                 o.positionWS = BwmSnowyPlace(v.positionOS.xyz, v.uv1, o.drift);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                o.normalWS = TransformObjectToWorldNormal(v.normalOS); o.color = v.color;
                 return o;
             }
-            BwmGBufferOut Frag(GVaryings i, bool front : SV_IsFrontFace) { BwmDriftClip(i.positionWS, i.drift); return BwmGBuffer(i.normalWS, front); }
+            BwmGBufferOut Frag(GVaryings i, bool front : SV_IsFrontFace) { 
+                BwmDriftClip(i.positionWS, i.drift);
+                float up = normalize(i.normalWS + 1e-6).y * (front ? 1.0 : -1.0);
+                half snow = smoothstep(_SnowLine - _SnowEdge, _SnowLine + _SnowEdge, up) * step(0.02, i.color.a);      // (as the lit pass, without its ragged edge)
+                return BwmGBuffer(i.normalWS, front, lerp(i.color.rgb * _Tint.rgb, half3(0.84, 0.88, 0.94), snow));
+            }
             ENDHLSL
         }
 

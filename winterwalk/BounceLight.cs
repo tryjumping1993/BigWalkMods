@@ -25,13 +25,13 @@ namespace WinterWalk
         public BounceLight(IntPtr ptr) : base(ptr) { }
 
         public static int Level;                          // 0 off, 1 low, 2 medium, 3 high
-        public static float Strength = 1.7f, Reach = 7f, Thick = 0.6f;
+        public static float Strength = 2.2f, Reach = 7f, Thick = 0.6f;
         public static bool Look, AnyCamera;
         public static string State = "off";
 
         // how hard each level works: lines through a pixel, steps along each side, frames remembered, goes of the blur
         static readonly int[] slices = { 0, 1, 2, 3, 3 }, steps = { 0, 6, 8, 12, 12 }, remembers = { 0, 24, 24, 32, 32 }, blurs = { 0, 2, 3, 3, 4 };
-        public static float RayReach = 60f, SkyShare = 0.6f, Rays = 2f;
+        public static float RayReach = 60f, SkyShare = 0.6f, Rays = 2f, RayStrength = 1.6f;      // (the rays find all the light there is: less to make up for than the screen's share)
         static readonly int idRay = Shader.PropertyToID("_BgiRay"), idScene = Shader.PropertyToID("_BgiScene");
         static bool Traced => Level >= 4 && RayScene.Can && RayScene.Scene != null;
 
@@ -116,7 +116,7 @@ namespace WinterWalk
             cmd.SetGlobalVector(idFull, new Vector4(W, H, 1f / W, 1f / H)); cmd.SetGlobalVector(idHalf, new Vector4(w, h, 1f / w, 1f / h));
             cmd.SetGlobalVector(idEye, new Vector4(eye.x, eye.y, eye.z, Shader.GetGlobalFloat("_BwmGBufferOct")));
             cmd.SetGlobalVector(idLens, new Vector4(H / (2f * (float)Math.Tan(cam.fieldOfView * 0.5 * Math.PI / 180.0)), slices[level], steps[level], frame++ % 4096));
-            cmd.SetGlobalVector(idHow, new Vector4(Reach, Thick, Strength, e.fresh || now - e.last > 0.5f ? 1f : remembers[level]));
+            cmd.SetGlobalVector(idHow, new Vector4(Reach, Thick, rays != null ? RayStrength : Strength, e.fresh || now - e.last > 0.5f ? 1f : remembers[level]));
             cmd.SetGlobalTexture(idColor, f.color); cmd.SetGlobalTexture(idDepth, f.depth); cmd.SetGlobalTexture(idAlbedo, f.albedo); cmd.SetGlobalTexture(idNormals, f.normals);
             e.last = now; e.fresh = false; e.wasVP = vp;
 

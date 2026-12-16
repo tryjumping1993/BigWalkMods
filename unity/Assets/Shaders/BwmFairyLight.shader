@@ -88,7 +88,7 @@ Shader "BWM/FairyLight"
             #pragma fragment Frag
             #include "BwmGBuffer.hlsl"
             BwmGBufferVaryings Vert(BwmGBufferAttributes v) { return BwmGBufferVert(v); }
-            BwmGBufferOut Frag(BwmGBufferVaryings i, bool front : SV_IsFrontFace) { return BwmGBuffer(i.normalWS, front); }
+            BwmGBufferOut Frag(BwmGBufferVaryings i, bool front : SV_IsFrontFace) { return BwmGBuffer(i.normalWS, front, half3(0.4, 0.4, 0.4)); }
             ENDHLSL
         }
 

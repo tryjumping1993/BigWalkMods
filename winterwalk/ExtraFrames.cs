@@ -44,6 +44,9 @@ namespace WinterWalk
         static Vector3 keptAt; static Quaternion keptTurn;
         static float keptFov, keptWhen;
         static int vsyncWas = -1;
+        // Some screens hold a game that waits for them to a few frames a second (2026-12-16, this PC with its picture going to a virtual
+        // display: 3.9 fps with vertical sync on, with or without made frames, 132 without): then it does without
+        static float slowSince = -1f; static bool slowScreen;
 
         static int Id(string s) => Shader.PropertyToID(s);
         static readonly int idColor = Id("_BefColor"), idMotion = Id("_BefMotion"), idDepth = Id("_BefDepth"), idInvVP = Id("_BefInvVP"), idWasVP = Id("_BefWasVP"), idNowVP = Id("_BefNowVP"), idSize = Id("_BefSize"), idHow = Id("_BefHow"), idVP = Id("_BefVP"), idNowInvVP = Id("_BefNowInvVP");
@@ -68,9 +71,12 @@ namespace WinterWalk
                 catch (Exception e) { broken = true; State = "broken: " + e.GetType().Name + ": " + e.Message; Plugin.L.LogWarning("Winter Walk: extra frames: " + e); return; }
             }
             if (TestSaveIn <= 0f) saveAt = -1f; else if (saveAt < 0f) saveAt = Time.unscaledTime + TestSaveIn;
-            if (!NoVSync && QualitySettings.vSyncCount < 1) { vsyncWas = QualitySettings.vSyncCount; QualitySettings.vSyncCount = 1; }
-            else if (NoVSync && vsyncWas >= 0) { QualitySettings.vSyncCount = vsyncWas; vsyncWas = -1; }
-            State = "on: " + Real + " frames drawn, " + Made + " made" + (hook != null && hook.frame.hasMotion ? "" : " (no motion vectors)");
+            if (vsyncWas >= 0 && Time.unscaledDeltaTime > 0.08f) { if (slowSince < 0f) slowSince = Time.unscaledTime; else if (Time.unscaledTime - slowSince > 2f) { slowScreen = true; slowSince = -1f; Plugin.L.LogInfo("Winter Walk: extra frames: this screen holds a game that waits for it to a few frames a second: going on without vertical sync"); } }
+            else slowSince = -1f;
+            bool none = NoVSync || slowScreen;
+            if (!none && QualitySettings.vSyncCount < 1) { vsyncWas = QualitySettings.vSyncCount; QualitySettings.vSyncCount = 1; }
+            else if (none && vsyncWas >= 0) { QualitySettings.vSyncCount = vsyncWas; vsyncWas = -1; }
+            State = "on: " + Real + " frames drawn, " + Made + " made" + (hook != null && hook.frame.hasMotion ? "" : " (no motion vectors)") + "; travelling along: " + Travellers.State + (slowScreen ? "; without vertical sync (the screen is slow with it)" : "");
         }
 
         static bool IsMain(Camera c)
@@ -104,7 +110,7 @@ namespace WinterWalk
             if (color == null || color.width != w || color.height != h)
             {
                 Free();
-                color = Make(w, h, RenderTextureFormat.ARGBHalf, "Bwm kept picture"); depth = Make(w, h, RenderTextureFormat.RFloat, "Bwm kept depth"); own = Make(w, h, RenderTextureFormat.RGHalf, "Bwm kept movement");
+                color = Make(w, h, RenderTextureFormat.ARGBHalf, "Bwm kept picture"); depth = Make(w, h, RenderTextureFormat.RFloat, "Bwm kept depth"); own = Make(w, h, RenderTextureFormat.ARGBHalf, "Bwm kept movement");
             }
             Matrix4x4 vp = View(cam);
             keptWasVP = have && cameraKept == cam.Pointer ? keptVP : vp;
@@ -115,6 +121,7 @@ namespace WinterWalk
             cmd.SetGlobalTexture(idColor, f.color); cmd.SetGlobalTexture(idDepth, f.depth);
             cmd.SetRenderTarget(new RenderTargetIdentifier(color)); RenderHooks.Draw(cmd, m, 0);
             cmd.SetRenderTarget(new RenderTargetIdentifier(depth)); RenderHooks.Draw(cmd, m, 1);
+            Travellers.Keep(keptAt);
             if (f.hasMotion) { cmd.SetGlobalTexture(idMotion, f.motion); cmd.SetRenderTarget(new RenderTargetIdentifier(own)); RenderHooks.Draw(cmd, m, 2); }
             else { cmd.SetRenderTarget(new RenderTargetIdentifier(own)); cmd.ClearRenderTarget(false, true, Color.clear); }
             have = true; lastWasReal = true; Real++;
@@ -142,6 +149,7 @@ namespace WinterWalk
                 Matrix4x4 nowVP = View(baseCamera); made.SetGlobalMatrix(idNowVP, nowVP); made.SetGlobalMatrix(idNowInvVP, nowVP.inverse);
                 made.SetGlobalVector(idSize, new Vector4(color.width, color.height, 1f / color.width, 1f / color.height));
                 made.SetGlobalVector(idHow, new Vector4(1f, Tint ? 1f : 0f, 0f, 0f));
+                Travellers.Go();
                 made.SetGlobalTexture(idColor, new RenderTargetIdentifier(color)); made.SetGlobalTexture(idDepth, new RenderTargetIdentifier(depth)); made.SetGlobalTexture(idMotion, new RenderTargetIdentifier(own));
                 made.SetRenderTarget(new RenderTargetIdentifier(BuiltinRenderTextureType.CameraTarget));
                 RenderHooks.Draw(made, m, 3);

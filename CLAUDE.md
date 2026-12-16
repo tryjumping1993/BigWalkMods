@@ -31,6 +31,8 @@ All through `tools\bwm.ps1` (Windows PowerShell):
 | (trailer) | `tools\trailer\plan.py` plans a fly-over (`frames.csv`), `capture.py --hide GameOverlay` shoots it from the running game into `shots\trailer\` (resumable), `encode.ps1` makes the MP4s in `Z:\Temp\claude\BigWalkMods\trailer\` (`-Music <wav> -MusicStart 2.4` lays the game's menu theme under it; `menu_theme.py` extracts that from the game). `GameOverlay` is the HUD (the arms reticle) and the sleep fade. `tools\trailer\cut.py list | shoot [shots] | preview <shots> | assemble | sheet <clips>` is the cut trailer (2026-12-10, 75 s, 20 shots, to the menu theme cut on its bars: `EDIT` holds each shot's in-point and length) into `Z:\Temp\claude\BigWalkMods\trailer2\`; it slows the game with the film clock (`DinoDriver.TestClockRate`, which the trains, lifts, mantrips and fight club also follow) so rides and monsters play at real speed at 24 fps. **The third trailer** (2026-12-16; the user: "Cut an updated trailer for the mod, keeping Cast Iron Pizza and Mothra/Godzilla hidden") is `tools\trailer\film.py list \| shoot [shots] [--fresh] [--restore] \| assemble`, into `Z:\Temp\claude\BigWalkMods\trailer3\`: 80 s at 30 fps, 23 shots filmed in real time by the companion's camera (`follow?path=...&track=...` with `grab`, 1080p), so players walk, ski, ride and fly at their own pace. It keeps the monsters away and switches the pizzeria, its terrace and the booths that name it off in the world; the fight club is left out too. It ends on The Tree by night under a red and green display (`display()`, laid out by bearing and height, sent to `Fireworks.TestShow`; its volleys burst on the music's bars) with the title over the snow. `hold()` really picks gear up (a test switch leaves the hands empty). The user had the shot of a player walking through a fir cut ("not a super exciting feature to highlight"). `--fresh` lays a storm's snow first (a fir once brushed has dropped its load). The PC needs about 12 GB of free commit for it. |
 | `dump-world` / `part-metrics` | Rewrite `world\world-index.tsv` (every world object) / `world\part-metrics.tsv` (each SDK part's size about its pivot). |
 
+| `graphics` | Winter Walk's own shaders (bounced light, its ray traced kind, extra frames) into `winterwalk\WinterWalk.graphics` (26 s; the game closed), shipped beside the plugin. It leaves `unity\ProjectSettings\ProjectSettings.asset` changed: `git checkout --` that file after. |
+
 **Build lanes:** several Unity editors can build at once from full copies of the checkout (robocopy the repo, keeping
 `unity\Library`, to `Z:\Temp\claude\BigWalkMods\lanes\laneN`), each run with `$env:BWM_LANE = 'N'` (bwm.ps1 then
 allows other editors, and gives each lane its own Unity temp folder on Z:); copy each built puzzle's folder, code,
@@ -295,7 +297,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   `tools\mine\legplot.py` draws the line as the last build routed it (`logs\mine-route.txt`, written even when the leg
   rule fails the build) with its stops. Until release S the tunnels were 1.75 m high (seated riders only; Riders sat
   anyone standing in a mantrip as it set off, and the timber caps were 1.37 m over the floor), `Cover` was 3.4 (now 4.6:
-  the same rock over the crown) and the seats 0.12 m up (now `Kit.SeatUp`). The stations are placed and the line routed by the
+  the same rock over the crown) and the seats 0.12 m up (now `Kit.SeatBody`). The stations are placed and the line routed by the
   build (`PlaceStations`, `FindRoute`); where the ground is too thin the tunnel runs in a stone shed and the
   island's ground is heaped over its roof (`ShedRoofs`; never into a station's open track: until 2026-11-24 the banks
   met over every station and buried it 2 m deep). Stations go only where their level ground lasts (`StationAllowed`:
@@ -1018,7 +1020,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   falling (the game does not seat a falling player). **Open from the start, no tower** (the user, 2026-12-10: "Riding the dinosaurs can be
   available by default, ungated"; release 9c2b244 and 5ff95ba had it wait for The Tree's tower).
   The seat is on the long-neck's shoulders behind the neck, ahead of the plated one's plates (it has five, not seven), in
-  the horned one's middle (`DinosaursPuzzle.RideSeat`, `RideUp` = `Kit.SeatUp`: looked at from outside on all three).
+  the horned one's middle (`DinosaursPuzzle.RideSeat`, `RideUp` 0.2: looked at from outside on all three).
   **Riding** (mode 5): the rider's PC walks it, the move stick forward to `Top` (long-neck 5.5 m/s, plated 5, horned
   7.5), back stops it, **A/D (the stick's sideways axis) turns it** at `RideTurn` 75 degrees a second; the rider looks round
   freely (steering by the view, as the planes do, made it circle: a seated view turns with the seat). Rays ahead of its
@@ -2874,6 +2876,34 @@ not; `docs\engineering.md` is Codex's engineering guide.
   with Windows' commit at 41 of 52 GB (the processes' private bytes came to 20 GB; the kernel's non-paged pool was 5.2 GB).
   Stopping Unity's lingering compiler server (`VBCSCompiler`, 0.8 GB) and `dotnet build-server shutdown` was enough for the
   next start. If it happens again, look at the commit charge before blaming the mod.
+
+## Optional graphics: bounced light and extra frames (2026-12-16, branch `graphics`)
+
+The user: "add optional global illumination and frame generation support if possible", then "what about a full hardware RT
+option". Both are off by default (`[Graphics] BouncedLight` 0..4, `FrameGeneration`), each PC for itself, nothing sent.
+- **The way into the renderer** (`winterwalk\RenderHooks.cs`): a plugin cannot define a URP pass (the render graph is generic
+  code the game was not built with), so each of ours is an instance of URP's own `CapturePass`, enqueued in
+  `beginCameraRendering`, whose `RecordRenderGraph` a Harmony prefix writes instead. A hook says when, whether it wants the GBuffer or
+  motion vectors, for which camera, and what to draw. **`TextureHandle` is 13 bytes in the interop's struct and 16 in the game's
+  arrays**: an array of them is read by pointer (`At`), or the game dies with nothing in its log. `RenderHooks.Trace` logs the first steps.
+- **Bounced light** (`BounceLight.cs`, `BWM/Bounce`): levels 1 to 3 gather the light of what is on the screen (visibility
+  bitmask, half size, smoothed over time); level 4 (`RayScene.cs`, `BWM/BounceRT`) traces real rays through an acceleration
+  structure of our packs' meshes and the dressing within `Range` 70 m (inline ray queries; what a ray meets on the screen is lit as drawn, else by its
+  colour, the sun and a shadow ray). **Level 4 needs Direct3D 12** (`-force-d3d12` in the game's launch options; for tests
+  `$env:BWM_GAME_ARGS`) and a card that can; otherwise it is level 3. Instances are added through
+  `AddInstanceSubMeshFlagsArray_Injected` (the friendly overload loses its array to the garbage collector). The game's own objects,
+  players and trees that bend are not in the rays' scene. **Our shaders tell the GBuffer their real colour since then**
+  (`BwmGBuffer(normal, front, albedo)`; every one said 0.8, and dark logs beside snow lit up like snow): a new solid shader must.
+  It is a subtle change by design: most of the isle's light is the sky's and is there already.
+- **Extra frames** (`ExtraFrames.cs`, `BWM/ExtraFrame`): after each real frame one is made from it, seen from where the eyes are now: the last
+  picture moved by its depth and the things' motion, never held back, so no added delay. What travels with the player (mitts, a held thing,
+  limbs, the vehicle, the dinosaur ridden) and the nearest vehicles are boxes with their true places in both frames
+  (`Travellers.cs`): without it a plane's cockpit broke up in flight (`Z:\Temp\claude\BigWalkMods\gi\fly3.jpg`, bottom row). It switches vertical sync on for even
+  pacing, and off again on a screen that then holds the game to a few frames a second (this PC's virtual display: 3.9 fps). It is not DLSS or FSR: those need the
+  swap chain. A PC held back by its processor gains little.
+- **Measured** on this PC, Very High, fps at levels 0 / 1 / 2 / 3 / 4 on Direct3D 12: the plaza 93 / 92 / 90 / 90 / 86, the wood 130 / 124 / 121 / 120 / 114; at four times the
+  pixels (4800 x 3200) 69 / 65 / 63 / 60 / 60 and 86 / 78 / 74 / 70 / 71. Extra frames: the plaza 132 to 161 fps, at 4800 x 3200 77 to 105. **Direct3D 12 itself is
+  slower here** (the plaza 93 against 132 to 147 on Direct3D 11, not the same hour of play). Not tested: another make of card, pacing by eye, a long walk.
 
 ## Known open problems
 

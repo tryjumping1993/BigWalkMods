@@ -53,7 +53,8 @@ namespace WinterWalk
         static bool patched, broken;
         public static string State = "not used";
         static int told;
-        static void Step(string s) { if (told < 60) { told++; Plugin.L.LogInfo("Winter Walk: renderer: " + s); } }      // (the first frames' steps, written through at once: a fault in here takes the game with it)
+        public static bool Trace;        // set it before either option is switched on
+        static void Step(string s) { if (Trace && told < 60) { told++; Plugin.L.LogInfo("Winter Walk: renderer: " + s); } }      // (the first frames' steps, written through at once: a fault in here takes the game with it)
 
         internal static void Add(Hook h)
         {

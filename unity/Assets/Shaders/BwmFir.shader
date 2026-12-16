@@ -308,7 +308,7 @@ Shader "BWM/Fir"
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tangentOS : TANGENT; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; float4 frame : TEXCOORD2; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 positionWS : TEXCOORD1; float3 normalWS : TEXCOORD7; };
             Varyings Vert(Attributes v) { Varyings o; float3 p, from, to; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough, v.frame, v.tangentOS.xyz, p, holds, wet, from, to); o.positionCS = TransformWorldToHClip(p); o.positionWS = p; o.uv = v.uv; o.normalWS = BwmTurn(TransformObjectToWorldNormal(v.normalOS), from, to); return o; }
-            BwmGBufferOut Frag(Varyings i, bool front : SV_IsFrontFace) { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); return BwmGBuffer(i.normalWS, front); }
+            BwmGBufferOut Frag(Varyings i, bool front : SV_IsFrontFace) { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); return BwmGBuffer(i.normalWS, front, lerp(half3(0.07, 0.1, 0.07), half3(0.78, 0.83, 0.9), saturate((front ? i.normalWS.y : -i.normalWS.y) * 0.9) * 0.7)); }
             ENDHLSL
         }
 

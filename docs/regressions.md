@@ -4,6 +4,15 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-16 (night): branch `graphics`, not released: bounced light, ray traced light, extra frames (all optional, off)
+
+CLAUDE.md: "Optional graphics". Checked alone: each level at six places (a wood, a cabin, the plaza, the cavern, the hamlet at night, the
+mine) on Direct3D 11 and 12; what each costs; made frames beside the real ones after them while walking, turning with the hookshot in hand and
+flying a plane straight and banked (the same to the eye with `Travellers`, the cockpit in pieces without); level 4 asked for without
+Direct3D 12 (falls back to 3); both off gives the game's own settings back. The release tools ship `WinterWalk.graphics` (until then they would
+not have). Every pack was rebuilt for the shaders' own colours. Not checked: another make of graphics card or an older one; even pacing by eye (this PC's screen
+was a virtual one that holds any game with vertical sync on to 4 fps); long play; a train or mantrip ride with extra frames on.
+
 ## 2026-12-16 (evening): release 2026.12.16-ab14078, regional fireworks, gear and riders fitted to their bodies, the recut trailer
 
 The user: "Add more firework stations at the various towers, and make them different colors depending on the region of the

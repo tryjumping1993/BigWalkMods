@@ -7,7 +7,8 @@
 //
 //   0 Keep    the finished picture, before the game's panels are drawn over it
 //   1 Far     its depth
-//   2 Own     how things moved of themselves: the game's motion vectors less what the camera's own movement explains
+//   2 Own     how things moved of themselves: the game's motion vectors less what the camera's own movement explains; and which
+//             of the boxes that travel with the player (winterwalk/Travellers.cs: hands, a held thing, the vehicle) it lies in
 //   3 Make    the new frame, onto the screen
 Shader "BWM/ExtraFrame"
 {
@@ -25,6 +26,9 @@ Shader "BWM/ExtraFrame"
         Texture2D<float> _BefDepth;
         float4x4 _BefInvVP, _BefWasVP, _BefNowVP, _BefVP, _BefNowInvVP;      // the kept frame's, the one's before it, this moment's; the kept frame's and this moment's the other way
         float4 _BefSize, _BefEye, _BefHow;             // size, 1 / size; the kept frame's eye; x how far on things go, y 1: for tests, tint what was made up
+
+        float4 _BefBox[72], _BefGoes[72];              // three rows each: the world to a box as the picture was kept; where its things have gone since
+        float _BefBoxes;
 
         struct V2F { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
         V2F Vert(uint id : SV_VertexID)
@@ -67,8 +71,17 @@ Shader "BWM/ExtraFrame"
             float4 Frag(V2F i) : SV_Target
             {
                 float raw = _BefDepth.SampleLevel(sampler_PointClamp, i.uv, 0), w;
+                float3 p = World(i.uv, raw);
+                int n = (int)_BefBoxes;
+                if (raw > 1e-6)
+                    [loop] for (int k = 0; k < n; k++)
+                    {
+                        float4 q = float4(p, 1);
+                        float3 in_ = abs(float3(dot(_BefBox[k * 3], q), dot(_BefBox[k * 3 + 1], q), dot(_BefBox[k * 3 + 2], q)));
+                        if (max(in_.x, max(in_.y, in_.z)) <= 1.0) return float4(0, 0, k + 1, 0);
+                    }
                 float2 all_ = _BefMotion.SampleLevel(sampler_PointClamp, i.uv, 0).xy;
-                float2 was = Seen(_BefWasVP, World(i.uv, raw), w);
+                float2 was = Seen(_BefWasVP, p, w);
                 float2 own = all_ - (i.uv - was);
                 if (w <= 0 || dot(own, own) < 1e-7) own = 0;      // (under a third of a thousandth of the picture: the depth's grain)
                 return float4(clamp(own, -0.2, 0.2), 0, 0);
@@ -82,26 +95,40 @@ Shader "BWM/ExtraFrame"
             float2 Lands(float2 s, out float raw)
             {
                 raw = _BefDepth.SampleLevel(sampler_PointClamp, s, 0);
-                float w;
-                float2 to = Seen(_BefNowVP, World(s, raw), w);
+                float4 own = _BefMotion.SampleLevel(sampler_PointClamp, s, 0);
+                float3 p = World(s, raw); float w;
+                int k = (int)(own.z + 0.5) - 1;
+                if (k >= 0) { float4 q = float4(p, 1); p = float3(dot(_BefGoes[k * 3], q), dot(_BefGoes[k * 3 + 1], q), dot(_BefGoes[k * 3 + 2], q)); }
+                float2 to = Seen(_BefNowVP, p, w);
                 if (w <= 0) to = s;
-                return to + _BefMotion.SampleLevel(sampler_PointClamp, s, 0).xy * _BefHow.x;
+                return to + own.xy * _BefHow.x;
+            }
+            float2 Find(float2 uv, float2 s, int steps, out float miss, out float near)
+            {
+                float2 best = s; miss = 1e9; near = 0;
+                [loop] for (int k = 0; k < steps; k++)
+                {
+                    float raw; float2 off = uv - Lands(saturate(s), raw);
+                    float m = dot(off * _BefSize.xy, off * _BefSize.xy);
+                    if (m < miss) { miss = m; best = s; near = raw; }
+                    if (m < 0.04) break;
+                    s += off;
+                }
+                return best;
             }
             float4 Frag(V2F i) : SV_Target
             {
                 float2 uv = float2(i.uv.x, 1 - i.uv.y);      // (the kept pictures lie with their foot up, the screen does not)
                 // where it would be if everything were very far off (the turn of the view alone), and from there by steps
                 float4 off_ = mul(_BefNowInvVP, float4(uv.x * 2 - 1, 1 - uv.y * 2, 1e-6, 1));
-                float w0, raw; float2 s = Seen(_BefVP, off_.xyz / off_.w, w0);
+                float w0, miss, raw, near; float2 s = Seen(_BefVP, off_.xyz / off_.w, w0);
                 if (w0 <= 0) s = uv;
-                float2 best = s; float miss = 1e9;
-                [loop] for (int k = 0; k < 6; k++)
+                float2 best = Find(uv, s, 6, miss, near);
+                // and from where it is on the screen, for what keeps its place there (a hand, a cockpit): of the two the nearer to the eye
+                if (_BefBoxes > 0.5)
                 {
-                    float2 off = uv - Lands(saturate(s), raw);
-                    float m = dot(off * _BefSize.xy, off * _BefSize.xy);
-                    if (m < miss) { miss = m; best = s; }
-                    if (m < 0.04) break;
-                    s += off;
+                    float miss2, near2; float2 b2 = Find(uv, uv, 4, miss2, near2);
+                    if (miss2 < 1.0 && (miss > 1.0 || near2 > near)) { best = b2; miss = miss2; near = near2; }
                 }
                 // nothing lands here: what stood behind something that has moved aside. Filled from the side it moved away from,
                 // the further of the two neighbours along the way of the miss

@@ -17,7 +17,7 @@ def copies():
     for n in sorted(set(definitions())-{TUTORIAL}):
         yield PACKS/(n+'.puzzlepack'),'BepInEx/plugins/BigChristmasWalk/'+n+'.puzzlepack'
     yield PACKS/'WinterWalkScripts.dll','BepInEx/plugins/BigChristmasWalk/WinterWalkScripts.dll'
-    for name in ['WinterWalk.dll']+['WinterIsle.'+suffix for suffix in DATA]:
+    for name in ['WinterWalk.dll','WinterWalk.graphics']+['WinterIsle.'+suffix for suffix in DATA]:
         yield WW/name,'BepInEx/plugins/WinterWalk/'+name
 
 def expected():
