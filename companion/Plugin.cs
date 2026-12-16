@@ -961,6 +961,8 @@ namespace BwmCompanion
             fBack = r.Num("back", fBack); fUp = r.Num("up", fUp); fSide = r.Num("side", fSide); fLook = r.Num("look", fLook); fSmooth = r.Num("smooth", fSmooth);
             if (r.Has("fov")) followCam.fieldOfView = r.Num("fov");
             // (cx, cy, cz, tx, ty, tz: it stands there looking at that, and follows nobody)
+            fPath = null;
+            if (r.Has("path")) return FilmPath(r);
             fStands = r.Has("cx");
             fEye = !fStands && r.Num("eye", 0f) > 0.5f;      // (eye=1: at the game's own camera, to grab what the player sees)
             if (fStands)
@@ -970,6 +972,83 @@ namespace BwmCompanion
                 return "camera standing at " + V(followGo.transform.position);
             }
             return "follow camera on: " + F(fBack) + " m back, " + F(fUp) + " up, " + F(fSide) + " aside";
+        }
+        // follow?on=1&path=cx,cy,cz,tx,ty,tz;...&secs=6[&ease=0.35][&track=<object>][&rel=1][&aim=1][&frame=way|yaw|world][&soft=0.2]:
+        // a camera move for films in real time (tools\trailer\film.py): the camera and the point it looks at go through the
+        // keys (Catmull-Rom, evenly spaced in time), beginning as the grab begins. track names a live object ("me": this PC's
+        // player): with rel=1 the keys are metres from it (x to its right, y up, z ahead: ahead is the way it goes, 'way',
+        // or the way it faces, 'yaw'); with aim=1 only the points looked at are. soft: seconds its place and heading are
+        // smoothed over.
+        static float[][] fPath;
+        static float fSecs, fEase, fSoft;
+        static double fStart;
+        static bool fRel, fAim, fOwnYaw, fWorld, fTrackHave;
+        static Transform fTrack;
+        static Vector3 fTrackAt, fTrackLast, fWay;
+        static string FilmPath(Request r)
+        {
+            var keys = new List<float[]>();
+            foreach (string part in r.Str("path", "").Split(';'))
+            {
+                if (part.Trim() == "") continue;
+                string[] w = part.Split(',');
+                if (w.Length != 6) return "ERROR a key has six numbers: " + part;
+                var k = new float[6];
+                for (int i = 0; i < 6; i++) k[i] = float.Parse(w[i], CultureInfo.InvariantCulture);
+                keys.Add(k);
+            }
+            if (keys.Count == 0) return "ERROR no keys";
+            fSecs = Math.Max(0.01f, r.Num("secs", 6f)); fEase = r.Num("ease", 0.35f); fSoft = r.Num("soft", 0.2f);
+            fRel = r.Num("rel", 0f) > 0.5f; fAim = r.Num("aim", 0f) > 0.5f;
+            string frame = r.Str("frame", "way");
+            fOwnYaw = frame == "yaw"; fWorld = frame == "world";
+            fTrack = null; fTrackHave = false; fWay = Vector3.zero;
+            string track = r.Str("track", "");
+            if (track == "me")
+            {
+                var all = PlayerCharacter.allPlayerCharacters;
+                for (int i = 0; all != null && i < all.Count; i++) if (all[i] != null && all[i].isLocalPlayer) fTrack = all[i].transform;
+            }
+            else if (track != "") { GameObject o = GameObject.Find(track); if (o != null) fTrack = o.transform; }
+            if (track != "" && fTrack == null) return "ERROR nothing live is named " + track;
+            fStands = false; fEye = false; fStart = -1; fPath = keys.ToArray();
+            FilmStep();
+            return "a path of " + keys.Count + " keys over " + F(fSecs) + " s" + (fTrack != null ? ", with " + track : "") + ": camera at " + V(followGo.transform.position);
+        }
+        static float Spline(int j, float u)
+        {
+            int n = fPath.Length - 1;
+            if (n == 0) return fPath[0][j];
+            u = Math.Min(Math.Max(u, 0f), 1f) * n;
+            int i = Math.Min((int)u, n - 1); float f = u - i;
+            float p0 = fPath[Math.Max(i - 1, 0)][j], p1 = fPath[i][j], p2 = fPath[i + 1][j], p3 = fPath[Math.Min(i + 2, n)][j];
+            if (n == 1) return p1 + (p2 - p1) * f;
+            return 0.5f * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f * f * f);
+        }
+        static void FilmStep()
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            float t = fStart < 0 ? 0f : (float)Math.Min(1.0, (now - fStart) / fSecs);
+            t = (1f - fEase) * t + fEase * (0.5f - 0.5f * (float)Math.Cos(Math.PI * t));
+            var c = new Vector3(Spline(0, t), Spline(1, t), Spline(2, t)); var l = new Vector3(Spline(3, t), Spline(4, t), Spline(5, t));
+            if (fTrack != null)
+            {
+                Vector3 p = fTrack.position;
+                float k = fTrackHave ? 1f - Mathf.Exp(-Time.unscaledDeltaTime / Mathf.Max(0.001f, fSoft)) : 1f;
+                if (!fTrackHave) { fTrackLast = p; fTrackAt = p; }
+                Vector3 went = p - fTrackLast; went.y = 0f; fTrackLast = p;
+                // (its place with the lag taken off again at a steady speed: smooth, yet not behind)
+                fTrackAt = fSoft <= 0.001f ? p : Vector3.Lerp(fTrackAt + (fTrackHave ? went : Vector3.zero), p, k);
+                Vector3 face = fTrack.forward; face.y = 0f;
+                Vector3 want = fOwnYaw || fWay == Vector3.zero && went.magnitude < 0.004f ? face : went;
+                if (want.magnitude > 0.004f) { want.Normalize(); fWay = fWay == Vector3.zero ? want : Vector3.Lerp(fWay, want, fOwnYaw ? k : Math.Min(k, 0.08f)).normalized; }
+                fTrackHave = true;
+                Vector3 ahead = fWorld || fWay == Vector3.zero ? Vector3.forward : fWay, right = new Vector3(ahead.z, 0f, -ahead.x);
+                if (fRel) c = fTrackAt + right * c.x + Vector3.up * c.y + ahead * c.z;
+                if (fRel || fAim) l = fTrackAt + right * l.x + Vector3.up * l.y + ahead * l.z;
+            }
+            followGo.transform.position = c;
+            followGo.transform.LookAt(l);
         }
         // grab?on=1&file=<raw>&w=1280[&h=720]&fps=30: the follow camera's picture (follow?on=1 first), rendered into a texture of its own
         // rather than the screen while grabbing, read back on the frame after it is drawn, every 1/fps s of real time, appended
@@ -981,10 +1060,12 @@ namespace BwmCompanion
         static string grabName;
         static RenderTexture grabRt;
         static Texture2D grabTex;
-        static byte[] grabBuffer;
         static float grabEvery, grabNext;
         static long grabPendingAt = -1;
         static int grabW, grabH, grabFrames;
+        static System.Collections.Concurrent.BlockingCollection<byte[]> grabQueue;
+        static readonly System.Collections.Concurrent.ConcurrentBag<byte[]> grabSpare = new System.Collections.Concurrent.ConcurrentBag<byte[]>();
+        static System.Threading.Thread grabWriter;
         static string Grab(Request r)
         {
             if (r.Num("on", 1f) < 0.5f)
@@ -1001,15 +1082,21 @@ namespace BwmCompanion
             grabEvery = 1f / Math.Max(1f, r.Num("fps", 30f));
             grabRt = new RenderTexture(grabW, grabH, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); grabRt.Create();
             grabTex = new Texture2D(grabW, grabH, TextureFormat.RGBA32, false);
-            grabBuffer = new byte[grabW * grabH * 4];
             followCam.targetTexture = grabRt; followCam.ResetAspect();
             grabFile = new System.IO.FileStream(grabName, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.Read, 1 << 22);
             grabTimes = new System.Text.StringBuilder();
             grabFrames = 0; grabNext = 0f; grabPendingAt = -1;
+            if (fPath != null) fStart = Time.realtimeSinceStartupAsDouble;      // (a camera move begins with its film)
+            grabQueue = new System.Collections.Concurrent.BlockingCollection<byte[]>(48);
+            var queue = grabQueue; var file = grabFile;      // (written by a thread of its own: a 1080p frame is 8 MB)
+            grabWriter = new System.Threading.Thread(() => { foreach (byte[] one in queue.GetConsumingEnumerable()) { file.Write(one, 0, one.Length); grabSpare.Add(one); } }) { IsBackground = true };
+            grabWriter.Start();
             return "grabbing " + grabW + " x " + grabH + " at " + F(1f / grabEvery) + " fps to " + grabName;
         }
         static void StopGrab()
         {
+            try { grabQueue.CompleteAdding(); grabWriter.Join(20000); } catch (Exception) { }
+            while (grabSpare.TryTake(out _)) { }
             try { grabFile.Dispose(); } catch (Exception) { }
             grabFile = null;
             try { System.IO.File.WriteAllText(grabName + ".times", grabTimes.ToString()); } catch (Exception) { }
@@ -1035,8 +1122,9 @@ namespace BwmCompanion
                 grabTex.ReadPixels(new Rect(0, 0, grabW, grabH), 0, 0, false);
                 RenderTexture.active = was;
                 var raw = grabTex.GetRawTextureData();
+                if (!grabSpare.TryTake(out byte[] grabBuffer) || grabBuffer.Length != grabW * grabH * 4) grabBuffer = new byte[grabW * grabH * 4];
                 System.Runtime.InteropServices.Marshal.Copy(IntPtr.Add(raw.Pointer, IntPtr.Size * 4), grabBuffer, 0, grabBuffer.Length);      // (the array's items start after its header)
-                grabFile.Write(grabBuffer, 0, grabBuffer.Length);
+                grabQueue.Add(grabBuffer);
                 grabTimes.Append(grabPendingAt).Append('\n');
                 grabFrames++;
                 grabPendingAt = -1;
@@ -1052,6 +1140,7 @@ namespace BwmCompanion
         internal static void FollowStep()
         {
             if (followGo == null || fStands) return;
+            if (fPath != null) { FilmStep(); return; }
             if (fEye)
             {
                 Camera seen = Camera.main;
