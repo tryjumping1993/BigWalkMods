@@ -327,65 +327,7 @@ public sealed partial class IslandGearPuzzle : PuzzleDef
                 IsleKit.TeleportArrival(b, "Plaza", arrive.x - site.x, arrive.y - site.z, yaw);      // facing the board they came from
             }
             Debug.Log("[BWM] Island Gear: teleporter to the pizzeria beside " + name + " at " + Sdk.F(boothAt.x) + ", " + Sdk.F(boothAt.y));
-            if (stop == "Plaza") SnowStepsBoard(at, yaw, L, postAt, boothAt, front2);
         }
-    }
-
-    // The snow steps' volume, chosen by each player for themselves (the user, 2026-12-13: "make the snow step sounds
-    // configurable for the user in the world similar to how prop hunt is configured", "off to the side near the equipment
-    // bench"): a board on posts beside the plaza's gear stand, named over a button with three lamps under the name. Winter
-    // Walk (SnowSounds.cs) finds the empty "Snow Steps Switch" (its scale is the button's box) and the lamps "Snow Steps
-    // Lamp 1..3", turns the setting on at each press of use (off, quiet, normal, loud) on that player's PC alone, keeps it
-    // in their config, and lights the lamps up to the choice (none: off).
-    void SnowStepsBoard(Vector2 at, float yaw, System.Func<float, float, float, Vector3> L, Vector2 postAt, Vector2 boothAt, Vector2 front2)
-    {
-        // to the left of the teleporter to Cast Iron Pizza as its users see it (the user, 2026-12-13: "Move the board to be to
-        // the left of the cast iron pizza teleporter"), in line with its board and facing the same way: the booth's own +x
-        // (a reader facing the booth looks the other way: the booth's right is their left)
-        Vector2 spot = Vector2.zero; bool placed = false;
-        float face = yaw + 180f;      // (the booth's facing, and the stand's open front)
-        Vector2 side = IsleKit.Turn(1f, 0f, face);
-        foreach (float off in new[] { 2.4f, 2.8f, 3.2f, 3.6f, 4.2f })
-            foreach (float fwd in new[] { 0f, 0.5f, -0.5f, 1.0f })
-            {
-                if (placed) break;
-                Vector2 c = boothAt + side * off + front2 * fwd;
-                if ((c - postAt).magnitude < 2.2f) continue;
-                if (!PostSpot(c) || !PostSpot(c + front2 * 1.2f) || !CrownClear(c, 0.8f)) continue;
-                spot = c; placed = true;
-            }
-        if (!placed) Debug.LogWarning("[BWM] Island Gear: no clear ground for the snow steps' board left of the pizza teleporter");
-        if (!placed) return;
-        float cx = spot.x - site.x, cz = spot.y - site.z;
-        IsleKit.BoardOnPosts(b, "Snow Steps Board", cx, cz, face, 1.0f, 0.85f, 2.05f, new Color(0.14f, 0.15f, 0.18f));
-        float ground = b.WorldPoint(cx, cz, 0f).y;
-        Vector3 W(float across, float up) { Vector2 o = IsleKit.Turn(across, IsleKit.FaceZ, face); return new Vector3(site.x + cx + o.x, ground + up, site.z + cz + o.y); }
-        Vector2 fw = IsleKit.Turn(0f, IsleKit.FaceZ + 0.005f, face);
-        IsleKit.PaintedWords(b, "Snow Steps Name", "SnowSteps", cx + fw.x, cz + fw.y, face, 0.9f, 1.68f, 0.3f);
-        var glow = b.ShaderMaterial("BWM/FairyLight", "Snow Steps Lamp Glow", m => { m.SetFloat("_Twinkle", 0.02f); m.SetFloat("_Glow", 2.6f); m.SetFloat("_Speed", 1f); });
-        var faceMb = new MeshBuilder();
-        Quaternion q = Quaternion.Euler(0f, face, 0f);
-        for (int j = 0; j < 3; j++)
-        {
-            Vector3 lens = W((j - 1) * 0.2f, 1.47f) - new Vector3(site.x + cx, ground, site.z + cz);
-            Kit.AddBox(faceMb, lens + q * new Vector3(0f, -0.06f, 0.01f), new Vector3(0.13f, 0.12f, 0.03f), Kit.Dry(new Color(0.08f, 0.08f, 0.08f)), face);
-            var on = new MeshBuilder();
-            Kit.AddGlow(on, Vector3.zero, new Vector3(0.1f, 0.1f, 0.03f), face, new Color(1f, 0.92f, 0.75f), j * 0.4f);
-            Piece lamp = b.MeshPiece("Snow Steps Lamp " + (j + 1), on.ToMesh(), glow, false);
-            lamp.Transform.position = W((j - 1) * 0.2f, 1.47f) + q * new Vector3(0f, 0f, 0.035f);
-            lamp.Go.SetActive(false);
-        }
-        // the button: a red cap on a yellow collar
-        Vector3 btn = W(0f, 1.12f) - new Vector3(site.x + cx, ground, site.z + cz);
-        Kit.AddBox(faceMb, btn + q * new Vector3(0f, -0.13f, 0.03f), new Vector3(0.3f, 0.26f, 0.06f), Kit.Dry(new Color(0.9f, 0.72f, 0.1f)), face);
-        Kit.AddBox(faceMb, btn + q * new Vector3(0f, -0.1f, 0.09f), new Vector3(0.2f, 0.2f, 0.08f), Kit.Dry(new Color(0.75f, 0.1f, 0.08f)), face);
-        Piece fittings = b.MeshPiece("Snow Steps Fittings", faceMb.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snow Steps Fittings"), false);
-        fittings.Transform.position = new Vector3(site.x + cx, ground, site.z + cz);
-        Piece sw = b.Empty("Snow Steps Switch", cx, cz, 0f);
-        sw.Transform.position = W(0f, 1.12f) + q * new Vector3(0f, 0f, 0.06f);
-        sw.Transform.rotation = q;
-        sw.Transform.localScale = new Vector3(0.6f, 0.55f, 0.35f);
-        Debug.Log("[BWM] Island Gear: the snow steps' board beside the plaza's gear at " + Sdk.F(spot.x) + ", " + Sdk.F(spot.y));
     }
 
     // ---- the hookshot: a barrel with a brass collar, a grip and a three-pronged claw at its muzzle (+z is forward, as the

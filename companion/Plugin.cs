@@ -288,6 +288,8 @@ namespace BwmCompanion
                 case "perf": { IEnumerator<string> e = Perf(r); while (e.MoveNext()) yield return e.Current; break; }
                 case "textures": yield return Textures(r); break;
                 case "texture": yield return SaveTexture(r); break;
+                case "menutree": yield return Tree(r); break;
+                case "click": yield return Click(r); break;
                 case "terrain": yield return TerrainInfo(r); break;
                 case "global": Shader.SetGlobalFloat(r.Str("name"), r.Num("value")); yield return "set global " + r.Str("name") + " = " + F(r.Num("value")); break;
                 case "terrainset": yield return TerrainSet(r); break;
@@ -495,6 +497,46 @@ namespace BwmCompanion
             if (m == null) return "ERROR " + type.Name + " has no " + r.Str("method") + "()";
             object result = m.Invoke(typed, null);
             return "called " + type.Name + "." + m.Name + "()" + (result != null ? " -> " + result : "");
+        }
+
+        // An object by its path from a scene's root ("A/B/C"; switched-off ones too)
+        static Transform ByPath(string path)
+        {
+            string[] f = path.Split('/');
+            foreach (UnityEngine.Object o in Resources.FindObjectsOfTypeAll(Il2CppInterop.Runtime.Il2CppType.Of<Transform>()))
+            {
+                Transform t = o.TryCast<Transform>(); if (t == null || t.name != f[f.Length - 1]) continue;
+                Transform p = t; int i = f.Length - 1; while (i >= 0 && p != null && p.name == f[i]) { p = p.parent; i--; }
+                if (i < 0) return t;
+            }
+            return null;
+        }
+        // tree?path=A/B&depth=3: what hangs under it, with each object's components, text and rectangle (menus)
+        static string Tree(Request r)
+        {
+            Transform t = ByPath(r.Str("path", "")); if (t == null) return "ERROR no object at that path";
+            var sb = new StringBuilder(); Branch(t, 0, (int)r.Num("depth", 3), sb); return sb.ToString();
+        }
+        static void Branch(Transform t, int level, int depth, StringBuilder sb)
+        {
+            sb.Append(' ', level * 2).Append(t.gameObject.activeSelf ? "" : "(off) ").Append(t.name);
+            RectTransform rt = t.TryCast<RectTransform>(); if (rt != null) sb.Append(" [" + rt.anchoredPosition.x.ToString("0") + "," + rt.anchoredPosition.y.ToString("0") + " " + rt.rect.width.ToString("0") + "x" + rt.rect.height.ToString("0") + "]");
+            foreach (Component c in t.GetComponents<Component>())
+            {
+                if (c == null) continue; string n = c.GetIl2CppType().Name; if (n == "Transform" || n == "RectTransform" || n == "CanvasRenderer") continue;
+                sb.Append(" " + n); TMPro.TMP_Text text = c.TryCast<TMPro.TMP_Text>(); if (text != null) sb.Append(" '" + text.text + "'" + text.fontSize.ToString("0"));
+            }
+            void Calls(string what, UnityEngine.Events.UnityEventBase ev) { for (int i = 0; ev != null && i < ev.GetPersistentEventCount(); i++) sb.Append(" {" + what + ": " + (ev.GetPersistentTarget(i) != null ? ev.GetPersistentTarget(i).name : "-") + "." + ev.GetPersistentMethodName(i) + "}"); }
+            UnityEngine.UI.Button button = t.GetComponent<UnityEngine.UI.Button>(); if (button != null) Calls("click", button.onClick);
+            UnityEngine.EventSystems.EventTrigger trigger = t.GetComponent<UnityEngine.EventSystems.EventTrigger>(); if (trigger != null) foreach (UnityEngine.EventSystems.EventTrigger.Entry en in trigger.triggers) Calls(en.eventID.ToString(), en.callback);
+            sb.AppendLine(); if (level >= depth) return;
+            for (int i = 0; i < t.childCount; i++) Branch(t.GetChild(i), level + 1, depth, sb);
+        }
+        // click?path=A/B: presses that button as the menu's own click does
+        static string Click(Request r)
+        {
+            Transform t = ByPath(r.Str("path", "")); if (t == null) return "ERROR no object at that path";
+            UnityEngine.UI.Button b = t.GetComponent<UnityEngine.UI.Button>(); if (b == null) return "ERROR no button on it"; if (!b.isActiveAndEnabled) return "ERROR it is not shown"; b.onClick.Invoke(); return "clicked " + t.name;
         }
 
         // texture?name=pegtileatlas&size=1024&file=<path>: that loaded texture as raw RGBA bytes, 'size' square, bottom row first (for looking at on

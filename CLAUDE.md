@@ -1738,14 +1738,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     over the first set's 423), run 792, land 625, sit 587; under 200 Hz walk 16 % (it was 30); at the same peak about 5 dB
     quieter to the ear (K-weighted loudness of the loudest 100 ms). `python tools\snowstepsound.py [--preview <dir>] [--out
     <dir>]` (`--out` writes them elsewhere, to compare before replacing). Tests:
-    **Each player sets their own volume in the world** (the user, 2026-12-13: "make the snow step sounds configurable for the
-    user in the world similar to how prop hunt is configured", "off to the side near the equipment bench"): a board beside
-    the plaza's gear stand (Island Gear's `SnowStepsBoard`, at -675.7, -813.3: to the left of the teleporter to Cast Iron Pizza as its users see it, in line with its board, the user's choice; clear of every tree's crown by `CrownClear`, 1.5 + 4.5 x the tree's scale + 0.8 m: first it stood 4.1 m from a full-size fir with a bough through its face), "SNOW STEPS" over three lamps and a red
-    button; use on the button (the empty "Snow Steps Switch", its scale the box, within `SnowSounds.Reach` 3 m) steps this
-    PC's setting through off, quiet, normal, loud (`Shares` 0, 0.5, 1, 1.6 of `Gain`; config `[General] SnowStepsVolume`
-    0..3, kept), plays a step at the new level and lights the lamps "Snow Steps Lamp 1..3" up to it. Nothing is sent.
-    Tested alone with the game's use button: five presses went normal, loud, off, quiet, normal, loud, the config followed
-    and the lamps with it (`shots\snowsteps-sheet.png`). `TestSwitch` presses it from wherever the camera looks.
+    Each player's own volume (`[General] SnowStepsVolume`, off, quiet, normal, loud: `Shares` 0, 0.5, 1, 1.6 of `Gain`) is "Snow footsteps" in the mod's row of the game's
+    settings (until 2026-12-16 a board beside the plaza's gear stand).
     `SnowSounds.State`, `Last`, `Gain` (live: the containers' volume against the template's; 0.8 by default), `TestStep` 1..7
     (one at the camera), `TestTemplate` 1..7 (the same from "audio moss", to compare levels), `TestMeter` (`Meter`: the listener's level now and the loudest of the last second, in dB, whatever plays), `Off`
     (the colliders back to no material: concrete), `TestSync` (a landing's thump and two white frames in the same frame); the
@@ -2876,6 +2870,18 @@ not; `docs\engineering.md` is Codex's engineering guide.
   with Windows' commit at 41 of 52 GB (the processes' private bytes came to 20 GB; the kernel's non-paged pool was 5.2 GB).
   Stopping Unity's lingering compiler server (`VBCSCompiler`, 0.8 GB) and `dotnet build-server shutdown` was enough for the
   next start. If it happens again, look at the commit charge before blaming the mod.
+
+## The mod's row in the game's settings (2026-12-16, `winterwalk\ModMenu.cs`)
+
+The user: "incorporate mod management into the game's menus as a new row in settings, matching the game's current style", "Installing the mod adds these menu options; uninstall restores the game", "add an
+option in the mod menu for the host to toggle the gating", "remove the boards that control certain functions ... Keep the board for controlling Prop Hunt". "Christmas Walk", last in Settings, in the main
+menu and the pause menu: six settings of the player's own, and "For the host" six gates (By tower / Open) and the monsters. Copies of the game's own button, page and rows, made when a `SettingsMenu`
+first opens. **Each row has a `SettingsType` of ours (7300 up) and the game's own row code runs it**: a Harmony prefix on `SettingsWardrobe.GetHangerBySettingsType` hands it a `SettingsHanger` of ours whose value is
+a config entry. Never put one in the wardrobe's list nor set a row's `saveSelf`: that would write into the game's saved settings (checked: nothing of ours there). What the page needed to know: a
+row's heading is its child "Title" (its `title` field is empty) and finds its old words again as it wakes; a copied button keeps its calls to the page it came from (`Click`, `Triggers`); the paper holds seven rows; the
+game links its list for controllers after the menu opens (`Link`). **To add a setting:** one `Own(...)` or `Gate(...)` line in `Define`, and something else goes or a page is added. Gates: `[Host] OpenGates`, ored into the host's mask in
+`Unlocks`, so friends hear it. The snow steps' board by the plaza is gone. Tests: `ModMenu.State`, `Links`, `TestPage`; the companion's `menutree?path=..&depth=..` (objects, texts and button calls) and `click?path=..`. A guest's
+view of the host's page (greyed, "(THE HOST'S)") has not been seen: one PC.
 
 ## The ice island (2026-12-16, branch `ice-island`, on top of `graphics`)
 

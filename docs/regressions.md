@@ -4,6 +4,12 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-16 (night): branch `ice-island`, not released: the mod's row in the game's settings
+
+CLAUDE.md: "The mod's row in the game's settings". Checked alone, in the pause menu and the main menu: both pages, arrows and two-way choices, each change in force at once and in the config (bounced light, frame
+generation, footsteps with a sample step); Planes and Jetpacks opened for the host's walk (the hangar's doors too) and shut again; the links a controller follows, row by row; the game's other pages unchanged; nothing of
+ours in the game's own saved settings. Not checked: a real controller, a guest's view of the host's page, other languages (ours is English), a narrow or ultra-wide screen.
+
 ## 2026-12-16 (night): branch `ice-island`, not released: the floating ice island and its three puzzles
 
 CLAUDE.md: "The ice island". Checked alone: flown up by plane (a wide climb, lined up, down on the runway, out beside the plane) and by jetpack from the beach (89 s); every stair, tower, gate and sealed

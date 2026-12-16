@@ -31,6 +31,13 @@ NOTES
     separately alongside it. The island is best kept on its own save slot.
   - Everyone in a walk must have the same version, or the island's puzzles will not match up.
 
+SETTINGS
+  In the game's own Settings, last in the list: Christmas Walk. For you alone: bounced light and frame generation (both
+  off to begin with), snow effects, snow on players, how loud footsteps in the snow are, how skis and boards handle.
+  "For the host" opens planes, lifts, mantrips, trains, hookshots or jetpacks without their towers in the walks you host, and
+  sends the monsters away. "Ray traced" light is offered only on a card that can, with -force-d3d12 in Big Walk's launch
+  options on Steam. Uninstalling the mod takes all of this out of the game's menus again.
+
 WORKS WITH
   Made for and tested with:   Big Walk 1.6.0 on Steam, Windows 11 (64-bit)
   Included in the download:   BepInEx 6 (IL2CPP, build 788), the Big Puzzle SDK 0.1.7, the .NET runtime it needs
@@ -51,9 +58,8 @@ SOMETHING WRONG? (a crash, being stuck, slowness, something odd)
     island is set up. If the walk cannot start, check that everyone has the same version and that the download was
     fully extracted.
   - Skis and the snowboard handle in a new way since this version: look where you want to go, push forward to pole or
-    tuck, pull back to brake (hard enough to hold your speed on the steep runs), jump as usual. To ride as before, set
-    OldRiding = true in BepInEx\config\bwm.winterwalk.cfg in the game's folder (edit it with the game closed; the file
-    appears after the first start).
+    tuck, pull back to brake (hard enough to hold your speed on the steep runs), jump as usual. The old handling is a
+    choice in the settings (below).
   - The mod keeps a debug log of each of your last 40 game starts (in AppData\LocalLow\House House\Big Walk\
     WinterWalk-logs). It holds no saves; it does name you and your PC. Turn it off with DebugLog = false in
     BepInEx\config\bwm.winterwalk.cfg in the game's folder.

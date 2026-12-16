@@ -33,6 +33,7 @@ namespace WinterWalk
         static readonly int[] slices = { 0, 1, 2, 3, 3 }, steps = { 0, 6, 8, 12, 12 }, remembers = { 0, 24, 24, 32, 32 }, blurs = { 0, 2, 3, 3, 4 };
         public static float RayReach = 60f, SkyShare = 0.6f, Rays = 2f, RayStrength = 1.6f;      // (the rays find all the light there is: less to make up for than the screen's share)
         static readonly int idRay = Shader.PropertyToID("_BgiRay"), idScene = Shader.PropertyToID("_BgiScene");
+        internal static bool CanTrace => RayScene.Can;
         static bool Traced => Level >= 4 && RayScene.Can && RayScene.Scene != null;
 
         sealed class Eye      // what is kept for a camera from one frame to the next

@@ -31,7 +31,8 @@ namespace WinterWalk
         internal static ConfigEntry<bool> MonsterOn;
         internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn, FootprintsOn, SnowOnPlayers, SnowFootsteps;
         internal static ConfigEntry<int> SnowStepsVolume, BouncedLight;
-        internal static ConfigEntry<bool> FrameGeneration;
+        internal static ConfigEntry<bool> FrameGeneration, OldRiding;
+        internal static ConfigEntry<int> OpenGates;
         internal const float RockSnowRaise = 0.2f;      // rocks keep more bare granite than the list's snow line says
 
         public override void Load()
@@ -42,8 +43,9 @@ namespace WinterWalk
             // next release". A new setting rather than PrototypeRiding's default turned round: every player's file kept
             // PrototypeRiding = false from the release before, which would have held them on the old handling. PrototypeRiding
             // is no longer read)
-            SkiDriver.Prototype = !Config.Bind("General", "OldRiding", false,
-                "Ride skis and the snowboard as before 2026-12-12 (no edge braking, tuck, weight transfer or landing recovery). False: the handling of 2026-12-12.").Value;
+            OldRiding = Config.Bind("General", "OldRiding", false,
+                "Ride skis and the snowboard as before 2026-12-12 (no edge braking, tuck, weight transfer or landing recovery). False: the handling of 2026-12-12.");
+            SkiDriver.Prototype = !OldRiding.Value;
             Tracks = Config.Bind("General", "SnowTracks", true, "Players leave tracks in the Winter Isle's snow.");
             EffectsQuality = Config.Bind("General", "SnowEffectsQuality", 2, "Snow falling from trees, spindrift and powder from boots and skis, on this PC only: 0 off, 1 low, 2 normal, 3 high. (The snow itself, its tracks and its weather are the same for everyone.)");
             MonsterOn = Config.Bind("General", "Monster", true, "The host's setting: a giant fire-breathing monster comes out of the sea to roam the Winter Isle until the players defeat it (crossbows), and comes back later. False keeps it away.");
@@ -62,7 +64,9 @@ namespace WinterWalk
             BounceLight.Level = Math.Max(0, Math.Min(4, BouncedLight.Value));
             FrameGeneration = Config.Bind("Graphics", "FrameGeneration", false, "Frame generation: between every two frames the game draws, one made from the last and the way you are looking now. About twice the frames on screen where the graphics card is what holds the game back, on any card, with no added delay; edges near you can shimmer in fast turns. Switches vertical sync on while it runs. On this PC only.");
             ExtraFrames.On = FrameGeneration.Value;
-            SnowStepsVolume = Config.Bind("General", "SnowStepsVolume", 2, "How loud the snow's footsteps are for you: 0 off, 1 quiet, 2 normal, 3 loud. The board beside the plaza's gear stand changes it (press use on its button).");
+            OpenGates = Config.Bind("Host", "OpenGates", 0, "The host's setting (Settings, Christmas Walk, The host's settings): what stands open in your walks whatever the towers hold, as a sum: 1 planes, 2 the gondola and the ski lift, 4 mantrips, 8 trains, 16 hookshots, 32 jetpacks. 0: everything waits for its tower.");
+            ModMenu.Apply();          // the mod's own row in the game's settings (ModMenu.cs)
+            SnowStepsVolume = Config.Bind("General", "SnowStepsVolume", 2, "How loud the snow's footsteps are for you: 0 off, 1 quiet, 2 normal, 3 loud. Settings, Christmas Walk changes it.");
             Diag.Start(Config, "0.1.0");      // the debug log (Diag.cs), first, so it sees everything after
             Dresser.Prefetch();      // the island's lists, read on threads while the game loads
             Scatter.Prefetch();
@@ -115,6 +119,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<LiftDismount>();
             ClassInjector.RegisterTypeInIl2Cpp<FightClub>();
             ClassInjector.RegisterTypeInIl2Cpp<IcePuzzles>();
+            ClassInjector.RegisterTypeInIl2Cpp<ModMenu>();
             ClassInjector.RegisterTypeInIl2Cpp<BoardReader>();
             ClassInjector.RegisterTypeInIl2Cpp<Telescopes>();
             ClassInjector.RegisterTypeInIl2Cpp<WornGear>();
@@ -141,6 +146,7 @@ namespace WinterWalk
             go.AddComponent<GondolaDriver>().ConfigureLift("Ski Lift Line", "Ski Lift Chairs", "Ski Lift Chair ", 1.6f, 9f);      // the chairlift from the lodge
             go.AddComponent<GondolaDriver>().ConfigureLift("Summit Lift Line", "Summit Lift Chairs", "Summit Lift Chair ", 1.6f, 5f);      // the summit lift, from the railway's Summit station to the crest
             go.AddComponent<MineDriver>();
+            go.AddComponent<ModMenu>();        // the mod's row in the game's settings
             go.AddComponent<IcePuzzles>();     // the ice island's three puzzles (BlackIce, FrozenFreight, SnowballDrop)
             go.AddComponent<FightClub>();      // the dinosaur fight club in the mine's hall (the Dinosaurs pack)
             go.AddComponent<TrainDriver>();

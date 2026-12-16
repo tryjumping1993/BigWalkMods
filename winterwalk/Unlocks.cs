@@ -21,6 +21,7 @@ namespace WinterWalk
     // "they should be visible to all players but unusable until the correct tower is unlocked"; until then it was hidden, its
     // renderers and colliders off). The drivers ask the flags below: JetpackDriver neither straps a locked jetpack on nor
     // fires it nor spares its wearer a fall, HookshotDriver does not fire a locked hookshot.
+    // The host can hold any of them open, for their own walks (2026-12-16, the mod's row in the game's settings: [Host] OpenGates).
     // Tests: ForceAll, ForceMask (bits: 1 planes, 2 the Tree's, 4 mantrips, 8 trains, 16 hookshot, 32 jetpacks; -1 off),
     // State, Mask.
     public class Unlocks : MonoBehaviour
@@ -79,6 +80,7 @@ namespace WinterWalk
                     bool host = IsHost, linked = Bind();
                     if (host)
                     {
+                        if (Plugin.OpenGates != null) mine |= Plugin.OpenGates.Value & 63;      // (what the host holds open: ModMenu.cs)
                         Mask = mine;
                         if (linked && mine != published) { published = mine; try { lnkPublish.Invoke(null, new object[] { "U1|" + mine + "|" + counts }); } catch (Exception) { } }
                     }
