@@ -4,7 +4,7 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
-## 2026-12-16 (evening): regional fireworks, gear and riders fitted to their bodies, the recut trailer
+## 2026-12-16 (evening): release 2026.12.16-ab14078, regional fireworks, gear and riders fitted to their bodies, the recut trailer
 
 The user: "Add more firework stations at the various towers, and make them different colors depending on the region of the
 island. Also, for the trailer, there are portions where the players had no body (the minecar), or objects were not placed on
@@ -27,7 +27,12 @@ seated player's body goes". Every pack rebuilt (`build-changed`, 994 s).
 ### Not checked
 
 - A second player's own PC drawing any of it; a joiner pressing a station; the sounds by ear; a jetpack worn over a backpack
-  since its fit changed; getting off a lift chair since its seat moved.
+  since its fit changed. (Getting off a lift chair was tried at the top, after its seat moved: set down on the deck.)
+
+### The release
+
+- Packaged from ab14078 (clean tree, `verify-package` passed), https://github.com/tryjumping1993/BigWalkMods/releases/tag/v2026.12.16-ab14078;
+  installed here over 3e4267a with its own installer, the `CpuAffinity` line kept, the menu 11.6 s after a Steam start.
 
 ## 2026-12-16: release 2026.12.16-3e4267a, boughs that bend where they are touched and rest on what is there
 
