@@ -432,7 +432,10 @@ namespace WinterWalk
         static void AfterFoot(PlayerFeet __instance, Transform __0)
         {
             Calls++;
-            if (Off || !active || __0 == null || __instance == null) return;
+            if (__0 == null || __instance == null) return;
+            // (a foot in a ski's or a board's boot is put there instead, and presses no print: GearFit.cs)
+            try { if (GearFit.Foot(__instance, __0)) return; } catch (Exception e) { WalkRuntime.Warn("feet on skis", e); }
+            if (Off || !active) return;
             try { Follow(__instance, __0); }
             catch (Exception e) { if (Errors++ < 5) Plugin.L.LogWarning("Winter Walk: footprints: " + e.GetType().Name + ": " + e.Message); }
         }

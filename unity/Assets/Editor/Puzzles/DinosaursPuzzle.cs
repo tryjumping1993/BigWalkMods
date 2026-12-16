@@ -59,7 +59,7 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
             dark.a = 1f;
             var look = new Look { skin = skin, belly = belly, dark = dark, accent = accents[(i * 3 + kind) % accents.Length], scarf = scarf, hat = kind == 0, rideable = true, seed = 100 + i * 17 };
             Made made = BuildDino(b, dino.transform, kind, "Dino " + i + " " + Species[kind] + " Skin", look, bare, glowMat, kind == 0 ? 0.08f : 0.065f);
-            Saddle(b, dino, made.seat);
+            Saddle(b, dino, made.seat, made.built.body);
             if (!shot[kind]) { shot[kind] = true; Preview.CloseUps(dino, "Dino-" + Species[kind]); }
         }
         var control = new Piece(new GameObject("Dino Control"));
@@ -79,9 +79,12 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
     // saddle is drawn: they are wild. Where it goes comes from each body (BuildDino's seat, on the top of its back: the
     // long-neck's over its shoulders behind the neck, the plated one's ahead of its plates, the three-horned one's in the
     // middle of its back); Winter Walk keeps it on the spine bone as the body moves, so a rider bobs with the walk.
-    public static float RideUp = Kit.SeatUp;      // the sitting point over the back's top (set from the game: see CLAUDE.md)
+    // the sitting point over the back's top. (It was 0.45, as every chair of ours then: but a chair's rider sits on its
+    // seat with the legs hanging ahead, and astride a back that left them hovering 0.25 m over it, as the trailer showed:
+    // measured on all three on 2026-12-16)
+    public static float RideUp = 0.2f;
 
-    static void Saddle(PuzzleBuilder b, GameObject dino, Vector3 at)
+    static void Saddle(PuzzleBuilder b, GameObject dino, Vector3 at, GameObject skin)
     {
         var seat = new Piece(new GameObject("Saddle"));
         seat.Transform.SetParent(dino.transform, false);
@@ -92,6 +95,42 @@ public sealed partial class DinosaursPuzzle : PuzzleDef
         seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, RideUp, 0f));
         seat.Set("PuzzleSeat", "clickCenter", new Vector3(0f, -0.6f, 0f));      // (inside the body: not clicked)
         seat.Set("PuzzleSeat", "clickSize", new Vector3(0.02f, 0.02f, 0.02f));
+        // where the rider's feet go ("Stirrup L", "Stirrup R"; nothing is drawn): either side of the back, on the skin, the toes
+        // ahead and a little out. The pose's own feet hang straight down, inside the animal (Winter Walk's GearFit.Straddle)
+        foreach (int side in new[] { -1, 1 })
+        {
+            Vector3 over = at + new Vector3(side * 0.47f, 0f, 0.17f);
+            if (!OnSkin(skin, over, out Vector3 point, out Vector3 normal)) { Debug.LogWarning("[BWM] Dinosaurs: no skin under a rider's foot on " + dino.name); continue; }
+            var stirrup = new GameObject(side < 0 ? "Stirrup L" : "Stirrup R");
+            stirrup.transform.SetParent(seat.Transform, false);
+            stirrup.transform.localPosition = point - at + normal * 0.012f;
+            stirrup.transform.localRotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(new Vector3(side * 0.45f, 0f, 1f), normal).normalized, normal);
+            if (!stirrupsLogged) Debug.Log("[BWM] Dinosaurs: " + dino.name + "'s " + stirrup.name + " " + Sdk.F(at.y - point.y) + " m below the seat");
+        }
+        if (dino.name.Contains("Plated")) stirrupsLogged = true;
+    }
+    static bool stirrupsLogged;
+
+    // the skin's highest point under a place (the dinosaur's own space, as built: its bones at rest)
+    static bool OnSkin(GameObject skin, Vector3 over, out Vector3 point, out Vector3 normal)
+    {
+        point = over; normal = Vector3.up;
+        Mesh m = skin.GetComponent<SkinnedMeshRenderer>().sharedMesh;
+        Vector3[] v = m.vertices; int[] t = m.triangles;
+        float best = float.NegativeInfinity;
+        for (int i = 0; i < t.Length; i += 3)
+        {
+            Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]];
+            float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+            if (Mathf.Abs(d) < 1e-9f) continue;
+            float u = ((b.z - c.z) * (over.x - c.x) + (c.x - b.x) * (over.z - c.z)) / d, w = ((c.z - a.z) * (over.x - c.x) + (a.x - c.x) * (over.z - c.z)) / d, q = 1f - u - w;
+            if (u < 0f || w < 0f || q < 0f) continue;
+            float y = a.y * u + b.y * w + c.y * q;
+            if (y <= best || y > over.y + 0.6f) continue;      // (not a scarf or a plate standing over the back)
+            Vector3 n = Vector3.Cross(b - a, c - a).normalized;
+            best = y; point = new Vector3(over.x, y, over.z); normal = n.y < 0f ? -n : n;
+        }
+        return best > float.NegativeInfinity;
     }
 
     // a dinosaur's snort when it notices someone creeping up, and its bellow (tools\fightsound.py's, the fight club's too),

@@ -18,6 +18,20 @@ float4 _BwmLampCol0, _BwmLampCol1, _BwmLampCol2, _BwmLampCol3, _BwmLampCol4, _Bw
 float _BwmLampCount;       // how many of the eight are lit (0 by day)
 float4 _BwmLampReach;      // x: how far from the camera lamps are lit this way (m), 0 when none are; y: the fade's length (m)
 
+// The fireworks (2026-12-16; Winter Walk's Fireworks.cs): the two strongest colours in the sky, each as one light at the middle
+// of the shells that have it. A shell is a hundred metres up and lights half the lowland, so it goes to our surfaces this way
+// rather than as a real light: a real one strong enough to show on the snow burnt out the game's own boulders.
+float4 _BwmFlareAtA, _BwmFlareAtB;      // xyz where (world), w over 0.5: lit
+float4 _BwmFlareColA, _BwmFlareColB;    // rgb what it throws on a surface 100 m off that faces it
+
+float3 BwmOneFlare(float4 at, float4 colour, float3 positionWS, float3 n, float wrap)
+{
+    float3 to = at.xyz - positionWS;
+    float d2 = dot(to, to);
+    float facing = saturate(dot(n, to * rsqrt(max(d2, 1.0))) * (1.0 - wrap) + wrap);
+    return colour.rgb * (facing * 10000.0 / (d2 + 2500.0));      // (a shell is tens of metres across: no nearer than 50 m)
+}
+
 float3 BwmOneLamp(float4 at, float4 colour, float3 positionWS, float3 n, float wrap)
 {
     float3 to = at.xyz - positionWS;
@@ -42,6 +56,8 @@ float3 BwmLampLight(float3 positionWS, float3 n, float wrap)
     if (_BwmLampCount > 5.5) sum += BwmOneLamp(_BwmLampPos5, _BwmLampCol5, positionWS, n, wrap);
     if (_BwmLampCount > 6.5) sum += BwmOneLamp(_BwmLampPos6, _BwmLampCol6, positionWS, n, wrap);
     if (_BwmLampCount > 7.5) sum += BwmOneLamp(_BwmLampPos7, _BwmLampCol7, positionWS, n, wrap);
+    if (_BwmFlareAtA.w > 0.5) sum += BwmOneFlare(_BwmFlareAtA, _BwmFlareColA, positionWS, n, wrap);
+    if (_BwmFlareAtB.w > 0.5) sum += BwmOneFlare(_BwmFlareAtB, _BwmFlareColB, positionWS, n, wrap);
     return sum;
 }
 

@@ -833,12 +833,11 @@ public static class WinterIsleRail
                             seat.Transform.SetParent(car.transform, false);
                             seat.Transform.localPosition = new Vector3(0.55f * sgn, 1.15f, -3.2f + row * 2.1f);
                             b.AddScript(seat, "PuzzleSeat");
-                            // MidcenturyChair, the pose that sits right on a seat's top (Cast Iron Pizza's chairs). The game's
-                            // train seat poses (14..18) put the body half a metre lower: riders sat inside the bench with
-                            // only the head above it (seen in the recording of 2026-11-28)
-                            seat.Set("PuzzleSeat", "pose", 0);
+                            // the chair's pose (the game's train seat poses, 14 to 18, put the body half a metre lower: riders sat
+                            // inside the bench with only the head above it, seen in the recording of 2026-11-28), against the
+                            // bench's slatted back
+                            Kit.SeatBody(seat, 0, -0.005f, -0.22f);
                             Kit.SeatClick(seat, 0.8f, 0.7f);
-                            seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
                         }
                 }
     }

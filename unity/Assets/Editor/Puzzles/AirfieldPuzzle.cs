@@ -169,9 +169,8 @@ public sealed class AirfieldPuzzle : PuzzleDef
                 seat.Transform.SetParent(model.transform, false);
                 seat.Transform.localPosition = at;
                 b.AddScript(seat, "PuzzleSeat");
-                seat.Set("PuzzleSeat", "pose", 0);
+                Kit.SeatBody(seat, 0);
                 Kit.SeatClick(seat, 1.0f, 0.8f);
-                seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
             }
             // the radios (2026-11-29): marks for Winter Walk's copies of the game's fixed radio (Radios); the pilot's on the nose behind
             // the windscreen (PlaneDriver holds the course while the pilot talks on it: they steer by looking), the

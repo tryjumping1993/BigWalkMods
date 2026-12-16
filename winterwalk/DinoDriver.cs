@@ -61,7 +61,7 @@ namespace WinterWalk
             public int mode;                   // 0 calm, 1 chasing, 2 going home, 3 stunned (a crossbow), 4 knocked out (the monster),
                                                // 5 ridden, 6 shying from a player who crept up and was noticed, 7 standing where a rider left it (DinoDriver.Ride.cs)
             public float roll;
-            public Transform saddle; public PlayerPose pose;      // its seat (riding)
+            public Transform saddle, stirrupL, stirrupR; public PlayerPose pose;      // its seat (riding), and where a rider's feet go
             public float h0;                   // the published heading (ridden or left: it may stand still facing anywhere)
             public double reportedAt, shySince, leftCheck, wary, clearUntil;
             public bool grazing, clear;
@@ -134,6 +134,7 @@ namespace WinterWalk
                 d.eyes = Deep(t, "Angry Eyes");
                 CollectHits(t, d);
                 if (d.saddle == null) d.saddle = t.Find("Saddle");
+                if (d.saddle != null) { d.stirrupL = d.saddle.Find("Stirrup L"); d.stirrupR = d.saddle.Find("Stirrup R"); }
                 if (d.rig != null && d.rig.Spine != null && d.saddle != null) { d.seatInSpine = d.rig.Spine.InverseTransformPoint(d.saddle.position); }
                 d.kind = t.name.EndsWith("Longneck") ? 0 : t.name.EndsWith("Plated") ? 1 : 2;
                 d.home = new Vector2(t.position.x, t.position.z);
@@ -611,6 +612,23 @@ namespace WinterWalk
             Voice(d);
         }
         PlayerCharacter meShown;
+
+        // Riders' feet, after the game has posed them this frame: against the animal's back (2026-12-16; the pose's own hang
+        // straight down, inside it). Every rider this PC sees
+        void LateUpdate()
+        {
+            try
+            {
+                for (int i = 0; i < dinos.Count; i++)
+                {
+                    Dino d = dinos[i];
+                    if (d.pose == null || d.stirrupL == null || d.stirrupR == null || d.saddle == null) continue;
+                    PlayerCharacter rider = Occupant(d);
+                    if (rider != null) GearFit.Rides(rider, d.stirrupL, d.stirrupR, d.saddle.up);
+                }
+            }
+            catch (Exception e) { WalkRuntime.Warn("riders' feet", e); }
+        }
 
         static bool IsNight()
         {

@@ -1596,13 +1596,10 @@ public static class WinterIsleMine
                     {
                         var seat = new Piece(new GameObject("Seat " + (++seatNumber)));
                         seat.Transform.SetParent(trip.transform, false);
-                        seat.Transform.localPosition = new Vector3(0.42f * sx, -0.17f + 0.52f, bz + 0.04f);
+                        seat.Transform.localPosition = new Vector3(0.42f * sx, -0.17f + 0.57f, bz + 0.04f);      // (its cushion's top: Vehicles.Mantrip)
                         b.AddScript(seat, "PuzzleSeat");
-                        seat.Set("PuzzleSeat", "pose", sx < 0 ? 12 : 13);      // ChairliftLeft, ChairliftRight
+                        Kit.SeatBody(seat, sx < 0 ? 12 : 13, 0f, -0.02f);      // (a hand on the chain at their side)
                         Kit.SeatClick(seat, 0.6f, 0.6f);
-                        // (Kit.SeatUp as every seat: until release S the timber sets' caps crossed the tunnel 1.37 m above the
-                        // floor and the seats were only 0.12 m up, or every cap went through the rider's head)
-                        seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
                     }
                 // the stop button (release S): the game's push button on the plate at the front of the well, facing the
                 // seats; alone in its own group, one push is a success, which asks the host to hold every mantrip (or let
@@ -1638,6 +1635,7 @@ public static class WinterIsleMine
     // The mining yard round the mine tower (whose headframe The Tree builds, at Tower): a coal tipple on a trestle over a
     // short siding with three loaded tubs on it, heaps of coal under snow, the lamp house with its lit windows, a sign
     // with the crossed pick and hammer, barrels and a stack of pit props, and lights strung round it all
+    public static Vector2 YardSign => Tower - TowerFacing * 2.5f - new Vector2(TowerFacing.y, -TowerFacing.x) * 12f;      // (looking the tower's way: Island Gear's stations keep from in front of it)
     static void Yard(PuzzleBuilder b, Vector3 root, Func<Vector2, float> heightAt)
     {
         if (Stations.Count == 0) return;
@@ -1704,7 +1702,7 @@ public static class WinterIsleMine
         WinterIslePuzzle.Lamp(root + Kit.AddPorchLamp(houseMesh, glow, G(house, -0.05f), new Vector2(5f, 6.5f), facing), 0.8f);
         b.MeshPiece("Cabin Lamp House", houseMesh.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), false);
         // the sign: a red board on two posts by the siding, a pick and a hammer crossed on it
-        Vector2 sign = Y(2.5f, -12f);
+        Vector2 sign = YardSign;
         Vector3 sf = G(sign);
         Quaternion st = Quaternion.Euler(0f, facing, 0f);
         Kit.AddBox(mb, sf + st * new Vector3(-1.1f, 0f, 0f), new Vector3(0.16f, 2.6f, 0.16f), timber, facing);

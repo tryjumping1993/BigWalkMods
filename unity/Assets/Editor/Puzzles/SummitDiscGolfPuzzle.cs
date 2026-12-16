@@ -104,8 +104,7 @@ public sealed class SummitDiscGolfPuzzle : PuzzleDef
             Kit.AddBox(table, new Vector3(0f, 0.42f, 0f), new Vector3(4.7f, 0.05f, 2.2f), IsleKit.DarkWood, sy);
             Piece tablePiece = b.MeshPiece("Ski Stand", table.ToMesh(), snowy);
             tablePiece.Transform.position = b.WorldPoint(stand.x, stand.y, 0f, false);
-            Color[] skiColours = { new Color(0.85f, 0.12f, 0.1f), new Color(0.95f, 0.75f, 0.1f), new Color(0.15f, 0.6f, 0.3f) };
-            Color[] boardColours = { new Color(0.1f, 0.45f, 0.8f), new Color(0.6f, 0.2f, 0.7f) };
+            Color[] skiColours = ItemModels.SkiColours, boardColours = ItemModels.BoardColours;      // (Winter Walk's GearFit draws the worn pair in the item's colour, told from its number)
             for (int i = 0; i < 6; i++)
             {
                 Vector2 at = stand + IsleKit.Turn(-2.0f + i * 0.36f, 0f, sy);

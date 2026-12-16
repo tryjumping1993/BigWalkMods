@@ -238,7 +238,7 @@ namespace Bwm
         public sealed class CabinInside
         {
             public readonly List<CabinBox> boxes = new List<CabinBox>();
-            public readonly List<(Vector3 at, float yaw)> seats = new List<(Vector3, float)>();
+            public readonly List<(Vector3 at, float yaw, int pose, float ahead)> seats = new List<(Vector3, float, int, float)>();      // (pose, ahead: SeatBody's)
             public Vector3 lamp, fire;
             public readonly List<Vector3> more = new List<Vector3>();      // a big house's other lamps
         }
@@ -261,16 +261,15 @@ namespace Bwm
                 go.AddComponent<BoxCollider>().size = box.size;
             }
             int s = 0;
-            foreach (var (at, yaw) in inside.seats)
+            foreach (var (at, yaw, pose, ahead) in inside.seats)
             {
                 var seat = new Piece(new GameObject("Cabin Seat " + name + " " + (++s)));
                 seat.Transform.SetParent(b.Root.transform, false);
                 seat.Transform.position = rootPos + at;
                 seat.Transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 b.AddScript(seat, "PuzzleSeat");
-                seat.Set("PuzzleSeat", "pose", 0);
+                SeatBody(seat, pose, 0f, ahead);
                 SeatClick(seat, 0.6f, 0.6f);
-                seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, SeatUp, 0f));
             }
             var lamp = new GameObject("Room Light Cabin " + name + " FFC98A 7.0 1.7");
             lamp.transform.SetParent(b.Root.transform, false);
@@ -351,11 +350,23 @@ namespace Bwm
         // A solid block added to a mesh being built: 'foot' is the centre of its underside, yaw turns it about that.
         // Build a puzzle's posts, walls, roofs and plinths this way into one mesh with the Snowy shader, and snow
         // settles on their tops by itself.
-        // How far above a seat's top a PuzzleSeat's sitting point has to be: the game sits a player with the middle of
-        // their round body about 0.2 m below that point, so with the point on the seat's top the body was inside the
-        // seat (every seat of ours until 2026-11-28: coach benches, cabins, the pizzeria's chairs and stools). Tried
-        // live at 0.45: the body rests on the seat, legs over its edge, with both the chair and the chairlift pose.
-        public const float SeatUp = 0.45f;
+        // ---- where a seated player's body goes (2026-12-16) ----
+        // The game's players are balls, and the bottom one, 0.225 m in radius, is what sits. A pose puts its middle BEHIND the
+        // sitting point and a little under it (measured in the game for the two kinds of pose used here: 0.31 m behind for a
+        // chair's, 0.42 for the chairlift's), so with the point over a seat's middle every rider of ours sat inside the seat's
+        // back or behind it, and on the mantrips, gondola cabins and lift chairs hung a hand's breadth over the cushion as well.
+        // The rider never knew, their eyes being where the body is; everyone else saw it (and the trailer's camera).
+        // SeatBody puts the body where it belongs: 'top' is the cushion's top above the seat's own point, 'ahead' where the
+        // body's middle goes along the seat's facing (BodyR in front of a back's face; 0 over a stool). A chair's pose (0)
+        // lounges, one knee drawn up; the chairlift's two (12 and 13, a hand out to the left or to the right) let both legs
+        // hang, the feet 0.55 m under the body's middle and as far ahead: for a lift, and for a seat at a table.
+        public const float BodyR = 0.225f;
+        public static void SeatBody(Piece seat, int pose, float top = 0f, float ahead = 0f)
+        {
+            Vector3 body = pose == 0 ? new Vector3(0f, -0.147f, -0.310f) : new Vector3(0f, -0.080f, -0.418f);      // from the sitting point
+            seat.Set("PuzzleSeat", "pose", pose);
+            seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, top + BodyR - 0.015f, ahead) - body);
+        }
 
         // A colour for a face under cover: BWM/Snowy puts no snow where the vertex colour's alpha is 0
         public static Color Dry(Color c) => new Color(c.r, c.g, c.b, 0f);

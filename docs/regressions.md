@@ -4,6 +4,31 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-16 (evening): regional fireworks, gear and riders fitted to their bodies, the recut trailer
+
+The user: "Add more firework stations at the various towers, and make them different colors depending on the region of the
+island. Also, for the trailer, there are portions where the players had no body (the minecar), or objects were not placed on
+the players body correctly (jetpack looks like its floating in space)". The faults were the game's own, as friends saw them, so
+they were fixed there and the shots filmed again. CLAUDE.md: "Firework stations", "Worn gear fitted to the body", "Where a
+seated player's body goes". Every pack rebuilt (`build-changed`, 994 s).
+
+### Checked, alone
+
+- The ten tower stations looked at by day; real presses at the airport (two red shells, day), The Tree (green) and the summit
+  (violet, from 1.5 km, night). A full display of 17 shells at once: 158 fps before, 159 during (Very High, uncapped).
+- The booms by the listener's meter: -27 dB at 105 m, -34 at 400 m, over an ambience of -39 to -41. Nobody has heard them.
+- A body in every kind of seat, filmed from outside: mantrip, gondola cabin, lift chair, both plane seats, coach, armchair,
+  stool, lodge bench, booth, bar stool, table and terrace chairs; the radios still reached and sending from a mantrip, a coach
+  and both plane seats; the pilot's and the front rider's own views.
+- Skis, board, poles and jetpack standing, crouched, carving and flying; a horned and a long-necked dinosaur ridden (the plated
+  one was hidden by others in its shot); the hookshot held and fired.
+- `bwm.ps1 test offline` and `test game` to their ends; the island's data files unchanged.
+
+### Not checked
+
+- A second player's own PC drawing any of it; a joiner pressing a station; the sounds by ear; a jetpack worn over a backpack
+  since its fit changed; getting off a lift chair since its seat moved.
+
 ## 2026-12-16: release 2026.12.16-3e4267a, boughs that bend where they are touched and rest on what is there
 
 The user: the tree interactions "currently do not rest up against the environment realistically, and fling out of the way

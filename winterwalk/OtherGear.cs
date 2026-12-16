@@ -5,13 +5,13 @@
 // "Jetpack n". The game already tells every PC what each player holds and what is in their pockets, so nothing new is
 // sent: this looks at every PlayerCharacter's hands (skis, a board) and pockets (a jetpack: JetpackDriver puts one in
 // the back pocket, the game's slot for a backpack; one in the hand, a belt or a backpack counts too), hides the prop and
-// draws the gear on that player instead: skis or a board under the feet, turned the way they move, a jetpack on the
+// draws the gear on that player instead: skis or a board on the feet, turned the way they move, a jetpack on the
 // back, with flames while that player climbs as only a firing jetpack climbs (from their motion: rising faster than a
-// jump can, or speeding up upwards). A player can wear both.
+// jump can, or speeding up upwards). A player can wear both. How it sits on them is GearFit's (GearFit.cs).
 //
-// This PC's own player is drawn by SkiDriver and JetpackDriver as before; GearItems is the list of gear items all three
-// share. For tests: TestSelf draws this PC's player through the others' path (the drivers' own models are switched off
-// meanwhile), State says who wears what.
+// What this PC's own player wears is told by SkiDriver and JetpackDriver; GearItems is the list of gear items all three
+// share. For tests: TestSelf draws this PC's player as the others are (skis by movement, flames by motion), State says who
+// wears what.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -134,6 +134,14 @@ namespace WinterWalk
             return extra;
         }
 
+        internal static string NameOf(Prop prop)
+        {
+            if (prop == null) return null;
+            IntPtr p = prop.Pointer;
+            for (int i = 0; i < Props.Count; i++) if (Props[i] != null && Props[i].Pointer == p) return Names[i];
+            return null;
+        }
+
         // The kind of gear this prop is (0 none)
         internal static int Kind(Prop held)
         {
@@ -253,53 +261,25 @@ namespace WinterWalk
         // flames: rising faster than this (m/s), or speeding up upwards by more than this (m/s squared) for FlameHold s
         public static float FlameRise = 5.5f, FlameAccel = 3f, FlameHold = 0.2f;
 
-        const float BodyHeight = 0.75f;
-
-        // one per player and place: under the feet (skis, a board) and on the back (a jetpack), both at once if need be
+        // one per player and place: on the feet (skis, a board) and on the back (a jetpack), both at once if need be
         sealed class Wearer
         {
             public PlayerCharacter pc; public IntPtr id; public bool back;
-            public int kind; public Prop prop; public GameObject model, flame;
-            public Transform anchor;
-            public Vector3 last, vel; public float lastT = -1f, accelSince = -1f; public bool burning, self;
+            public int kind; public Prop prop;
+            public Vector3 last, vel; public float lastT = -1f, accelSince = -1f; public bool self;
             public bool seen;
         }
         readonly List<Wearer> wearers = new List<Wearer>();
-        GameObject ski, board, jet;
-        float nextCheck, nextModels;
-
-        void Models()
-        {
-            if (ski == null || board == null)
-            {
-                GameObject models = WalkRuntime.Find("Gear Models");
-                if (models != null)
-                {
-                    Transform s = models.transform.Find("Ski Model"), b = models.transform.Find("Board Model");
-                    ski = s != null ? s.gameObject : null;
-                    board = b != null ? b.gameObject : null;
-                }
-            }
-            if (jet == null) jet = JetpackDriver.FindModel();
-        }
-
-        static Transform FindBelow(Transform t, string name)
-        {
-            for (int i = 0; i < t.childCount; i++)
-            {
-                Transform c = t.GetChild(i);
-                if (c.name == name) return c;
-                Transform deeper = FindBelow(c, name);
-                if (deeper != null) return deeper;
-            }
-            return null;
-        }
+        float nextCheck;
+        int generation = -1;
 
         void Drop(Wearer w)
         {
-            if (w.model != null) Destroy(w.model);
-            w.model = null; w.flame = null;
-            if (!w.self) { try { GearItems.Show(w.prop, true); } catch (Exception) { } }
+            if (!w.self)      // (this PC's own gear is its drivers' to take off)
+            {
+                try { if (w.back) GearFit.SetBack(w.pc, false, 0f); else GearFit.SetFeet(w.pc, 0, 0); } catch (Exception) { }
+                try { GearItems.Show(w.prop, true); } catch (Exception) { }
+            }
             w.prop = null; w.kind = 0;
         }
 
@@ -310,22 +290,16 @@ namespace WinterWalk
             if (prop == null) { if (w != null) Drop(w); return false; }
             if (w == null) { w = new Wearer { pc = pc, id = pc.Pointer, back = back }; wearers.Add(w); }
             w.seen = true; w.self = self;
-            if (w.kind != kind || w.prop == null || w.prop.Pointer != prop.Pointer || w.model == null)
+            if (w.kind != kind || w.prop == null || w.prop.Pointer != prop.Pointer)
             {
                 Drop(w);
-                GameObject model = kind == 1 ? ski : kind == 2 ? board : jet;
-                if (model == null) return false;
                 w.kind = kind; w.prop = prop;
-                w.model = Instantiate((UnityEngine.Object)model).Cast<GameObject>();
-                w.model.name = "Other Gear " + kind;
-                w.model.SetActive(true);
-                Transform f = kind == 3 ? w.model.transform.Find("Flame") : null;
-                w.flame = f != null ? f.gameObject : null;
-                if (w.flame != null) w.flame.SetActive(false);
-                w.burning = false;
                 if (!self) GearItems.Show(prop, false);
                 Diag.Event("other gear: a player " + (self ? "(this PC's, for a test) " : "") + "wears " + (kind == 1 ? "skis" : kind == 2 ? "a snowboard" : "a jetpack"));
             }
+            if (self) return true;
+            if (back) GearFit.SetBack(pc, true, GearItems.PackExtra(pc));
+            else GearFit.SetFeet(pc, kind, GearFit.ColourOf(GearItems.NameOf(prop), kind));
             return true;
         }
 
@@ -338,6 +312,7 @@ namespace WinterWalk
             IntPtr mine = me != null ? me.GetComponent<PlayerCharacter>()?.Pointer ?? IntPtr.Zero : IntPtr.Zero;
             var all = PlayerCharacter.allPlayerCharacters;
             int drawn = 0;
+            GearFit.Count(all != null ? all.Count : 0);
             if (all != null && GearItems.Props.Count > 0)
                 for (int i = 0; i < all.Count; i++)
                 {
@@ -359,21 +334,21 @@ namespace WinterWalk
         void LateUpdate()
         {
             try { GearItems.Enforce(); } catch (Exception) { }      // (this PC's own worn items too)
-            if (Off) { if (wearers.Count > 0) { foreach (Wearer w in wearers) Drop(w); wearers.Clear(); } return; }
             using var diag = Diag.Time("other gear");
+            if (generation != WalkRuntime.Generation) { generation = WalkRuntime.Generation; wearers.Clear(); GearFit.Reset(); }
+            if (Off) { if (wearers.Count > 0) { foreach (Wearer w in wearers) Drop(w); wearers.Clear(); } return; }
             try
             {
                 float now = Time.unscaledTime;
-                if ((ski == null || jet == null) && now >= nextModels && Setup.Turn()) { nextModels = now + 3f; Models(); }
                 if (now >= nextCheck) { nextCheck = now + 0.25f; Check(now); }
                 float dt = Time.deltaTime;
                 if (dt <= 0f) return;
                 foreach (Wearer w in wearers)
                 {
-                    if (w.model == null || w.pc == null) continue;
-                    Transform t = w.pc.transform;
-                    Vector3 p = t.position;
-                    // their motion, from where the game shows them (smoothed: other players' places arrive in steps)
+                    // a jetpack's flames: from how its wearer moves
+                    if (!w.back || w.kind != 3 || w.pc == null || (w.self && !TestSelf)) continue;
+                    Vector3 p = w.pc.transform.position;
+                    // (smoothed: other players' places arrive in steps)
                     if (w.lastT >= 0f)
                     {
                         Vector3 v = (p - w.last) / dt;
@@ -385,32 +360,7 @@ namespace WinterWalk
                         else w.accelSince = -1f;
                     }
                     w.last = p; w.lastT = now;
-                    if (w.kind == 3)
-                    {
-                        if (w.anchor == null) w.anchor = FindBelow(t, "localBottom_mesh") ?? FindBelow(t, "torso_mesh");
-                        Vector3 forward = t.forward; forward.y = 0f;
-                        if (forward.sqrMagnitude < 1e-4f) forward = Vector3.forward;
-                        forward.Normalize();
-                        Vector3 centre = w.anchor != null ? w.anchor.position : p + Vector3.up * -0.5f;
-                        w.model.transform.position = centre - forward * (JetpackDriver.Back + GearItems.PackExtra(w.pc)) + Vector3.up * JetpackDriver.Up;
-                        w.model.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
-                        w.model.transform.localScale = Vector3.one * JetpackDriver.Scale;
-                        bool burn = w.vel.y > FlameRise || (w.accelSince >= 0f && now - w.accelSince > FlameHold);
-                        if (w.flame != null && burn != w.burning) { w.flame.SetActive(burn); w.burning = burn; }
-                    }
-                    else
-                    {
-                        // under the feet, turned the way they move (along the slope they move on), else the way they face
-                        w.model.transform.position = p + Vector3.up * (-BodyHeight + 0.03f);
-                        Vector3 along = w.vel;
-                        float flat = (float)Math.Sqrt(along.x * along.x + along.z * along.z);
-                        if (flat > 1f) w.model.transform.rotation = Quaternion.LookRotation(along / along.magnitude, Vector3.up);
-                        else
-                        {
-                            Vector3 f = t.forward; f.y = 0f;
-                            if (f.sqrMagnitude > 1e-4f) w.model.transform.rotation = Quaternion.LookRotation(f.normalized, Vector3.up);
-                        }
-                    }
+                    GearFit.Burn(w.pc, w.vel.y > FlameRise || (w.accelSince >= 0f && now - w.accelSince > FlameHold));
                 }
             }
             catch (Exception e)

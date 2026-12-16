@@ -112,6 +112,8 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<BoardReader>();
             ClassInjector.RegisterTypeInIl2Cpp<Telescopes>();
             ClassInjector.RegisterTypeInIl2Cpp<WornGear>();
+            ClassInjector.RegisterTypeInIl2Cpp<Fireworks>();
+            ClassInjector.RegisterTypeInIl2Cpp<GearLate>();
             var go = new GameObject("WinterWalk");
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.hideFlags = HideFlags.HideAndDontSave;
@@ -149,6 +151,7 @@ namespace WinterWalk
             go.AddComponent<Teleporter>();    // the pads to Cast Iron Pizza and back
             go.AddComponent<DiscGolf>();      // baskets that stand up, discs that fly like discs and come back to the rack
             go.AddComponent<OtherGear>();     // skis, boards and jetpacks drawn on the other players who wear them
+            go.AddComponent<GearLate>();      // ... and fitted to every wearer's body, last in the frame
             go.AddComponent<WornGear>();      // (worn gear as its wearer sees it)
             go.AddComponent<Radios>();        // the fixed radios in the vehicles and by the towers, on the walkie-talkies' channel
             go.AddComponent<SeatReach>();     // a seated player's own seat's click box off, so they can reach what is in front
@@ -158,6 +161,7 @@ namespace WinterWalk
             go.AddComponent<SharedIds>();
             go.AddComponent<Session>();      // the walk's own random seed, picked by the host as each walk starts
             go.AddComponent<PropHunt>();     // prop hunt in the summit's warehouse
+            go.AddComponent<Fireworks>();    // a big shell, in the launcher's colour, where each firework station's flare bursts
             go.AddComponent<Unlocks>();      // what the towers have unlocked: planes, lifts, gear, mantrips, trains, jetpacks     // every puzzle part's network id checked against the host's
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));
         }

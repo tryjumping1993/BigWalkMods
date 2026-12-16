@@ -36,6 +36,59 @@ public sealed class TheTreePuzzle : PuzzleDef
     // slender, they are 7 to 10 m across. The tree is 19 m already.
     const float TowerHeight = 16.5f;
 
+    const float MineGrow = TowerHeight / 10.65f, AirportGrow = TowerHeight / 12.95f, TrainGrow = TowerHeight / 13.38f;      // (over the cap's, the roof's and the tank's roof's top)
+    const float MineOut = (MineGrow - 1f) * 2.2f;              // how much further out the mine tower's sides stand
+
+    // The five towers as someone walks up to them, for what other packs stand before them (Island Gear's firework stations):
+    // each one's middle (world x, z), the way its front looks, how far out its body reaches, the things standing round it
+    // (plinths, the hold button's post, the radio, the light posts), and where a pair of things flanking it looks best:
+    // 'ahead' of its middle and 'aside' of the line through it
+    // ('open': places to be left clear round, with how far)
+    public struct Front { public string name; public Vector2 spot, front; public float body, ahead, aside; public List<Vector2> parts; public List<(Vector2 at, float keep)> open; }
+    public static List<Front> Fronts()
+    {
+        var all = new List<Front>();
+        // an arc of plinths before a tower (PlinthArc, MineTower): its middle 'centre' ahead of the tower's
+        Front Arc(string name, Vector2 spot, Vector2 front, float centre, float radius, float post, float postOut, float body)
+        {
+            Vector2 along = new Vector2(-front.y, front.x);
+            var parts = new List<Vector2>();
+            for (int i = 0; i < 5; i++) { float a = (i - 2f) * 0.5f; parts.Add(spot + front * (centre + Mathf.Cos(a) * radius) + along * (Mathf.Sin(a) * radius)); }
+            Vector2 button = spot + front * post - along * postOut;
+            parts.Add(button); parts.Add(button - along * 2.4f);
+            for (int i = 0; i <= 6; i++) { float a = (i - 3) * 0.5f; parts.Add(spot + front * (centre + Mathf.Cos(a) * (radius + 1.3f)) + along * (Mathf.Sin(a) * (radius + 1.3f))); }
+            return new Front { name = name, spot = spot, front = front, body = body, ahead = post, aside = postOut + 2.4f + 2.6f, parts = parts };
+        }
+        float airport = 1.2f + (AirportGrow - 1f) * 2.6f, train = 1.0f + (TrainGrow - 1f) * 2.8f;
+        all.Add(Arc("Airport", WinterIsleAirport.TowerSpot, WinterIsleAirport.TowerFacing, airport, 5f, airport + 2.6f, 6.4f, 3.5f));
+        {
+            // The Tree: a ring of plinths round it, the button to the south where the path comes in, its radio beside it
+            Vector2 spot = WinterIslePuzzle.Plaza;
+            var parts = new List<Vector2> { spot + new Vector2(0f, -(RingRadius + 3.2f)), spot + new Vector2(2.4f, -(RingRadius + 3.4f)), spot + new Vector2(9f, 2f) };      // (the last: the light guns' bench)
+            for (int i = 0; i < TreePlinths; i++) { float a = Mathf.PI * 1.5f - 2f * Mathf.PI * i / TreePlinths; parts.Add(spot + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * RingRadius); }
+            all.Add(new Front { name = "Tree", spot = spot, front = new Vector2(0f, -1f), body = 6.5f, ahead = RingRadius + 4.2f, aside = 7.5f, parts = parts });
+        }
+        if (WinterIsleMine.Load())
+        {
+            Front mine = Arc("Mine", WinterIsleMine.Tower, WinterIsleMine.TowerFacing, -1.2f, 4.3f + MineOut, 1.4f + MineOut, 3.6f + MineOut, 3.8f);
+            Vector2 looks = WinterIsleMine.TowerFacing.normalized;      // (the yard's sign, and before it whoever reads it: one of the first pair stood in front of its pick and hammer)
+            mine.open = new List<(Vector2, float)> { (WinterIsleMine.YardSign, 2.8f), (WinterIsleMine.YardSign + looks * 2.5f, 2.8f), (WinterIsleMine.YardSign + looks * 5.5f, 3f) };
+            all.Add(mine);
+        }
+        if (WinterIsleRail.Load())
+        {
+            Vector2 spot = WinterIsleRail.TowerSpot(out Vector2 toTrack);
+            all.Add(Arc("Train", spot, -toTrack, train, 4.6f, train + 2.6f, 6f, 3.5f));
+        }
+        {
+            Vector2 spot = WinterIslePuzzle.Summit, front = (WinterIslePuzzle.GondolaTop - spot).normalized;
+            var parts = new List<Vector2> { WinterIslePuzzle.GondolaTop, WinterIslePuzzle.GondolaTop + front * 5f };
+            for (int i = 0; i < 24; i++) { float a = 2f * Mathf.PI * i / 24f; parts.Add(spot + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (SummitRing + 1.6f)); }
+            all.Add(new Front { name = "Summit", spot = spot, front = front, body = SummitRing + 2.2f, ahead = 6f, aside = SummitRing + 4f, parts = parts });
+        }
+        return all;
+    }
+
     // A mesh grown by 's' about 'about' (a tower's foot)
     static Mesh Grown(Mesh m, Vector3 about, float s)
     {
@@ -152,7 +205,7 @@ public sealed class TheTreePuzzle : PuzzleDef
             var opened = new MeshBuilder();      // (since 2026-12-11 its collider; 'openedLook' is drawn)
             var openedLook = new MeshBuilder();
             var model = new MeshBuilder();
-            AddJetpack(model, Vector3.zero, 0f);
+            ItemModels.Jetpack(model, Vector3.zero, 0f);      // (drawn in detail since 2026-12-16)
             int jetpacks = 0;
             for (int i = 0; i < 3; i++)
             {
@@ -200,16 +253,19 @@ public sealed class TheTreePuzzle : PuzzleDef
             jet.transform.SetParent(models.transform, false);
             jet.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh("Jetpack Model", model.ToMesh());
             jet.AddComponent<MeshRenderer>().sharedMaterial = bare;
-            var flame = new MeshBuilder();      // the flames under its nozzles, shown while it fires
-            foreach (int sgn in new[] { -1, 1 })
-            {
-                Kit.AddBox(flame, new Vector3(sgn * 0.11f, -0.42f, -0.02f), new Vector3(0.09f, 0.28f, 0.09f), new Color(1f, 0.75f, 0.2f));
-                Kit.AddBox(flame, new Vector3(sgn * 0.11f, -0.6f, -0.02f), new Vector3(0.05f, 0.2f, 0.05f), new Color(1f, 0.45f, 0.1f));
-            }
             var flameGo = new GameObject("Flame");
             flameGo.transform.SetParent(jet.transform, false);
-            flameGo.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh("Jetpack Flame", flame.ToMesh());
-            flameGo.AddComponent<MeshRenderer>().sharedMaterial = b.ShaderMaterial("BWM/FairyLight", "Jet Flame", m => { m.SetFloat("_Twinkle", 0.6f); m.SetFloat("_Glow", 3.5f); m.SetFloat("_Speed", 18f); });
+            flameGo.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh("Jetpack Flame", ItemModels.JetpackFlame());      // (under its nozzles, shown while it fires)
+            flameGo.AddComponent<MeshRenderer>().sharedMaterial = b.ShaderMaterial("BWM/JetFlame", "Jet Flame");
+            // its harness, worn round the player's body (GearFit.cs): the shoulder loops about the torso, the belt about the bottom
+            foreach (var (name, strap) in new[] { ("Jetpack Harness Top", ItemModels.HarnessTop()), ("Jetpack Harness Belt", ItemModels.HarnessBelt()) })
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(models.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh(name, strap);
+                go.AddComponent<MeshRenderer>().sharedMaterial = bare;
+            }
+            ItemModels.CloseUps(bare);
             models.SetActive(false);
         }
 
@@ -269,27 +325,6 @@ public sealed class TheTreePuzzle : PuzzleDef
     // lantern at its top, five plinths in an arc before it and a hold button that opens them while it is held.
     // When the five hold gourds, Winter Walk opens the mine (MineDriver). Local coordinates are from the plaza.
     const int MinePlinths = 5;
-    // A jetpack, its straps' side at 'foot' and facing along 'yaw': two silver tanks on a red frame with gold trim,
-    // nozzles underneath, a little dial on the left tank. About 0.5 m tall, its middle at foot + 0.25 m (the model on
-    // a player's back is this with foot at the origin)
-    static void AddJetpack(MeshBuilder mb, Vector3 foot, float yaw)
-    {
-        Quaternion t = Quaternion.Euler(0f, yaw, 0f);
-        Vector3 P(float x, float y, float z) => foot + t * new Vector3(x, y, z);
-        var silver = new Color(0.78f, 0.8f, 0.84f); var red = new Color(0.75f, 0.1f, 0.08f); var dark = new Color(0.18f, 0.18f, 0.2f);
-        Kit.AddBox(mb, P(0f, -0.25f, 0.02f), new Vector3(0.36f, 0.5f, 0.06f), red, yaw);            // the frame against the back
-        foreach (int sgn in new[] { -1, 1 })
-        {
-            for (int k = 0; k < 4; k++)      // a tank: a stack of discs, rounded at the top
-                Kit.AddDisc(mb, P(sgn * 0.11f, -0.22f + k * 0.1f, -0.08f), 0.075f - (k == 3 ? 0.02f : 0f), 0.1f, silver, 12);
-            Kit.AddBox(mb, P(sgn * 0.11f, -0.3f, -0.08f), new Vector3(0.1f, 0.08f, 0.1f), dark, yaw);      // the nozzle
-            Kit.AddBox(mb, P(sgn * 0.19f, -0.05f, 0.04f), new Vector3(0.04f, 0.42f, 0.03f), dark, yaw);     // a strap
-        }
-        Kit.AddBox(mb, P(0f, 0.17f, -0.03f), new Vector3(0.3f, 0.05f, 0.12f), Gold, yaw);         // gold trim across the top
-        Kit.AddBox(mb, P(0f, -0.24f, -0.04f), new Vector3(0.3f, 0.05f, 0.1f), Gold, yaw);        // and the bottom
-        Kit.AddBall(mb, P(-0.11f, 0.08f, -0.16f), 0.03f, new Color(0.95f, 0.95f, 0.9f));          // the fuel dial
-    }
-
     static List<UnityEngine.Object> MineTower(PuzzleBuilder b, Material snowy)
     {
         var plinths = new List<UnityEngine.Object>();
@@ -321,8 +356,7 @@ public sealed class TheTreePuzzle : PuzzleDef
         foreach (int sx in new[] { -1, 1 })
             foreach (int sz in new[] { -1, 1 })
                 Kit.AddBox(frame, At(-1.2f + sz * 1.3f, sx * 1.3f, 8.7f), new Vector3(0.2f, 1.7f, 0.2f), timber, yaw);
-        const float MineGrow = TowerHeight / 10.65f;      // (the cap's top)
-        float out1 = (MineGrow - 1f) * 2.2f;              // how much further out its sides stand
+        const float out1 = MineOut;
         // (2026-12-11: drawn by Buildings.MineHeadframe; the blocks above stay as its collider)
         var mineLook = new MeshBuilder(); var mineGlow = new MeshBuilder();
         Buildings.MineHeadframe(mineLook, mineGlow, At, Stone, timber, iron, new Color(0.55f, 0.16f, 0.13f));
@@ -423,7 +457,6 @@ public sealed class TheTreePuzzle : PuzzleDef
         Kit.AddBox(frame, At(0f, 0f, 12.95f), new Vector3(0.15f, 1.6f, 0.15f), steel, yaw);            // the beacon's mast
         Kit.AddGlow(glow, At(0f, 0f, 11.75f), new Vector3(4.7f, 1.3f, 4.7f), yaw, new Color(1f, 0.85f, 0.55f), 0.2f);      // the lit windows
         Kit.AddGlow(glow, At(0f, 0f, 14.7f), new Vector3(0.4f, 0.4f, 0.4f), yaw, new Color(1f, 0.15f, 0.1f), 0.7f);        // the beacon
-        const float AirportGrow = TowerHeight / 12.95f;      // (the roof's top)
         // (2026-12-11: drawn by Buildings.AirportTower; the blocks above stay as its collider)
         var look = new MeshBuilder();
         Buildings.AirportTower(look, glow, At, Stone, steel, red, cream, Gold);
@@ -465,7 +498,6 @@ public sealed class TheTreePuzzle : PuzzleDef
         Kit.AddStar(mb, At(0f, 0f, 13.9f), 0.45f, 0.08f, Gold);
         Kit.AddBox(mb, At(-2.6f, 0f, 8.2f), new Vector3(0.45f, 0.45f, 2.6f), iron, yaw);                  // the spout, towards the track
         Kit.AddBox(mb, At(2.74f, 0f, 8.5f), new Vector3(1.3f, 1.3f, 0.12f), green, yaw);                 // a wreath on the tank's front
-        const float TrainGrow = TowerHeight / 13.38f;      // (the roof's top)
         // (2026-12-11: drawn by Buildings.WaterTower; the blocks above stay as its collider)
         var look = new MeshBuilder(); var lights = new MeshBuilder();
         Buildings.WaterTower(look, lights, At, Stone, timber, iron, red);

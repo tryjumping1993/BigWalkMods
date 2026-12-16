@@ -82,10 +82,12 @@ public static partial class Vehicles
         foreach (float bz in new[] { -0.95f, 0.25f })
             foreach (int sx in new[] { -1, 1 })
             {
-                Bevel(car, new Vector3(sx * 0.42f, D + 0.3f, bz), new Vector3(0.5f, 0.08f, 0.44f), 0.02f, frame, I);
-                Bevel(car, new Vector3(sx * 0.42f, D + 0.39f, bz + 0.01f), new Vector3(0.54f, 0.12f, 0.48f), 0.05f, cushion, I);
-                Bevel(car, new Vector3(sx * 0.42f, D + 0.69f, bz - 0.24f), new Vector3(0.52f, 0.44f, 0.1f), 0.045f, cushion, Quaternion.Euler(-8f, 0f, 0f));
-                foreach (int ex in new[] { -1, 1 }) Cyl(car, new Vector3(sx * 0.42f + ex * 0.24f, D + 0.26f, bz - 0.27f), new Vector3(sx * 0.42f + ex * 0.24f, D + 0.88f, bz - 0.3f), 0.018f, 0.018f, frame, 6);
+                // (its cushion's top at D + 0.57 since 2026-12-16, 0.12 higher: a rider's legs hang 0.33 m below it)
+                Bevel(car, new Vector3(sx * 0.42f, D + 0.32f, bz), new Vector3(0.34f, 0.14f, 0.3f), 0.02f, frame, I);
+                Bevel(car, new Vector3(sx * 0.42f, D + 0.42f, bz), new Vector3(0.5f, 0.08f, 0.44f), 0.02f, frame, I);
+                Bevel(car, new Vector3(sx * 0.42f, D + 0.51f, bz + 0.01f), new Vector3(0.54f, 0.12f, 0.48f), 0.05f, cushion, I);
+                Bevel(car, new Vector3(sx * 0.42f, D + 0.81f, bz - 0.24f), new Vector3(0.52f, 0.44f, 0.1f), 0.045f, cushion, Quaternion.Euler(-8f, 0f, 0f));
+                foreach (int ex in new[] { -1, 1 }) Cyl(car, new Vector3(sx * 0.42f + ex * 0.24f, D + 0.26f, bz - 0.27f), new Vector3(sx * 0.42f + ex * 0.24f, D + 1.0f, bz - 0.31f), 0.018f, 0.018f, frame, 6);
             }
         // the steering column and wheel
         Cyl(car, new Vector3(-0.42f, D + 0.26f, 0.95f), new Vector3(-0.42f, D + 0.88f, 0.87f), 0.03f, 0.025f, black, 8);

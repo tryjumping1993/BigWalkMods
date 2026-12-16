@@ -12,13 +12,14 @@
 //
 // Firework posts (the user, 2026-11-24: "fire-work stations similar to the base game that lets players who got lost
 // ... provide a location that the other players can easily see"): the game's flare launcher on a striped post with a
-// button that fires it, under a sign with a gold burst and a lamp. One stands beside every gear station and one by
-// each of the railway's outlying stations, so wherever a walker is lost there is one to walk to.
+// button that fires it, under a sign with a burst and a lamp. One stands beside every gear station and one by
+// each of the railway's outlying stations, so wherever a walker is lost there is one to walk to. Since 2026-12-16 two stand
+// before each of the five towers as well, and each is in its region's colour (IslandGearPuzzle.Fireworks.cs).
 using System.Collections.Generic;
 using Bwm;
 using UnityEngine;
 
-public sealed class IslandGearPuzzle : PuzzleDef
+public sealed partial class IslandGearPuzzle : PuzzleDef
 {
     public override string Name => "IslandGear";
     public override int PuzzleType => 2;
@@ -75,9 +76,12 @@ public sealed class IslandGearPuzzle : PuzzleDef
         Quaternion t = Quaternion.Euler(0f, yaw, 0f);
         Vector3 L(float x, float y, float z) => t * new Vector3(x, y, z);
         var mb = new MeshBuilder();
-        Color timber = new Color(0.42f, 0.29f, 0.18f), red = new Color(0.72f, 0.09f, 0.08f), white = new Color(0.93f, 0.92f, 0.88f), gold = new Color(0.95f, 0.72f, 0.2f);
+        // its region's colour: the post's bands, the board, the lantern and what it fires
+        int region = RegionOf(at, b.Ground.At(at.x, at.y, out float groundHere) ? groundHere : 0f);
+        fireworks.Add((at, region));
+        Color timber = new Color(0.42f, 0.29f, 0.18f), red = Regions[region].paint, white = new Color(0.93f, 0.92f, 0.88f), gold = new Color(0.95f, 0.72f, 0.2f), shell = Regions[region].shell;
         Kit.AddBox(mb, L(0f, -0.3f, 0f), new Vector3(0.24f, 1.5f, 0.24f), timber, yaw);                    // the post, 1.2 m out of the ground
-        for (int band = 0; band < 4; band++)                                                               // painted red and white, as a firework is
+        for (int band = 0; band < 4; band++)                                                               // painted in its region's colour and white, as a firework is
             Kit.AddBox(mb, L(0f, 0.62f + band * 0.14f, 0f), new Vector3(0.27f, 0.14f, 0.27f), band % 2 == 0 ? red : white, yaw);
         Kit.AddBox(mb, L(0f, 1.2f, 0f), new Vector3(0.56f, 0.05f, 0.56f), timber * 0.85f, yaw);            // the launcher's tray
         Kit.AddBox(mb, L(0f, -0.3f, 0.36f), new Vector3(0.1f, 2.95f, 0.1f), timber, yaw);                   // a mast behind it for the sign
@@ -91,20 +95,22 @@ public sealed class IslandGearPuzzle : PuzzleDef
             foreach (float r in new[] { 0.12f, 0.2f })
                 Kit.AddBox(mb, L(Mathf.Cos(a) * r, 2.405f + Mathf.Sin(a) * r - 0.02f, 0.265f), new Vector3(0.04f, 0.04f, 0.02f), r > 0.15f ? white : gold, yaw);
         }
-        Piece post = Drawn(name, mb, yaw, Buildings.FireworkPostLook);      // (the old model above is its collider)
+        Kit.AddBox(mb, L(0.46f, 0f, 0.08f), new Vector3(0.36f, 0.34f, 0.3f), timber, yaw);                  // the box of rockets beside it
+        Piece post = Drawn(name, mb, yaw, (m, fr, seed) => Buildings.FireworkPostLook(m, fr, seed, red));      // (the old model above is its collider)
         post.Transform.position = b.WorldPoint(lx, lz);
         // a lamp under the sign, lit at night, so the post and its button can be found in the dark
         var lampGlass = new MeshBuilder();
-        Kit.AddGlow(lampGlass, L(0f, 1.98f, 0.3f), new Vector3(0.18f, 0.2f, 0.18f), yaw, new Color(1f, 0.78f, 0.42f), (name.Length * 0.17f) % 1f);
+        Kit.AddGlow(lampGlass, L(0f, 1.98f, 0.3f), new Vector3(0.18f, 0.2f, 0.18f), yaw, Color.Lerp(shell, Color.white, 0.12f), (name.Length * 0.17f) % 1f);
         Piece lamp = b.MeshPiece(name + " Lamp", lampGlass.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); }), false);
         lamp.Transform.position = post.Transform.position;
-        var lampMark = new GameObject("Room Light Night " + (++lamps) + " FFCB8C 6.0 1.1");
+        // (its light in the same colour, half way to the other lamps' warm white so the button still shows by it)
+        var lampMark = new GameObject("Room Light Night " + (++lamps) + " " + ColorUtility.ToHtmlStringRGB(Color.Lerp(shell, new Color(1f, 0.8f, 0.55f), 0.4f)) + " 6.0 1.1");
         lampMark.transform.SetParent(post.Go.transform, false);
         lampMark.transform.localPosition = L(0f, 1.85f, 0.05f);
         // the game's flare launcher on the tray, and the button on the post's front that fires it. (Fire() runs on the
         // host whoever presses; the launcher has its own cool-down, and the button comes back after it)
         Vector3 lp = L(0f, 1.25f + 0.21f, 0f), bp = L(0f, 1.0f, -0.135f);
-        Piece launcher = b.Part("Firework Launcher", lx + lp.x, lz + lp.z, lp.y, yaw + 180f).Named(name + " Launcher");
+        Piece launcher = b.Part("Firework Launcher", lx + lp.x, lz + lp.z, lp.y, yaw + 180f).Named(name + " Launcher").Set("PuzzleFireworkLauncher", "color", shell);
         // The game's launcher aims 53 degrees up, forwards, and its flare's trail then runs off across the sky; tilted
         // back the rest of the way it goes straight up, and the trail stands over the post for all to see where it is
         launcher.Transform.rotation = Quaternion.Euler(-37f, yaw + 180f, 0f);
@@ -443,6 +449,7 @@ public sealed class IslandGearPuzzle : PuzzleDef
     {
         b = builder;
         HookModels();
+        FireworkModels();
         site = b.Root.transform.position;
         var all = new[] { Binoculars, Walkie, Walkie, Megaphone, Torch, Compass, Gps, Map, Laser };
         var wanted = new List<(string name, Vector2 at, int[] items)>
@@ -517,10 +524,12 @@ public sealed class IslandGearPuzzle : PuzzleDef
                 Debug.Log("[BWM] Island Gear: " + name + " at " + Sdk.F(spot.x) + ", " + Sdk.F(spot.y) + " (" + Sdk.F((spot - station).magnitude) + " m from its station's middle)");
             }
         }
+        TowerFireworks();
         // Gear posts (the user, 2026-11-28: "make items more abundant across the island and easier to find"): a crate
         // with a torch, a walkie-talkie, binoculars and a map under a tall striped mast with a lamp at its top, by every
         // railway station, every mine station and the ski lift's top: wherever people arrive, and none within 60 m of
         // another station or post.
+        bool OffFireworks(Vector2 c) { foreach (var (at, _) in fireworks) if ((at - c).magnitude < 4f) return false; return true; }
         var placed = new List<Vector2>(stationSpots);
         var postWanted = new List<(string name, Vector2 at)>();
         if (WinterIsleRail.Lines.Count > 0)
@@ -546,7 +555,7 @@ public sealed class IslandGearPuzzle : PuzzleDef
                 {
                     float a = k * Mathf.PI / 8f;
                     Vector2 c = w.at + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
-                    if (PostSpot(c) && WinterIsleRail.Distance(c, 16f) > 7f) { spot = c; found = true; }
+                    if (PostSpot(c) && WinterIsleRail.Distance(c, 16f) > 7f && OffFireworks(c)) { spot = c; found = true; }
                 }
                 if (found) break;
             }
@@ -589,7 +598,7 @@ public sealed class IslandGearPuzzle : PuzzleDef
                 {
                     float a = k * Mathf.PI / 8f;
                     Vector2 c = at + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
-                    if (PostSpot(c) && OffSites(c) && WinterIsleRail.Distance(c, 16f) > 7f) { spot = c; found = true; }
+                    if (PostSpot(c) && OffSites(c) && WinterIsleRail.Distance(c, 16f) > 7f && OffFireworks(c)) { spot = c; found = true; }
                 }
                 if (found) break;
             }
@@ -608,9 +617,10 @@ public sealed class IslandGearPuzzle : PuzzleDef
             gearPosts += trailPosts;
         }
         // where every station and post is, for the island's map picture (tools/islemap.py draws them)
-        var lines = new List<string> { "# x z kind (station | post): Island Gear's gear, written by its build for tools/islemap.py" };
+        var lines = new List<string> { "# x z kind (station | post | firework RRGGBB): Island Gear's gear and its firework stations with their colours, written by its build for tools/islemap.py" };
         foreach (Vector2 p in stationSpots) lines.Add(Sdk.F(p.x) + " " + Sdk.F(p.y) + " station");
         for (int k = stationSpots.Count; k < placed.Count; k++) lines.Add(Sdk.F(placed[k].x) + " " + Sdk.F(placed[k].y) + " post");
+        foreach (var (at, region) in fireworks) lines.Add(Sdk.F(at.x) + " " + Sdk.F(at.y) + " firework " + ColorUtility.ToHtmlStringRGB(Regions[region].shell));
         System.IO.File.WriteAllLines(System.IO.Path.Combine(Application.dataPath, "..", "Land", "GearStations.txt"), lines);
         Debug.Log("[BWM] Island Gear: " + built + " gear stations, " + gearPosts + " gear posts, " + posts + " firework posts");
     }

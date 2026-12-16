@@ -33,11 +33,10 @@ namespace WinterWalk
         float hopUntil, nextDisplay;
 
         const float BodyHeight = 0.75f;         // a standing player's origin above the ground
-        GameObject modelSki, modelBoard, worn;
-        int wornGear;
-        float nextLook, offPisteSince = -1f;
+        int wornGear, wornColour;
+        float offPisteSince = -1f;
         Vector3 velocity;
-        bool wasOn, airborne, turned;
+        bool wasOn, airborne;
         // Skis and boards that are things (the summit's stand: items named "Skis n" and "Snowboard n", the user,
         // 2026-11-24: "intuitive to use as is most of the equipment in the base game"): pick a pair up and they are on
         // your feet for as long as you hold them, anywhere; put them down and they are off. In the hand they are not
@@ -120,30 +119,18 @@ namespace WinterWalk
 
         // (Walking up to a rack put gear on until 2026-11-29; the user: "walk-up pickup should also be removed for skis
         // and jetpacks". The racks are stands of skis and boards to pick up now, as the summit's always was.)
-        void Find()
+        // what is drawn on the player's feet, and the poles in their hands, is GearFit's (2026-12-16)
+        void Wear(PlayerCharacter pc)
         {
-            GameObject models = WalkRuntime.Find("Gear Models");
-            if (models != null)
+            int colour = 0;
+            if (Gear != 0 && hidden != null)
             {
-                Transform s = models.transform.Find("Ski Model"), b = models.transform.Find("Board Model");
-                modelSki = s != null ? s.gameObject : null;
-                modelBoard = b != null ? b.gameObject : null;
+                IntPtr id = hidden.Pointer;
+                for (int i = 0; i < GearItems.Props.Count; i++) if (GearItems.Props[i] != null && GearItems.Props[i].Pointer == id) { colour = GearFit.ColourOf(GearItems.Names[i], Gear); break; }
             }
-        }
-
-        void Wear(Transform player)
-        {
-            if (worn != null && worn.activeSelf == OtherGear.TestSelf) worn.SetActive(!OtherGear.TestSelf);      // (a test draws it through OtherGear instead)
-            if (wornGear == Gear && (worn != null || Gear == 0)) return;
-            if (worn != null) Destroy(worn);
-            worn = null;
-            wornGear = Gear;
-            GameObject model = Gear == 1 ? modelSki : Gear == 2 ? modelBoard : null;
-            if (model == null) return;
-            worn = Instantiate((UnityEngine.Object)model, player).Cast<GameObject>();
-            worn.transform.localPosition = new Vector3(0f, -BodyHeight + 0.03f, 0f);
-            worn.transform.localRotation = Quaternion.identity;
-            worn.SetActive(true);
+            if (wornGear == Gear && wornColour == colour && Gear == 0) return;
+            wornGear = Gear; wornColour = colour;
+            GearFit.SetFeet(pc, Gear, colour);      // (asked every step: it keeps what is on, and tries again until the packs' models are there)
         }
 
         public static bool Prototype;
@@ -211,17 +198,10 @@ namespace WinterWalk
                     ResetRide();
                     if (hidden != null) GearItems.Show(hidden, true);
                     hidden = null;
-                    if (worn != null) Destroy(worn);
-                    worn = modelBoard = modelSki = null;
-                    nextLook = nextCarryCheck = 0;
+                    nextCarryCheck = 0;
                     Gear = wornGear = 0; fromItem = false;
                 }
                 if (me == null) { State = "no player"; return; }
-                if (Time.unscaledTime >= nextLook && modelSki == null && Setup.Turn())
-                {
-                    nextLook = Time.unscaledTime + 2f;
-                    Find();
-                }
                 Transform t = me.transform;
                 Vector3 p = t.position;
                 // gear that is a thing: in the hand, it is on
@@ -236,7 +216,7 @@ namespace WinterWalk
                 }
                 if (fromItem) offPisteSince = -1f;
                 if (TestMap) { TestMap = false; WriteMap(); }
-                Wear(t);
+                Wear(me.GetComponent<PlayerCharacter>());
                 if (Gear == 0 || !Driven.Available("ski")) { ResetRide(); State = Gear == 0 ? "no gear" : "another driver active"; return; }
 
                 if (lastPrototype != Prototype || ridingGear != Gear)
@@ -308,7 +288,6 @@ namespace WinterWalk
                 if (!on)
                 {
                     Driven.Give("ski");      // off the piste the player walks as ever
-                    if (turned && worn != null) { worn.transform.localRotation = Quaternion.identity; turned = false; }
                     if (offPisteSince < 0f) offPisteSince = Time.unscaledTime;
                     if (fromItem) State = "carrying " + (Gear == 1 ? "skis" : "a snowboard") + ", off the piste";
                     else if (Time.unscaledTime - offPisteSince > OffPisteSeconds)      // (gear set by a test, not held)
@@ -482,7 +461,7 @@ namespace WinterWalk
                 // last turn's, kept while the brake is on)
                 if (Prototype && model.Brake < .05f) brakeSide = Edge >= 0f ? 1f : -1f;
                 float braced = Prototype ? brakeSide * model.Brake * (board ? 70f : 48f) : 0f;
-                if (worn != null && skiDir.sqrMagnitude > 0.5f) { worn.transform.rotation = Quaternion.LookRotation(skiDir, normal) * Quaternion.AngleAxis(braced, Vector3.up) * Quaternion.AngleAxis(Prototype ? -Edge*(board ? 14f : 8f) : 0f,Vector3.forward); turned = true; }      // (the skis, not the path: a skid shows them across it)
+                if (skiDir.sqrMagnitude > 0.5f) GearFit.Told(pc, skiDir, normal, braced, Prototype ? Edge * (board ? 26f : 22f) : 0f);      // (the skis, not the path: a skid shows them across it)
                 // keep to the snow: close the gap to the sheet a little each step
                 Diag.Touched("ski");
                 body.linearVelocity = velocity + Vector3.down * Mathf.Clamp(gap * 6f, -2f, 6f);

@@ -62,13 +62,9 @@ namespace WinterWalk
         public static bool InCalmAir;
         public static int CalmBoxes;
         public static bool RescanCalm;
-        // where the jetpack sits: on the back of the round body the player sees ("localBottom_mesh", which bobs and swings
-        // as they move, so the jetpack follows it every frame instead of hanging from the player's origin, where it cut
-        // through the body), 'Back' metres behind its middle and 'Up' above; and its size (all can be set live)
-        public static float Up = 0.02f, Back = 0.25f, Scale = 0.6f;
-        Transform anchor, anchorOf;
-
-        GameObject model, worn, flame;
+        // (what is drawn on the back, its harness and its flames, is GearFit's since 2026-12-16: until then the model hung from
+        // "localBottom_mesh", the first-person copy of the player's bottom, which stands 0.37 m behind the real one)
+        GameObject model;
         float nextLook, nextCarryCheck;
         bool fromItem;                          // worn because a jetpack item is held or pocketed (not set by a test)
         Prop hidden;                            // that item, not drawn while it is on the back
@@ -97,7 +93,6 @@ namespace WinterWalk
         // of their hands, which had to be picked up again (the user: they "shouldn't need to recharge"). While a
         // jetpack is worn, falls are ignored (PlayerFaller.ignoreFalling), and given back as they were when it is off.
         bool fallOff, savedIgnoreFalling;
-        PlayerCharacter wearer;
 
         // Calm Air boxes: per box its centre and three half-axis vectors (rotation times half the scale), as floats
         readonly System.Collections.Generic.List<Transform> calm = new System.Collections.Generic.List<Transform>();
@@ -386,58 +381,7 @@ namespace WinterWalk
             try { return (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f); } catch (Exception) { return 0f; }
         }
 
-        void Wear(Transform player)
-        {
-            if (Worn && worn == null && model != null)
-            {
-                worn = Instantiate((UnityEngine.Object)model, player).Cast<GameObject>();
-                worn.transform.localRotation = Quaternion.identity;
-                worn.SetActive(true);
-                Transform f = worn.transform.Find("Flame");
-                flame = f != null ? f.gameObject : null;
-                if (flame != null) flame.SetActive(false);
-            }
-            if (!Worn && worn != null) { Destroy(worn); worn = null; flame = null; }
-            if (worn != null)
-            {
-                worn.transform.localScale = Vector3.one * Scale;
-                if (worn.activeSelf == OtherGear.TestSelf) worn.SetActive(!OtherGear.TestSelf);      // (a test draws it through OtherGear instead)
-            }
-        }
-
-        // the body ball under the player (found once per player by name, anywhere below it)
-        static Transform FindBelow(Transform t, string name)
-        {
-            for (int i = 0; i < t.childCount; i++)
-            {
-                Transform c = t.GetChild(i);
-                if (c.name == name) return c;
-                Transform deeper = FindBelow(c, name);
-                if (deeper != null) return deeper;
-            }
-            return null;
-        }
-
-        void LateUpdate()
-        {
-            using var diag = Diag.Time("jetpack");
-            try
-            {
-                if (worn == null) return;
-                Transform player = worn.transform.parent;
-                if (player == null) return;
-                if (anchorOf != player || anchor == null) { anchorOf = player; anchor = FindBelow(player, "localBottom_mesh") ?? FindBelow(player, "torso_mesh"); }
-                Vector3 forward = player.forward;
-                forward.y = 0f;
-                if (forward.sqrMagnitude < 1e-4f) forward = Vector3.forward;
-                forward.Normalize();
-                Vector3 centre = anchor != null ? anchor.position : player.position + Vector3.up * -0.5f;
-                if (wearer == null || wearer.transform != player) wearer = player.GetComponent<PlayerCharacter>();
-                worn.transform.position = centre - forward * (Back + GearItems.PackExtra(wearer)) + Vector3.up * Up;
-                worn.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
-            }
-            catch (Exception) { }
-        }
+        static void Wear(PlayerCharacter pc) => GearFit.SetBack(pc, Worn, Worn ? GearItems.PackExtra(pc) : 0f);
 
         void FixedUpdate()
         {
@@ -487,7 +431,7 @@ namespace WinterWalk
                 TakeOff(me_pc, handFull, now);
                 NoDaze(me_pc);
                 if (TestPockets) { TestPockets = false; LogPockets(me_pc); }
-                Wear(t);
+                Wear(me_pc);
                 if (!Worn) { Firing = false; State = "no jetpack"; InCalmAir = false; return; }
 
                 if (!Driven.Available("jetpack")) { armed = false; firing = false; Firing = false; State = "jetpack: another driver active"; return; }      // (the hookshot has the player)
@@ -508,7 +452,7 @@ namespace WinterWalk
                 // fire inside a puzzle's "Calm Air ..." box and kept only a sprint's speed there. The packs still carry
                 // the boxes; nothing reads them.)
                 InCalmAir = false;
-                if (flame != null && flame.activeSelf != firing) flame.SetActive(firing);
+                GearFit.Burn(me_pc, firing);
                 wasHeld = held;
                 PlayerCharacter pc = me.GetComponent<PlayerCharacter>();
                 PlayerMover mover = pc != null ? pc.mover : null;

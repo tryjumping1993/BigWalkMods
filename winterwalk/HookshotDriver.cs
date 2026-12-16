@@ -77,7 +77,7 @@ namespace WinterWalk
             public float jitterAt; public readonly float[] jx = new float[Points], jy = new float[Points];
             public AudioSource reel;
             public GameObject head, chain; public LineRenderer line;
-            public Vector3 headAt;
+            public Vector3 headAt, tip; public bool star;      // (tip, star: as the beam was last drawn)
             public string outcome = "";
         }
         Shot shot;
@@ -286,6 +286,7 @@ namespace WinterWalk
 
         static void Place(Shot s, Vector3 hand, Vector3 tip, bool star)
         {
+            s.tip = tip; s.star = star;
             if (s.line != null)
             {
                 Vector3 d = tip - hand;
@@ -316,6 +317,67 @@ namespace WinterWalk
                 float scale = Mathf.Clamp(0.6f + (tip - hand).magnitude * 0.012f, 0.6f, 2f);      // (to read from afar)
                 s.head.transform.localScale = new Vector3(scale, scale, scale);
                 if (s.head.activeSelf != star) s.head.SetActive(star);
+            }
+        }
+
+        // ---- as others see a hookshot held (2026-12-16): the game holds every item upright, a hand either side, which left the tool
+        // pointing up at its holder's own face while its beam came out of the air beside them. So for everyone but its holder's own
+        // eyes it is levelled where they look, or along its beam, one hand on the grip and one under the barrel, and the beam leaves
+        // the lens. (From the holder's own eyes it is left as the game holds it: levelled, it would hang below their view.)
+        // Last in the frame (GearFit's Tick), after the game has set the hands ----
+        static readonly Vector3 GripAt = new Vector3(0f, -0.15f, 0.02f), BarrelAt = new Vector3(0f, -0.085f, 0.2f), LensAt = new Vector3(0f, -0.035f, 0.31f);
+        readonly Dictionary<IntPtr, Transform> modelOf = new Dictionary<IntPtr, Transform>();
+        Transform ModelOf(Prop prop, Transform kernal)
+        {
+            if (modelOf.TryGetValue(prop.Pointer, out Transform t) && t != null) return t;
+            t = null;
+            foreach (Component c in kernal.GetComponentsInChildren(Il2CppInterop.Runtime.Il2CppType.Of<MeshRenderer>(), true))
+            {
+                MeshRenderer r = c != null ? c.TryCast<MeshRenderer>() : null;
+                if (r == null || !r.enabled) continue;
+                MeshFilter f = r.GetComponent<MeshFilter>();
+                if (f == null || f.sharedMesh == null) continue;
+                t = r.transform;
+                if (f.sharedMesh.name.StartsWith("Hookshot", StringComparison.Ordinal)) break;
+            }
+            if (modelOf.Count > 32) modelOf.Clear();
+            modelOf[prop.Pointer] = t;
+            return t;
+        }
+
+        internal static void AimAll() { if (Instance != null && !Off && Instance.props.Count > 0) { try { Instance.Aim(); } catch (Exception e) { WalkRuntime.Warn("held hookshot", e); } } }
+
+        void Aim()
+        {
+            var all = PlayerCharacter.allPlayerCharacters;
+            for (int i = 0; all != null && i < all.Count; i++)
+            {
+                PlayerCharacter pc = all[i];
+                if (pc == null || (pc.isLocalPlayer && !SnowCoat.TestSelf) || pc.cameraTransform == null || !Holds(pc)) continue;
+                Prop prop = pc.hands.heldProp;
+                Transform kernal = prop.kernal, model = kernal != null ? ModelOf(prop, kernal) : null;
+                GearFit.Body b = model != null ? GearFit.Of(pc) : null;
+                if (b == null || b.handL == null || b.handR == null || b.chest == null) continue;
+                Shot s = null;
+                if (pc.isLocalPlayer) s = Phase != 0 ? shot : null;
+                else { uint who = DinoDriver.IdOf(pc); for (int k = 0; k < seen.Count; k++) if (seen[k].who == who) { s = seen[k].s; break; } }
+                // where it points: along the beam, else where they look, held a little low of the shoulder
+                Vector3 look = pc.cameraTransform.forward, flat = look; flat.y = 0f;
+                flat = flat.sqrMagnitude > 1e-4f ? flat.normalized : b.kernal.forward;
+                Vector3 right = Vector3.Cross(Vector3.up, flat);
+                Vector3 grip = b.chest.position + flat * 0.3f + right * 0.1f - Vector3.up * 0.06f;
+                Vector3 aim = s != null ? s.tip - grip : look;
+                if (aim.sqrMagnitude < 0.04f) aim = look;
+                Quaternion turn = Quaternion.LookRotation(aim.normalized, Vector3.up);
+                kernal.rotation = turn * Quaternion.Inverse(model.rotation) * kernal.rotation;
+                kernal.position += grip - model.TransformPoint(GripAt);
+                b.handR.position = model.TransformPoint(GripAt) + turn * new Vector3(0.02f, -0.01f, 0f);
+                b.handL.position = model.TransformPoint(BarrelAt) + turn * new Vector3(-0.03f, -0.045f, 0f);
+                Vector3 chest = b.chest.position;
+                if (b.elbowR != null) b.elbowR.position = Vector3.Lerp(chest, b.handR.position, 0.5f) + right * 0.14f - Vector3.up * 0.08f;
+                if (b.elbowL != null) b.elbowL.position = Vector3.Lerp(chest, b.handL.position, 0.5f) - right * 0.14f - Vector3.up * 0.08f;
+                b.Bend();
+                if (s != null && s.line != null) Place(s, model.TransformPoint(LensAt), s.tip, s.star);
             }
         }
 

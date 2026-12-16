@@ -687,7 +687,7 @@ namespace Bwm
             }
             float ax = Mathf.Max(inL + 1.2f, fx - 1.5f), az = Mathf.Min(inF - 0.9f, fz + 1.55f);
             Solid(ax, FloorY, az, 0.75f, 0.42f, 0.7f, 200f);
-            inside.seats.Add((P(ax, FloorY + 0.42f, az), yaw + 200f));
+            inside.seats.Add((P(ax, FloorY + 0.42f, az), yaw + 200f, 0, 0.075f));
             {
                 var cloth = Dry(new Color(0.16f, 0.3f, 0.2f));
                 Quaternion cr = Q(200f);
@@ -801,7 +801,7 @@ namespace Bwm
                     Shapes.Cyl(mb, P(sx, FloorY + 0.405f, tz) + off * 0.1f, P(sx, FloorY, tz) + off * 0.17f, 0.022f, 0.025f, Shapes.Shade(wood, 0.85f), 6);
                 }
                 Solid(sx, FloorY, tz, 0.36f, 0.45f, 0.36f);
-                inside.seats.Add((P(sx, FloorY + 0.45f, tz), yaw - sg * 90f));
+                inside.seats.Add((P(sx, FloorY + 0.45f, tz), yaw - sg * 90f, sg < 0 ? 12 : 13, 0f));
             }
             // ---- inside: the Christmas tree in the back right corner, tinsel, baubles, presents round its foot ----
             {
@@ -955,7 +955,7 @@ namespace Bwm
                     Bev(-0.5f, FloorY + 0.38f, lz + sg * 0.8f, ll, 0.06f, 0.32f, wood, 0.01f);
                     Solid(-0.5f, FloorY, lz + sg * 0.8f, ll, 0.44f, 0.32f);
                     foreach (int sx in new[] { -1, 1 }) Bev(-0.5f + sx * (ll / 2f - 0.3f), FloorY, lz + sg * 0.8f, 0.1f, 0.38f, 0.28f, Shapes.Shade(wood, 0.88f), 0.01f);
-                    for (int k = -1; k <= 1; k++) inside.seats.Add((P(-0.5f + k * ll * 0.3f, FloorY + 0.44f, lz + sg * 0.8f), yaw + (sg > 0 ? 180f : 0f)));
+                    for (int k = -1; k <= 1; k++) inside.seats.Add((P(-0.5f + k * ll * 0.3f, FloorY + 0.44f, lz + sg * 0.8f), yaw + (sg > 0 ? 180f : 0f), (k + sg & 1) == 0 ? 12 : 13, 0f));
                 }
             }
             // the lanterns where the lamps hang: from a tie beam over them, or from the ridge

@@ -222,14 +222,14 @@ public static partial class Buildings
     // ---- a firework post: the launcher's post, its tray, the sign's mast and board with a burst painted on it ----
     // Its frame: the post at the middle, 0.24 m square, from 0.3 m under the ground; the button on the bands' face
     // (z -0.135, 1.0 m up); the tray at 1.2 m; the sign's board 0.84 x 0.56 m from 2.1 m, its face at z 0.275.
-    public static void FireworkPostLook(MeshBuilder m, Frame fr, int seed)
+    public static void FireworkPostLook(MeshBuilder m, Frame fr, int seed, Color paint)
     {
         // a footing of fieldstones, the post chamfered, its bands as the old ones (the button sits on their face)
         BoxStones(m, fr, 0f, 0.1f, 0.3f, 0.36f, 0f, 0.24f, GearStone, seed);
         Box(m, fr, 0f, 0.11f, 0.1f, 0.6f, 0.22f, 0.72f, S(GearStone, 0.9f), 0.02f);
         Box(m, fr, 0f, 0.38f, 0f, 0.24f, 0.5f, 0.24f, GearTimber, 0.02f);
         for (int band = 0; band < 4; band++)
-            Box(m, fr, 0f, 0.62f + band * 0.14f + 0.07f, 0f, 0.27f, 0.14f, 0.27f, band % 2 == 0 ? GearRed : GearWhite, 0.008f);
+            Box(m, fr, 0f, 0.62f + band * 0.14f + 0.07f, 0f, 0.27f, 0.14f, 0.27f, band % 2 == 0 ? paint : GearWhite, 0.008f);
         Box(m, fr, 0f, 0.61f, 0f, 0.31f, 0.03f, 0.31f, GearGold, 0.005f);
         Box(m, fr, 0f, 1.19f, 0f, 0.31f, 0.03f, 0.31f, GearGold, 0.005f);
         // the tray: an iron dish with a rim, on four little brackets
@@ -244,23 +244,23 @@ public static partial class Buildings
         Vector3 mast = fr.P(0f, 0.2f, 0.36f);
         Shapes.Cyl(m, mast, mast + Vector3.up * 2.55f, 0.045f, 0.04f, GearGreen, 8);
         Shapes.Ball(m, mast + Vector3.up * 2.6f, 0.06f, GearGold, 8, 5);
-        // the board: red, framed in gold, the burst in gold and white on its face: a trail, a bright middle, eight rays
-        // with a white spark at each tip
-        Box(m, fr, 0f, 2.38f, 0.3f, 0.84f, 0.56f, 0.05f, GearRed);
+        // the board: its region's colour, framed in gold, a burst in white on its face: a trail, a bright middle, eight rays
+        // with a gold spark at each tip
+        Box(m, fr, 0f, 2.38f, 0.3f, 0.84f, 0.56f, 0.05f, paint);
         foreach (int s in new[] { -1, 1 })
         {
             Box(m, fr, 0f, 2.38f + s * 0.29f, 0.3f, 0.92f, 0.04f, 0.07f, GearGold, 0.005f);
             Box(m, fr, s * 0.44f, 2.38f, 0.3f, 0.04f, 0.62f, 0.07f, GearGold, 0.005f);
         }
         Vector3 face = fr.P(0f, 0f, 0.27f), burst = fr.P(0f, 2.42f, 0.27f);
-        Shapes.Beam(m, face + Vector3.up * 2.14f, burst - Vector3.up * 0.04f, -fr.f, 0.025f, 0.012f, GearGold);
+        Shapes.Beam(m, face + Vector3.up * 2.14f, burst - Vector3.up * 0.04f, -fr.f, 0.025f, 0.012f, GearWhite);
         Star(m, burst, -fr.f, Vector3.up, 0.06f, 0.016f, GearWhite);
         for (int ray = 0; ray < 8; ray++)
         {
             float a = ray * Mathf.PI / 4f + Mathf.PI / 8f;
             Vector3 dir = fr.s * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a);
-            Shapes.Beam(m, burst + dir * 0.08f, burst + dir * 0.19f, -fr.f, 0.02f, 0.012f, GearGold);
-            Shapes.Ball(m, burst + dir * 0.215f - fr.f * 0.006f, 0.02f, GearWhite, 6, 4);
+            Shapes.Beam(m, burst + dir * 0.08f, burst + dir * 0.19f, -fr.f, 0.024f, 0.012f, GearWhite);
+            Shapes.Ball(m, burst + dir * 0.215f - fr.f * 0.006f, 0.022f, GearGold, 6, 4);
         }
         // a little roof over the board
         Vector3 r0 = fr.P(0f, 2.74f, 0.3f);
@@ -268,11 +268,28 @@ public static partial class Buildings
         {
             Vector3 eave = fr.P(s * 0.52f, 2.68f, 0.3f), ridge = fr.P(0f, 2.86f, 0.3f);
             Vector3 nrm = (Vector3.up + fr.s * (s * 0.18f / 0.52f)).normalized;
-            Shapes.Beam(m, eave, ridge, nrm, 0.22f, 0.03f, GearRed);
+            Shapes.Beam(m, eave, ridge, nrm, 0.22f, 0.03f, paint);
         }
         Shapes.Beam(m, fr.P(-0.02f, 2.875f, 0.3f), fr.P(0.02f, 2.875f, 0.3f), Vector3.up, 0.24f, 0.03f, GearGold);
         // the lamp's lantern under the board, on a bracket from the mast
         LanternFrame(m, fr, fr.P(0f, 1.98f, 0.3f), new Vector3(0.18f, 0.2f, 0.18f));
+        // beside the post, a box of rockets ready to go: sticks, banded bodies and pointed noses in the same colour
+        foreach (int sx in new[] { -1, 1 }) Box(m, fr, 0.46f + sx * 0.165f, 0.17f, 0.08f, 0.03f, 0.34f, 0.3f, S(GearTimber, 1.15f), 0.006f);
+        foreach (int sz in new[] { -1, 1 }) Box(m, fr, 0.46f, 0.17f, 0.08f + sz * 0.135f, 0.33f, 0.34f, 0.03f, S(GearTimber, 1.05f), 0.006f);
+        Box(m, fr, 0.46f, 0.1f, 0.08f, 0.3f, 0.04f, 0.24f, S(GearTimber, 0.7f));
+        Box(m, fr, 0.46f, 0.25f, 0.08f, 0.37f, 0.05f, 0.31f, paint, 0.004f);
+        var rnd = new System.Random(seed);
+        for (int k = 0; k < 6; k++)
+        {
+            float x = 0.46f + (k % 3 - 1) * 0.095f, z = 0.08f + (k / 3 - 0.5f) * 0.11f, tall = 0.5f + 0.16f * (float)rnd.NextDouble();
+            Vector3 foot = fr.P(x, 0.12f, z), tip = fr.P(x + ((float)rnd.NextDouble() - 0.5f) * 0.14f, tall, z + ((float)rnd.NextDouble() - 0.5f) * 0.1f), up = (tip - foot).normalized;
+            Color c = k % 2 == 0 ? paint : GearWhite, d = k % 2 == 0 ? GearWhite : paint;
+            Shapes.Cyl(m, foot, tip, 0.006f, 0.006f, S(GearTimber, 1.5f), 5);
+            Vector3 low = tip - up * 0.17f;
+            Shapes.Cyl(m, low, tip, 0.027f, 0.027f, c, 10);
+            Shapes.Cyl(m, low + up * 0.05f, low + up * 0.085f, 0.0285f, 0.0285f, d, 10, false, false);
+            Shapes.Cyl(m, tip, tip + up * 0.075f, 0.033f, 0.002f, k % 2 == 0 ? GearGold : paint, 10);
+        }
     }
 
     // ---- a gear post: a crate of tools under a 9 m mast with a banner and a lamp ----

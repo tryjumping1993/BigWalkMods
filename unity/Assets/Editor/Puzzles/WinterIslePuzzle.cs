@@ -4488,9 +4488,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     seat.Transform.SetParent(cabin.transform, false);
                     seat.Transform.localPosition = new Vector3(0.42f * sgn, -Drop + 0.54f, -0.05f);
                     b.AddScript(seat, "PuzzleSeat");
-                    seat.Set("PuzzleSeat", "pose", sgn < 0 ? 12 : 13);      // ChairliftLeft, ChairliftRight
+                    Kit.SeatBody(seat, sgn < 0 ? 12 : 13, -0.02f, -0.09f);      // ChairliftLeft, ChairliftRight, over the bench's middle
                     Kit.SeatClick(seat, 0.7f, 0.7f);
-                    seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
                 }
             }
             Debug.Log("[BWM] Winter Isle gondola: " + Sdk.F(length) + " m, " + (spans - 1) + " pylons, cable from " + Sdk.F(line[0].y) + " to " + Sdk.F(line[spans].y) + " m, " + GondolaCabins + " cabins");
@@ -4705,9 +4704,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     seat.Transform.SetParent(liftChair.transform, false);
                     seat.Transform.localPosition = new Vector3(0.36f * sgn, -Drop + 0.08f, -0.02f);
                     b.AddScript(seat, "PuzzleSeat");
-                    seat.Set("PuzzleSeat", "pose", sgn < 0 ? 12 : 13);      // ChairliftLeft, ChairliftRight
+                    Kit.SeatBody(seat, sgn < 0 ? 12 : 13, 0.03f, 0.03f);      // ChairliftLeft, ChairliftRight, against the padded back
                     Kit.SeatClick(seat, 0.6f, 0.6f);
-                    seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
                 }
             }
             Debug.Log("[BWM] Winter Isle " + liftName.ToLowerInvariant() + ": " + Sdk.F(length) + " m from " + Sdk.F(bottomDeck) + " to " + Sdk.F(topDeck) + " m, " + "bases " + Sdk.F(bottomBase) + " and " + Sdk.F(topBase) + " m deep, steps " + Sdk.F(bottomStep) + " and " + Sdk.F(topStep) + " m, " + (spans - 1) + " towers, " + chairCount + " chairs");
@@ -4853,40 +4851,32 @@ public sealed class WinterIslePuzzle : PuzzleDef
             Debug.Log("[BWM] Winter Isle pistes: " + (sheetTris.Count / 6 * Cell * Cell / 10000f).ToString("0.0") + " ha of run");
         }
 
-        // 13. Ski gear: a pair of skis and a snowboard as models that Winter Walk hangs under a player (SkiDriver),
-        //     and two racks by the top station: walking up to one puts that gear on.
+        // 13. Ski gear: a ski, a snowboard and a pole as models that Winter Walk puts on whoever holds the item (GearFit.cs),
+        //     and stands of the items to pick up.
         {
             Material gear = b.ShaderMaterial("BWM/Snowy", "Gear", m => m.SetFloat("_SnowLine", 2f));
             var gearModels = new GameObject("Gear Models");
             gearModels.transform.SetParent(b.Root.transform, false);
-            // a ski: a long thin plank, its tip turned up; the board: one wide plank, both ends turned up
-            void Plank(MeshBuilder mb, Vector3 mid, float length, float width, Color color, bool bothEnds)
-            {
-                const int parts = 8;
-                for (int i = 0; i < parts; i++)
-                {
-                    float t0 = (float)i / parts, t1 = (float)(i + 1) / parts;
-                    float Lift(float t) => 0.14f * Mathf.Pow(Mathf.Clamp01((t - 0.82f) / 0.18f), 2f) + (bothEnds ? 0.14f * Mathf.Pow(Mathf.Clamp01((0.18f - t) / 0.18f), 2f) : 0f);
-                    float w0 = width * (0.5f - 0.12f * Mathf.Sin(t0 * Mathf.PI)), w1 = width * (0.5f - 0.12f * Mathf.Sin(t1 * Mathf.PI));
-                    Vector3 a = mid + new Vector3(-w0, Lift(t0), (t0 - 0.5f) * length), bb = mid + new Vector3(w0, Lift(t0), (t0 - 0.5f) * length);
-                    Vector3 c = mid + new Vector3(-w1, Lift(t1), (t1 - 0.5f) * length), d = mid + new Vector3(w1, Lift(t1), (t1 - 0.5f) * length);
-                    mb.Quad(a, c, d, bb, color);                                               // the top
-                    mb.Quad(a + Vector3.down * 0.02f, bb + Vector3.down * 0.02f, d + Vector3.down * 0.02f, c + Vector3.down * 0.02f, color * 0.6f);      // the sole
-                }
-            }
-            var skis = new MeshBuilder();
-            Plank(skis, new Vector3(-0.13f, 0f, 0.1f), 1.25f, 0.09f, new Color(0.85f, 0.12f, 0.1f), false);
-            Plank(skis, new Vector3(0.13f, 0f, 0.1f), 1.25f, 0.09f, new Color(0.85f, 0.12f, 0.1f), false);
-            var board = new MeshBuilder();
-            Plank(board, new Vector3(0f, 0f, 0f), 1.15f, 0.3f, new Color(0.1f, 0.45f, 0.8f), true);
-            foreach (var (name, gearMesh) in new[] { ("Ski Model", skis.ToMesh()), ("Board Model", board.ToMesh()) })
+            // (drawn in detail, with boots, since 2026-12-16: ItemModels.cs. A ski's origin is where the wearer's foot bone goes;
+            // the board's feet go at its "Foot L" and "Foot R"; a pole hangs from the hand. One model a colour, as the items'.)
+            void Worn(string name, Mesh gearMesh, params Vector4[] feet)
             {
                 var go = new GameObject(name);
                 go.transform.SetParent(gearModels.transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh(name, gearMesh);
                 go.AddComponent<MeshRenderer>().sharedMaterial = gear;
+                for (int k = 0; k < feet.Length; k++)
+                {
+                    var socket = new GameObject(k == 0 ? "Foot L" : "Foot R");
+                    socket.transform.SetParent(go.transform, false);
+                    socket.transform.localPosition = new Vector3(feet[k].x, feet[k].y, feet[k].z);
+                    socket.transform.localRotation = Quaternion.Euler(0f, feet[k].w, 0f);
+                }
                 go.SetActive(false);
             }
+            for (int k = 0; k < ItemModels.SkiColours.Length; k++) Worn("Worn Ski " + k, ItemModels.WornSki(ItemModels.SkiColours[k]));
+            for (int k = 0; k < ItemModels.BoardColours.Length; k++) Worn("Worn Board " + k, ItemModels.WornBoard(ItemModels.BoardColours[k]), ItemModels.BoardFoot);
+            Worn("Worn Pole", ItemModels.Pole());
             // the stands: a low table either side of the way out of the gondola's top station and of each of the ski
             // lift's stations (and by Big Air's, Slalom's and Downhill's huts), three pairs of skis on one and two boards
             // on the other, for the taking. Whoever holds a pair has it on their feet (Winter Walk's SkiDriver), and gear
@@ -4895,8 +4885,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             var rackMesh = new MeshBuilder();
             var rackLook = new MeshBuilder();      // (drawn in detail, 2026-12-11; rackMesh stays the collider)
             Material gearItem = b.ShaderMaterial("BWM/Snowy", "Bare", m => m.SetFloat("_SnowLine", 2f));
-            Color[] skiColours = { new Color(0.85f, 0.12f, 0.1f), new Color(0.95f, 0.75f, 0.1f), new Color(0.15f, 0.6f, 0.3f) };
-            Color[] boardColours = { new Color(0.1f, 0.45f, 0.8f), new Color(0.6f, 0.2f, 0.7f) };
+            Color[] skiColours = ItemModels.SkiColours, boardColours = ItemModels.BoardColours;
             int standSkis = 0, standBoards = 0;
             // where the piste furniture's marker poles will stand (the same rule as below): a run-edge pole stood at the
             // corner of the ski table by Big Air's hut

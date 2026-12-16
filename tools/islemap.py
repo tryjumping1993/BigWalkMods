@@ -104,13 +104,28 @@ if os.path.exists(os.path.join(REPO, "unity", "Land", "WinterIsle.mine")):
 # cross, bigger for a full station, so the map says where to find tools (2026-11-29)
 gear_file = os.path.join(REPO, "unity", "Land", "GearStations.txt")
 if os.path.exists(gear_file):
+    bursts = []      # the firework stations (2026-12-16): [x, z, colour, how many], those standing together (a tower's pair) as one
     for row in open(gear_file):
         if row.startswith("#") or not row.strip(): continue
         gx, gz, kind = row.split()[:3]
+        if kind == "firework":
+            x, z, c = float(gx), float(gz), tuple(int(row.split()[3][i:i + 2], 16) for i in (0, 2, 4))
+            near = next((b for b in bursts if b[2] == c and math.hypot(b[0] - x, b[1] - z) < 70), None)
+            if near: near[0] = (near[0] * near[3] + x) / (near[3] + 1); near[1] = (near[1] * near[3] + z) / (near[3] + 1); near[3] += 1
+            else: bursts.append([x, z, c, 1])
+            continue
         px, pz = P(float(gx), float(gz)); r = 12 if kind == "station" else 8
         dr.rectangle([px - r, pz - r, px + r, pz + r], fill=(235, 120, 30, 255), outline=(255, 255, 255, 255), width=2)
         dr.line([px - r * 0.6, pz, px + r * 0.6, pz], fill=(255, 255, 255, 255), width=3)
         dr.line([px, pz - r * 0.6, px, pz + r * 0.6], fill=(255, 255, 255, 255), width=3)
+    # a burst in the colour it fires, beside the place on whichever side leaves the other markers clearest, so the map says
+    # which part of the island a coloured shell went up from
+    others = [P(*v) for v in sites.values()] + [P(*plaza), P(*summit)] + [P(float(r.split()[0]), float(r.split()[1])) for r in open(gear_file) if r.strip() and not r.startswith("#") and "firework" not in r]
+    def star(cx, cy, R, r, n): return [(cx + (R if k % 2 == 0 else r) * math.sin(math.pi * k / n), cy - (R if k % 2 == 0 else r) * math.cos(math.pi * k / n)) for k in range(2 * n)]
+    for x, z, c, _ in bursts:
+        px, pz = max(((P(x, z)[0] + dx, P(x, z)[1] + dz) for dx, dz in ((0, -26), (22, -22), (-22, -22), (30, 0), (-30, 0), (22, 24), (-22, 24), (0, 30))),
+                     key=lambda q: min(min(math.hypot(q[0] - o[0], q[1] - o[1]) for o in others), 40) - 0.02 * math.hypot(q[0] - P(x, z)[0], q[1] - P(x, z)[1]))
+        dr.polygon(star(px, pz, 19, 9.5, 8), fill=(255, 255, 255, 255)); dr.polygon(star(px, pz, 15, 6.5, 8), fill=c + (255,))
 f = font(64); dr.text((40, 30), "WINTER ISLE", fill=(255, 255, 255, 255), font=f)
 border = 10
 dr.rectangle([0, 0, w - 1, h - 1], outline=(214, 190, 60, 255), width=border)
@@ -129,7 +144,7 @@ for i, n in enumerate(order):
 y = 84 + len(order) * 34 + 14
 for label in ("green triangle: The Tree (plaza)", "gold star: the summit", "dark square: mine tower", "red line: gondola", "white line: causeway",
               "dark red line: railway (dashed in tunnels)", "white squares: railway stations", "grey strip: the airfield (planes)", "brown strip: summit airstrip", "white diamonds: lookouts",
-              "orange crosses: gear stations and posts (tools to take)"):
+              "orange crosses: gear stations and posts (tools to take)", "coloured bursts: firework stations, in the colour they fire"):
     kd.text((w + 24, y), label, fill=(200, 205, 215, 255), font=font(20)); y += 26
 sheet.convert("RGB").save(os.path.join(REPO, "docs", "winter-isle-map.png"))
 print("wrote the map:", len(order), "puzzles")

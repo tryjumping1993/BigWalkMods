@@ -65,6 +65,39 @@ def me(on):
     setv(WW + "SnowCoat.TestSelf", "true" if on else "false")
 
 
+def facing():
+    m = re.search(r"camera: .*? facing (-?[0-9.]+), (-?[0-9.]+), (-?[0-9.]+)", g("status"))
+    return math.degrees(math.atan2(float(m.group(1)), float(m.group(3)))) if m else 0.0
+
+
+def face(yaw):
+    """the player's view turned to a heading with the look stick (read back each time), so their head faces that way"""
+    sign = 1
+    for _ in range(7):
+        off = (yaw - facing() + 180) % 360 - 180
+        if abs(off) < 7: break
+        ms = max(90, min(2400, int(abs(off) / 40.0 * 1000)))
+        g("press?action=stickLookX&value=%d&ms=%d" % (sign if off > 0 else -sign, ms)); time.sleep(0.25)
+        after = (yaw - facing() + 180) % 360 - 180
+        if abs(after) > abs(off) + 3: sign = -sign
+    return facing()
+
+
+def hold(item, x, z, yaw):
+    """a thing really in the hands (or on the feet), picked up with the game's own action (WornGear's test switches), what was held
+    before let go: worn by the drivers' own test switches, the hands that hold it hung empty. At (x, z), facing yaw."""
+    park(x, z, yaw=yaw, up=True)
+    setv(WW + "WornGear.TestDrop", "true"); time.sleep(0.8)
+    at = find(item)
+    if not at: print("   no", item); return False
+    a = math.radians(yaw); lx, lz = x + math.sin(a) * 0.9, z + math.cos(a) * 0.9; ly = ground(lx, lz) + 0.25
+    g("move?name=VanillaItem&nx=%.2f&ny=%.2f&nz=%.2f&x=%.2f&y=%.2f&z=%.2f" % (at[0], at[1], at[2], lx, ly, lz)); time.sleep(0.3)
+    for c, v in zip("XYZ", (lx, ly, lz)): setv(WW + "WornGear.TestHold" + c, v)
+    setv(WW + "WornGear.TestHold", "true"); time.sleep(1.2)
+    print("   hold:", getv(WW + "WornGear.State")[:110])
+    return True
+
+
 HIDE = ["CastIronPizza", "SummitDiscGolf"]
 HIDE_PREFIX = ["Landing Teleporter", "Plaza Teleporter"]
 
@@ -283,16 +316,19 @@ def s_ski():
 
 
 def s_skifront():
-    # the same run from ahead of the skier, looking back up the mountain (ahead is downhill: the camera stays over the slope)
+    # the same run from ahead of the skier, looking back up the mountain (ahead is downhill: the camera stays over the slope).
+    # A pair of skis really picked up (2026-12-16: worn by a test switch, the skier's hands hung empty)
     S = WW + "SkiDriver."
     x, z = -1610.0, -1460.0
     setv(S + "Gear", 0)
-    park(x, z, ground(x, z, 600) + 1.5, 77, up=True); me(True)
-    setv(S + "Straight", "true"); setv(S + "OffPisteSeconds", 600); setv(S + "Gear", 1); time.sleep(1.5)
+    if not hold("Skis 105", x, z, 77): return
+    print("  ", getv(S + "State")[:100]); me(True)
+    setv(S + "Straight", "true"); time.sleep(0.5)
     setv(S + "TestWeavePeriod", 2.6)
-    def go(): g("press?action=moveY&value=1&ms=1500"); setv(S + "TestWeave", 28)
-    film("skifront", 9.5, 12, [((1.8, -0.7, 5.2), (0, -0.1, 0)), ((-1.8, -0.9, 4.8), (0, -0.1, 0)), ((1.6, -0.8, 4.6), (0, -0.1, 0))], track="me", rel=1, soft=0.03, fov=56, ease=0.1, during=go)
-    setv(S + "TestWeave", 0); setv(S + "Gear", 0); setv(S + "Straight", "false"); setv(S + "OffPisteSeconds", 20); me(False)
+    def go(): g("press?action=moveY&value=1&ms=1500"); setv(S + "TestWeave", 30)
+    film("skifront", 9.5, 12, [((2.1, -0.35, 5.0), (0, -0.15, 0)), ((-2.0, -0.45, 4.6), (0, -0.15, 0)), ((1.9, -0.4, 4.4), (0, -0.15, 0))], track="me", rel=1, soft=0.03, fov=54, ease=0.1, during=go)
+    print("  ", getv(S + "State")[:120], "|", getv(WW + "GearFit.State"))
+    setv(S + "TestWeave", 0); setv(S + "Straight", "false"); me(False)
 
 
 def s_train():
@@ -316,15 +352,33 @@ def s_train():
     print("   no train came by", was)
 
 
+def mine_line():
+    """the mantrips' round as the island's build wrote it: (x, z, in the open, a stop) about every two metres"""
+    out = []
+    for row in open(os.path.join(REPO, "profile", "BepInEx", "plugins", "WinterWalk", "WinterIsle.mineline")):
+        w = row.split()
+        if len(w) == 5 and w[0][0] not in "#L": out.append((float(w[0]), float(w[2]), w[3] == "0", w[4] != "0"))
+    return out
+
+
 def s_mantrip():
+    # a rider in a mantrip's front row, seen from its nose: out of the tunnel's dark into a station's daylight
     setv(WW + "MineDriver.ForceOpen", "true"); time.sleep(2)
-    print("  sit:", g("sit?path=WinterIsle/Mine%20Trips/Mantrip%201/Seat%201").strip()[:80]); time.sleep(2); g("render?awake=1"); me(True)
-    last = find("Mantrip 1"); t0 = time.time()
-    while time.time() - t0 < 90:
-        time.sleep(0.7); p = find("Mantrip 1")
-        if math.hypot(p[0] - last[0], p[2] - last[2]) > 11: break
-        last = p
-    film("mantrip", 12, 7, [((0.25, 1.75, 5.2), (0, 0.8, -1)), ((-0.3, 1.5, 4.2), (0, 0.8, -1))], track="Mantrip 1", rel=1, soft=0.05, fov=68, before=0.3)
+    print("  sit:", g("sit?path=WinterIsle/Mine%20Trips/Mantrip%201/Seat%203").strip()[:80]); time.sleep(2); g("render?awake=1"); me(True); time.sleep(0.8)
+    line = mine_line(); n = len(line)
+    def at(p): return min(range(n), key=lambda i: (line[i][0] - p[0]) ** 2 + (line[i][1] - p[2]) ** 2)
+    last = find("Mantrip 1"); faced = False; t0 = time.time()
+    while time.time() - t0 < 300:
+        time.sleep(0.35); p = find("Mantrip 1"); i = at(p); still = math.hypot(p[0] - last[0], p[2] - last[2]) < 0.05; last = p
+        if still and not faced:
+            a, b = line[(i - 2) % n], line[(i + 2) % n]
+            print("   facing", round(face(math.degrees(math.atan2(b[0] - a[0], b[1] - a[1]))))); faced = True; continue
+        ahead = 0.0; j = i                      # metres to the next stop
+        while ahead < 200:
+            k = (j + 1) % n; ahead += math.hypot(line[k][0] - line[j][0], line[k][1] - line[j][1]); j = k
+            if line[j][3]: break
+        if faced and not still and line[j][2] and line[j][3] and 62 < ahead < 92: break
+    film("mantrip", 12, 9, [((0.2, 1.5, 3.2), (-0.3, 0.95, 0.2)), ((0.35, 1.45, 2.9), (-0.32, 0.95, 0.2))], track="Mantrip 1", rel=1, soft=0.04, fov=58, before=0.05)
     me(False); g("sit?stand"); g("press?action=jump&ms=200")
 
 
@@ -359,18 +413,20 @@ def s_jetpack():
     park(-640, -860, yaw=250, up=True); me(True)
     setv(J + "Worn", "true"); time.sleep(1.0)
     def fly(): g("press?action=jump&ms=150"); setv(J + "TestFire", "true"); time.sleep(1.5); setv(J + "TestStick", 1)
-    film("jetpack", 9.2, 9, [((2.5, 0.6, -4.2), (0, 0.4, 1)), ((2.0, 0.5, -4.6), (0, 0.5, 1)), ((-2.5, 1.8, -5.2), (0, 0.5, 3))], track="me", rel=1, frame="yaw", soft=0.04, fov=58, during=fly)
+    film("jetpack", 9.2, 9, [((2.2, 0.5, -3.1), (0, 0.25, 0.8)), ((1.7, 0.4, -3.2), (0, 0.3, 0.8)), ((-1.9, 1.2, -3.6), (0, 0.3, 1.6))], track="me", rel=1, frame="yaw", soft=0.04, fov=56, during=fly)
     setv(J + "TestStick", 0); setv(J + "TestFire", "false"); time.sleep(3); setv(J + "Worn", "false"); me(False)
 
 
 def s_hookshot():
+    # really held, and fired with the game's own use (2026-12-16: fired by a test switch, the beam came out of empty hands)
     K = WW + "HookshotDriver."
     setv(WW + "Unlocks.ForceAll", "true"); setv(WW + "PlaneDriver.ForceOpen", "true")
     x, z, aim = -545.0, -880.0, (-519.0, 16.5, -917.0)      # up over the hangar's eave onto its roof
-    park(x, z, yaw=145, up=True); me(True)
+    if not hold("Hookshot 1", x, z, 145): return
+    print("  ", getv(K + "State")[:80]); me(True)
     for a, v in zip("XYZ", aim): setv(K + "Test" + a, v)
-    film("hookshot", 9.2, 5, [((1.8, 0.8, -3.8), (0, 0.6, 5)), ((2.4, 1.6, -5.0), (0, 0.5, 4))], track="me", rel=1, frame="yaw", soft=0.04, fov=62,
-         during=lambda: (time.sleep(1.2), setv(K + "TestFire", "true")))
+    film("hookshot", 9.2, 5, [((1.9, 0.75, -3.4), (0, 0.45, 5)), ((2.4, 1.6, -5.0), (0, 0.5, 4))], track="me", rel=1, frame="yaw", soft=0.04, fov=60,
+         during=lambda: (time.sleep(1.2), g("press?action=use&ms=150")))
     print("  ", getv(K + "Last")[:140])
     for a in "XYZ": setv(K + "Test" + a, 0)
     me(False)
@@ -423,11 +479,63 @@ def s_bells():
     film("bells", 21.2, 5, [((-707, 17.5, -698), (-690, 15.5, -672)), ((-700, 15.5, -699), (-690, 16.5, -672))], fov=52)
 
 
+# ---- the closing fireworks (2026-12-16, the user: "End the video with a larger multiple simultaneously exploding red & green
+# fireworks display with the title shown"): Winter Walk's own shells (Fireworks.cs, the ones every firework station's flare ends
+# in), many at once, in volleys on the music's bars. A shell: (degrees right of the view, degrees up, metres off, kind, radius)
+RED, GREEN, CREAM = "FF1C12", "12FF3A", "FFE2B0"
+VIEW = (-668.0, 24.0, -750.0)            # where they are laid out from, and the way it looks
+VIEW_YAW = 237.0
+CLIMB = 1.9
+
+
+def shells(at, volley, first_red=True):
+    """one volley, all bursting 'at' seconds after the display begins (each within a tenth of a second)"""
+    out = []
+    for k, (right, up, far, kind, radius) in enumerate(volley):
+        a = math.radians(VIEW_YAW + right)
+        x, z = VIEW[0] + far * math.sin(a), VIEW[2] + far * math.cos(a); y = VIEW[1] + far * math.tan(math.radians(up))
+        red = (k % 2 == 0) == first_red
+        col, heart = (RED, GREEN) if red else (GREEN, RED)
+        if kind in (1, 2, 5): heart = CREAM
+        b = math.radians(40 * k + 13 * at)
+        late = 0.05 * ((k * 7) % 3)
+        out.append("%.2f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%d,%.1f,%s,%s" % (at + late - CLIMB, x + 14 * math.sin(b), 14.0, z + 14 * math.cos(b), x, y, z, CLIMB, kind, radius, col, heart))
+    return out
+
+
+def display():
+    s = []
+    s += shells(3.0, [(-20, 22, 440, 0, 72), (14, 24, 460, 0, 76)])
+    s += shells(4.25, [(-2, 27, 470, 3, 66)], False)
+    s += shells(5.5, [(-30, 24, 450, 1, 80), (26, 22, 460, 1, 80), (-3, 18, 560, 0, 74)], False)
+    s += shells(6.75, [(10, 27, 450, 4, 70), (-17, 20, 520, 4, 70)])
+    s += shells(8.0, [(-35, 19, 430, 0, 76), (-17, 27, 460, 3, 72), (17, 27, 460, 3, 72), (34, 20, 440, 0, 76), (2, 18, 600, 0, 80)])
+    s += shells(9.25, [(-9, 26, 480, 5, 74), (25, 24, 470, 4, 72)], False)
+    s += shells(10.5, [(-36, 23, 440, 1, 84), (-22, 16, 520, 0, 78), (-11, 26, 450, 0, 80), (11, 27, 460, 0, 80), (23, 17, 540, 0, 78), (36, 24, 450, 1, 84), (0, 16, 640, 3, 80)])
+    s += shells(11.75, [(-18, 21, 480, 4, 78), (18, 21, 480, 4, 78)], False)
+    # (the last: two rows, red and green by turns along both)
+    s += shells(13.0, [(-35, 16, 430, 0, 84), (-29, 26, 440, 1, 92), (-10, 27, 450, 1, 94), (-21, 17, 480, 0, 86), (-5, 16, 600, 0, 84), (5, 28, 470, 0, 92), (19, 27, 450, 1, 94), (11, 16, 600, 0, 84),
+                       (23, 17, 480, 0, 86), (32, 26, 440, 1, 92), (0, 21, 700, 4, 96), (36, 16, 430, 0, 84), (-30, 20, 660, 4, 90), (28, 21, 660, 4, 90)])
+    s += shells(14.3, [(-27, 22, 450, 4, 84), (0, 22, 520, 4, 88), (27, 22, 450, 4, 84)], False)
+    return ";".join(s)
+
+
 def s_finale():
-    # up from The Tree to the mountain strung with lights, the plaza's firework going up
-    park(-676, -752)
-    film("finale", 21.3, 12, [((-681, 12.4, -764), (-708, 17, -799)), ((-672, 17, -755), (-730, 26, -815)), ((-652, 36, -738), (-880, 95, -940)), ((-622, 58, -722), (-1050, 185, -1080))], fov=54, ease=0.5,
-         during=lambda: (time.sleep(4.0), print("  ", g("flare?name=Plaza%20Fireworks%20Launcher&fire=1").strip()[:120])))
+    # a player under one of the plaza's lanterns, looking up at it all over The Tree and the mountain strung with lights
+    calm = (("SnowFall.Ordinary", 0.07, 0.35), ("SnowFall.Blur", 0.5, 1.5), ("Fireworks.LightPower", 0.9, 0.4), ("Fireworks.SnowLight", 1.3, 0.15))      # (they burst half a kilometre off: more light, or the snow hardly takes it)
+    for k, v, _ in calm: setv(WW + k, v)
+    setv(WW + "WeatherDriver.ForceBlizzard", 0)
+    park(-703.4, -770.6, yaw=int(VIEW_YAW), up=True); time.sleep(2); me(True)
+    g("press?action=stickLookY&value=1&ms=500")
+    # (one small volley out of sight first: the game's first shells of a walk cost it a frame of a second)
+    setv(WW + "Fireworks.TestShow", "0.2,-560,14,-640,-560,60,-640,0.5,0,20,%s,%s;0.2,-550,14,-630,-550,60,-630,0.5,4,20,%s,%s" % (RED, GREEN, GREEN, RED)); time.sleep(5)
+    def key(x, y, z, yaw, pitch, far=30.0):
+        a = math.radians(yaw)
+        return ((x, y, z), (x + far * math.sin(a), y + far * math.tan(math.radians(pitch)), z + far * math.cos(a)))
+    film("finale", 21.4, 16.5, [key(-697.6, 11.7, -764.6, 229, 10), key(-694.5, 12.4, -761, 230, 12), key(-691, 13.4, -757.8, 232, 12.5), key(-688.5, 14.6, -756, 233, 13)], fov=60, ease=0.4,
+         during=lambda: (setv(WW + "Fireworks.TestShow", display()), time.sleep(8), print("  ", getv(WW + "Fireworks.State")[:140])))
+    for k, _, v in calm: setv(WW + k, v)
+    me(False)
 
 
 SHOTS = [n[2:] for n, f in list(globals().items()) if n.startswith("s_") and callable(f)]
@@ -436,17 +544,38 @@ SHOTS = [n[2:] for n, f in list(globals().items()) if n.startswith("s_") and cal
 # ------------------------------------------------------------------------------------------------ the cut
 
 # The menu theme runs at 96 bpm; started MUSIC_START into the track, a bar line falls on every multiple of 2.5 s (cut.py).
-MUSIC_START, LENGTH = 1.586, 75.0
+MUSIC_START, LENGTH = 1.586, 80.0
 NAME = "big-christmas-walk-trailer-3"
-TITLE, TITLE_AT = "BIG CHRISTMAS WALK", 71.25
-TITLE_FONT = "C\\:/Windows/Fonts/georgiab.ttf"
+TITLE, TITLE_AT, TITLE_MIDDLE = "BIG CHRISTMAS WALK", 72.5, 0.66      # (its middle this far down the picture)
+TITLE_FONT, TITLE_SIZE = r"C:\Windows\Fonts\georgiab.ttf", 118
 EDIT = [   # (clip, its in-point in seconds, length in seconds): the cut, in order
-    ("bridge", 2.5, 3.75), ("isle", 1.2, 5.0), ("prints", 2.2, 3.75), ("firs", 1.2, 2.5), ("tree", 2.5, 2.5),      # 17.5
-    ("maze", 1.5, 2.5), ("tower", 1.5, 2.5), ("ice", 1.5, 2.5), ("dinos", 2.5, 2.5), ("ride", 2.9, 3.75),            # 31.25
-    ("gondola", 0.8, 2.5), ("skifront", 8.2, 3.75), ("train", 0.8, 3.75), ("mantrip", 4.4, 2.5), ("cavern", 1.5, 3.75),      # 47.5
-    ("plane", 6.2, 3.75), ("jetpack", 1.5, 2.5), ("hookshot", 0.9, 1.875), ("summit", 3.0, 2.5), ("warehouse", 3.0, 2.5), ("hider", 1.2, 1.875),      # 62.5
-    ("cabin", 2.0, 2.5), ("home", 3.0, 2.5), ("finale", 4.4, 7.5),
+    ("bridge", 2.5, 3.75), ("isle", 1.2, 5.0), ("prints", 2.2, 3.75), ("tree", 2.5, 2.5),      # 15 (the user, 2026-12-16: no shot of a player walking through a fir)
+    ("maze", 1.5, 2.5), ("tower", 1.5, 2.5), ("ice", 1.5, 2.5), ("dinos", 2.5, 2.5), ("ride", 2.9, 3.75),            # 28.75
+    ("gondola", 0.8, 2.5), ("skifront", 4.1, 3.75), ("train", 0.8, 3.75), ("mantrip", 3.7, 2.5), ("cavern", 1.5, 3.75),      # 45
+    ("plane", 6.2, 3.75), ("jetpack", 1.5, 2.5), ("hookshot", 0.9, 1.875), ("summit", 3.0, 2.5), ("warehouse", 3.0, 2.5), ("hider", 1.2, 1.875),      # 60
+    ("cabin", 2.0, 2.5), ("home", 3.0, 2.5), ("finale", 0.5, 15.0),      # (the finale's volleys burst on the bars: 67.5, 70, 72.5 ...)
 ]
+
+
+def title(out):
+    """the title as a picture to lay over the fireworks: white, a soft dark halo behind it so it reads whatever bursts there"""
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    font = ImageFont.truetype(TITLE_FONT, TITLE_SIZE)
+    gap = TITLE_SIZE * 0.045                                   # (a little air between the letters)
+    wide = sum(font.getlength(c) for c in TITLE) + gap * (len(TITLE) - 1)
+    mask = Image.new("L", (W, H), 0); d = ImageDraw.Draw(mask)
+    x, y = (W - wide) / 2, H * TITLE_MIDDLE
+    for c in TITLE: d.text((x, y), c, font=font, fill=255, anchor="lm"); x += font.getlength(c) + gap
+    def soft(r, k): return np.clip(np.asarray(mask.filter(ImageFilter.GaussianBlur(r)), np.float32) / 255 * k, 0, 1)
+    dark = np.clip(soft(34, 1.5) * 0.62 + soft(9, 1.6) * 0.55, 0, 0.9)
+    ink = np.asarray(mask, np.float32) / 255
+    a = ink + dark * (1 - ink)
+    rgb = np.zeros((H, W, 3), np.float32) + np.array([6, 8, 22], np.float32)
+    rows = np.clip((np.arange(H) - (y - TITLE_SIZE * 0.4)) / (TITLE_SIZE * 0.8), 0, 1)[:, None, None]
+    face = np.array([255, 255, 255], np.float32) * (1 - rows) + np.array([222, 232, 250], np.float32) * rows      # (snow: white above, a touch of blue below)
+    k = (ink / np.maximum(a, 1e-4))[..., None]
+    rgb = rgb * (1 - k) + face * k
+    Image.fromarray(np.dstack([rgb, a * 255]).clip(0, 255).astype(np.uint8), "RGBA").save(out)
 
 
 def assemble():
@@ -461,14 +590,14 @@ def assemble():
         t += d
     n = len(EDIT)
     chain = ";".join(parts) + ";" + "".join("[v%d]" % k for k in range(n)) + "concat=n=%d:v=1:a=0," % n
-    chain += "eq=contrast=1.05:saturation=1.10,"
-    alpha = "if(lt(t\\,%.2f)\\,0\\,min(1\\,(t-%.2f)/0.8))" % (TITLE_AT, TITLE_AT)
-    chain += "drawtext=fontfile='%s':text='%s':fontsize=118:fontcolor=white:shadowcolor=black@0.45:shadowx=0:shadowy=4:x=(w-tw)/2:y=h*0.15:alpha='%s'," % (TITLE_FONT, TITLE, alpha)
-    chain += "fade=t=in:st=0:d=0.8,fade=t=out:st=%.3f:d=1.6,format=yuv420p[v]" % (LENGTH - 1.6)
+    chain += "eq=contrast=1.05:saturation=1.10[cut];"
+    plate = os.path.join(OUT, "title.png"); title(plate)
+    chain += "[%d:v]format=rgba,fade=t=in:st=%.3f:d=0.9:alpha=1[title];[cut][title]overlay=0:0:eof_action=pass," % (n + 1, TITLE_AT)
+    chain += "fade=t=in:st=0:d=0.8,fade=t=out:st=%.3f:d=1.4,format=yuv420p[v]" % (LENGTH - 1.4)
     chain += ";[%d:a]atrim=start=%.3f:duration=%.3f,asetpts=PTS-STARTPTS,afade=t=out:st=%.3f:d=2.5[a]" % (n, MUSIC_START, LENGTH, LENGTH - 2.5)
     base = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y"]
     master = os.path.join(OUT, NAME + "-master.mp4")
-    subprocess.run(base + inputs + ["-i", MUSIC, "-filter_complex", chain, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "15",
+    subprocess.run(base + inputs + ["-i", MUSIC, "-loop", "1", "-framerate", str(FPS), "-t", "%.3f" % LENGTH, "-i", plate, "-filter_complex", chain, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "15",
                                     "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", master], check=True)
     made, log = [master], os.path.join(OUT, "x264pass")
     for tail, mb in (("", 90), ("-web", 28)):      # (two passes to a size: one to keep, one to put on a page; at 28 MB the fast snow goes soft)

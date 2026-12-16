@@ -605,6 +605,7 @@ namespace WinterWalk
             public GameObject outline; public Bounds bounds;
         }
         readonly Dictionary<uint, Dressed> dressed = new Dictionary<uint, Dressed>();
+        internal static readonly HashSet<IntPtr> InDisguise = new HashSet<IntPtr>();      // the players dressed as things: their worn gear is not drawn either (GearFit)
         Transform holder;
 
         void Dress(float now)
@@ -632,6 +633,7 @@ namespace WinterWalk
                         if (rend != null && rend.enabled) { rend.enabled = false; dr.hidden.Add(rend); }
                     }
                 dressed[kv.Key] = dr;
+                if (dr.pc != null) InDisguise.Add(dr.pc.Pointer);
             }
             // follow
             float yawRoom = packRoot != null ? packRoot.eulerAngles.y : 0f;
@@ -675,11 +677,12 @@ namespace WinterWalk
         void Undress(uint id)
         {
             if (!dressed.TryGetValue(id, out Dressed d)) return;
+            if (d.pc != null) InDisguise.Remove(d.pc.Pointer);
             foreach (Renderer rend in d.hidden) if (rend != null) rend.enabled = true;
             if (d.copy != null) Destroy(d.copy);
             dressed.Remove(id);
         }
-        void ClearDressed() { foreach (uint id in new List<uint>(dressed.Keys)) Undress(id); }
+        void ClearDressed() { foreach (uint id in new List<uint>(dressed.Keys)) Undress(id); InDisguise.Clear(); }
 
         // The clock board and the switches' lamps, from the round's state
         static readonly int[] Segments = { 0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110, 0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111 };      // (bit g..a)

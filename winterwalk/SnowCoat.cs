@@ -286,7 +286,10 @@ namespace WinterWalk
                 foreach (View v in s.views) if (v.coat != null) UnityEngine.Object.Destroy(v.coat);
                 s.views.Clear(); s.real = null;
             }
-            foreach (Component c in b.pc.GetComponentsInChildren(Il2CppInterop.Runtime.Il2CppType.Of<MeshRenderer>(), true))
+            // (a seated player's body is in the seat's pose, not under the player's own object)
+            Transform body = b.pc.kernal;
+            Component root = body != null && !body.IsChildOf(b.pc.transform) ? (Component)body : b.pc;
+            foreach (Component c in root.GetComponentsInChildren(Il2CppInterop.Runtime.Il2CppType.Of<MeshRenderer>(), true))
             {
                 MeshRenderer r = c != null ? c.TryCast<MeshRenderer>() : null;
                 if (r == null) continue;
@@ -735,23 +738,31 @@ namespace WinterWalk
         }
 
         // ---- this PC's own player, drawn whole for shots from outside ----
+        // (The body, the game's "kernal", is moved into a seat's pose while its player sits, out from under the player's own
+        // object: looked for there alone, a seated player had no parts, and in the trailer's mine car no head or chest. So the
+        // body is looked through as well, and again every half second while this is on: 2026-12-16)
         static readonly List<Renderer> shown = new List<Renderer>(), hidden = new List<Renderer>();
-        static bool selfOn;
+        static readonly HashSet<IntPtr> known = new HashSet<IntPtr>();
+        static bool selfOn; static float nextSelf;
         static void ApplySelf(Body b)
         {
             if (!TestSelf) { if (selfOn) RestoreSelf(); return; }
-            if (!selfOn)
+            if (!selfOn || Time.unscaledTime >= nextSelf)
             {
-                selfOn = true;
-                foreach (Component c in b.pc.GetComponentsInChildren(Il2CppInterop.Runtime.Il2CppType.Of<Renderer>(), true))
+                selfOn = true; nextSelf = Time.unscaledTime + 0.5f;
+                foreach (Transform root in new[] { b.pc.transform, b.pc.kernal })
                 {
-                    Renderer r = c != null ? c.TryCast<Renderer>() : null;
-                    if (r == null) continue;
-                    Transform t = r.transform, parent = t.parent;
-                    string n = t.name, pn = parent != null ? parent.name : "";
-                    if (n.StartsWith("BWM", StringComparison.Ordinal)) continue;
-                    if (n.IndexOf("local", StringComparison.OrdinalIgnoreCase) >= 0 || pn == "localPlayerLimbs" || pn == "localBottom_mesh") { if (r.enabled) { r.enabled = false; hidden.Add(r); } }
-                    else if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly && r.enabled) { r.shadowCastingMode = ShadowCastingMode.On; shown.Add(r); }
+                    if (root == null) continue;
+                    foreach (Component c in root.GetComponentsInChildren(Il2CppInterop.Runtime.Il2CppType.Of<Renderer>(), true))
+                    {
+                        Renderer r = c != null ? c.TryCast<Renderer>() : null;
+                        if (r == null || !known.Add(r.Pointer)) continue;
+                        Transform t = r.transform, parent = t.parent;
+                        string n = t.name, pn = parent != null ? parent.name : "";
+                        if (n.StartsWith("BWM", StringComparison.Ordinal) || n.StartsWith("Worn ", StringComparison.Ordinal)) continue;
+                        if (n.IndexOf("local", StringComparison.OrdinalIgnoreCase) >= 0 || pn == "localPlayerLimbs" || pn == "localBottom_mesh" || n.IndexOf("reticle", StringComparison.OrdinalIgnoreCase) >= 0) { if (r.enabled) { r.enabled = false; hidden.Add(r); } }
+                        else if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly && r.enabled) { r.shadowCastingMode = ShadowCastingMode.On; shown.Add(r); }
+                    }
                 }
                 Last = "this player drawn whole: " + shown.Count + " parts shown, " + hidden.Count + " first-person parts hidden";
             }
@@ -763,7 +774,7 @@ namespace WinterWalk
             if (!selfOn) return;
             foreach (Renderer r in hidden) if (r != null) r.enabled = true;
             foreach (Renderer r in shown) if (r != null) r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
-            hidden.Clear(); shown.Clear();
+            hidden.Clear(); shown.Clear(); known.Clear();
             selfOn = false;
         }
 

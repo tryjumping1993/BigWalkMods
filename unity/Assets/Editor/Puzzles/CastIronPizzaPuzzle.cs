@@ -306,16 +306,17 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
     void Pane(float x, float y, float z, float w, float h) => Pic(glass, S(x, y, z), -rgt, up, w, h, "white");
     void Glow(MeshBuilder mb, float x, float y, float z, float w, float h, float d, Color c, float phase) => Kit.AddGlow(mb, S(x, y, z), new Vector3(w, h, d), shopYaw, c, phase);
     void GlowAt(MeshBuilder mb, Vector3 at, float w, float h, float d, Color c, float phase) => Kit.AddGlow(mb, at, new Vector3(w, h, d), shopYaw, c, phase);
-    void Seat(string name, Vector3 at, float yaw)      // pack-local position, world yaw
+    // pack-local position, world yaw; top and ahead: Kit.SeatBody's (the diners' legs hang under their tables, a hand out to
+    // one side or the other)
+    void Seat(string name, Vector3 at, float yaw, float top, float ahead)
     {
         var seat = new Piece(new GameObject(name + " " + (++seats)));
         seat.Transform.SetParent(b.Root.transform, false);
         seat.Transform.position = at + rootPos;
         seat.Transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         b.AddScript(seat, "PuzzleSeat");
-        seat.Set("PuzzleSeat", "pose", 0);
+        Kit.SeatBody(seat, seats % 2 == 0 ? 12 : 13, top, ahead);
         Kit.SeatClick(seat, 0.6f, 0.6f);
-        seat.Set("PuzzleSeat", "seatOffset", new Vector3(0f, Kit.SeatUp, 0f));
     }
     // a marker for Winter Walk's RoomLights: colour (sRGB hex), range, intensity
     void Lamp(Vector3 at, string hex, float range, float intensity)
@@ -870,7 +871,7 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
             Ring(dine, S(x, 0.3f, sz), up, 0.21f, 0.02f, Black, 12);
             foreach (int sd in new[] { -1, 1 }) Strut(dine, S(x + sd * 0.17f, 0.75f, sz - 0.16f), S(x + sd * 0.18f, 1.12f, sz - 0.2f), 0.025f, 0.025f, Black);
             for (int k = 0; k < 4; k++) Strut(dine, S(x - 0.19f, 0.86f + k * 0.08f, sz - 0.17f - k * 0.008f), S(x + 0.19f, 0.86f + k * 0.08f, sz - 0.17f - k * 0.008f), 0.035f, 0.012f, Black, up);
-            Seat("Bar Stool", S(x, 0.82f, sz), shopYaw);
+            Seat("Bar Stool", S(x, 0.82f, sz), shopYaw, -0.02f, 0f);
             CylAlong(dine, S(x - 0.08f, top + 0.02f, z + 0.05f), S(x + 0.12f, top + 0.02f, z + 0.05f), 0.02f, "curtain_sheer", B(70, 70, 74), 8);      // a rolled napkin
             Disc(dine, S(x, top + 0.003f, z - 0.02f), up, fwd, 0.12f, "white", B(28, 28, 30), 16);      // a placemat
         }
@@ -1013,7 +1014,7 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
             TBox(dine, xm, 0.33f, seatBack + s * 0.085f, len, 0.77f, 0.08f, "leather_black", shellC);
             TBox(dine, xm, 1.1f, seatBack + s * 0.085f, len + 0.04f, 0.06f, 0.14f, "wood_dark", cap);
             TBox(dine, xa - 0.02f, 0f, zc + s * 0.83f, 0.04f, 1.1f, 0.58f, "wood_dark", B(25, 25, 25));
-            for (int k = 0; k < 2; k++) Seat("Booth Seat", S(xa + 0.32f + k * 0.55f, 0.48f, zc + s * 0.8f), shopYaw + (s > 0 ? 180f : 0f));
+            for (int k = 0; k < 2; k++) Seat("Booth Seat", S(xa + 0.32f + k * 0.55f, 0.48f, zc + s * 0.8f), shopYaw + (s > 0 ? 180f : 0f), -0.03f, 0.075f);
         }
         // the table: espresso top with a silver edge, a black column on an X foot
         TBox(dine, xm - 0.05f, 0.705f, zc, 1.1f, 0.035f, 0.75f, "wood_dark", Espresso);
@@ -1049,7 +1050,7 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
             Kit.AddBox(dine, c + up * 0.44f, new Vector3(0.42f, 0.04f, 0.42f), wood, shopYaw);
             foreach (int sd in new[] { -1, 1 }) Strut(dine, c + Dir(sd * 0.19f, 0.46f, s * 0.19f), c + Dir(sd * 0.19f, 0.95f, s * 0.22f), 0.03f, 0.03f, wood);
             for (int k = 0; k < 3; k++) Strut(dine, c + Dir(-0.19f, 0.6f + k * 0.13f, s * (0.2f + k * 0.008f)), c + Dir(0.19f, 0.6f + k * 0.13f, s * (0.2f + k * 0.008f)), 0.04f, 0.012f, wood, up);
-            Seat("Table Chair", c + up * 0.55f, shopYaw + (s > 0 ? 180f : 0f));
+            Seat("Table Chair", c + up * 0.55f, shopYaw + (s > 0 ? 180f : 0f), -0.07f, -0.03f);
         }
     }
 
@@ -1525,7 +1526,7 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
                 Vector3 back = p + q * new Vector3(0f, 0f, -0.2f);
                 foreach (int sd in new[] { -1, 1 }) Strut(shell, back + q * new Vector3(sd * 0.19f, 0.45f, 0f), back + q * new Vector3(sd * 0.17f, 0.86f, -0.03f), 0.02f, 0.02f, Iron);
                 Ring(shell, back + up * 0.73f + q * new Vector3(0f, 0f, -0.02f), q * Vector3.forward, 0.14f, 0.018f, Iron, 10);
-                Seat("Terrace Chair", p + up * 0.55f, facing);
+                Seat("Terrace Chair", p + up * 0.55f, facing, -0.09f, 0f);
             }
         }
         // festoon lights over the side patio, on black poles
