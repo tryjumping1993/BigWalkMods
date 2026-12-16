@@ -4,6 +4,14 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-16 (night): branch `ice-island`, not released: the floating ice island and its three puzzles
+
+CLAUDE.md: "The ice island". Checked alone: flown up by plane (a wide climb, lined up, down on the runway, out beside the plane) and by jetpack from the beach (89 s); every stair, tower, gate and sealed
+room walked with the game's input; Black Ice in the blindfold to its win (a wrong plate, the fall, put back on the bank, three crossings by three ways); Frozen Freight: a push and the red button by the
+game's own use, then its answer played to the win; Snowball Drop: a ball let go and a bar tipped by use, then won by the test bot; a look by day and at 23:30; the plaza 155.7 fps with the island and
+160.8 without (Very High), 141 on the island. Not checked: two or more players at any of it (the split maps of three players, the intercoms, the relay, a joiner mid-game), whether the difficulty is right for people, the six sounds by ear, a
+walk of the Black Ice by voice.
+
 ## 2026-12-16 (night): branch `graphics`, not released: bounced light, ray traced light, extra frames (all optional, off)
 
 CLAUDE.md: "Optional graphics". Checked alone: each level at six places (a wood, a cabin, the plaza, the cavern, the hamlet at night, the

@@ -380,7 +380,8 @@ namespace WinterWalk
         }
 
         // ---- the island's snow ----
-        static bool IsSnow(string n) => n.StartsWith("Island ", StringComparison.Ordinal) || n.StartsWith("Piste Sheet", StringComparison.Ordinal) || n == "Shed Lids";
+        static bool IsSnow(string n) => n.StartsWith("Island ", StringComparison.Ordinal) || n.StartsWith("Piste Sheet", StringComparison.Ordinal) || n == "Shed Lids"
+            || n.StartsWith("Ice Isle Ground", StringComparison.Ordinal);      // (the floating island's)
 
         static void Assign()
         {

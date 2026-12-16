@@ -60,7 +60,7 @@ namespace WinterWalk
             foreach (RaycastHit hit in Physics.RaycastAll(pos, Vector3.up, surface - pos.y + 0.5f, ~0, QueryTriggerInteraction.Ignore))
             {
                 Collider c = hit.collider;
-                if (c == null || c.transform.IsChildOf(self) || c.name.StartsWith("Island ", StringComparison.Ordinal)) continue;
+                if (c == null || c.transform.IsChildOf(self) || c.name.StartsWith("Island ", StringComparison.Ordinal) || c.name.StartsWith("Ice Isle", StringComparison.Ordinal)) continue;      // (the ice island hangs over the airfield: no roof)
                 if (c.transform.root.name == "Winter Dressing") continue;      // (a rock buried in the mountain is no roof)
                 roof = c.name;
                 return float.NaN;

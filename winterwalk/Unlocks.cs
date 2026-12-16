@@ -114,6 +114,15 @@ namespace WinterWalk
             return on.Count == 0 ? "nothing unlocked" : "unlocked: " + string.Join(", ", on);
         }
 
+        static int iceGourds, iceGeneration = -1;
+        static int IceGourds()
+        {
+            if (iceGeneration == WalkRuntime.Generation && iceGourds > 0) return iceGourds;
+            iceGeneration = WalkRuntime.Generation; iceGourds = 0;
+            foreach (BigPuzzleSDK.PuzzleSDK p in WalkRuntime.Roots()) if (p != null && (p.name == "BlackIce" || p.name == "FrozenFreight" || p.name == "SnowballDrop")) iceGourds++;
+            return iceGourds;
+        }
+
         // every plinth shown in this walk, by tower; the mask they make
         int Count(float now, out string counts)
         {
@@ -141,10 +150,14 @@ namespace WinterWalk
             if (Full("Tree")) mask |= TreeBit;
             if (Full("Mine")) mask |= MineBit;
             if (Full("Train")) mask |= TrainBit;
+            // (the ice island's three puzzles add three plinths to the summit's, and are reached by plane or jetpack only: no gate asks for
+            // their gourds, or the jetpacks would wait for puzzles that need them)
+            int spare = IceGourds();
             int summit = Of("Summit", out int summitSize);
+            summitSize = Math.Max(1, summitSize - spare) * (summitSize > 0 ? 1 : 0);
             if (summitSize > 0 && summit * 2 >= summitSize) mask |= HookBit;
             bool all = shown.Count > 0;
-            foreach (var kv in shown) { filled.TryGetValue(kv.Key, out int f); if (f < kv.Value) all = false; }
+            foreach (var kv in shown) { filled.TryGetValue(kv.Key, out int f); if (f < kv.Value - (kv.Key == "Summit" ? spare : 0)) all = false; }
             if (all) mask |= AllBit;
             var parts = new List<string>();
             foreach (var kv in shown) { filled.TryGetValue(kv.Key, out int f); parts.Add(kv.Key + " " + f + "/" + kv.Value); }

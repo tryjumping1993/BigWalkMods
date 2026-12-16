@@ -62,6 +62,7 @@ namespace WinterWalk
                 float isle = weight <= 0.9f ? 0f : (weight - 0.9f) / 0.1f;
                 if (isle <= 0f) { State = "off the isle"; return; }
                 if (MineDriver.Sheltered || CrystalDriver.Cave > 0.3f) { State = "indoors or underground: quiet"; return; }
+                if (at.y > 150f && at.y > SnowClimate.ElevAt(at.x, at.z) + 120f) { State = "high over the isle: quiet"; return; }      // (the floating ice island, a plane)
                 // how much of each ground is round the listener (sampled over 60 m), and the weather
                 float woods = 0f, shore = 0f, open = 0f, high = 0f;
                 int n = 0;

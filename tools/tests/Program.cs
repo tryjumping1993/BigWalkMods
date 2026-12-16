@@ -46,3 +46,4 @@ var ski=new RideModel(); var board=new RideModel();
 Check(ski.Steer(RideProfile.Skis,.6f,20,0,.02f)>board.Steer(RideProfile.Board,.6f,20,0,.02f),"equipment feel");
 Console.WriteLine("Ride model tests passed");
 Boughs.Run(args);
+IceTests.Run(args.Length > 0 && args[0] == "ice");

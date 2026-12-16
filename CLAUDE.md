@@ -2877,6 +2877,30 @@ not; `docs\engineering.md` is Codex's engineering guide.
   Stopping Unity's lingering compiler server (`VBCSCompiler`, 0.8 GB) and `dotnet build-server shutdown` was enough for the
   next start. If it happens again, look at the commit charge before blaming the mod.
 
+## The ice island (2026-12-16, branch `ice-island`, on top of `graphics`)
+
+The user's brief is quoted at the head of `IceIslandPuzzle.cs`. Four packs, all `Underground` with `FixedHeight` 600 (the Winter Isle's build takes no ground
+for them): **IceIsland** (scenery: the disc, 0.34 km2, about (-600, -880), its top at the summit's height over the airfield, a level runway along z -1085, the crown, the tarn, a
+keel) and the puzzles **BlackIce**, **FrozenFreight**, **SnowballDrop** (each file's head says how it is played). `IceIsle` (in `IceIslandPuzzle.cs`) is its shape
+and the flats the puzzles stand on; `IceKit.cs` what they share. Reached by plane or jetpack only.
+- **Its ground is "Ice Isle Ground ...", never "Island ..."**: that name is the Winter Isle's own ground to the plugin, whose tracks, snow climate, prints and
+  rescues go by place on the map alone, and the airfield lies underneath. So no tracks are kept up there; footsteps are snow (`SnowSounds.IsSnow`). **A ray from high above the
+  airfield now meets the ice island first** (the test helpers' `park` did): start such rays under 400 m.
+- **`BWM/Ice`**: opaque, with cracks and milk at two depths, the sky mirrored (`_BwmSkyCube`), sun through it, snow by the vertex colour's alpha; `_Light` its own light at night;
+  `_Local` 1 for things that move. Its snow does not follow the weather (the climate below would thaw it).
+- **The game of each is played by Winter Walk** (`IcePuzzles.cs`, `.BlackIce.cs`, `.Freight.cs`, `.Drop.cs`), as the fight club is: the host publishes one line a puzzle through
+  the pack's `IceControl` script (told apart by `kind`), every PC draws from it. **The rules are plain code in `IceRules.cs`**, tested and tuned in `tools\tests\Ice.cs` (`dotnet run -- ice` there
+  prints the snowball's odds): a way over the plates that touches itself nowhere, yards dealt backwards from their solution, and the ball's run (doubles, fixed steps, no sines: the same on every PC).
+  The ramp's posts are in `SnowballDropPuzzle.cs` and, the same, in `Ice.cs`. Its first version (five rows of posts, hard knocks, a miss that cost a ball already in) needed 150 balls.
+- **The symbols are the base game's own** (the user: "The symbols should also reuse symbols from the base game rather than generating new ones", "map onto the snowballs smoothly rather than
+  tacking on squares"): six pictures of its peg tiles' sheet (`pegtileatlas`, 6 x 6; `texture?pegs=1` lists which lies where), handed to `BWM/Symbol` (flat things) and `BWM/SymbolBall` (wrapped
+  round the ball by angle, dyed and pressed in) as `_BwmPegAtlas` while the game runs. None of the game's art is in our packs or repo; editor previews show no symbols.
+- **No gate asks for its three gourds** (`Unlocks.IceGourds`): the summit shows 14 plinths, and the hookshot and jetpacks want what they did before.
+- **A player does not climb an upright edge of 10 cm**: a floor raised that little needs a slope at its door ("Freight Sill"). **A wall under `PuzzleSoundProof` is on the voice-blocking layer**, where
+  `MineDriver.Roofed` does not see it: a sealed room needs a lid outside that parent, or it snows inside.
+- Tests (host): `IcePuzzles.State`, `Last`, `Way`; `TestPush` (block * 4 + way), `TestSolve` (plays the yard's answer); `TestGo` with `TestU`, `TestAngle`, `TestAuto` (a bot that aims well).
+  `Z:\Temp\claude\BigWalkMods\ice\*.py` were the scripts. `texture?name=..&size=..&file=..` (companion) saves a loaded texture as raw RGBA for looking at.
+
 ## Optional graphics: bounced light and extra frames (2026-12-16, branch `graphics`)
 
 The user: "add optional global illumination and frame generation support if possible", then "what about a full hardware RT

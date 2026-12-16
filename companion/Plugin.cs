@@ -287,6 +287,7 @@ namespace BwmCompanion
                 case "render": yield return Render(r); break;
                 case "perf": { IEnumerator<string> e = Perf(r); while (e.MoveNext()) yield return e.Current; break; }
                 case "textures": yield return Textures(r); break;
+                case "texture": yield return SaveTexture(r); break;
                 case "terrain": yield return TerrainInfo(r); break;
                 case "global": Shader.SetGlobalFloat(r.Str("name"), r.Num("value")); yield return "set global " + r.Str("name") + " = " + F(r.Num("value")); break;
                 case "terrainset": yield return TerrainSet(r); break;
@@ -494,6 +495,33 @@ namespace BwmCompanion
             if (m == null) return "ERROR " + type.Name + " has no " + r.Str("method") + "()";
             object result = m.Invoke(typed, null);
             return "called " + type.Name + "." + m.Name + "()" + (result != null ? " -> " + result : "");
+        }
+
+        // texture?name=pegtileatlas&size=1024&file=<path>: that loaded texture as raw RGBA bytes, 'size' square, bottom row first (for looking at on
+        // this PC only: the game's art goes into no pack of ours). texture?pegs=1: the game's table of peg pictures, which lies where on which sheet
+        static string SaveTexture(Request r)
+        {
+            if (r.Str("pegs", "") != "")
+            {
+                var sb = new StringBuilder();
+                foreach (UnityEngine.Object o in Resources.FindObjectsOfTypeAll(Il2CppInterop.Runtime.Il2CppType.Of<PegTileDataSet>()))
+                {
+                    PegTileDataSet d = o.TryCast<PegTileDataSet>(); if (d == null) continue;
+                    sb.AppendLine(d.name + ": " + d.indexDatas.Length + " pictures");
+                    for (int i = 0; i < d.materialPerTextureIndex.Length; i++) { Material m = d.materialPerTextureIndex[i]; Texture t = m != null ? m.GetTexture("_MainTex") : null; sb.AppendLine("  sheet " + i + ": " + (m != null ? m.name : "-") + " " + (t != null ? t.name : "-") + " " + d.sizePerTextureIndex[i].x + "x" + d.sizePerTextureIndex[i].y); }
+                    foreach (PegTileDataSet.TileIndexData x in d.indexDatas) sb.Append(x.propGroup + " " + x.textureIndex + ":" + x.xIndex + "," + x.yIndex + "; ");
+                    sb.AppendLine();
+                }
+                return sb.ToString();
+            }
+            foreach (UnityEngine.Object o in Resources.FindObjectsOfTypeAll(Il2CppInterop.Runtime.Il2CppType.Of<Texture2D>()))
+            {
+                Texture2D t = o.TryCast<Texture2D>(); if (t == null || t.name != r.Str("name", "")) continue;
+                int n = (int)r.Num("size", 1024); RenderTexture rt = RenderTexture.GetTemporary(n, n, 0, RenderTextureFormat.ARGB32), was = RenderTexture.active;
+                Graphics.Blit(t, rt); RenderTexture.active = rt; var copy = new Texture2D(n, n, TextureFormat.RGBA32, false); copy.ReadPixels(new Rect(0, 0, n, n), 0, 0, false); RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt);
+                byte[] raw = copy.GetRawTextureData(); System.IO.File.WriteAllBytes(r.Str("file", ""), raw); UnityEngine.Object.Destroy(copy); return "saved " + raw.Length + " bytes";
+            }
+            return "no such texture";
         }
 
         // Loaded textures: textures?filter=Snow,Fir,CastIron lists those whose name holds any of the words (size, format,
