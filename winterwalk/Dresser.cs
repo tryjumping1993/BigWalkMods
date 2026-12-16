@@ -323,6 +323,19 @@ namespace WinterWalk
                 + rocks.Count + " rock kinds, " + trees.Count + " tree kinds and " + firs.Count + " fir models to copy from");
         }
 
+        static Dresser me;
+        // the cells' groups of copies within 'reach' of a place (RayScene)
+        internal static void CellsNear(float x, float z, float reach, List<Transform> into)
+        {
+            if (me == null) return;
+            foreach (Cell c in me.cells)
+            {
+                float dx = x - c.centre.x, dz = z - c.centre.y, far = reach + CellSize * 0.7f;
+                if (dx * dx + dz * dz > far * far) continue;
+                for (int t = 0; t < 3; t++) if (c.tier[t] != null) into.Add(c.tier[t].transform);
+            }
+        }
+
         // A few cells a frame: each tier on or off by the camera's distance to the cell (to its near edge, roughly)
         void Cull()
         {
@@ -739,6 +752,7 @@ namespace WinterWalk
         }
         void Update()
         {
+            me = this;
             using var diag = Diag.Time("dresser");
             try
             {

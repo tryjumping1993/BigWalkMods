@@ -59,11 +59,20 @@ namespace Bwm
 
         // Winter Walk's own pictures-making shaders (bounced light, extra frames), in a bundle beside the plugin rather than in a
         // puzzle's pack: they work wherever the player is, and a change to one is tried in half a minute
-        static readonly string[] GraphicsShaders = { "Assets/Shaders/BwmBounce.shader", "Assets/Shaders/BwmExtraFrame.shader" };
+        static readonly string[] GraphicsShaders = { "Assets/Shaders/BwmBounce.shader", "Assets/Shaders/BwmExtraFrame.shader", "Assets/Shaders/BwmBounceRT.shader" };
         public static void Graphics() => Run(() =>
         {
             EnsureUrp();
             KeepShaderVariants();
+            // (ray tracing's shader is compiled for Direct3D 12 as well; only here: the packs stay as they are)
+            GraphicsDeviceType[] apis = PlayerSettings.GetGraphicsAPIs(BuildTarget.StandaloneWindows64); bool usual = PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64);
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D11, GraphicsDeviceType.Direct3D12 });
+            try { BundleGraphics(); }
+            finally { PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, apis); PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, usual); AssetDatabase.SaveAssets(); }
+        });
+        static void BundleGraphics()
+        {
             string made = Path.Combine(Path.GetTempPath(), "bwm-graphics");
             Directory.CreateDirectory(made);
             string[] assets = GraphicsShaders.Where(File.Exists).ToArray();
@@ -83,7 +92,7 @@ namespace Bwm
             string live = Path.Combine(RepoDir, "profile", "BepInEx", "plugins", "WinterWalk", "WinterWalk.graphics");
             if (Directory.Exists(Path.GetDirectoryName(live))) File.Copy(to, live, true);
             Debug.Log("[BWM] " + assets.Length + " shaders into " + to + " (" + new FileInfo(to).Length + " bytes)");
-        });
+        }
 
         public static void List() => Run(() =>
         {

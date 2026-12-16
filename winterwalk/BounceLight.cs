@@ -8,6 +8,9 @@
 // what is off the screen gives nothing, so it is a little brighter or darker at the picture's edge as the view turns.
 //
 // Optional, and off unless asked for: config [Graphics] BouncedLight, 0 off, 1 low, 2 medium, 3 high. Each PC for itself.
+// Level 4 is the same light by the card's own ray tracing (BWM/BounceRT, RayScene.cs): what is off the screen counts too, and where
+// something stands before the sky it grows darker. It needs the game on Direct3D 12 (Steam's launch option -force-d3d12) and a
+// card that can; anywhere else level 4 is level 3.
 // Tests: Level (live), Strength, Reach, Thick, Look (the light alone), AnyCamera (the companion's cameras too), State.
 using System;
 using System.Collections.Generic;
@@ -27,7 +30,10 @@ namespace WinterWalk
         public static string State = "off";
 
         // how hard each level works: lines through a pixel, steps along each side, frames remembered, goes of the blur
-        static readonly int[] slices = { 0, 1, 2, 3 }, steps = { 0, 6, 8, 12 }, remembers = { 0, 24, 24, 32 }, blurs = { 0, 2, 3, 3 };
+        static readonly int[] slices = { 0, 1, 2, 3, 3 }, steps = { 0, 6, 8, 12, 12 }, remembers = { 0, 24, 24, 32, 32 }, blurs = { 0, 2, 3, 3, 4 };
+        public static float RayReach = 60f, SkyShare = 0.6f, Rays = 2f;
+        static readonly int idRay = Shader.PropertyToID("_BgiRay"), idScene = Shader.PropertyToID("_BgiScene");
+        static bool Traced => Level >= 4 && RayScene.Can && RayScene.Scene != null;
 
         sealed class Eye      // what is kept for a camera from one frame to the next
         {
@@ -50,6 +56,7 @@ namespace WinterWalk
             if (Level <= 0)
             {
                 if (eyes.Count > 0) { foreach (Eye e in eyes.Values) Free(e); eyes.Clear(); }
+                if (RayScene.Scene != null) RayScene.Drop();
                 State = "off"; return;
             }
             if (hook == null)
@@ -57,7 +64,10 @@ namespace WinterWalk
                 hook = new RenderHooks.Hook { name = "Winter Walk bounced light", when = RenderPassEvent.AfterRenderingSkybox, gbuffer = true, wanted = Wanted, run = Run };
                 RenderHooks.Add(hook);
             }
-            State = "level " + Level + ", drawn " + hook.ran + " times, " + eyes.Count + " cameras; " + RenderHooks.State;
+            Camera eye = Camera.main;
+            if (Level >= 4 && RayScene.Can && eye != null) { using var diag = Diag.Time("ray scene"); try { RayScene.Tick(eye.transform.position); } catch (Exception e) { Plugin.L.LogWarning("Winter Walk: ray scene: " + e); Level = 3; } }
+            else if (RayScene.Scene != null) RayScene.Drop();
+            State = (Level >= 4 ? (RayScene.Can ? "ray traced, " + RayScene.State + "; " : "no ray tracing here (Direct3D 12 and a card that can); ") : "") + "level " + Level + ", drawn " + hook.ran + " times, " + eyes.Count + " cameras; " + RenderHooks.State;
         }
 
         static bool Wanted(Camera c)
@@ -99,7 +109,8 @@ namespace WinterWalk
             Matrix4x4 vp = GL.GetGPUProjectionMatrix(cam.projectionMatrix, true) * cam.worldToCameraMatrix;
             float now = Time.unscaledTime;
             if (e.fresh || now - e.last > 0.5f) { e.wasVP = vp; }
-            int level = Math.Min(Level, 3);
+            Material rays = Traced ? RenderHooks.MaterialOf("BwmBounceRT") : null;
+            int level = rays != null ? 4 : Math.Min(Level, 3);
             Vector3 eye = cam.transform.position;
             cmd.SetGlobalMatrix(idVP, vp); cmd.SetGlobalMatrix(idInvVP, vp.inverse); cmd.SetGlobalMatrix(idWasVP, e.wasVP);
             cmd.SetGlobalVector(idFull, new Vector4(W, H, 1f / W, 1f / H)); cmd.SetGlobalVector(idHalf, new Vector4(w, h, 1f / w, 1f / h));
@@ -111,7 +122,13 @@ namespace WinterWalk
 
             cmd.SetRenderTarget(new RenderTargetIdentifier(e.small)); RenderHooks.Draw(cmd, m, 0);
             cmd.SetGlobalTexture(idSmall, new RenderTargetIdentifier(e.small));
-            cmd.SetRenderTarget(new RenderTargetIdentifier(e.light)); RenderHooks.Draw(cmd, m, 1);
+            if (rays != null)
+            {
+                cmd.BuildRayTracingAccelerationStructure(RayScene.Scene);
+                cmd.SetGlobalRayTracingAccelerationStructure(idScene, RayScene.Scene);
+                cmd.SetGlobalVector(idRay, new Vector4(RayReach, SkyShare, Rays, 0f));
+            }
+            cmd.SetRenderTarget(new RenderTargetIdentifier(e.light)); RenderHooks.Draw(cmd, rays ?? m, rays != null ? 0 : 1);
             // with the frames before
             int into = e.flip ^= 1, from = into ^ 1;
             cmd.SetGlobalTexture(idLight, new RenderTargetIdentifier(e.light)); cmd.SetGlobalTexture(idHistory, new RenderTargetIdentifier(e.was[from])); cmd.SetGlobalTexture(idWasDepth, new RenderTargetIdentifier(e.wasDepth[from]));
