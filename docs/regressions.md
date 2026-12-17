@@ -6,6 +6,8 @@ player on the "BWM Test" save with the dev profile; anything with two players wa
 
 ## 2026-12-17 (afternoon, second): Snow Bridge for two or more, the hint posts the host's choice
 
+Released and installed on this PC as 2026.12.17-47fd602.
+
 CLAUDE.md: "Snow Bridge, two or more", "Hint posts". Checked alone on the test save, with test switches for the second player and for laying blocks: the board empty from the hut's porch and filled in once the player stood in it;
 three wrong blocks sent home; the order dealt anew after the hut stood empty; three right blocks judged only when somebody read; both spans up; the win on the far bank; a stop and a new start; a pack reload; a block picked up
 with the game's own use, its symbol with it in the hand; day and midnight. The orders: 4,000 deals. Hint posts: off by default in all 35 places, on by the row on the host's page (clicked), the rules by the reader, off
