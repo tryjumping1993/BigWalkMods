@@ -1,4 +1,4 @@
-// Bounced light by the graphics card's own ray tracing (optional; Winter Walk's BounceLight.cs level 4 and RayScene.cs,
+// Bounced light by the graphics card's own ray tracing (optional; Winter Walk's BounceLight.cs Tracing and RayScene.cs,
 // 2026-12-16; the user: "what about a full hardware RT option"). It takes the place of BWM/Bounce's Trace pass: real rays into
 // a scene of what stands round the player (so what is off the screen counts too), and everything after it is the same.
 //

@@ -7,11 +7,15 @@
 // are drawn after it: what they light bounces, they themselves do not);
 // what is off the screen gives nothing, so it is a little brighter or darker at the picture's edge as the view turns.
 //
-// Optional, and off unless asked for: config [Graphics] BouncedLight, 0 off, 1 low, 2 medium, 3 high. Each PC for itself.
-// Level 4 is the same light by the card's own ray tracing (BWM/BounceRT, RayScene.cs): what is off the screen counts too, and where
-// something stands before the sky it grows darker. It needs the game on Direct3D 12 (Steam's launch option -force-d3d12) and a
-// card that can; anywhere else level 4 is level 3.
-// Tests: Level (live), Strength, Reach, Thick, Look (the light alone), AnyCamera (the companion's cameras too), State.
+// Two options, both off unless asked for, each PC for itself (the user, 2026-12-16: "separate screen space illumination and hardware ray
+// tracing as separate options"):
+//  - screen-space illumination: config [Graphics] ScreenSpaceIllumination, 0 off, 1 low, 2 medium, 3 high (Level);
+//  - hardware ray tracing: config [Graphics] HardwareRayTracing (Tracing): the same light by the card's own rays (BWM/BounceRT, RayScene.cs): what is off
+//    the screen counts too, and where something stands before the sky it grows darker. It needs the game on Direct3D 12 (Steam's launch option
+//    -force-d3d12) and a card that can; anywhere else it does nothing.
+// With both on the rays work alone: they find what is on the screen as well, and adding the two would count that light twice. Where there can be
+// no rays, the screen-space level is what is seen.
+// Tests: Level, Tracing (live), Strength, Reach, Thick, Look (the light alone), AnyCamera (the companion's cameras too), State.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -24,17 +28,20 @@ namespace WinterWalk
     {
         public BounceLight(IntPtr ptr) : base(ptr) { }
 
-        public static int Level;                          // 0 off, 1 low, 2 medium, 3 high
+        public static int Level;                          // screen-space: 0 off, 1 low, 2 medium, 3 high
+        public static bool Tracing;                       // the card's rays, if it can
+        static bool raysFailed;                           // (they threw once: not again until the game is started anew)
         public static float Strength = 2.2f, Reach = 7f, Thick = 0.6f;
         public static bool Look, AnyCamera;
         public static string State = "off";
 
-        // how hard each level works: lines through a pixel, steps along each side, frames remembered, goes of the blur
+        // how hard each level works (4: with the rays): lines through a pixel, steps along each side, frames remembered, goes of the blur
         static readonly int[] slices = { 0, 1, 2, 3, 3 }, steps = { 0, 6, 8, 12, 12 }, remembers = { 0, 24, 24, 32, 32 }, blurs = { 0, 2, 3, 3, 4 };
         public static float RayReach = 60f, SkyShare = 0.6f, Rays = 2f, RayStrength = 1.6f;      // (the rays find all the light there is: less to make up for than the screen's share)
         static readonly int idRay = Shader.PropertyToID("_BgiRay"), idScene = Shader.PropertyToID("_BgiScene");
         internal static bool CanTrace => RayScene.Can;
-        static bool Traced => Level >= 4 && RayScene.Can && RayScene.Scene != null;
+        static bool RaysOn => Tracing && !raysFailed && RayScene.Can;
+        static bool Traced => RaysOn && RayScene.Scene != null;
 
         sealed class Eye      // what is kept for a camera from one frame to the next
         {
@@ -54,11 +61,12 @@ namespace WinterWalk
         void Update()
         {
             RenderHooks.Tick();
-            if (Level <= 0)
+            bool rays = RaysOn;
+            if (Level <= 0 && !rays)
             {
                 if (eyes.Count > 0) { foreach (Eye e in eyes.Values) Free(e); eyes.Clear(); }
                 if (RayScene.Scene != null) RayScene.Drop();
-                State = "off"; return;
+                State = "off" + Why(); return;
             }
             if (hook == null)
             {
@@ -66,14 +74,16 @@ namespace WinterWalk
                 RenderHooks.Add(hook);
             }
             Camera eye = Camera.main;
-            if (Level >= 4 && RayScene.Can && eye != null) { using var diag = Diag.Time("ray scene"); try { RayScene.Tick(eye.transform.position); } catch (Exception e) { Plugin.L.LogWarning("Winter Walk: ray scene: " + e); Level = 3; } }
+            if (rays && eye != null) { using var diag = Diag.Time("ray scene"); try { RayScene.Tick(eye.transform.position); } catch (Exception e) { Plugin.L.LogWarning("Winter Walk: ray scene: " + e); raysFailed = true; } }
             else if (RayScene.Scene != null) RayScene.Drop();
-            State = (Level >= 4 ? (RayScene.Can ? "ray traced, " + RayScene.State + "; " : "no ray tracing here (Direct3D 12 and a card that can); ") : "") + "level " + Level + ", drawn " + hook.ran + " times, " + eyes.Count + " cameras; " + RenderHooks.State;
+            State = (rays && !raysFailed ? "ray traced, " + RayScene.State : "screen space, level " + Level + Why()) + ", drawn " + hook.ran + " times, " + eyes.Count + " cameras; " + RenderHooks.State;
         }
+
+        static string Why() => !Tracing || RaysOn ? "" : raysFailed ? " (the rays failed: see the log)" : " (no ray tracing here: " + RayScene.Why + ")";
 
         static bool Wanted(Camera c)
         {
-            if (Level <= 0) return false;
+            if (Level <= 0 && !RaysOn) return false;
             if (c.cameraType != CameraType.Game || c.orthographic || c.pixelWidth < 320) return false;
             if (AnyCamera) return c.targetTexture == null || c.pixelWidth >= 640;
             Camera main = Camera.main;
@@ -95,7 +105,9 @@ namespace WinterWalk
         static void Run(CommandBuffer cmd, RenderHooks.Frame f)
         {
             Material m = RenderHooks.MaterialOf("BwmBounce");
-            if (m == null) { Level = 0; return; }
+            if (m == null) { Level = 0; Tracing = false; return; }
+            Material rays = Traced ? RenderHooks.MaterialOf("BwmBounceRT") : null;
+            if (rays == null && Level <= 0) return;      // (the rays' scene is not there yet, and nothing else is asked for)
             Camera cam = f.camera;
             float scale = 1f;
             try { scale = UniversalRenderPipeline.asset.renderScale; } catch (Exception) { }
@@ -110,8 +122,7 @@ namespace WinterWalk
             Matrix4x4 vp = GL.GetGPUProjectionMatrix(cam.projectionMatrix, true) * cam.worldToCameraMatrix;
             float now = Time.unscaledTime;
             if (e.fresh || now - e.last > 0.5f) { e.wasVP = vp; }
-            Material rays = Traced ? RenderHooks.MaterialOf("BwmBounceRT") : null;
-            int level = rays != null ? 4 : Math.Min(Level, 3);
+            int level = rays != null ? 4 : Math.Max(0, Math.Min(Level, 3));
             Vector3 eye = cam.transform.position;
             cmd.SetGlobalMatrix(idVP, vp); cmd.SetGlobalMatrix(idInvVP, vp.inverse); cmd.SetGlobalMatrix(idWasVP, e.wasVP);
             cmd.SetGlobalVector(idFull, new Vector4(W, H, 1f / W, 1f / H)); cmd.SetGlobalVector(idHalf, new Vector4(w, h, 1f / w, 1f / h));

@@ -29,10 +29,12 @@ namespace WinterWalk
         public static string State = "not opened yet";
         public static int TestPage;
         const int First = 7300;
+        const float Closer = 14f;
 
         sealed class Option
         {
-            public string title; public string[] values; public Func<int> get; public Action<int> set; public bool host;
+            public string title; public string[] values; public Func<int> get; public Action<int> set; public bool host; public Func<string> locked;      // (why it cannot be changed here, or empty)
+           
             public SettingsHanger hanger; public int type;
         }
         static readonly List<Option> options = new List<Option>();
@@ -45,8 +47,9 @@ namespace WinterWalk
         {
             if (options.Count > 0) return;
             void Own(string title, string[] values, Func<int> get, Action<int> set) => options.Add(new Option { title = title, values = values, get = get, set = set });
-            Own("Bounced light", BounceLight.CanTrace ? new[] { "Off", "Low", "Medium", "High", "Ray traced" } : new[] { "Off", "Low", "Medium", "High" },
-                () => Plugin.BouncedLight.Value, v => { Plugin.BouncedLight.Value = v; BounceLight.Level = v; });
+            Own("Screen space illumination", new[] { "Off", "Low", "Medium", "High" }, () => Plugin.ScreenSpaceIllumination.Value, v => { Plugin.ScreenSpaceIllumination.Value = v; BounceLight.Level = v; });
+            Own("Hardware ray tracing", new[] { "On", "Off" }, () => Plugin.HardwareRayTracing.Value && BounceLight.CanTrace ? 0 : 1, v => { Plugin.HardwareRayTracing.Value = v == 0; BounceLight.Tracing = v == 0; });
+            options[options.Count - 1].locked = () => BounceLight.CanTrace ? "" : " (" + RayScene.Why + ")";
             Own("Frame generation", new[] { "On", "Off" }, () => Plugin.FrameGeneration.Value ? 0 : 1, v => { Plugin.FrameGeneration.Value = v == 0; ExtraFrames.On = v == 0; });
             Own("Snow effects", new[] { "Off", "Low", "Normal", "High" }, () => Plugin.EffectsQuality.Value, v => Plugin.EffectsQuality.Value = v);
             Own("Snow on players", new[] { "On", "Off" }, () => Plugin.SnowOnPlayers.Value ? 0 : 1, v => Plugin.SnowOnPlayers.Value = v == 0);
@@ -74,7 +77,7 @@ namespace WinterWalk
         static void Changed(Option o, int v)
         {
             if (applying || v < 0 || v >= o.values.Length) return;
-            if (o.host && !MayHost) { Load(o); return; }
+            if (Locked(o) != "") { Load(o); return; }
             if (v == Now(o)) return;
             try { o.set(v); Diag.Event("mod menu: " + o.title + ": " + o.values[v]); } catch (Exception e) { WalkRuntime.Warn("mod menu: " + o.title, e); }
         }
@@ -126,7 +129,7 @@ namespace WinterWalk
                 for (int i = menus.Count - 1; i >= 0; i--) { if (menus[i].menu == null) menus.RemoveAt(i); else if (menus[i].of == __instance.Pointer) m = menus[i]; }
                 if (m == null) { Define(); m = Build(__instance); menus.Add(m); }
                 foreach (Option o in options) Load(o);
-                HostRows(m);
+                LockRows(m);
                 State = "in " + menus.Count + " menus, " + options.Count + " options";
             }
             catch (Exception e) { failed = true; State = "not added: " + e.GetType().Name + ": " + e.Message; Plugin.L.LogWarning("Winter Walk: mod menu: " + e); }
@@ -151,7 +154,8 @@ namespace WinterWalk
         }
         // (the row's own 'title' is empty in the game's rows: the heading is its child "Title")
         static LocalizedText Heading(SettingsRow r) { Transform t = r.transform.Find("Title"); LocalizedText l = t != null ? t.GetComponent<LocalizedText>() : null; return l != null ? l : r.title; }
-        static string Title(Option o) => o.title.ToUpperInvariant() + (o.host && !MayHost ? " (THE HOST'S)" : "");
+        static string Locked(Option o) => o.host && !MayHost ? " (the host's)" : o.locked != null ? o.locked() : "";
+        static string Title(Option o) => (o.title + Locked(o)).ToUpperInvariant();
         static void Say(LocalizedText t, string s) { if (t != null) t.Change(s, LocalizedText.DisplayType.RawValue); }
         static void Click(Button b, Action what)
         {
@@ -241,7 +245,7 @@ namespace WinterWalk
                 if (o.values.Length == 2) { Say(row.label0.GetComponent<LocalizedText>(), o.values[0]); Say(row.label1.GetComponent<LocalizedText>(), o.values[1]); }
                 rows.Add(row); m.rows.Add((row, o));
             }
-            // (the paper takes seven rows: the host's page has no button back, "Christmas Walk" on the left is it)
+            // (the host's page has no button back: "Christmas Walk" on the left is it)
             if (!host)
             {
                 SettingsRow end = Copy(foot, page.transform); end.gameObject.name = "Row Other Page"; end.gameObject.SetActive(true); end.settingsMenu = menu; end.saveSelf = false;
@@ -249,18 +253,21 @@ namespace WinterWalk
                 Click(end.boringButton, () => menu.PressCatagoryButton(m.hosts)); Triggers(end.boringButton.gameObject, () => { });
                 rows.Add(end);
             }
+            // (the paper takes seven rows as the game spaces them; an eighth draws them all a little closer)
+            VerticalLayoutGroup lay = page.GetComponent<VerticalLayoutGroup>();
+            if (lay != null && rows.Count > 7) lay.spacing -= Closer * (rows.Count - 7);
             page.rows = rows.ToArray();
             return page;
         }
 
-        // the host's rows: a guest sees what stands and cannot change it
-        static void HostRows(Menu m)
+        // a row that cannot be changed here is seen and says why: the host's for a guest, ray tracing without Direct3D 12 or a card for it
+        static void LockRows(Menu m)
         {
-            bool may = MayHost;
             foreach (var (row, o) in m.rows)
             {
-                if (!o.host || row == null) continue;
+                if (row == null || (!o.host && o.locked == null)) continue;
                 Say(Heading(row), Title(o));
+                bool may = Locked(o) == "";
                 foreach (Button b in row.GetComponentsInChildren<Button>(true)) b.interactable = may;
             }
         }

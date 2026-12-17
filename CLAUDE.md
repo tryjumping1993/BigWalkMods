@@ -2875,13 +2875,13 @@ not; `docs\engineering.md` is Codex's engineering guide.
 
 The user: "incorporate mod management into the game's menus as a new row in settings, matching the game's current style", "Installing the mod adds these menu options; uninstall restores the game", "add an
 option in the mod menu for the host to toggle the gating", "remove the boards that control certain functions ... Keep the board for controlling Prop Hunt". "Christmas Walk", last in Settings, in the main
-menu and the pause menu: six settings of the player's own, and "For the host" six gates (By tower / Open) and the monsters. Copies of the game's own button, page and rows, made when a `SettingsMenu`
+menu and the pause menu: seven settings of the player's own, and "For the host" six gates (By tower / Open) and the monsters. Copies of the game's own button, page and rows, made when a `SettingsMenu`
 first opens. **Each row has a `SettingsType` of ours (7300 up) and the game's own row code runs it**: a Harmony prefix on `SettingsWardrobe.GetHangerBySettingsType` hands it a `SettingsHanger` of ours whose value is
 a config entry. Never put one in the wardrobe's list nor set a row's `saveSelf`: that would write into the game's saved settings (checked: nothing of ours there). What the page needed to know: a
-row's heading is its child "Title" (its `title` field is empty) and finds its old words again as it wakes; a copied button keeps its calls to the page it came from (`Click`, `Triggers`); the paper holds seven rows; the
+row's heading is its child "Title" (its `title` field is empty) and finds its old words again as it wakes; a copied button keeps its calls to the page it came from (`Click`, `Triggers`); the paper holds seven rows as the game spaces them (an eighth draws them closer, `Closer`); the
 game links its list for controllers after the menu opens (`Link`). **To add a setting:** one `Own(...)` or `Gate(...)` line in `Define`, and something else goes or a page is added. Gates: `[Host] OpenGates`, ored into the host's mask in
 `Unlocks`, so friends hear it. The snow steps' board by the plaza is gone. Tests: `ModMenu.State`, `Links`, `TestPage`; the companion's `menutree?path=..&depth=..` (objects, texts and button calls) and `click?path=..`. A guest's
-view of the host's page (greyed, "(THE HOST'S)") has not been seen: one PC.
+view of the host's page (`LockRows`: greyed, "(THE HOST'S)"; the same way ray tracing shows without Direct3D 12) has not been seen: one PC.
 
 ## The ice island (2026-12-16, branch `ice-island`, on top of `graphics`)
 
@@ -2910,17 +2910,17 @@ and the flats the puzzles stand on; `IceKit.cs` what they share. Reached by plan
 ## Optional graphics: bounced light and extra frames (2026-12-16, branch `graphics`)
 
 The user: "add optional global illumination and frame generation support if possible", then "what about a full hardware RT
-option". Both are off by default (`[Graphics] BouncedLight` 0..4, `FrameGeneration`), each PC for itself, nothing sent.
+option". All are off by default (`[Graphics] ScreenSpaceIllumination` 0..3, `HardwareRayTracing`, `FrameGeneration`), each PC for itself, nothing sent.
 - **The way into the renderer** (`winterwalk\RenderHooks.cs`): a plugin cannot define a URP pass (the render graph is generic
   code the game was not built with), so each of ours is an instance of URP's own `CapturePass`, enqueued in
   `beginCameraRendering`, whose `RecordRenderGraph` a Harmony prefix writes instead. A hook says when, whether it wants the GBuffer or
   motion vectors, for which camera, and what to draw. **`TextureHandle` is 13 bytes in the interop's struct and 16 in the game's
   arrays**: an array of them is read by pointer (`At`), or the game dies with nothing in its log. `RenderHooks.Trace` logs the first steps.
-- **Bounced light** (`BounceLight.cs`, `BWM/Bounce`): levels 1 to 3 gather the light of what is on the screen (visibility
-  bitmask, half size, smoothed over time); level 4 (`RayScene.cs`, `BWM/BounceRT`) traces real rays through an acceleration
-  structure of our packs' meshes and the dressing within `Range` 70 m (inline ray queries; what a ray meets on the screen is lit as drawn, else by its
-  colour, the sun and a shadow ray). **Level 4 needs Direct3D 12** (`-force-d3d12` in the game's launch options; for tests
-  `$env:BWM_GAME_ARGS`) and a card that can; otherwise it is level 3. Instances are added through
+- **Bounced light** (`BounceLight.cs`), two options of their own since the user asked for it ("separate screen space illumination and hardware ray tracing as separate options"):
+  **screen-space illumination** (`Level` 1 to 3, `BWM/Bounce`) gathers the light of what is on the screen (visibility bitmask, half size, smoothed over time); **hardware ray tracing** (`Tracing`,
+  `RayScene.cs`, `BWM/BounceRT`) traces real rays through an acceleration structure of our packs' meshes and the dressing within `Range` 70 m (inline ray queries; what a ray meets on the
+  screen is lit as drawn, else by its colour, the sun and a shadow ray). With both on only the rays work: they find what is on the screen too, and the sum would count it twice. **Rays need Direct3D 12**
+  (`-force-d3d12` in the game's launch options; for tests `$env:BWM_GAME_ARGS`) and a card that can; otherwise the option does nothing, and its row in the settings is greyed and says why. Instances are added through
   `AddInstanceSubMeshFlagsArray_Injected` (the friendly overload loses its array to the garbage collector). The game's own objects,
   players and trees that bend are not in the rays' scene. **Our shaders tell the GBuffer their real colour since then**
   (`BwmGBuffer(normal, front, albedo)`; every one said 0.8, and dark logs beside snow lit up like snow): a new solid shader must.
@@ -2931,7 +2931,7 @@ option". Both are off by default (`[Graphics] BouncedLight` 0..4, `FrameGenerati
   (`Travellers.cs`): without it a plane's cockpit broke up in flight (`Z:\Temp\claude\BigWalkMods\gi\fly3.jpg`, bottom row). It switches vertical sync on for even
   pacing, and off again on a screen that then holds the game to a few frames a second (this PC's virtual display: 3.9 fps). It is not DLSS or FSR: those need the
   swap chain. A PC held back by its processor gains little.
-- **Measured** on this PC, Very High, fps at levels 0 / 1 / 2 / 3 / 4 on Direct3D 12: the plaza 93 / 92 / 90 / 90 / 86, the wood 130 / 124 / 121 / 120 / 114; at four times the
+- **Measured** on this PC, Very High, fps off / screen-space 1 / 2 / 3 / ray traced on Direct3D 12: the plaza 93 / 92 / 90 / 90 / 86, the wood 130 / 124 / 121 / 120 / 114; at four times the
   pixels (4800 x 3200) 69 / 65 / 63 / 60 / 60 and 86 / 78 / 74 / 70 / 71. Extra frames: the plaza 132 to 161 fps, at 4800 x 3200 77 to 105. **Direct3D 12 itself is
   slower here** (the plaza 93 against 132 to 147 on Direct3D 11, not the same hour of play). Not tested: another make of card, pacing by eye, a long walk.
 

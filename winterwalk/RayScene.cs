@@ -1,4 +1,4 @@
-// Winter Walk: what stands round the player, as the graphics card's ray tracing needs it (2026-12-16; for BounceLight's level 4).
+// Winter Walk: what stands round the player, as the graphics card's ray tracing needs it (2026-12-16; for BounceLight's hardware ray tracing).
 //
 // The card traces rays through an "acceleration structure": a list of things, each a mesh and where it is. Unity can keep one
 // of everything by itself, but everything is half a million objects here, and its call to pick by distance was left out of
@@ -50,6 +50,9 @@ namespace WinterWalk
                 return can;
             }
         }
+
+        // why not, in a few words (the settings' row says it)
+        internal static string Why => Can ? "" : SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12 ? "needs Direct3D 12" : "not on this card";
 
         internal static void Drop()
         {

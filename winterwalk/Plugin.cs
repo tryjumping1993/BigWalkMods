@@ -30,8 +30,8 @@ namespace WinterWalk
         internal static ConfigEntry<float> BlizzardMean;
         internal static ConfigEntry<bool> MonsterOn;
         internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn, FootprintsOn, SnowOnPlayers, SnowFootsteps;
-        internal static ConfigEntry<int> SnowStepsVolume, BouncedLight;
-        internal static ConfigEntry<bool> FrameGeneration, OldRiding;
+        internal static ConfigEntry<int> SnowStepsVolume, ScreenSpaceIllumination;
+        internal static ConfigEntry<bool> FrameGeneration, HardwareRayTracing, OldRiding;
         internal static ConfigEntry<int> OpenGates;
         internal const float RockSnowRaise = 0.2f;      // rocks keep more bare granite than the list's snow line says
 
@@ -60,8 +60,10 @@ namespace WinterWalk
             FootprintsOn = Config.Bind("General", "Footprints", true, "Footprints pressed into the snow where each foot lands, and feet drawn sunk into it (this follows the game's own placing of the feet). Switch off if the game crashes a few seconds into a walk.");
             SnowOnPlayers = Config.Bind("General", "SnowOnPlayers", true, "Snow settles on the players in the Winter Isle's snowfall, cakes their feet in deep powder and comes off as they move; a player sitting or falling in the snow leaves a hollow in it. Every PC works this out for itself; nothing is sent.");
             SnowFootsteps = Config.Bind("General", "SnowFootsteps", true, "Footsteps on the Winter Isle's snow sound like soft powder (the game's own footstep set made from the island's sounds, on a material given to the snow's ground; without it the game plays concrete there).");
-            BouncedLight = Config.Bind("Graphics", "BouncedLight", 0, "Global illumination: light that has fallen on one thing shines on the things round it (snow lights the trees from below, fires their walls). 0 off, 1 low, 2 medium, 3 high, 4 ray traced by the graphics card (needs Steam's launch option -force-d3d12 and a card with ray tracing; otherwise the same as 3). Costs the graphics card more the higher it is; on this PC only.");
-            BounceLight.Level = Math.Max(0, Math.Min(4, BouncedLight.Value));
+            ScreenSpaceIllumination = Config.Bind("Graphics", "ScreenSpaceIllumination", 0, "Global illumination worked out from what is on the screen: light that has fallen on one thing shines on the things round it (snow lights the trees from below, lamps their walls). 0 off, 1 low, 2 medium, 3 high. Costs the graphics card, the more the higher.");
+            BounceLight.Level = Math.Max(0, Math.Min(3, ScreenSpaceIllumination.Value));
+            HardwareRayTracing = Config.Bind("Graphics", "HardwareRayTracing", false, "The same light by the graphics card's ray tracing, which also sees what is off the screen. Needs Big Walk's launch option -force-d3d12 on Steam and a card with ray tracing; without them it does nothing. With it on, ScreenSpaceIllumination is not used.");
+            BounceLight.Tracing = HardwareRayTracing.Value;
             FrameGeneration = Config.Bind("Graphics", "FrameGeneration", false, "Frame generation: between every two frames the game draws, one made from the last and the way you are looking now. About twice the frames on screen where the graphics card is what holds the game back, on any card, with no added delay; edges near you can shimmer in fast turns. Switches vertical sync on while it runs. On this PC only.");
             ExtraFrames.On = FrameGeneration.Value;
             OpenGates = Config.Bind("Host", "OpenGates", 0, "The host's setting (Settings, Christmas Walk, The host's settings): what stands open in your walks whatever the towers hold, as a sum: 1 planes, 2 the gondola and the ski lift, 4 mantrips, 8 trains, 16 hookshots, 32 jetpacks. 0: everything waits for its tower.");
@@ -177,7 +179,7 @@ namespace WinterWalk
             go.AddComponent<Session>();      // the walk's own random seed, picked by the host as each walk starts
             go.AddComponent<PropHunt>();     // prop hunt in the summit's warehouse
             go.AddComponent<Fireworks>();    // a big shell, in the launcher's colour, where each firework station's flare bursts
-            go.AddComponent<BounceLight>();    // bounced light, if asked for (config [Graphics] BouncedLight)
+            go.AddComponent<BounceLight>();    // bounced light, if asked for (config [Graphics] ScreenSpaceIllumination, HardwareRayTracing)
             go.AddComponent<ExtraFrames>();    // frame generation, if asked for (config [Graphics] FrameGeneration)
             go.AddComponent<Unlocks>();      // what the towers have unlocked: planes, lifts, gear, mantrips, trains, jetpacks     // every puzzle part's network id checked against the host's
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));

@@ -32,11 +32,13 @@ NOTES
   - Everyone in a walk must have the same version, or the island's puzzles will not match up.
 
 SETTINGS
-  In the game's own Settings, last in the list: Christmas Walk. For you alone: bounced light and frame generation (both
-  off to begin with), snow effects, snow on players, how loud footsteps in the snow are, how skis and boards handle.
+  In the game's own Settings, last in the list: Christmas Walk. For you alone: screen space illumination, hardware ray
+  tracing and frame generation (all off to begin with), snow effects, snow on players, how loud footsteps in the snow
+  are, how skis and boards handle.
   "For the host" opens planes, lifts, mantrips, trains, hookshots or jetpacks without their towers in the walks you host, and
-  sends the monsters away. "Ray traced" light is offered only on a card that can, with -force-d3d12 in Big Walk's launch
-  options on Steam. Uninstalling the mod takes all of this out of the game's menus again.
+  sends the monsters away.
+  Hardware ray tracing needs a graphics card that can, and -force-d3d12 in Big Walk's launch options on Steam; with it on,
+  screen space illumination is not used. Uninstalling the mod takes all of this out of the game's menus again.
 
 WORKS WITH
   Made for and tested with:   Big Walk 1.6.0 on Steam, Windows 11 (64-bit)
