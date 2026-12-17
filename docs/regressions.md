@@ -4,7 +4,7 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
-## 2026-12-17 (noon): Santa's sleigh, the ice island filled out, the baby T-rex
+## 2026-12-17 (noon): release 2026.12.17-1bc23c2, Santa's sleigh, the ice island filled out, the baby T-rex
 
 CLAUDE.md: "Santa's sleigh (2026-12-17)", "What fills it", "The baby T-rex". Checked alone. **The sleigh:** stays in by day (40 s at 12 and 16 h with the mean set to half a minute) and set out by itself three times of three at 21 h
 (after 4, 60 and 64 s); flown over the summit and the lowland, looked at held still from six sides and filmed from the ground (`clip\santa3.mp4`); from the ground at 49 m the bells -32 dB at 100 m against an ambience of -40, the laugh -15 at
