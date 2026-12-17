@@ -12,7 +12,9 @@ IMG = os.path.join(SITE, "img")
 FFMPEG = r"Z:\Tools\ffmpeg\ffmpeg-9.0.1-essentials_build\bin\ffmpeg.exe"
 VIEWS = [("aerial", "From above"), ("start-out", "Start corner"), ("start-in", "Start corner, other side"), ("s", "From the south"), ("e", "From the east"), ("n", "From the north"), ("w", "From the west"), ("running", "Running")]
 # the Crystal Cavern is under the ground: its pictures are of other things
-OWN_LABELS = {"CrystalCavern": {"aerial": "The chamber", "start-out": "The start corner and the lances", "start-in": "The altar's row", "s": "From the south wall", "e": "From the far wall", "n": "From the north wall", "w": "Coming out of the passage", "running": "Running: the row on the altar"}}
+# (indoors, or with the puzzle half played: shot by hand, 2026-12-17)
+OWN_LABELS = {"SleighRun": {"n": "The workshop's shelves", "w": "The sleigh's bay", "running": "Running: the list, and three right"}, "Snowman": {"running": "A finished snowman"}, "SnowballRange": {"running": "Running: from a stand"},
+    "BlizzardWalk": {"running": "Running: the order on the trays"}, "SummitShot": {"n": "The gallery's door"}, "CrystalCavern": {"aerial": "The chamber", "start-out": "The start corner and the lances", "start-in": "The altar's row", "s": "From the south wall", "e": "From the far wall", "n": "From the north wall", "w": "Coming out of the passage", "running": "Running: the row on the altar"}}
 
 os.makedirs(IMG, exist_ok=True)
 howto = json.load(open(os.path.join(REPO, "docs", "puzzle-variety", "howto.json"), encoding="utf-8"))

@@ -6,6 +6,8 @@ player on the "BWM Test" save with the dev profile; anything with two players wa
 
 ## 2026-12-17 (evening): five puzzles reworked from the user's comments on the gallery
 
+Released and installed on this PC as 2026.12.17-68e47a2.
+
 CLAUDE.md: "Five puzzles reworked from the gallery's comments". Checked alone on the test save, with the game's own pick-up and drop (`WornGear.TestHold`, `TestDrop`) and test switches for other players. **Snowman:** one built by hand
 (each ball picked up where it lies, let go before the plot), the small ball lifted and put back, the large one pulled out (the others fall), all three snowmen by the switch to the win; a first version let a lifted ball fall through the
 ground in the hand. **Snowball Range:** four lanes: one hit lit for 2 s, a ball let go out on the range not counted, the fourth hit 3 s late not counted, three rounds to the win; one player: one basket, three held balls to the win; all 24 balls back in the
