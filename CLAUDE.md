@@ -2750,7 +2750,14 @@ not; `docs\engineering.md` is Codex's engineering guide.
   longer read.) The skis turn towards the look with an edge that
   builds over `Transfer` (95 ms skis, 170 ms board), a grip budget that bends the path or scrubs speed, the stick forward
   poles to 4 m/s and tucks at speed, a landing costs speed by its impact and its alignment (`Land`), deep fresh snow drags.
-  It adds no energy anywhere (the old handling's pop over a lump does). `RideAudio.cs`: a snow-edge loop made in code
+  It adds no energy anywhere (the old handling's pop over a lump does). **A flight has the air's drag and the top speed too** (`RideModel.Fly`, both handlings, 2026-12-17; the user, of
+  jumping again and again down the mountain on a board: "exponentially gaining more air", then "it was not being realistically
+  limited (although, don't make it *too* realistic, you should still be able to get some serious air)"): until then a flight had
+  gravity alone, so a rider who kept jumping left the snow's drag and its 40 m/s behind. Down the Downhill run with jump
+  pressed four times a second (`Z:\Temp\claude\BigWalkMods\air\course.py`, `REAL=1 JUMP=0.25`): 37 to 42 m/s and airs growing
+  from 1.2 m to 13 m over the snow before, 27 to 29 m/s after (riding it: 29 to 31), most airs 1 to 1.5 m, 4 to 10 m where the
+  slope drops away. The jump itself (`JumpSpeed` 4.5) is as it was. No ride gained energy from nowhere before either (speed and
+  height sample by sample). Big Air 12 of 12 after it (lips 10.7 to 12.9 m/s: its 0.7 s flight is 0.1 m shorter). `RideAudio.cs`: a snow-edge loop made in code
   (measured: -33 dB in the mix carving at 20 m/s against the isle's ambience of -37; `RideAudio.Level`); `SkiDriver.Cut`
   feeds the spray and the tracks; the worn skis tilt with the edge. Claude added: **an edge brake** (pulled back, the edges
   brake by `RideModel.BrakeShare` 0.55 of their grip: skis hold a pace on up to 42 degrees, a board on 38, and stop from

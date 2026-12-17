@@ -4,6 +4,14 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-17 (night): jumping down the mountain no longer outruns the snow
+
+CLAUDE.md: "A flight has the air's drag and the top speed too". Checked alone with the test player on a board, the new handling: twelve rides before the change (the upper face's fall line plain, carving, uncapped,
+a jump every 2.5 s; from the summit's edge; the Downhill run plain, stick forward, hopping by test switch and by the game's own jump key; skis hopping) and three after. Hopping the Downhill run: 27 to 29 m/s (37 to 42
+before), no trend in the airs; the run ridden plain as before (1 % in the air). Big Air 12 of 12 (`tools\ride\bigair.py`). The model's tests (`test offline`: a hopper on 38 degrees ends no faster than a rider,
+a Big Air flight under 0.2 m shorter, a long fall held to 40 m/s) and `test game` passed. Only the plugin changed.
+Not checked: a person's hands on it (how much air feels right), two players, Slalom's and Downhill's course tests again (their rides are 0 to 1 % in the air).
+
 ## 2026-12-17 (evening): five puzzles reworked from the user's comments on the gallery
 
 Released and installed on this PC as 2026.12.17-68e47a2.

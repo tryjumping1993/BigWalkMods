@@ -254,14 +254,17 @@ namespace WinterWalk
                 if (jump && !wasJump && on && wasOn && !airborne && gap < 0.4f) { velocity += (Prototype ? Vector3.Slerp(Vector3.up,normal,.38f) : Vector3.up) * JumpSpeed; airborne = true; airSince = Time.unscaledTime; hopUntil = Time.time + 0.2f; Diag.Event("ski: jumped at " + velocity.magnitude.ToString("0.0") + " m/s"); }
                 wasJump = jump;
                 // In the air: off a kicker's lip (or a roller taken fast) the snow falls away below. Keep the speed, let
-                // gravity have it, until the snow comes back up to meet them (or four seconds pass)
+                // gravity and the air's drag have it, until the snow comes back up to meet them (or four seconds pass)
                 if (TestHop > 0f && on && wasOn && !airborne) { velocity += Vector3.up * TestHop; TestHop = 0f; airborne = true; airSince = Time.unscaledTime; hopUntil = Time.time + 0.2f; }
                 PlayerCharacter flyer = (airborne || (wasOn && on && gap > 0.6f)) ? me.GetComponent<PlayerCharacter>() : null;
                 if (flyer != null && flyer.rb != null && (!on || gap > 0.25f || Time.time < hopUntil) && (airborne ? Time.unscaledTime - airSince < 4f : true))
                 {
                     if (!airborne) { airborne = true; airSince = Time.unscaledTime; }
                     Driven.Take(flyer, "ski", Driven.SkiSit);
-                    velocity += Vector3.down * (9.81f * Time.fixedDeltaTime);
+                    // (gravity, and the air's drag and top speed as on the snow: see RideModel.Fly)
+                    float fx = velocity.x, fy = velocity.y, fz = velocity.z;
+                    RideModel.Fly(ref fx, ref fy, ref fz, AirK, MaxSpeed, Time.fixedDeltaTime);
+                    velocity = new Vector3(fx, fy, fz);
                     Diag.Touched("ski");
                     flyer.rb.linearVelocity = velocity;
                     Speed = velocity.magnitude;

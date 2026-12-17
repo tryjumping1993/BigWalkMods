@@ -63,6 +63,19 @@ namespace WinterWalk
             sideways *= scale;
         }
 
+        // In the air: gravity, the air's drag (the same k v2 as on the snow) and the same top speed. Until 2026-12-17 a flight
+        // had gravity alone, so a rider who kept jumping left the snow's drag and its 40 m/s behind (42 m/s measured down the
+        // Downhill run, against 31 riding it) and each jump carried further over the falling slope: 1.2 m over the snow at
+        // first, 13 m lower down (the user: "exponentially gaining more air as it travels down the mountain").
+        internal static void Fly(ref float vx, ref float vy, ref float vz, float drag, float fastest, float dt)
+        {
+            vy -= 9.81f*dt;
+            float v = MathF.Sqrt(vx*vx+vy*vy+vz*vz);
+            if (v < .0001f) return;
+            float k = Math.Clamp(v-drag*v*v*dt, 0, fastest)/v;
+            vx *= k; vy *= k; vz *= k;
+        }
+
         internal float Land(float impact, float alignment)
         {
             float severity = Saturate((impact-5)/11 + (1-Saturate(alignment))*.65f);

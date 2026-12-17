@@ -44,6 +44,45 @@ foreach (var p in new[]{RideProfile.Skis,RideProfile.Board})
 }
 var ski=new RideModel(); var board=new RideModel();
 Check(ski.Steer(RideProfile.Skis,.6f,20,0,.02f)>board.Steer(RideProfile.Board,.6f,20,0,.02f),"equipment feel");
+
+// In the air. A rider who jumps the moment they land, all the way down a 38 degree plane (the jump's 4.1 m/s off the slope and 1.8 back
+// up it, as SkiDriver's; a landing keeps what runs along the slope), ends no faster than one who rides it, give or take the snow's own
+// friction, and never over the top speed; with gravity alone they passed 60 m/s. A Big Air flight (12 m/s off the lip, 0.7 s) is the
+// same to within 0.2 m.
+static float Hop(RideProfile p,float degrees,bool drag,float dt,out float longest)
+{
+    float a=degrees*MathF.PI/180, sin=MathF.Sin(a), cos=MathF.Cos(a), along=5; longest=0;
+    for (float t=0; t<60;)
+    {
+        // (x down the hill and level, y up; the slope's own axes: d down it, n off it)
+        float d=along-4.5f*MathF.Sin(.62f*a), n=4.5f*MathF.Cos(.62f*a);
+        float vx=d*cos+n*sin, vy=-d*sin+n*cos, vz=0, off=0, air=0;
+        do
+        {
+            RideModel.Fly(ref vx,ref vy,ref vz,drag ? .004f : 0,drag ? 40 : 1e9f,dt);
+            off+=(vx*sin+vy*cos)*dt; air+=dt; t+=dt;
+            Check(float.IsFinite(vx) && float.IsFinite(vy),"flight");
+        } while (off>0);
+        along=(vx*cos-vy*sin)*.995f; longest=MathF.Max(longest,air);
+    }
+    return along;
+}
+foreach (var p in new[]{RideProfile.Skis,RideProfile.Board})
+{
+    float ridden=Run(p,38,5,0,0,.02f);
+    float hopped=Hop(p,38,true,.02f,out float air);
+    Check(hopped<=40 && hopped<ridden+3 && air<1.3f,$"hopping down 38 degrees: {hopped:0.0} m/s against {ridden:0.0} ridden, {air:0.00} s in the air");
+    Check(Hop(p,38,false,.02f,out _)>55,"the old flight was no faster");
+    Check(MathF.Abs(hopped-Hop(p,38,true,.01f,out _))<.6f,"flight step independence");
+}
+{
+    float x=0,y=0,vx=12*MathF.Cos(.35f),vy=12*MathF.Sin(.35f),vz=0,x0=0;
+    float ux=vx,uy=vy,uz=0;
+    for (int i=0;i<35;i++) { RideModel.Fly(ref vx,ref vy,ref vz,.004f,40,.02f); x+=vx*.02f; y+=vy*.02f; RideModel.Fly(ref ux,ref uy,ref uz,0,1e9f,.02f); x0+=ux*.02f; }
+    Check(x0-x<.2f && x0-x>0,$"a Big Air flight is {x0-x:0.00} m shorter");
+    vx=0; vy=0; vz=0; for (int i=0;i<1500;i++) RideModel.Fly(ref vx,ref vy,ref vz,.004f,40,.02f);
+    Check(vy<=-39.9f && vy>=-40,"a long fall is held to the top speed");
+}
 Console.WriteLine("Ride model tests passed");
 Boughs.Run(args);
 IceTests.Run(args.Length > 0 && args[0] == "ice");
