@@ -33,12 +33,15 @@ def sha(f):
     with f.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
+# Git rewrites the line endings of text files as branches are switched: the same text is the same input.
+TEXT = {'.cs','.shader','.hlsl','.json','.py','.ps1','.meta','.strings','.txt','.csproj','.asmdef','.mat','.asset','.unity'}
+
 def fingerprint(paths):
     h = hashlib.sha256()
     for f in sorted(set(paths)):
         if f.is_file():
             h.update(f.relative_to(ROOT).as_posix().encode())
-            h.update(bytes.fromhex(sha(f)))
+            h.update(hashlib.sha256(f.read_bytes().replace(b'\r\n',b'\n')).digest() if f.suffix in TEXT else bytes.fromhex(sha(f)))
     return h.hexdigest()
 
 def island_files():
@@ -78,7 +81,7 @@ def snapshot():
     state = {}
     for n,f in defs.items():
         p = PACKS/(n+'.puzzlepack')
-        state[n] = dict(shared=shared, definition=fingerprint([f,*used(f)]) if used(f) else sha(f), pack=sha(p) if p.exists() else None)
+        state[n] = dict(shared=shared, definition=fingerprint([f,*used(f)]), pack=sha(p) if p.exists() else None)
     state[ISLE]['generated'] = fingerprint(island_files())
     state[ISLE]['scripts'] = fingerprint([PACKS/'WinterWalkScripts.dll'])
     return state
