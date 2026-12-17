@@ -34,7 +34,7 @@ def setfield(field,v):
     if not result.startswith('set '): raise RuntimeError(result)
 
 def wait(field,word):
-    for _ in range(300):
+    for _ in range(900):      # (a much-used test save sends its snow for five minutes and more, at 32 KB a second)
         value=get(field)
         if word in value: print(field,value); return value
         time.sleep(1)
