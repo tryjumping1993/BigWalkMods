@@ -1,6 +1,6 @@
 // Winter Walk: Santa's sleigh over the isle (2026-12-17; the user: "randomly at night with a mean arrival time of every 20 minutes of nighttime, have a big
 // walk player model in Santa's sleigh with all the reindeer fly over the summit and across the island accompanied with some subtle jingle bell sounds and a
-// "ho, ho, ho!" The sleigh and the straps for the reindeer should be adorned with christmas lights"). The sleigh, the team and what he wears are the
+// "ho, ho, ho!" The sleigh and the straps for the reindeer should be adorned with christmas lights"; and the same day, having heard it: "Cut the 'ho ho ho'"). The sleigh, the team and what he wears are the
 // SantaSleigh pack's (SantaSleighPuzzle.cs).
 //
 // The host counts the real minutes the isle has spent in the dark (the sky's clock between NightFrom and NightTo: some five minutes of every fifteen) and
@@ -33,7 +33,7 @@ namespace WinterWalk
         public static float TestAt = -1f, TestFrom = -1f;
         public static float NightFrom = 20f, NightTo = 3.5f;      // the sky's hours he may set out in (a flight takes three more)
         public static float Speed = 28f, OverSummit = 48f, OverLand = 29f, Dive = 0.56f, Beside = 44f, Big = 1.32f;      // (Beside: so far to one side of a player he passes; straight overhead there is nothing to see but runners. Big: the team and he are that much larger than life: from the ground they are small enough)
-        public static float BellLevel = 1f, HoLevel = 0.6f, BellNear = 34f, HoNear = 75f;      // (the distance a sound is at full strength within)
+        public static float BellLevel = 1f, BellNear = 34f;      // (the distance a sound is at full strength within)
         public static string State { get; private set; } = "not started";
         public static string Last = "", Due = "", Parts = "";
 
@@ -52,7 +52,7 @@ namespace WinterWalk
         // ---- the way: a smooth curve through the places, as high as the ground under it asks ----
         sealed class Course
         {
-            const float Step = 3f; float[] px, py, pz; public float Length; public readonly List<float> Calls = new List<float>();      // (where he calls out)
+            const float Step = 3f; float[] px, py, pz; public float Length;
             public Course(List<Vector2> way)
             {
                 // a Catmull-Rom curve through the places, stepped evenly, then eased (the team is twenty metres long: no sharp turns)
@@ -81,7 +81,6 @@ namespace WinterWalk
                 for (int i = m - 2; i >= 0; i--) py[i] = Math.Max(py[i], py[i + 1] - 0.34f * Step);      // nor up
                 for (int pass = 0; pass < 3; pass++) py = Ease1(py, 16);
                 float lack = 0f; for (int i = 0; i < m; i++) lack = Math.Max(lack, need[i] - 14f - py[i]); if (lack > 0f) for (int i = 0; i < m; i++) py[i] += lack;
-                for (int i = 1; i < n - 1; i++) { float s = Nearest(q, way[i]) * Step - 45f; if (Calls.Count == 0 || s - Calls[Calls.Count - 1] > 330f) Calls.Add(s); }
             }
             static float Dist(float ax, float az, float bx, float bz) => (float)Math.Sqrt((ax - bx) * (ax - bx) + (az - bz) * (az - bz));
             static int Nearest(List<Vector2> q, Vector2 to) { int best = 0; float d = 1e18f; for (int i = 0; i < q.Count; i++) { float e = (q[i] - to).sqrMagnitude; if (e < d) { d = e; best = i; } } return best; }
@@ -198,14 +197,14 @@ namespace WinterWalk
             }
             public void Drop() { if (go != null) UnityEngine.Object.Destroy(go); foreach (Material m in dyed) if (m != null) UnityEngine.Object.Destroy(m); }
 
-            // on the seat (the sleigh's frame): 'laugh' 0..1, 'wave' 0..1, looking at a place or ahead
-            public void Sit(Vector3 seat, float t, float laugh, float wave, bool looks, Vector3 at, float dt, Transform reinL, Transform reinR)
+            // on the seat (the sleigh's frame): 'wave' 0..1, looking at a place or ahead
+            public void Sit(Vector3 seat, float t, float wave, bool looks, Vector3 at, float dt, Transform reinL, Transform reinR)
             {
-                float S(float f) => (float)Math.Sin(t * f * 6.2831853f); waveSm = Ease(waveSm, wave, 4f, dt); float shake = laugh * Math.Abs(S(2.9f)) * 0.02f, sway = S(0.31f) * 0.012f;
-                Vector3 b = seat + new Vector3(sway * 0.4f, 0.205f + shake * 0.5f, 0f), c = b + new Vector3(sway, 0.345f + shake, 0.012f - laugh * 0.02f), h = c + new Vector3(sway, 0.275f, 0.02f - laugh * 0.03f);
-                bottom.localPosition = b; bottom.localRotation = U(Euler(-3f, 0f, sway * 120f)); bottom.localScale = new Vector3(1f + shake * 1.2f, 1f - shake, 1f + shake * 1.6f); torso.localPosition = c; torso.localRotation = U(Euler(4f - laugh * 10f, 0f, 0f)); head.localPosition = h;
+                float S(float f) => (float)Math.Sin(t * f * 6.2831853f); waveSm = Ease(waveSm, wave, 4f, dt); float sway = S(0.31f) * 0.012f;
+                Vector3 b = seat + new Vector3(sway * 0.4f, 0.205f, 0f), c = b + new Vector3(sway, 0.345f, 0.012f), h = c + new Vector3(sway, 0.275f, 0.02f);
+                bottom.localPosition = b; bottom.localRotation = U(Euler(-3f, 0f, sway * 120f)); torso.localPosition = c; torso.localRotation = U(Euler(4f, 0f, 0f)); head.localPosition = h;
                 float yaw = S(0.11f) * 12f, pitch = 2f; if (looks) { Vector3 to = go.transform.InverseTransformPoint(at) - h; yaw = Clamp((float)(Math.Atan2(to.x, to.z) * 180 / Math.PI), -95f, 95f); pitch = Clamp(-(float)(Math.Atan2(to.y, Math.Sqrt(to.x * to.x + to.z * to.z)) * 180 / Math.PI), -40f, 42f); }
-                yawSm = Ease(yawSm, yaw, 2.5f, dt); pitchSm = Ease(pitchSm, pitch - laugh * 16f, 4f, dt); head.localRotation = U(Euler(pitchSm, yawSm, S(0.17f) * 4f));
+                yawSm = Ease(yawSm, yaw, 2.5f, dt); pitchSm = Ease(pitchSm, pitch, 4f, dt); head.localRotation = U(Euler(pitchSm, yawSm, S(0.17f) * 4f));
                 for (int i = 0; i < 2; i++)
                 {
                     float s = i == 0 ? -1f : 1f; Vector3 rest = b + new Vector3(s * 0.175f, 0.16f + 0.018f * S(1.72f + i * 0.02f), 0.36f + 0.02f * S(0.86f)), up = c + new Vector3(0.36f + 0.1f * S(1.5f), 0.42f + 0.03f * S(3f), 0.06f), p = i == 1 ? Vector3.Lerp(rest, up, waveSm * waveSm * (3f - 2f * waveSm)) : rest;
@@ -242,7 +241,7 @@ namespace WinterWalk
             static readonly Vector2 Summit = new Vector2(-1800f, -1490f), Plaza = new Vector2(-705f, -795f), Ice = new Vector2(-600f, -880f);
 
             readonly System.Random random = new System.Random(Guid.NewGuid().GetHashCode()); double dark, dueAt = -1, lastNow = -1, t0 = -1e9; int seenWalk = -1;
-            Course course; Transform team, sleigh, dress, seatMark, reinL, reinR; readonly List<Deer> deer = new List<Deer>(); readonly List<(Transform node, Transform on)> ropes = new List<(Transform, Transform)>(); Puppet santa; AudioSource bells; readonly Light[] lights = new Light[6]; readonly float[] ranges = new float[6]; int calls; float laughUntil; double nextPuppet;
+            Course course; Transform team, sleigh, dress, seatMark, reinL, reinR; readonly List<Deer> deer = new List<Deer>(); readonly List<(Transform node, Transform on)> ropes = new List<(Transform, Transform)>(); Puppet santa; AudioSource bells; readonly Light[] lights = new Light[6]; readonly float[] ranges = new float[6]; double nextPuppet;
 
             protected override void Found()
             {
@@ -303,7 +302,7 @@ namespace WinterWalk
                 End1(); course = null; if (f.Length < 3 || f[0] != "S1") return;
                 var way = new List<Vector2>(); foreach (string s in f[2].Split(';')) { string[] p = s.Split(','); way.Add(new Vector2((float)IcePuzzles.D(p[0]), (float)IcePuzzles.D(p[1]))); }
                 t0 = IcePuzzles.D(f[1]); if (way.Count < 4 || team == null || !SnowClimate.Loaded || Mirror.NetworkTime.time - t0 > 400) return;
-                course = new Course(way); calls = 0;
+                course = new Course(way);
             }
             void End1() { if (team != null && team.gameObject.activeSelf) team.gameObject.SetActive(false); if (bells != null) { UnityEngine.Object.Destroy(bells.gameObject); bells = null; } }
 
@@ -311,7 +310,7 @@ namespace WinterWalk
             {
                 if (TestParts) { TestParts = false; var id = Mirror.NetworkClient.localPlayer; Parts = id != null ? Describe(id.GetComponent<PlayerCharacter>()) : "no player"; Plugin.L.LogInfo("santa's parts:\n" + Parts); }
                 if (course == null) { Say = "in the stable; " + Due; return; }
-                if (TestFrom >= 0f) { t0 = now - TestFrom; calls = 0; while (calls < course.Calls.Count && course.Calls[calls] < TestFrom * Speed) calls++; TestFrom = -1f; }
+                if (TestFrom >= 0f) { t0 = now - TestFrom; TestFrom = -1f; }
                 double t = TestAt >= 0f ? TestAt : now - t0; float s = (float)(t * Speed); if (t < 0) return;
                 if (s > course.Length + 20f) { End1(); course = null; Say = "gone by"; if (IcePuzzles.IsHost) Publish(""); return; }
                 if (!team.gameObject.activeSelf) team.gameObject.SetActive(true);
@@ -324,21 +323,16 @@ namespace WinterWalk
                 team.position = at; team.rotation = mean; sleigh.position = at; sleigh.rotation = turn * Quaternion.Euler(1.6f * (float)Math.Sin(clock * 1.3), 0f, 2.2f * (float)Math.Sin(clock * 0.9));
                 foreach (Deer d in deer) { course.Frame(s + d.along * Big, out Vector3 p, out Quaternion q); d.root.position = p + q * new Vector3(d.aside, d.Rise(clock) + 0.16f, 0f) * Big; d.root.rotation = q * Quaternion.Euler(d.Rock(clock), 0f, 0f); d.Gallop(clock, 0f); }
 
-                float far = (at - eye).magnitude; bool calling = Time.time < laughUntil;
-                if (santa != null) santa.Sit(seatMark.localPosition, clock, calling ? 1f : 0f, far < 210f && (calling || far < 120f) ? 1f : 0f, far < 260f, eye, dt, reinL, reinR);
+                float far = (at - eye).magnitude;
+                if (santa != null) santa.Sit(seatMark.localPosition, clock, far < 150f ? 1f : 0f, far < 260f, eye, dt, reinL, reinR);
                 foreach (var r in ropes) { r.node.position = r.on.position; r.node.rotation = mean; }
                 float night = (NoLights ? 0f : 0.25f + 0.75f * WeatherDriver.Night) * (1f + 2.2f * Smooth(20f, 75f, far));      // (brighter from afar, where a lamp's light on them is all there is to know them by)
                  for (int i = 0; i < lights.Length; i++) if (lights[i] != null) { lights[i].enabled = true; lights[i].range = ranges[i] * Big; lights[i].intensity = (i == 3 ? 0.42f + 0.12f * (float)Math.Sin(clock * 2.6) : i == 0 ? 1.5f : 1.8f) * night; }
 
-                // bells all the way, and his call over the summit and over each place he passes
+                // bells all the way
                 if (bells == null) { bells = Sound("Bells", at, 1f, 1f, true); if (bells != null) { bells.minDistance = BellNear; bells.maxDistance = 900f; bellGain = bells.volume; } }
                 if (bells != null) { bells.transform.position = at + turn * new Vector3(0f, 1f, 7f); bells.volume = bellGain * BellLevel; bells.minDistance = BellNear; }
-                while (calls < course.Calls.Count && s >= course.Calls[calls])
-                {
-                    if (s - course.Calls[calls] < Speed * 0.6f) { AudioSource ho = Sound("Ho", at, HoLevel * 2f, 0.97f + 0.03f * (calls % 3)); if (ho != null) { ho.minDistance = HoNear; ho.maxDistance = 1500f; ho.transform.SetParent(sleigh, true); } laughUntil = Time.time + 2.3f; }
-                    calls++;
-                }
-                Say = "flying, " + F(t, "0") + " s of " + F(course.Length / Speed, "0") + ", at " + F(at.x, "0") + ", " + F(at.y, "0") + ", " + F(at.z, "0") + ", " + F(far, "0") + " m off; he calls at " + string.Join(" ", course.Calls.ConvertAll(c => F(c / Speed, "0"))) + "; " + (santa != null ? santa.Made + " parts of him" : "no player to make him of yet");
+                Say = "flying, " + F(t, "0") + " s of " + F(course.Length / Speed, "0") + ", at " + F(at.x, "0") + ", " + F(at.y, "0") + ", " + F(at.z, "0") + ", " + F(far, "0") + " m off; " + (santa != null ? santa.Made + " parts of him" : "no player to make him of yet");
             }
             float bellGain = 1f;
         }

@@ -4,6 +4,12 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-17 (afternoon): the sleigh's bells higher, faster and in a space; the laugh gone
+
+CLAUDE.md: "Santa's sleigh", Sounds. The user, having heard the first. Checked alone by measurement: the loop's centre of weight 6.9 kHz (from 4.4), 3.44 strong shakes a second (from 2.08), 10 dB from a beat to the wash under it, no step at its seam,
+as loud as the old one to the ear's weighting (-18.9 against -19.3 LUFS); in the game from the airfield (`clip\santa4.mp4`) the bells' band rises 13 dB as he comes, to the wind's own level at 56 m; no laugh anywhere on the way; he still waves and looks round.
+Every pack rebuilt. Not checked: anybody's ear on the new bells, two or more players.
+
 ## 2026-12-17 (noon): release 2026.12.17-1bc23c2, Santa's sleigh, the ice island filled out, the baby T-rex
 
 CLAUDE.md: "Santa's sleigh (2026-12-17)", "What fills it", "The baby T-rex". Checked alone. **The sleigh:** stays in by day (40 s at 12 and 16 h with the mean set to half a minute) and set out by itself three times of three at 21 h

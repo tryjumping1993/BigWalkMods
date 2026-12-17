@@ -2940,7 +2940,8 @@ The user's words are at the head of `unity\Assets\Editor\Puzzles\SantaSleighPuzz
 - **Santa is the game's own player model** (none of it in our packs): `Puppet` copies the meshes of this PC's player part by part, dyes them by `_Color0`, and copies the game's `LimbSpline`s, which bend the limbs between transforms of
   ours (`RefreshShaderMode` each frame). `TestParts` writes how the player's parts lie into `Parts`.
 - **Straps** are skinned meshes whose bones ("Rope n|whose|where") are set on the hitches each frame, all turned alike: each point then lies between its two ends however the team bends. `BWM/TinyLight` works skinned.
-- **Sounds:** `tools\santasound.py` (also the T-rex's), by measurement only: nobody who made them can hear. Levels live: `BellLevel`, `HoLevel`, `BellNear`, `HoNear`.
+- **Sounds:** `tools\santasound.py` (also the T-rex's), by measurement only: nobody who made them can hear. The user of the first bells (2026-12-17): "too low pitched and slow tempo without enough reverb. Cut the 'ho ho ho'". So they ring at
+  4.3 to 7.9 kHz now (from 2.3 to 4.3), 206 shakes to the minute (from 125) in time with the gallop, in a wash of two and a half seconds baked into the loop; there is no laugh: **do not put it back.** Levels live: `BellLevel`, `BellNear`.
 - Tests (host): `SantaSleigh.TestFly`, `TestHere` (by this PC's player first), `TestAt` s (held there), `TestFrom` s (on from there), `TestStop`, `State`, `Due`; `tools\record\santa.py` (stills), `santaclip.py` (a clip with sound, or `--meter`).
 
 ## Optional graphics: bounced light and extra frames (2026-12-16)

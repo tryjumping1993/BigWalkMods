@@ -1,7 +1,8 @@
 # The sounds of Santa's sleigh and of the baby T-rex, made here: mono 44.1 kHz WAVs into unity\Assets\Audio\Santa\ (committed).
 #   python tools\santasound.py [--preview <dir>]      (--preview: their spectrograms, to look at: nobody who made them can hear)
-# SantaBells   sleigh bells on a trotting team, a loop: five strides, at each a handful of little brass balls shaken twice
-# SantaHo      "ho, ho, ho!": a big man's laugh, made as speech is: a glottal pulse train with breath in it through the formants of "oh"
+# SantaBells   sleigh bells on a galloping team, a loop of six strides: small, bright brass bells shaken seven times a second, ringing on in a wide, cold
+#              space (2026-12-17, the user, of the first: "too low pitched and slow tempo without enough reverb": they rang at 2.3 to 4.3 kHz, six to
+#              the second in lopsided threes, dry. The "ho, ho, ho" went that day too, at their word: "Cut the 'ho ho ho'")
 # RexChirp     two glad squeaks going up       RexTrill  a purring trill, for being petted
 # RexRoar      a very small roar               RexSnore  asleep, a loop: a breath in with a flutter, a breath out with a thin whistle
 import os, sys
@@ -12,10 +13,9 @@ from scipy.io import wavfile
 SR = 44100
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "unity", "Assets", "Audio", "Santa")
 PREVIEW = sys.argv[sys.argv.index("--preview") + 1] if "--preview" in sys.argv else None
-r = np.random.default_rng(2412)
+BELLS = -4.0      # (their peak, dB)
 
 def band(x, lo, hi, n=2): return signal.sosfilt(signal.butter(n, [lo, hi], "band", fs=SR, output="sos"), x)
-def low(x, f, n=2): return signal.sosfilt(signal.butter(n, f, fs=SR, output="sos"), x)
 def curve(t, *points): return np.interp(t, [p[0] for p in points], [p[1] for p in points])
 
 def save(name, x, peak, loop=False):
@@ -55,44 +55,32 @@ def voice(f0, open_=.62, jitter=.008, shimmer=.05):
         i += period
     return g
 
-# ---- ho, ho, ho! ----
-T = np.arange(int(2.75 * SR)) / SR
-#        breath from, voice from, to, pitch at its start, middle, end, loudness
-hos = [(.03, .10, .50, 128, 136, 104, .95), (.62, .69, 1.09, 122, 128, 98, .92), (1.22, 1.30, 2.05, 118, 124, 76, 1.0)]
-f0 = np.full(len(T), 100.0); loud = np.zeros(len(T)); breath = np.zeros(len(T)); f1 = np.full(len(T), 470.0); f2 = np.full(len(T), 820.0)
-for b0, v0, v1, p0, p1, p2, amp in hos:
-    m = (T >= b0 - .02) & (T <= v1 + .12); t = T[m]; d = v1 - v0
-    f0[m] = curve(t, (b0, p0), (v0 + .07, p1), (v0 + d * .55, (p1 + p2) / 2 + 2), (v1, p2))
-    loud[m] = np.maximum(loud[m], amp * curve(t, (v0 - .015, 0), (v0 + .035, 1), (v0 + d * .35, .86), (v0 + d * .75, .5), (v1, .05), (v1 + .05, 0)) ** 1.2)
-    breath[m] = np.maximum(breath[m], curve(t, (b0, 0), (b0 + .035, 1), (v0 + .01, .75), (v0 + .06, .12), (v1 - .05, .1), (v1 + .07, 0)))
-    # "oh" closes towards "oo" as it ends
-    f1[m] = curve(t, (b0, 560), (v0 + .05, 540), (v0 + d * .6, 470), (v1, 390)); f2[m] = curve(t, (b0, 980), (v0 + .06, 930), (v0 + d * .6, 840), (v1, 740))
-f0 *= 1 + .012 * np.sin(2 * np.pi * 5.1 * T)
-flow = voice(f0, .5); noise = band(r.standard_normal(len(T)), 250, 7000)
-source = np.diff(flow, prepend=0) * 9 * loud + noise * (.035 * loud * (.35 + flow) + .075 * breath)
-y = source
-for f, w in ((f1, 75), (f2, 95), (np.full(len(T), 2380.), 130), (np.full(len(T), 3150.), 190), (np.full(len(T), 4100.), 300)): y = resonate(y, f, np.full(len(T), float(w)))
-for f, k in ((700, 1.5), (1500, 1.6)): y = y + k * signal.sosfilt(signal.butter(1, f, "high", fs=SR, output="sos"), y)      # (a loud voice is a bright one: the cords shut with a snap)
-y = y / np.max(np.abs(y)) + .16 * band(flow * loud, 70, 220)      # (the chest)
-# heard across open air: a soft early bounce, and the mountain's answer
-far = low(y, 1500); out = low(y, 5200).copy()
-for delay, g in ((.047, .13), (.41, .11), (.56, .07)): k = int(delay * SR); out[k:] += g * far[:-k]
-save("SantaHo", out, -1.5)
-
 # ---- sleigh bells ----
-L = int(2.4 * SR); x = np.zeros(L)
+r = np.random.default_rng(1225)
+STRIDE = 1 / 1.72      # (the reindeer's gallop, SantaSleigh.cs: two strong shakes to a stride, 206 to the minute, and a light one after each)
+L = int(6 * STRIDE * SR); x = np.zeros(L)
 def bell(f, amp, at):
-    n = int(.5 * SR); t = np.arange(n) / SR; s = np.zeros(n)
-    for ratio, a, d in ((1, 1, 13), (1.483, .55, 17), (2.02, .5, 22), (2.71, .33, 30), (3.46, .2, 42)):
-        if f * ratio < 17000: s += a * np.sin(2 * np.pi * f * ratio * (1 + .0015 * r.standard_normal()) * t + r.uniform(0, 6.28)) * np.exp(-t * d * r.uniform(.8, 1.3))
-    s *= np.clip(t / .0006, 0, 1); i = (int(at * SR) + np.arange(n)) % L; np.add.at(x, i, amp * s)
-brass = r.uniform(2300, 4300, 22)      # (the same two dozen bells all through)
-for stride in range(5):
-    for at, strong, count in ((0.0, 1.0, 15), (.16, .42, 8), (.31, .62, 10)):
-        for _ in range(count): bell(r.choice(brass), strong * r.uniform(.25, 1), (stride * .48 + at + r.normal(0, .014)) % 2.4)
-save("SantaBells", signal.sosfiltfilt(signal.butter(2, 1400, "high", fs=SR, output="sos"), np.tile(x, 3))[L:2 * L], -4, True)
+    n = int(.3 * SR); t = np.arange(n) / SR; s = np.zeros(n)
+    for ratio, a, d in ((1, 1, 17), (1.483, .6, 23), (2.02, .42, 31), (2.71, .25, 44)):
+        if f * ratio < 18500: s += a * np.sin(2 * np.pi * f * ratio * (1 + .0015 * r.standard_normal()) * t + r.uniform(0, 6.28)) * np.exp(-t * d * r.uniform(.8, 1.3))
+    s *= np.clip(t / .0004, 0, 1); i = (int(at * SR) + np.arange(n)) % L; np.add.at(x, i, amp * s)
+brass = np.geomspace(4300, 7900, 40) * r.uniform(.985, 1.015, 40)      # (the same forty bells all through)
+for k in range(12):
+    beat = k * STRIDE / 2; strong = 1.0 if k % 2 == 0 else .84
+    for at, level, count, loose in ((0.0, strong, 24, .009), (STRIDE / 4, .5 * strong, 14, .012)):      # (a shake: all of them at once, nearly; the light one as the strap falls back)
+        for _ in range(count): bell(r.choice(brass), level * r.uniform(.3, 1), (beat + at + r.normal(0, loose)) % (L / SR))
+# the space they ring in: a few early bounces, then two seconds and a half of fading wash, its top going first (wrapped round: a loop)
+T = np.arange(int(2.9 * SR)) / SR; wash = np.zeros(len(T))
+for lo, hi, last in ((700, 2500, 2.7), (2500, 5000, 2.5), (5000, 9000, 1.9), (9000, 15000, 1.2)): wash += band(r.standard_normal(len(T)), lo, hi) * np.exp(-6.91 * T / last)
+wash *= np.clip((T - .018) / .02, 0, 1); wash /= np.sqrt(np.sum(wash ** 2))
+for at, g in ((.013, .34), (.021, .28), (.034, .24), (.052, .2), (.077, .15)): wash[int(at * SR)] += g
+ring = np.zeros(L); np.add.at(ring, np.arange(len(wash)) % L, wash); wet = np.fft.irfft(np.fft.rfft(x) * np.fft.rfft(ring), L)
+dry = x / np.sqrt(np.mean(x ** 2)); wet = wet / np.sqrt(np.mean(wet ** 2)); WET = .8
+x = signal.sosfiltfilt(signal.butter(2, 2600, "high", fs=SR, output="sos"), np.tile(dry + WET * wet, 3))[L:2 * L]
+save("SantaBells", x, BELLS, True)
 
 # ---- the baby T-rex ----
+r = np.random.default_rng(2412); r.bit_generator.state = {'bit_generator': 'PCG64', 'state': {'state': 100907502472502280123651220883088978534, 'inc': 272736828448638088167762146868106558411}, 'has_uint32': 1, 'uinteger': 988519596}      # (where the numbers stood when these were first made, after the laugh that is gone: the same sounds to the last bit)
 def creature(seconds, pitch, formants, loudness, growl=None, air=.02, open_=.55):
     t = np.arange(int(seconds * SR)) / SR; f = curve(t, *pitch); a = curve(t, *loudness)
     g = voice(f, open_, .012, .06); s = np.diff(g, prepend=0) * 6

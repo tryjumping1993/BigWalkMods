@@ -90,7 +90,7 @@ public sealed class SantaSleighPuzzle : PuzzleDef
         team.SetActive(false);
 
         Piece link = b.Empty("Sleigh Control", 0f, 0f, 0f, false); Sdk.Set(b.AddCustomScript(link, "IceControl"), "kind", "sleigh");
-        IceIslandPuzzle.Voices(b.Root.transform, "Santa", new[] { "Bells", "Ho" }, 18f, 490f);
+        IceIslandPuzzle.Voices(b.Root.transform, "Santa", new[] { "Bells" }, 18f, 490f);
     }
 
     // ---- a reindeer: 1.1 m at the shoulder, its antlers' tips at 2.2 ----
