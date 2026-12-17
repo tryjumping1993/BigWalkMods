@@ -4,7 +4,7 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
-## 2026-12-16 (late night): prop hunt's button, guesses and outline; the ice island a sixth of its size and glass
+## 2026-12-16 (late night): release 2026.12.16-575cf74, prop hunt's button, guesses and outline; the ice island a sixth of its size and glass
 
 CLAUDE.md: "Prop hunt since 2026-12-16", "It is a sixth of its first size, and glass". Checked alone with the game's own use: the hut's button from inside; nothing from the sign, through the wall or from outside the doorway;
 a second press while hiding and as the dark lifts does nothing; giving up later does; six wrong guesses, the clock untouched; a dummy and this PC's own hider outlined at 30 s, still outlined 4 m away, not at 5.8 m, again 30 s
