@@ -5,6 +5,35 @@ using System.Collections.Generic;
 
 namespace WinterWalk
 {
+    // Snow Bridge: which three blocks each cradle wants, left to right. The first order asks only for blocks on the near bank (the rest lie beyond the gap it
+    // closes); the second for three of those left over, one of them at least from the near bank, so something is always carried across
+    public static class BridgeOrders
+    {
+        public const int Near = 5, All = 8;
+        public static void Deal(Random random, int done, ref int[] first, ref int[] second)
+        {
+            if (done >= 2) return;
+            string before = string.Join(",", first) + "|" + string.Join(",", second), now;
+            do
+            {
+                if (done == 0) first = Three(random, new List<int> { 0, 1, 2, 3, 4 });
+                do
+                {
+                    var left = new List<int>();
+                    for (int k = 0; k < All; k++) if (Array.IndexOf(first, k) < 0) left.Add(k);
+                    second = Three(random, left);
+                } while (second[0] >= Near && second[1] >= Near && second[2] >= Near);
+                now = string.Join(",", first) + "|" + string.Join(",", second);
+            } while (now == before);
+        }
+        static int[] Three(Random random, List<int> of)
+        {
+            var got = new int[3];
+            for (int i = 0; i < 3; i++) { int j = random.Next(of.Count); got[i] = of[j]; of.RemoveAt(j); }
+            return got;
+        }
+    }
+
     // Black Ice: a way over a field of plates, dealt afresh: from the first row to the last, winding, and never touching itself
     // except one step after another, so that no plate beside the way is ever a short cut
     public static class IcePath

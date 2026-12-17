@@ -17,7 +17,8 @@ namespace WinterWalk
     {
         public IcePuzzles(IntPtr ptr) : base(ptr) { }
 
-        public static string State => (black != null ? "black ice: " + black.Say : "") + " | " + (freight != null ? "freight: " + freight.Say : "") + " | " + (drop != null ? "drop: " + drop.Say : "") + " | " + (rex != null ? "the T-rex: " + rex.Say : "");
+        public static string State => (black != null ? "black ice: " + black.Say : "") + " | " + (freight != null ? "freight: " + freight.Say : "") + " | " + (drop != null ? "drop: " + drop.Say : "") + " | " + (rex != null ? "the T-rex: " + rex.Say : "") + " | " + BridgeState;
+        public static string BridgeState => bridge != null ? "bridge: " + bridge.Say : "bridge: not here";
         public static string Last = "";
         static void Log(string s) { Last = s; Diag.Event("ice island: " + s); }
 
@@ -120,7 +121,7 @@ namespace WinterWalk
         }
 
         public static float Level = 0.5f;      // (all its sounds)
-        static BlackIceGame black; static FreightGame freight; static DropGame drop; static RexGame rex;
+        static BlackIceGame black; static FreightGame freight; static DropGame drop; static RexGame rex; static BridgeGame bridge;      // (the last is Snow Bridge, down on the Winter Isle)
         internal static bool Linked => Lnk.ask != null;
         internal static bool IsHost { get { try { return Mirror.NetworkServer.active; } catch (Exception) { return false; } } }
         internal static string F(double v, string f = "0.###") => v.ToString(f, CultureInfo.InvariantCulture);
@@ -200,18 +201,19 @@ namespace WinterWalk
             Camera cam = Camera.main;
             if (cam == null) return;
             Vector3 eye = cam.transform.position;
-            if (black == null) { black = new BlackIceGame(); freight = new FreightGame(); drop = new DropGame(); rex = new RexGame(); }
+            if (black == null) { black = new BlackIceGame(); freight = new FreightGame(); drop = new DropGame(); rex = new RexGame(); bridge = new BridgeGame(); }
             GiveSheet();
             double now = Mirror.NetworkTime.time;
             pressed = eye.y > 450f && Pressed();
-            One(black, now, eye); One(freight, now, eye); One(drop, now, eye); One(rex, now, eye);
+            One(black, now, eye); One(freight, now, eye); One(drop, now, eye); One(rex, now, eye); One(bridge, now, eye);
             if (!IsHost) return;
             for (int i = 0; i < 16; i++)
             {
                 string s = Lnk.next.Invoke(null, null) as string;
                 if (s == null) break;
                 string[] f = s.Split('|');
-                Part p = f[0] == "black" ? black : f[0] == "freight" ? freight : f[0] == "rex" ? rex : drop;
+                Part p = f[0] == "black" ? black : f[0] == "freight" ? freight : f[0] == "rex" ? rex : f[0] == "bridge" ? bridge : f[0] == "drop" ? drop : null;
+                if (p == null) continue;
                 try { p.Asked(f[1].Split(' '), now); } catch (Exception e) { WalkRuntime.Warn("ice island: an ask", e); }
             }
         }

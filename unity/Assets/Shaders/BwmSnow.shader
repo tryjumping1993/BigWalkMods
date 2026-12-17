@@ -16,6 +16,7 @@ Shader "BWM/Snow"
     Properties
     {
         _Color ("Snow", Color) = (0.94, 0.96, 1, 1)
+        _Loose ("A thing made of snow, not the ground (no thaw, no tracks)", Range(0, 1)) = 0
         _ShadeColor ("Shade", Color) = (0.58, 0.70, 0.93, 1)
         _DriftScale ("Drift scale", Float) = 0.11
         _DriftStrength ("Drift strength", Range(0, 2)) = 0.3
@@ -78,6 +79,7 @@ Shader "BWM/Snow"
             float _SparkleScale;
             float _SparkleAmount;
             float _SparkleDistance;
+            float _Loose;
             float _Rim;
             half4 _PathColor;
             half4 _RockColor;
@@ -261,6 +263,7 @@ Shader "BWM/Snow"
                 float2 trailSeen = positionWS.xz;      // where the ray meets the pressed snow
                 float trailFade = _BwmTrail * (1.0 - smoothstep(_BwmTrailParams.y, _BwmTrailParams.z, viewDistance));
                 float printFade = BwmPrintFade(viewDistance) * step(0.5, _BwmTrail);
+                trailFade *= step(_Loose, 0.5); printFade *= step(_Loose, 0.5);
                 if (trailFade > 0.0)
                 {
                     // how deep to look: as deep as the snow lies here (a track is never deeper than its snow)
@@ -393,9 +396,10 @@ Shader "BWM/Snow"
                 float3 bareRock = lerp(rockColor, dot(rockColor, float3(0.34, 0.33, 0.33)) * float3(0.93, 0.98, 1.07), 0.8);      // alpine rock is cold grey, not sandstone
                 // The snowpack as it is now (BwmCover.hlsl): thinner than the authored winter's least (about 60 mm, at the
                 // shore) the ground shows through, fresh snow buries the heath again, and bare ground is wet while it thaws
-                float3 cov = BwmCoverAt(positionWS);
+                // (a thing made of snow, a ball or a block, is no ground: with the thaw of the place it lay in, it turned to rock)
+                float3 cov = _Loose > 0.5 ? float3(300.0, 0.0, 0.0) : BwmCoverAt(positionWS);
                 // ...and the age of its surface (BwmCover.hlsl: old within minutes of sunshine, fresh after any snowfall)
-                float3 onThings = BwmCover2At(positionWS);
+                float3 onThings = _Loose > 0.5 ? float3(1.0, 1.0, 0.0) : BwmCover2At(positionWS);
                 float agedRaw = BwmSnowAge(onThings.x);
                 float thin = 1.0 - smoothstep(4.0, 50.0, cov.x), buried = smoothstep(8.0, 60.0, cov.y), holds = smoothstep(5.0, 40.0, cov.x);
                 float groundIn = max(i.ground.x * (1.0 - buried), thin);

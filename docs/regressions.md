@@ -4,11 +4,21 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-17 (afternoon, second): Snow Bridge for two or more, the hint posts the host's choice
+
+CLAUDE.md: "Snow Bridge, two or more", "Hint posts". Checked alone on the test save, with test switches for the second player and for laying blocks: the board empty from the hut's porch and filled in once the player stood in it;
+three wrong blocks sent home; the order dealt anew after the hut stood empty; three right blocks judged only when somebody read; both spans up; the win on the far bank; a stop and a new start; a pack reload; a block picked up
+with the game's own use, its symbol with it in the hand; day and midnight. The orders: 4,000 deals. Hint posts: off by default in all 35 places, on by the row on the host's page (clicked), the rules by the reader, off
+again with the start posts' caps on, Prop Hunt's board with its frame. Snow things on a thawed coast are snow (`_Loose`).
+Not checked: a block put down in a slot by a player's own throw or drop (no test input lets go of a thing; the slots were filled by sending blocks there), two real players and their voices across 9 m, a guest's PC hearing that the posts
+are on.
+
 ## 2026-12-17 (afternoon): the sleigh's bells higher, faster and in a space; the laugh gone
 
 CLAUDE.md: "Santa's sleigh", Sounds. The user, having heard the first. Checked alone by measurement: the loop's centre of weight 6.9 kHz (from 4.4), 3.44 strong shakes a second (from 2.08), 10 dB from a beat to the wash under it, no step at its seam,
 as loud as the old one to the ear's weighting (-18.9 against -19.3 LUFS); in the game from the airfield (`clip\santa4.mp4`) the bells' band rises 13 dB as he comes, to the wind's own level at 56 m; no laugh anywhere on the way; he still waves and looks round.
-Every pack rebuilt. Not checked: anybody's ear on the new bells, two or more players.
+Every pack rebuilt. Released and installed as 2026.12.17-de61b34. `test game` failed on the first start after the rebuild (every pack read cold: the start's black screen reached its limit of 25 s, which the test forbids) and passed
+on the next. Not checked: anybody's ear on the new bells, two or more players.
 
 ## 2026-12-17 (noon): release 2026.12.17-1bc23c2, Santa's sleigh, the ice island filled out, the baby T-rex
 

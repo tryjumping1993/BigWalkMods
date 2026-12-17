@@ -74,11 +74,12 @@ public static partial class Buildings
         SitePost(m, fr, 1.6f, 0f, 0f, 1.5f, 0.26f, 0.2f, SiteWood, true);
         Box(m, fr, 1.6f, 0.5f, -0.01f, 0.28f, 0.06f, 0.22f, GearRed, 0.006f);      // a red band and a gold one, below the switch
         Box(m, fr, 1.6f, 0.56f, -0.01f, 0.28f, 0.03f, 0.22f, GearGold, 0.004f);
-        if (capped)
-        {
-            Box(m, fr, 1.6f, 1.53f, 0f, 0.32f, 0.06f, 0.26f, SiteDark, 0.01f);
-            Shapes.Ball(m, fr.P(1.6f, 1.6f, 0f), 0.06f, GearGold, 8, 5);
-        }
+        if (capped) StartCapLook(m, fr);
+    }
+    public static void StartCapLook(MeshBuilder m, Frame fr)
+    {
+        Box(m, fr, 1.6f, 1.53f, 0f, 0.32f, 0.06f, 0.26f, SiteDark, 0.01f);
+        Shapes.Ball(m, fr.P(1.6f, 1.6f, 0f), 0.06f, GearGold, 8, 5);
     }
 
     // ---- the how-to board's frame: two posts (the right one on the start post), the backing, a little roof ----

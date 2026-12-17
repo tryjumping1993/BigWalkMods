@@ -10,7 +10,7 @@
 // All of it is made while the game runs: with the plugin gone the menu is the game's again.
 //
 // The second page is the host's: what each player gate asks of the towers, or that it stands open ([Host] OpenGates, a mask of Unlocks' bits, ored
-// into what the towers have earned; friends hear it with the towers' word), and the two monsters. A guest sees it and cannot change it.
+// into what the towers have earned; friends hear it with the towers' word), the puzzles' hint posts (off unless the host wants them; heard the same way), and the two monsters. A guest sees it and cannot change it.
 // Tests: ModMenu.State, TestPage (1, 2: opens that page of the menu that is open).
 using System;
 using System.Collections.Generic;
@@ -63,6 +63,7 @@ namespace WinterWalk
                 set = v => Plugin.OpenGates.Value = v == 1 ? Plugin.OpenGates.Value | bit : Plugin.OpenGates.Value & ~bit,
             });
             Gate("Planes", Unlocks.PlanesBit); Gate("Gondola and ski lift", Unlocks.TreeBit); Gate("Mantrips", Unlocks.MineBit); Gate("Trains", Unlocks.TrainBit); Gate("Hookshots", Unlocks.HookBit); Gate("Jetpacks", Unlocks.AllBit);
+            options.Add(new Option { title = "Hint posts", values = new[] { "On", "Off" }, host = true, get = () => (MayHost ? Plugin.HintPosts.Value : Unlocks.Hints) ? 0 : 1, set = v => Plugin.HintPosts.Value = v == 0 });
             options.Add(new Option { title = "Monsters", values = new[] { "On", "Off" }, host = true, get = () => Plugin.MonsterOn.Value ? 0 : 1, set = v => Plugin.MonsterOn.Value = v == 0 });
 
             for (int i = 0; i < options.Count; i++)

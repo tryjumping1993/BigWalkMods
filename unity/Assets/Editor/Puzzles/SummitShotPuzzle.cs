@@ -159,7 +159,7 @@ public sealed class SummitShotPuzzle : PuzzleDef
 
         // ---- snowballs: twelve, in the tray at the wall's foot. Carried in the hand only, and never saved: a reload
         // puts all twelve back in the tray ----
-        Material snow = b.ShaderMaterial("BWM/Snow", "Snow");
+        Material snow = b.ShaderMaterial("BWM/Snow", "Snow", m => m.SetFloat("_Loose", 1f));
         var balls = new List<Object>();
         for (int k = 0; k < 12; k++)
         {

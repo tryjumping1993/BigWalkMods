@@ -29,6 +29,8 @@ namespace WinterWalk
         public Unlocks(IntPtr ptr) : base(ptr) { }
 
         public const int PlanesBit = 1, TreeBit = 2, MineBit = 4, TrainBit = 8, HookBit = 16, AllBit = 32;
+        public const int HintsBit = 64;             // (no gate: the host's word whether the puzzles' hint posts stand, 2026-12-17; BoardReader.cs)
+        public static bool Hints => (Mask & HintsBit) != 0;
         public static bool ForceAll;
         public static int ForceMask = -1;
         public static int Mask;                     // in force here (the host's, once heard)
@@ -82,6 +84,7 @@ namespace WinterWalk
                     if (host)
                     {
                         if (Plugin.OpenGates != null) mine |= Plugin.OpenGates.Value & 63;      // (what the host holds open: ModMenu.cs)
+                        if (Plugin.HintPosts != null && Plugin.HintPosts.Value) mine |= HintsBit;
                         Mask = mine;
                         // (the link is in The Tree's pack, which is built some seconds after hosting begins, and anew at a reload: a word said before
                         // that is heard by nobody. Until 2026-12-16 it counted as said, and gates the host held open from the start never reached a friend)
@@ -119,7 +122,7 @@ namespace WinterWalk
             if ((m & TrainBit) != 0) on.Add("trains");
             if ((m & HookBit) != 0) on.Add("hookshot");
             if ((m & AllBit) != 0) on.Add("jetpacks");
-            return on.Count == 0 ? "nothing unlocked" : "unlocked: " + string.Join(", ", on);
+            return (on.Count == 0 ? "nothing unlocked" : "unlocked: " + string.Join(", ", on)) + ((m & HintsBit) != 0 ? ", hint posts" : "");
         }
 
         static int iceGourds, iceGeneration = -1;

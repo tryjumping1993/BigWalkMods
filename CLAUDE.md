@@ -85,7 +85,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   hangs it as "How To Rules", switched off, on the same quad as "How To Board", and `winterwalk\BoardReader.cs` swaps
   the two on this PC only when its player presses use looking at the board from within `Reach` 4.5 m (the camera's ray
   against the plate's box; the board has no collider); use again, walking `Away` 8 m or `ReadSeconds` 90 turns it back.
-  Nothing is sent. `BoardReader.TestRead` turns the nearest board, `State`, `Last`. Tested alone at Footprints with
+  Nothing is sent. **The posts stand only if the host wants them, and are off by default** (2026-12-17: "in the settings menu for the host, allow for the toggling of the hint posts for
+  the puzzles. They should be off by default"): see "The mod's row in the game's settings". `BoardReader.TestRead` turns the nearest board, `State`, `Last`. Tested alone at Footprints with
   the game's own use button (`shots\board-2.png`). So change a puzzle's rules, change its lines in `howto.json`.
 - **What kind of puzzle (the user, 2026-11-24):** "there aren't enough puzzles that don't rely on timers or
   isolation. Isolation should be seldom; the majority of the puzzles should be completable by 3-4 players and shouldn't
@@ -158,7 +159,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   - **A Peg Tile's picture is drawn in grey**, our own sheets too: tell tiles apart by shape, pattern and light or
     dark, never by hue (Stocking Sort's red and green papers look the same).
   - **A Validator thinks for 5 s** before its tick or cross; its `TurnOn()` cancels a check that is running.
-  - **Presence Sensors fire whether the puzzle is running or not, and `PuzzleSDK.Win()` does not ask.** Snow Bridge,
+  - **Presence Sensors fire whether the puzzle is running or not, and `PuzzleSDK.Win()` does not ask.**
     Sleigh Run and Whiteout Maze are won by what the players do, switch or no switch; their Start Switch only
     lights lamps.
   - **Gate No items** (the turnstile: players pass, things do not) is 2.12 m wide, 2.3 m high and 1.41 m deep, its
@@ -167,7 +168,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   - **Snow things players carry** (snowballs, snow blocks) are drawn by the ground's own shader, `BWM/Snow`, which
     reads a vertex's colour as the state of the ground: a mesh with no colours is white, which it takes for bare,
     sandy ground with rock on every steep face (the snowballs were dark boulders with white caps). Wrap the mesh in
-    `Kit.AsLooseSnow(...)`, or build it in `Kit.LooseSnow`, the colour of fresh snow lying in a hollow.
+    `Kit.AsLooseSnow(...)`, or build it in `Kit.LooseSnow`, the colour of fresh snow lying in a hollow, **and set the material's `_Loose` to 1** (2026-12-17): until then the
+    shader read the thaw of the ground where the thing lay, and every snowball and block on a thawed coast turned to rock again.
 - **Downhill counts skiers in pairs** (`Pack` and `CatchPack` in `DownhillPuzzle.cs`), so the one test player lights
   nothing: build it once with both at 1 to go down the course by teleport (`find?name=Lane 3 ` lists a row's lanes; a
   screenshot from 40 m up the run shows which gate's lamp is lit), then set both back to 2 and build again. Its start
@@ -2882,13 +2884,30 @@ not; `docs\engineering.md` is Codex's engineering guide.
 
 The user: "incorporate mod management into the game's menus as a new row in settings, matching the game's current style", "Installing the mod adds these menu options; uninstall restores the game", "add an
 option in the mod menu for the host to toggle the gating", "remove the boards that control certain functions ... Keep the board for controlling Prop Hunt". "Christmas Walk", last in Settings, in the main
-menu and the pause menu: seven settings of the player's own, and "For the host" six gates (By tower / Open) and the monsters. Copies of the game's own button, page and rows, made when a `SettingsMenu`
+menu and the pause menu: seven settings of the player's own, and "For the host" six gates (By tower / Open), the hint posts and the monsters. Copies of the game's own button, page and rows, made when a `SettingsMenu`
 first opens. **Each row has a `SettingsType` of ours (7300 up) and the game's own row code runs it**: a Harmony prefix on `SettingsWardrobe.GetHangerBySettingsType` hands it a `SettingsHanger` of ours whose value is
 a config entry. Never put one in the wardrobe's list nor set a row's `saveSelf`: that would write into the game's saved settings (checked: nothing of ours there). What the page needed to know: a
 row's heading is its child "Title" (its `title` field is empty) and finds its old words again as it wakes; a copied button keeps its calls to the page it came from (`Click`, `Triggers`); the paper holds seven rows as the game spaces them (an eighth draws them closer, `Closer`); the
 game links its list for controllers after the menu opens (`Link`). **To add a setting:** one `Own(...)` or `Gate(...)` line in `Define`, and something else goes or a page is added. Gates: `[Host] OpenGates`, ored into the host's mask in
 `Unlocks`, so friends hear it. The snow steps' board by the plaza is gone. Tests: `ModMenu.State`, `Links`, `TestPage`; the companion's `menutree?path=..&depth=..` (objects, texts and button calls) and `click?path=..`. A guest's
 view of the host's page (`LockRows`: greyed, "(THE HOST'S)"; the same way ray tracing shows without Direct3D 12) has not been seen: one PC.
+
+**Hint posts** (2026-12-17): `[Host] HintPosts`, false. The host's word goes to friends as bit 64 (`Unlocks.HintsBit`, no gate) of the mask the towers' unlocks are published in; `BoardReader` then shows or takes away
+every post whole: "How To Board", "How To Rules", "How To Frame" (all children of a pack's root, Prop Hunt's too), and puts the start post's own cap on ("How To Cap") when the frame that carried it on is gone. "Off" was
+read as no post at all, not a name plate without rules. Eight rows on the host's page fit the paper (`Closer`); a ninth has not been tried.
+
+## Snow Bridge, two or more (2026-12-17)
+
+The user: "Rework snow bridge to require at least two players, one that has information regarding how symbol marked (using the game's original set of symbols) blocks need to be placed in the slots before the bridges
+come up." How it is played is at the head of `SnowBridgePuzzle.cs`. `winterwalk\IcePuzzles.Bridge.cs` runs it, on the ice island's link (`IceControl`, kind "bridge") though it stands down on the isle; the orders are dealt
+by `BridgeOrders` in `IceRules.cs` (tested in `Ice.cs`).
+- **What makes it two is the lookout, not a locked door:** the order is shown, and a cradle judged, only while somebody stands in the hut ("Bridge Lookout", a box); left empty `BridgeGrace` 4 s it is dealt anew. Nobody is
+  shut in and voices are free. Three wrong blocks go back to their places, so trying them all costs a carry each.
+- **The items' props are read and moved by the plugin** (`DiscGolf.PropOf`, `PuzzleItem.SendTo`, then the rotation): a block that has come to rest in a free slot is set square in its middle. Nothing is wired in the SDK any
+  more but the start switch, the vice and the returns of strayed blocks.
+- **A child of a `b.Item` stays with it in the hand** (the symbols are one mesh under each block). `IceKit.Symbol` takes any picture of the game's sheet by column and row: the bridge uses eight of the nine of one of its
+  sets, in one ink.
+- Tests (host): `IcePuzzles.TestRead` (as if the lookout were manned), `TestBlock` block * 10 + slot (0 to 5; 9 sends it home), `BridgeState`; `Z:\Temp\claude\BigWalkMods\ice\b*.py` were the scripts.
 
 ## The ice island (2026-12-16)
 

@@ -31,6 +31,15 @@ public static class IceTests
                 for (int k = 0; k < n; k++) { Check(at[k] == goals[k], "the answer does not solve it"); off += Math.Abs(first[k] % 9 - goals[k] % 9) + Math.Abs(first[k] / 9 - goals[k] / 9); }
                 pushes += answer.Count; deals++;
             }
+        int[] one = new int[0], two = new int[0];      // Snow Bridge's orders
+        for (int i = 0; i < 4000; i++)
+        {
+            int up = i % 5 == 4 ? 1 : 0; int[] was1 = one, was2 = two; BridgeOrders.Deal(random, up, ref one, ref two);
+            Check(one.Length == 3 && two.Length == 3 && new HashSet<int>(one.Concat(two)).Count == 6, "an order with a block twice");
+            Check(one.All(k => k >= 0 && k < BridgeOrders.Near) && two.All(k => k >= 0 && k < BridgeOrders.All), "a first order that asks for a block beyond the gap");
+            Check(two.Any(k => k < BridgeOrders.Near), "a second order with nothing to carry over");
+            Check(up == 0 || one.SequenceEqual(was1), "a span that is up dealt again"); Check(!(one.SequenceEqual(was1) && two.SequenceEqual(was2)), "the same order again");
+        }
         Console.WriteLine($"Ice tests passed: ways of {shortest} to {longest} plates; {deals} yards solved, blocks {off / (double)deals:0.0} cells out in all");
         if (tune) Tune();
     }

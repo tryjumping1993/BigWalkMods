@@ -2085,8 +2085,12 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Texture2D plateTex = Load("Assets/Textures/HowTo/PropHunt.png"), rulesTex = Load("Assets/Textures/HowToRules/PropHunt.png");
         if (plateTex == null || rulesTex == null) { Debug.Log("[BWM] Prop Hunt: no rules board (tools/howto_art.py paints it from docs/puzzle-variety/howto.json)"); return; }
         const float bxm = 13.35f, bwid = 1.8f, bfoot = F + 0.95f, btop = F + 2.15f;
-        foreach (int s in new[] { -1, 1 }) Both(M.In, bxm + s * (bwid / 2f + 0.08f), F, pz + 0.03f, 0.1f, btop + 0.15f - F, 0.1f, Steel);
-        Both(M.In, bxm, bfoot - 0.06f, pz + 0.03f, bwid + 0.12f, btop - bfoot + 0.12f, 0.06f, On(LPaint, 0.15f, 0.16f, 0.18f));
+        // (a piece of its own, not one with the warehouse: it goes when the host has the hint posts off, BoardReader.cs)
+        var frame = new MeshBuilder(); Color steel = new Color(0.34f, 0.36f, 0.4f).linear, back = new Color(0.15f, 0.16f, 0.18f).linear;
+        foreach (int s in new[] { -1, 1 }) Kit.AddBox(frame, new Vector3(s * (bwid / 2f + 0.08f), F, 0.03f), new Vector3(0.1f, btop + 0.15f - F, 0.1f), steel);
+        Kit.AddBox(frame, new Vector3(0f, bfoot - 0.06f, 0.03f), new Vector3(bwid + 0.12f, btop - bfoot + 0.12f, 0.06f), back);
+        Material framePaint = b.ShaderMaterial("BWM/Picture", "How To Frame", mat => { mat.SetFloat("_Indoor", 1f); mat.SetFloat("_Shine", 0.1f); });
+        b.MeshPiece("How To Frame", frame.ToMesh(), framePaint).Transform.position = b.WorldPoint(bxm, pz, 0f, false);
         var face = new MeshBuilder();
         Color white = Color.white;
         face.QuadUV(new Vector3(-bwid / 2f, bfoot, -0.006f), new Vector3(bwid / 2f, bfoot, -0.006f), new Vector3(bwid / 2f, btop, -0.006f), new Vector3(-bwid / 2f, btop, -0.006f),

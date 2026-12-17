@@ -57,8 +57,11 @@ public sealed class IceKit
 
     // symbol k, 'size' across, about its middle, facing +z
     public static void Symbol(MeshBuilder mb, int k, Vector3 at, Quaternion turn, float size)
+        => Symbol(mb, Cells[k], Dyes[k], at, turn, size);
+    // any picture of the sheet, by its column and row
+    public static void Symbol(MeshBuilder mb, Vector2Int cell, Color w, Vector3 at, Quaternion turn, float size)
     {
-        float h = size / 2f, u0 = (Cells[k].x + 0.015f) / 6f, v0 = 1f - (Cells[k].y + 0.985f) / 6f, u1 = u0 + 0.97f / 6f, v1 = v0 + 0.97f / 6f; Color w = Dyes[k];
+        float h = size / 2f, u0 = (cell.x + 0.015f) / 6f, v0 = 1f - (cell.y + 0.985f) / 6f, u1 = u0 + 0.97f / 6f, v1 = v0 + 0.97f / 6f;
         mb.QuadUV(at + turn * new Vector3(h, -h, 0f), at + turn * new Vector3(-h, -h, 0f), at + turn * new Vector3(-h, h, 0f), at + turn * new Vector3(h, h, 0f), new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(u0, v1), w, w, w, w);
     }
 

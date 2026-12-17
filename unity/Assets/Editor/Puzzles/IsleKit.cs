@@ -65,6 +65,17 @@ public static class IsleKit
         b.Part("Pillow", cx + pillow.x, cz + pillow.y, baseHeight + 0.13f, 0f, onGround);
         b.Part("Confetti", cx + confetti.x, cz + confetti.y, baseHeight + 0.2f, 0f, onGround);
         HowTo(b, cx, cz, yaw, baseHeight, onGround);
+        if (board) StartCap(b, cx, cz, yaw, baseHeight, onGround);
+    }
+
+    // The start post's own cap, switched off: Winter Walk puts it on when the host has the hint posts off and the frame that carries the post on up is gone
+    public static void StartCap(PuzzleBuilder b, float cx, float cz, float yaw, float baseHeight, bool onGround)
+    {
+        var cap = new MeshBuilder();
+        Buildings.StartCapLook(cap, new Buildings.Frame(Vector3.zero, Quaternion.Euler(0f, yaw, 0f) * Vector3.forward));
+        Piece piece = b.MeshPiece("How To Cap", cap.ToMesh(), Snowy(b), false);
+        piece.Transform.position = b.WorldPoint(cx, cz, baseHeight, onGround);
+        piece.Go.SetActive(false);
     }
 
     // The how-to-play board over the start switch: the puzzle's own picture (tools/howto_art.py paints one a puzzle

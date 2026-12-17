@@ -97,7 +97,7 @@ public sealed class SnowballRangePuzzle : PuzzleDef
         OnPad("Pad", pad, snowy);
 
         // ---- snowballs: twelve in one layer of 3 x 4 in the bin, 0.28 m apart (a ball is 0.26 across) ----
-        Material snow = b.ShaderMaterial("BWM/Snow", "Snow");
+        Material snow = b.ShaderMaterial("BWM/Snow", "Snow", m => m.SetFloat("_Loose", 1f));
         var balls = new List<Object>();
         for (int i = 0; i < Balls; i++)
         {

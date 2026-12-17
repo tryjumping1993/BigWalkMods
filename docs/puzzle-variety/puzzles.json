@@ -1436,23 +1436,32 @@
   "plan": {
    "kind": "group",
    "timer": false,
-   "least": "1",
-   "idea": "Build it: carry snow blocks to the cradle beside each gap; a span appears while three blocks lie in its cradle. Two of the six blocks wait on the pier beyond the first span.",
+   "least": "2",
+   "idea": "Build it to an order only the lookout can read: eight snow blocks marked with the game's own symbols, three slots in the cradle beside each gap. Three right blocks raise its span.",
    "done": true
   },
   "now": {
-   "tag": "Build the bridge: three snow blocks raise each span",
+   "tag": "Build the bridge to an order read out from the lookout",
    "chain": [
+    {
+     "r": "Lookout",
+     "at": "a hut beside the gullies, open on the far side",
+     "has": "the order: which symbol goes in which slot, shown only while somebody is inside"
+    },
+    {
+     "via": "voice",
+     "dir": "both"
+    },
     {
      "r": "Builders",
      "at": "two gullies 5.4 m wide with a pier between",
-     "has": "six snow blocks: four on the near bank, two out on the pier; a cradle beside each gap"
+     "has": "eight marked snow blocks: five on the near bank, three out on the pier; three slots beside each gap"
     }
    ],
    "win": "Reach the far bank.",
-   "cost": "Nothing: a fall into a gully is a walk round to the stairs, and stray blocks are laid back in the yard. No clock.",
-   "own": "A span stands only while three blocks lie in its cradle, and the pier has two: one of the near bank's four has to cross.",
-   "lobby": "One player can finish it; a group carries together.",
+   "cost": "Three wrong blocks go back to where they lay. A fall into a gully is a walk round to the stairs. No clock.",
+   "own": "The order is dealt anew when the lookout is left empty, so it takes two, and nobody is shut in. The second span wants at least one block carried over the first.",
+   "lobby": "Two at the least: one reads, one carries. More carry together.",
    "code": "ItemReturn"
   }
  },

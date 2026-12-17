@@ -111,7 +111,7 @@ public sealed class SnowmanPuzzle : PuzzleDef
         IsleKit.CalmAir(b, "Snowman", 0f, -4.5f, new Vector3(40f, 120f, 52f), 0f, -10f);
 
         Material snowy = IsleKit.Snowy(b), bare = IsleKit.Bare(b);
-        Material ballSnow = b.ShaderMaterial("BWM/Snow", "Snow");
+        Material ballSnow = b.ShaderMaterial("BWM/Snow", "Snow", m => m.SetFloat("_Loose", 1f));
         float fortBase = GroundAt(0f, 0f);
         var paint = new MeshBuilder();      // painted, so no snow lies on it: the outlines, hats and scarves, the fort board's picture
 

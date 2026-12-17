@@ -35,8 +35,9 @@ SETTINGS
   In the game's own Settings, last in the list: Christmas Walk. For you alone: screen space illumination, hardware ray
   tracing and frame generation (all off to begin with), snow effects, snow on players, how loud footsteps in the snow
   are, how skis and boards handle.
-  "For the host" opens planes, lifts, mantrips, trains, hookshots or jetpacks without their towers in the walks you host, and
-  sends the monsters away.
+  "For the host" opens planes, lifts, mantrips, trains, hookshots or jetpacks without their towers in the walks you host,
+  puts up the puzzles' hint posts (off to begin with: a post by each start with the puzzle's name; look at it and press use
+  for its rules), and sends the monsters away.
   Hardware ray tracing needs a graphics card that can, and -force-d3d12 in Big Walk's launch options on Steam; with it on,
   screen space illumination is not used. Uninstalling the mod takes all of this out of the game's menus again.
 
