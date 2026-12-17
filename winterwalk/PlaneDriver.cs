@@ -37,6 +37,7 @@ namespace WinterWalk
 
         const float TopSpeed = 34f, Cruise = 24f, SlowFlight = 15f, Stall = 12f, Takeoff = 17f;
         const float Accel = 5f, Brake = 6f;
+        public static float SettleUnder = 3f, SettleAt = 1.4f;      // (m up; m/s down)
         const float TurnRate = 55f, PitchRate = 32f, MaxPitch = 32f;
         public static float TurnPerDegree = 1.4f;      // degrees a second of turn for each degree the view is off the nose
         public static float RestSeconds = 900f, NobodyWithin = 30f;      // (abandoned for a quarter of an hour: the user, 2026-12-09; it was 30 s)
@@ -284,6 +285,9 @@ namespace WinterWalk
             Vector3 v = Quaternion.Euler(-p.pitch, p.yaw, 0f) * Vector3.forward * p.speed;
             if (onGround && p.pitch <= 0.5f) v.y = Mathf.Clamp(-gap * 6f, -3f, 3f);      // on its wheels
             else if (p.speed < Stall) v.y -= (Stall - p.speed) * 0.8f;                     // too slow to fly: sinking
+            // low with the throttle let go and the nose not up, it settles onto its wheels (2026-12-16: a pilot who levelled off a metre up
+            // glided on for ever, off the end of the ice island's shorter runway)
+            if (!onGround && gap < SettleUnder && throttle < 0.1f && p.pitch < 3f) v.y = Mathf.Min(v.y, -SettleAt);
             if (Blocked(p, v * dt, onGround))
             {
                 if (p.speed > 8f) { Last = "plane " + p.k + " struck something at " + F(p.speed, "0") + " m/s"; Diag.Event("planes: " + Last); }
@@ -345,7 +349,7 @@ namespace WinterWalk
             foreach (Vector3 q in players) nearest = Mathf.Min(nearest, (q - p.pos).magnitude);
             // (on the ice island it is the way down for everybody up there, however far off their puzzle is)
             bool waited = false;
-            if (p.pos.y > 450f) foreach (Vector3 q in players) if (q.y > 450f && new Vector2(q.x - p.pos.x, q.z - p.pos.z).sqrMagnitude < 660f * 660f) waited = true;
+            if (p.pos.y > 450f) foreach (Vector3 q in players) if (q.y > 450f && new Vector2(q.x - p.pos.x, q.z - p.pos.z).sqrMagnitude < 300f * 300f) waited = true;
             if (seated || waited || nearest < NobodyWithin) { p.restSince = -1f; return; }
             if (p.restSince < 0f) p.restSince = now;
             if (now - p.restSince < RestSeconds) return;

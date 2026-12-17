@@ -4,6 +4,14 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-16 (late night): prop hunt's button, guesses and outline; the ice island a sixth of its size and glass
+
+CLAUDE.md: "Prop hunt since 2026-12-16", "It is a sixth of its first size, and glass". Checked alone with the game's own use: the hut's button from inside; nothing from the sign, through the wall or from outside the doorway;
+a second press while hiding and as the dark lifts does nothing; giving up later does; six wrong guesses, the clock untouched; a dummy and this PC's own hider outlined at 30 s, still outlined 4 m away, not at 5.8 m, again 30 s
+later. On the ice island: all three puzzles played to their wins (Frozen Freight's answer, Snowball Drop by the bot twice, Black Ice's three crossings and a fall); every stair, gate and room walked, and the paths between them; up by
+jetpack (85 s) and by plane, down on the shorter runway with 40 m to spare (the first try glided off its end: planes settle now); looked at by day, at sunset, at midnight, from below, at Very High, Medium and Very Low, and on Direct3D 12 with hardware ray tracing and extra frames on; after a reload; 121 to 151
+fps on it. Every pack rebuilt (1056 s; the Winter Isle's own files byte-identical); `test offline` and `test game` passed. Not checked: two or more players at any of it, a landing by a person, another make of graphics card, how extra frames over the glass look in motion.
+
 ## 2026-12-16 (night): release 2026.12.16-033d983, the ice island, the graphics options, the settings row
 
 `graphics` and `ice-island` merged into `main` (the entries below say what was checked of each). Every pack rebuilt from `main`; `test offline` and `test game` passed (the latter once gave up on the snow's round trip at 300 s: the test save's 25,749 blocks take

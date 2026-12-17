@@ -29,7 +29,7 @@ namespace WinterWalk
         internal sealed class Frame
         {
             public Camera camera;
-            public RenderTargetIdentifier color, depth, albedo, normals, motion;
+            public RenderTargetIdentifier color, depth, albedo, normals, motion, depthTarget;
             public bool hasMotion;
         }
 
@@ -38,11 +38,12 @@ namespace WinterWalk
             public string name;
             public RenderPassEvent when;
             public bool gbuffer, motion;                  // what it reads besides the picture and the depth
+            public bool target;                           // it draws things of the world: it needs the depth to draw against, the sun's shadows and the rest
             public Func<Camera, bool> wanted;             // asked for each camera, each frame
             public Action<CommandBuffer, Frame> run;
             internal CapturePass pass;
             internal Frame frame = new Frame();
-            internal TextureHandle color, depth, albedo, normals, motionColor;
+            internal TextureHandle color, depth, albedo, normals, motionColor, depthTarget;
             internal Il2CppSystem.Object keep;            // (the function handed to the graph: kept, or it is collected while the graph holds it)
             internal BaseRenderFunc<CapturePass.UnsafePassData, UnsafeGraphContext> func;
             internal ProfilingSampler sampler;
@@ -132,6 +133,7 @@ namespace WinterWalk
                     h.albedo = At(g, 0); h.normals = At(g, 2); Step("gbuffer " + h.albedo.handle.m_Value.ToString("X") + " " + h.normals.handle.m_Value.ToString("X"));
                     b.UseTexture(ref h.albedo, AccessFlags.Read); b.UseTexture(ref h.normals, AccessFlags.Read);
                 }
+                if (h.target) { h.depthTarget = res.activeDepthTexture; b.UseTexture(ref h.depthTarget, AccessFlags.ReadWrite); b.UseAllGlobalTextures(true); Step("depth to draw against"); }
                 h.frame.hasMotion = false;
                 if (h.motion)
                 {
@@ -158,6 +160,7 @@ namespace WinterWalk
                 CommandBuffer cmd = CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
                 h.frame.color = h.color; h.frame.depth = h.depth;
                 if (h.gbuffer) { h.frame.albedo = h.albedo; h.frame.normals = h.normals; }
+                if (h.target) h.frame.depthTarget = h.depthTarget;
                 if (h.frame.hasMotion) h.frame.motion = h.motionColor;
                 Step("drawing"); h.run(cmd, h.frame); h.ran++; Step("drawn");
             }

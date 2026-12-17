@@ -44,10 +44,10 @@ public sealed class SnowballDropPuzzle : PuzzleDef
         double[] rows = { 5.0, 14.0, 21.6 }; int n = 0, row = 0; Quaternion Up = Quaternion.FromToRotation(Vector3.up, up);
         Mesh Post(string name, float r, float h, Color col) { var mb = new MeshBuilder(); Kit.AddDisc(mb, new Vector3(0f, -0.1f, 0f), r, h, col, 14); Kit.AddDisc(mb, new Vector3(0f, h - 0.1f, 0f), r * 0.72f, 0.1f, new Color(1f, 1f, 1f, 1f), 14); return b.SaveMesh(name, mb.ToMesh()); }
         Mesh peg = Post("Drop Post", 0.2f, 1.05f, new Color(0.75f, 1f, 1.12f, 0f)), divider = Post("Drop Divider Post", 0.12f, 1.05f, new Color(0.75f, 1f, 1.12f, 0f));
-        foreach (double v in rows) { bool odd = row++ % 2 == 1; for (double u = odd ? -4.4 : -5.5 + 1.1; u <= 4.6; u += 2.2) k.Thing("Drop Peg 200 " + n++, peg, k.ice, R((float)(u + (odd ? 1.1 : 0)), (float)v), Up, true); }
-        for (int i = 1; i < 6; i++) k.Thing("Drop Peg 120 " + n++, divider, k.ice, R(-6f + 2f * i, 24.6f), Up, true);
+        foreach (double v in rows) { bool odd = row++ % 2 == 1; for (double u = odd ? -4.4 : -5.5 + 1.1; u <= 4.6; u += 2.2) k.Thing("Drop Peg 200 " + n++, peg, k.firm, R((float)(u + (odd ? 1.1 : 0)), (float)v), Up, true); }
+        for (int i = 1; i < 6; i++) k.Thing("Drop Peg 120 " + n++, divider, k.firm, R(-6f + 2f * i, 24.6f), Up, true);
         var split = new MeshBuilder(); for (int i = 1; i < 6; i++) { Vector3 p = R(-6f + 2f * i, 24.6f), q = R(-6f + 2f * i, Long + 0.1f), t = right * 0.1f, h = up * 0.95f; Q(split, p - t, q - t, q - t + h, p - t + h, -right, f); Q(split, p + t, q + t, q + t + h, p + t + h, right, f); Q(split, p - t + h, q - t + h, q + t + h, p + t + h, up, f); }
-        k.Put("Drop Dividers", split, k.deep);
+        k.Put("Drop Dividers", split, k.plate);
         Mesh Bar(string name, float half, float r, Color col) { var mb = new MeshBuilder(); Kit.AddBox(mb, new Vector3(0f, 0.04f, 0f), new Vector3(2f * half, 0.85f, 2f * r), col); foreach (float s in new[] { -1f, 1f }) Kit.AddDisc(mb, new Vector3(s * half, 0.04f, 0f), r, 0.85f, col, 12); Kit.AddDisc(mb, Vector3.zero, r * 1.5f, 1.05f, IsleKit.Gold, 14); return b.SaveMesh(name, mb.ToMesh()); }
         Mesh bar = Bar("Drop Bar", 0.95f, 0.14f, IsleKit.Red), slide = Bar("Drop Slider", 1.1f, 0.16f, new Color(0.12f, 0.4f, 0.75f));
         for (int i = 0; i < 3; i++) k.Thing("Drop Bar " + i, bar, k.bare, R(-3.6f + 3.6f * i, 10.2f), turn, true);
@@ -65,7 +65,7 @@ public sealed class SnowballDropPuzzle : PuzzleDef
 
         // the foot: six pens for the balls, a plaque over the front of each that looks away from the ramp, a light for a ball that is right
         var pens = new MeshBuilder(); float penZ = footZ - 2.2f; IceKit.Block(pens, -Half - 0.5f, Half + 0.5f, -0.8f, footY - 0.3f, penZ, footZ, f); IceKit.Block(pens, -Half - 0.5f, Half + 0.5f, -0.8f, footY + 1.5f, penZ - 0.35f, penZ, c);
-        for (int i = 0; i <= 6; i++) IceKit.Block(pens, -Half + 2f * i - 0.12f, -Half + 2f * i + 0.12f, footY - 0.4f, footY + 0.75f, penZ, footZ, c); k.Put("Drop Pens", pens, k.ice);
+        for (int i = 0; i <= 6; i++) IceKit.Block(pens, -Half + 2f * i - 0.12f, -Half + 2f * i + 0.12f, footY - 0.4f, footY + 0.75f, penZ, footZ, c); k.Put("Drop Pens", pens, k.firm);
         for (int i = 0; i < 6; i++)
         {
             float x = R(-Half + 1f + 2f * i, 0f).x; k.Mark("Drop Slot " + i, new Vector3(x, footY + 0.72f, penZ - 0.365f), Quaternion.Euler(0f, 180f, 0f), Vector3.one); k.Mark("Drop Catch " + i, new Vector3(x, footY - 0.3f + 0.5f, penZ + 1.0f), Quaternion.Euler(0f, 180f, 0f), Vector3.one);

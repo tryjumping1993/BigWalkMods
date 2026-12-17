@@ -2562,6 +2562,10 @@ These replace what the older notes above say of the same things.
   (`shots\mantrip-parked.png`). Not tested: real gourds filling a tower to the unlock, a joiner reading the host's mask, a
   locked jetpack held (its present's walls kept the test player's reach off it; the code's one path is `JetpackOf`).
 
+- **Prop hunt since 2026-12-16** (the user: "hiders should be highlighted after 30s of not moving by default. Once they move more than 5m, they are hidden again for 30s"; "The button to initiate the
+  game as the seeker should be in the hut, not clicking on the 'seeker' logo"; "Remove the limit on guesses"): `OutlineAfter` 30 and `OutlineMove` 5; "Seeker Plate" is now a red button on the booth's
+  back wall, for players standing in it only ("Seeker Booth Room"; `RayBox` asks nothing of walls), and it gives up from `GiveUpAfter` 5 s into seeking, never while hiding; a wrong guess costs nothing, the
+  MISSES switch has nothing or 30 s off the clock, and the n + 1 tries are gone (the lamps over the booth light only when the seeker has won). What the paragraph below says otherwise is the way it was.
 - **Prop hunt** (`unity\Assets\Editor\Puzzles\PropHuntPuzzle.cs`, a scenery pack; `winterwalk\PropHunt.cs`;
   `unity\Assets\PuzzleScripts\PropHuntControl.cs`; the user, 2026-12-09: "one player signs up as the seeker (and is blinded
   for 60s) while the other players assume the appearance of common warehouse objects ... in a large warehouse at the
@@ -2662,8 +2666,8 @@ These replace what the older notes above say of the same things.
   the board "SEEKER", the plate players press use on ("Seeker Plate", an empty whose scale is its box) and nine lamps
   ("Hunt Lamp k On/Off") are inside to the right of the doorway; "Indoors Warehouse" (the whole shell, to the ridge) stops
   the snowfall and is the round's "inside". Vertex colours are written `.linear` (cardboard came out grey). **The round**
-  (the host decides; "P2|phase|t0|seeker|tries|total|players|found|disguises|winner|seekSeconds|missMode|outline|deadline|
-  outlined" through PropHuntControl, checked by OrdersCheck; P1, the old line, is still read): use on the plate inside the
+  (the host decides; "P3|phase|t0|seeker|players|found|disguises|winner|seekSeconds|missMode|outline|deadline|
+  outlined" through PropHuntControl, checked by OrdersCheck): use on the button inside the
   warehouse signs up (every other player inside then hides; tries = players + 1, the seeker counted); hiding `HideSeconds`
   60: the seeker's own PC holds its screen dark and keeps its player in the
   booth; a hider presses use on a warehouse thing within `DisguiseReach` 2.5 m and every PC hides their model (renderers
@@ -2886,11 +2890,20 @@ view of the host's page (`LockRows`: greyed, "(THE HOST'S)"; the same way ray tr
 ## The ice island (2026-12-16)
 
 The user's brief is quoted at the head of `IceIslandPuzzle.cs`. Four packs, all `Underground` with `FixedHeight` 600 (the Winter Isle's build takes no ground
-for them): **IceIsland** (scenery: the disc, 0.34 km2, about (-600, -880), its top at the summit's height over the airfield, a level runway along z -1085, the crown, the tarn, a
-keel) and the puzzles **BlackIce**, **FrozenFreight**, **SnowballDrop** (each file's head says how it is played). `IceIsle` (in `IceIslandPuzzle.cs`) is its shape
+for them): **IceIsland** (scenery: the disc, 0.06 km2 and 135 m in radius, about (-600, -880), its top at the summit's height over the airfield, a level runway 156 m long along z -952, the
+crown, a keel) and the puzzles **BlackIce**, **FrozenFreight**, **SnowballDrop** (each file's head says how it is played). `IceIsle` (in `IceIslandPuzzle.cs`) is its shape
 and the flats the puzzles stand on; `IceKit.cs` what they share. Reached by plane or jetpack only.
+- **It is a sixth of its first size, and glass** (the user, 2026-12-16, night: "The ice island is far too large for the puzzles it contains; shrink it to 1/6 of its current size, and enhance the icy visuals
+  significantly so that the entire island is mostly see through. The ice should look like nearly perfect glass"). A sixth of its ground: at a sixth of its width the puzzles do not fit.
+  **`BWM/Glass` is drawn by `winterwalk\GlassView.cs`**, a RenderHooks pass after the game's own see-through things (the sea is one: Crest), from copies of the finished picture: the far sides' glints, the
+  island's body (`_Body` 1), what stands on it as glints, then itself. A pass that draws things of the world needs `Hook.target` (the depth to draw against, and the frame's globals: the sun's shadows). What is drawn
+  by command gets no light probe: the sky's light comes as `_BwmGlassAmb`. Further than `Reach` 1100 m, or with `GlassView.Off`, the shader's plain pass is drawn by the game instead (nothing bends). `GlassView.State`.
+  It costs about 0.5 ms (150 against 161 fps looking over it at Very High; 121 in the busiest view).
+  **What is not glass, on purpose** (`IceKit.firm`, `plate`: the old `BWM/Ice`): the sealed rooms (their answers would be seen), Black Ice's plates, the ramp's posts, dividers and slots (a ball's thrower must not read the
+  symbols from behind), the pushed blocks. `BWM/Symbol` writes no depth: never lay a symbol on glass, which is drawn after it.
+  A plane low over the ground with the throttle let go settles onto its wheels since then (`PlaneDriver.SettleUnder`, `SettleAt`): levelled off a metre up it used to glide on for ever, off the shorter runway's end.
 - **Its ground is "Ice Isle Ground ...", never "Island ..."**: that name is the Winter Isle's own ground to the plugin, whose tracks, snow climate, prints and
-  rescues go by place on the map alone, and the airfield lies underneath. So no tracks are kept up there; footsteps are snow (`SnowSounds.IsSnow`). **A ray from high above the
+  rescues go by place on the map alone, and the airfield lies underneath. So no tracks are kept up there; footsteps are the game's hard floor (bare ice). **A ray from high above the
   airfield now meets the ice island first** (the test helpers' `park` did): start such rays under 400 m.
 - **`BWM/Ice`**: opaque, with cracks and milk at two depths, the sky mirrored (`_BwmSkyCube`), sun through it, snow by the vertex colour's alpha; `_Light` its own light at night;
   `_Local` 1 for things that move. Its snow does not follow the weather (the climate below would thaw it).

@@ -27,7 +27,8 @@
 // so a disguise is not the odd one out. Inside, everything is drawn with BWM/Picture lit as a room (_Indoor 1), not by
 // the sun and the sky's blue, in cells about 13 x 12.5 x 5 m so each picks its own four nearest lamps. Beside the doorway
 // the seeker's booth (no door: the seeker's screen is held dark and the host keeps them in it), with the board "SEEKER"
-// and the plate players press use on ("Seeker Plate", an empty: its box is measured in Winter Walk), and over it nine
+// and, on its back wall, the button players press use on ("Seeker Plate", an empty: its scale is its box; only from inside
+// the hut, "Seeker Booth Room"), and over the front nine
 // lamps ("Hunt Lamp k On" / "Off"). "Indoors Warehouse" (the whole shell) stops the snowfall (MineDriver) and is the
 // round's "inside" (PropHunt.cs). "Prop Hunt Control" (PropHuntControl.cs) carries the round's messages.
 //
@@ -1973,13 +1974,23 @@ public sealed class PropHuntPuzzle : PuzzleDef
         Both(M.In, bx - bw / 2f, F, bz + bd / 2f - 0.6f, 0.15f, bh, 1.2f, BoothBlue);
         Both(M.In, bx - bw / 2f, F + 2.2f, bz, 0.15f, bh - 2.2f, bd, BoothBlue);
         Both(M.In, bx, F + bh, bz, bw + 0.2f, 0.12f, bd + 0.2f, BoothBlue);
-        Box(M.In, bx + 0.6f, F, bz, 0.5f, 0.45f, 1.6f, Wood);      // a bench to wait on
+        Box(M.In, bx, F, bz + bd / 2f - 0.4f, 1.6f, 0.45f, 0.5f, Wood);      // a bench to wait on, clear of the button
         Lamp(bx + 0.5f, F + 2.6f, bz, "FFD8A8 3.5 0.4", 0, 2.5f, 5f);
         b.Empty("Seeker Booth Inside", bx + 0.6f, bz, F + 0.1f, false);
         IsleKit.PaintedWords(b, "Seeker Board", "Seeker", bx, bz - bd / 2f - 0.09f, 180f, 2.2f, F + 1.2f, 0.72f, false, 0f, true);
-        Piece plate = b.Empty("Seeker Plate", bx, bz - bd / 2f - 0.1f, F + 1.56f, false);
-        plate.Transform.rotation = b.Root.transform.rotation * Quaternion.Euler(0f, 180f, 0f);
-        plate.Transform.localScale = new Vector3(2.3f, 0.8f, 0.3f);
+        // the hut's room, and the button that starts a round as the seeker, on the back wall facing the way in (the user,
+        // 2026-12-16: "should be in the hut, not clicking on the 'seeker' logo"): a red cap on a yellow collar on a dark plate
+        const float wall = bx + bw / 2f - 0.075f, by = F + 1.35f;
+        Both(M.In, wall - 0.02f, by - 0.35f, bz, 0.04f, 0.7f, 0.7f, On(LPaint, 0.15f, 0.16f, 0.18f));
+        var cap = Cell(M.In, new Vector3(wall, by, bz));
+        Tube(cap, new Vector3(wall - 0.04f, by, bz), new Vector3(wall - 0.1f, by, bz), 0.24f, Yellow, 20);
+        Tube(cap, new Vector3(wall - 0.1f, by, bz), new Vector3(wall - 0.2f, by, bz), 0.18f, Red, 20);
+        Piece plate = b.Empty("Seeker Plate", wall - 0.12f, bz, by, false);
+        plate.Transform.rotation = b.Root.transform.rotation;
+        plate.Transform.localScale = new Vector3(0.3f, 0.8f, 0.8f);
+        Piece room = b.Empty("Seeker Booth Room", bx, bz, F + bh / 2f, false);
+        room.Transform.rotation = b.Root.transform.rotation;
+        room.Transform.localScale = new Vector3(bw + 0.2f, bh, bd);
         for (int k = 1; k <= 9; k++)
         {
             float x = bx - 1.6f + (k - 1) * 0.4f, y = F + 2.3f;
@@ -1998,9 +2009,9 @@ public sealed class PropHuntPuzzle : PuzzleDef
     // ---------------------------------------------------------------- the round's switches, its clock, the rules (2026-12-12)
     // The user: "ten minute rounds after the blind time expires by default, with configurable switches within the warehouse
     // to change how the game works", and "If hiders sit for more than 120s, there should be a faint outline around them
-    // until they move 10m or more. This is also a toggleable option." Beside the booth, a board of three buttons, each
+    // until they move 10m or more. This is also a toggleable option." (Since 2026-12-16: 30 s and 5 m.) Beside the booth, a board of three buttons, each
     // named over it with its lamps under the name: the seek time (5, 10, 15, 20 minutes: lamps lit up to the choice), what
-    // a wrong guess costs (nothing, 30 s off the clock, a try: one lamp of three), the camper outline (lit: on). A press
+    // a wrong guess costs (nothing, the default, or 30 s off the clock: one lamp of two), the camper outline (lit: on). A press
     // between rounds turns the setting on (PropHunt.cs: the empty "Hunt Switch <name>" is the button, its scale its box).
     // Over the booth the clock: MM:SS, seven segments a digit ("Hunt Clock d a" to "g"; PropHunt.cs lights them). Left of
     // the switches the rules' board (BoardReader shows the rules to whoever presses use on it). "Hunt Outline", switched
@@ -2011,7 +2022,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
         foreach (int s in new[] { -1, 1 }) Both(M.In, px + s * (pw / 2f + 0.05f), F, pz + 0.03f, 0.1f, y1 + 0.1f - F, 0.1f, Steel);
         Both(M.In, px, y0, pz + 0.03f, pw, y1 - y0, 0.06f, On(LPaint, 0.15f, 0.16f, 0.18f));
         Box(M.In, px, y1, pz + 0.03f, pw + 0.3f, 0.06f, 0.14f, Steel);
-        var cols = new (string name, string key, int many, int first)[] { ("Seek", "HuntSeekTime", 4, 1), ("Miss", "HuntMisses", 3, 0), ("Outline", "HuntOutline", 1, 1) };
+        var cols = new (string name, string key, int many, int first)[] { ("Seek", "HuntSeekTime", 4, 1), ("Miss", "HuntMisses", 2, 0), ("Outline", "HuntOutline", 1, 1) };
         for (int i = 0; i < cols.Length; i++)
         {
             var (name, key, many, first) = cols[i];

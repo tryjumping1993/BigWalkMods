@@ -7,13 +7,14 @@
 // involves rolling snowballs of proper symbol down an ice ramp into the proper slots, sort of like peggle. The ice island should be rather
 // large, about a fifth of the footprint of the winter island and it should be offset from the center, floating above the airport."
 //
-// A disc of ice some 330 m in radius (0.35 km2; the Winter Isle has 1.78) with its top at the summit's 600 m, hanging over the airfield: rolling
-// snow, a level runway of packed snow across its south, a crown of great spires round a glowing heart in the middle, a frozen tarn, groves
-// of ice firs, loose floes drifting round its rim, and under it a keel of hanging ice that the airfield sees. Nothing leads up to it: no path, lift,
-// teleporter or rope. Its three puzzles (BlackIce, FrozenFreight, SnowballDrop) are packs of their own on the flats laid here (IceIsle.Flats).
-//
-// The ground's pieces are NOT named "Island ...": the plugin takes that name for the Winter Isle's own ground, whose tracks, climate and
-// rescues go by place on the map, and the airfield lies under here. Sun shadows do not reach that far down, so the airfield stays lit.
+// A disc of ice some 135 m in radius (0.06 km2) with its top at the summit's 600 m, hanging over the airfield, clear as glass: the isle and the sea
+// show through its floor. Wisps of frost, a level runway with lights across its south, a crown of spires round a glowing heart in the middle, a few glass
+// firs, loose floes drifting round its rim, and under it a cut keel of hanging ice. Nothing leads up to it: no path, lift, teleporter or rope. Its three
+// puzzles (BlackIce, FrozenFreight, SnowballDrop) are packs of their own on the flats laid here (IceIsle.Flats).
+// (Until 2026-12-16, night, it was 330 m in radius, snow over blue ice. The user: "The ice island is far too large for the puzzles it contains; shrink it to
+// 1/6 of its current size, and enhance the icy visuals significantly so that the entire island is mostly see through. The ice should look like nearly perfect
+// glass." A sixth of its ground, that is: at a sixth of its width the puzzles would not fit on it.)
+// The glass is BWM/Glass, drawn by winterwalk\GlassView.cs.
 using System;
 using System.Collections.Generic;
 using Bwm;
@@ -24,51 +25,47 @@ public static class IceIsle
 {
     public static readonly Vector2 Middle = new Vector2(-600f, -880f);
     public const float Level = 600f;             // the sea to its flats
-    public const float Size = 330f;              // its radius, more or less
-    public static readonly Vector2 BlackIce = new Vector2(-178f, 40f), Freight = new Vector2(60f, 190f), Drop = new Vector2(205f, 15f);
-    public const float RunwayZ = -205f, RunwayHalf = 125f, RunwayWide = 14f;
-    public static readonly Vector2 Tarn = new Vector2(-75f, 165f);
-    public const float TarnR = 46f;
+    public const float Size = 135f;              // its radius, more or less
+    public static readonly Vector2 BlackIce = new Vector2(-66f, 10f), Freight = new Vector2(0f, 78f), Drop = new Vector2(66f, 8f);
+    public const float RunwayZ = -72f, RunwayHalf = 78f, RunwayWide = 10f;
 
     public struct Flat { public float x, z, hx, hz, blend; public Flat(float x, float z, float hx, float hz, float blend) { this.x = x; this.z = z; this.hx = hx; this.hz = hz; this.blend = blend; } }
     public static readonly Flat[] Flats =
     {
-        new Flat(0f, RunwayZ, RunwayHalf + 6f, RunwayWide + 3f, 30f),
-        new Flat(10f, -168f, 34f, 22f, 20f),                             // where planes stand
-        new Flat(0f, 0f, 34f, 34f, 26f),                                 // the crown
-        new Flat(BlackIce.x, BlackIce.y, 27f, 31f, 24f),
-        new Flat(Freight.x, Freight.y, 31f, 28f, 24f),
-        new Flat(Drop.x, Drop.y, 22f, 36f, 24f),
+        new Flat(0f, RunwayZ, RunwayHalf + 6f, RunwayWide + 3f, 12f),
+        new Flat(0f, -46f, 26f, 12f, 12f),                               // where planes stand
+        new Flat(0f, 0f, 21f, 21f, 12f),                                 // the crown
+        new Flat(BlackIce.x, BlackIce.y, 27f, 31f, 10f),
+        new Flat(Freight.x, Freight.y, 31f, 28f, 10f),
+        new Flat(Drop.x, Drop.y, 22f, 36f, 10f),
     };
 
     static float N(float x, float z, float size, float seed) => Mathf.PerlinNoise(x / size + 137.3f + seed, z / size + 61.7f + seed * 1.7f) * 2f - 1f;
     public static float Rim(float angle)
     {
         float c = Mathf.Cos(angle), s = Mathf.Sin(angle);
-        return Size * (1f + 0.085f * N(c * 100f, s * 100f, 62f, 3f) + 0.045f * N(c * 100f, s * 100f, 21f, 9f) + 0.016f * N(c * 100f, s * 100f, 6f, 5f));
+        return Size * (1f + 0.05f * N(c * 100f, s * 100f, 62f, 3f) + 0.03f * N(c * 100f, s * 100f, 21f, 9f) + 0.01f * N(c * 100f, s * 100f, 9f, 5f));
     }
     // the top's height over Level
     public static float Height(float x, float z)
     {
-        float h = 8.5f * N(x, z, 125f, 0f) + 2.6f * N(x, z, 41f, 2f) + 0.45f * N(x, z, 11f, 4f);
-        float t = Mathf.Sqrt((x - Tarn.x) * (x - Tarn.x) + (z - Tarn.y) * (z - Tarn.y)) + 5f * N(x, z, 23f, 8f);
-        h = Mathf.Lerp(-2.2f, h, Mathf.SmoothStep(0f, 1f, (t - TarnR) / 26f));
+        float h = 3.2f * N(x, z, 62f, 0f) + 0.9f * N(x, z, 24f, 2f);
         foreach (Flat f in Flats)
         {
             float dx = Mathf.Max(0f, Mathf.Abs(x - f.x) - f.hx), dz = Mathf.Max(0f, Mathf.Abs(z - f.z) - f.hz);
             h = Mathf.Lerp(0f, h, Mathf.SmoothStep(0f, 1f, Mathf.Sqrt(dx * dx + dz * dz) / f.blend));
         }
         float r = Mathf.Sqrt(x * x + z * z), edge = Rim(Mathf.Atan2(z, x)) - r;      // (it falls away to its rim, broken)
-        float over = Mathf.Clamp01(1f - edge / (24f + 10f * N(x, z, 30f, 6f)));
-        return h - over * over * (9f + 4f * N(x, z, 17f, 7f));
+        float over = Mathf.Clamp01(1f - edge / (8f + 3f * N(x, z, 30f, 6f)));
+        return h - over * over * (3.6f + 1.4f * N(x, z, 17f, 7f));
     }
-    public static bool OnTarn(float x, float z) => Mathf.Sqrt((x - Tarn.x) * (x - Tarn.x) + (z - Tarn.y) * (z - Tarn.y)) + 5f * N(x, z, 23f, 8f) < TarnR + 2f;
-    // how much snow lies there (a half: where it ends): none on the tarn, and here and there the wind has scoured the blue ice bare
-    public static float Snowed(float x, float z)
+    // how much frost may lie there: wisps here and there, a breath of it along the runway and the ways for feet and wheels to go by
+    public static float Frosted(float x, float z, float way)
     {
-        float tarn = (Mathf.Sqrt((x - Tarn.x) * (x - Tarn.x) + (z - Tarn.y) * (z - Tarn.y)) + 5f * N(x, z, 23f, 8f) - TarnR) / 9f + 0.5f;
-        float scour = 0.5f + (0.36f - (0.75f * N(x * 0.6f + z * 0.8f, (z * 0.6f - x * 0.8f) * 2.6f, 46f, 12f) + 0.35f * N(x, z, 13f, 15f))) * 2.2f;
-        return Mathf.Clamp01(Mathf.Min(tarn, Mathf.Max(scour, 1f - FromFlats(x, z) / 10f)));
+        float wisp = Mathf.Clamp01((0.75f * N(x * 0.6f + z * 0.8f, (z * 0.6f - x * 0.8f) * 2.4f, 34f, 12f) + 0.4f * N(x, z, 11f, 15f) - 0.28f) * 2.2f);
+        float runway = Mathf.Clamp01(1f - (Mathf.Max(Mathf.Abs(x) - RunwayHalf, Mathf.Abs(z - RunwayZ) - RunwayWide) + 1f) / 4f) * 0.75f, path = Mathf.Clamp01(1f - (way - 0.9f) / 1.6f) * 0.42f;
+        float rim = Mathf.Clamp01(1f - (Rim(Mathf.Atan2(z, x)) - Mathf.Sqrt(x * x + z * z)) / 7f) * 0.95f;      // (and its edge, to be seen from a step away)
+        return Mathf.Max(Mathf.Max(wisp, rim), Mathf.Max(runway, path));
     }
     // how far a place is from every flat's edge (below 0: on one)
     public static float FromFlats(float x, float z)
@@ -77,6 +74,9 @@ public static class IceIsle
         foreach (Flat f in Flats) best = Mathf.Min(best, Mathf.Max(Mathf.Abs(x - f.x) - f.hx, Mathf.Abs(z - f.z) - f.hz));
         return best;
     }
+
+    // clear ice ('body': the island itself, drawn before what stands on it)
+    public static Material Glass(PuzzleBuilder b, string name, Action<Material> more = null) => b.ShaderMaterial("BWM/Glass", name, more);
 
     public static Material Ice(PuzzleBuilder b, string name, float snowLine = 0.62f, float scale = 1f, bool local = false, Action<Material> more = null)
         => b.ShaderMaterial("BWM/Ice", name, m => { m.SetFloat("_SnowLine", snowLine); m.SetFloat("_Scale", scale); m.SetFloat("_Local", local ? 1f : 0f); more?.Invoke(m); });
@@ -169,9 +169,9 @@ public sealed class IceIslandPuzzle : PuzzleDef
     public override bool Underground => true;            // (the ground under it is the airfield's: it takes none)
     public override float? FixedHeight => IceIsle.Level;
     public override Vector2? FixedSite => IceIsle.Middle;
-    public override Vector2 Footprint => new Vector2(680f, 680f);
+    public override Vector2 Footprint => new Vector2(290f, 290f);
 
-    const int Around = 320, Rings = 84, Sectors = 8;
+    const int Around = 224, Rings = 56, Sectors = 4;
     static readonly Color Blue = new Color(0.92f, 1f, 1.06f, 1f), Teal = new Color(0.82f, 1.08f, 1.02f, 1f), Violet = new Color(1.02f, 0.94f, 1.14f, 1f);
     PuzzleBuilder b;
     static int Sector(float x, float z) => Mathf.Clamp((int)((Mathf.Atan2(z, x) / 6.2832f + 0.5f) * Sectors), 0, Sectors - 1);
@@ -189,9 +189,11 @@ public sealed class IceIslandPuzzle : PuzzleDef
     public override void Build(PuzzleBuilder builder)
     {
         b = builder;
-        b.DebugTeleport(10f, -160f, 1.5f);
-        Material ground = IceIsle.Ice(b, "Ice Ground", 0.6f, 2.4f), keel = IceIsle.Ice(b, "Ice Keel", 2f, 9f, false, m => { m.SetFloat("_Light", 0.04f); m.SetFloat("_Cracks", 1.4f); });
-        Material spires = IceIsle.Ice(b, "Ice Spires", 0.5f, 1.7f, false, m => m.SetFloat("_Light", 0.05f)), crown = IceIsle.Ice(b, "Ice Crown", 0.5f, 2.2f, false, m => m.SetFloat("_Light", 0.16f)), bare = IsleKit.Bare(b);
+        b.DebugTeleport(0f, -46f, 1.5f);
+        // (the floor is a pane: nothing bends but at its swells; the rest are prisms)
+        Material ground = IceIsle.Glass(b, "Glass Ground", m => { m.SetFloat("_Body", 1f); m.SetFloat("_Prism", 0f); m.SetFloat("_Thick", 2.5f); m.SetFloat("_Wave", 0.05f); m.SetFloat("_WaveSize", 5f); m.SetFloat("_Spread", 0.004f); m.SetFloat("_Mirror", 0.36f); m.SetFloat("_Light", 0.035f); m.SetFloat("_Frost", 0.5f); m.SetFloat("_FrostSize", 3f); m.SetFloat("_Cracks", 0.03f); });
+        Material keel = IceIsle.Glass(b, "Glass Keel", m => { m.SetFloat("_Body", 1f); m.SetFloat("_Thick", 22f); m.SetFloat("_Prism", 0.7f); m.SetFloat("_Wave", 0.05f); m.SetFloat("_WaveSize", 9f); m.SetFloat("_Frost", 0f); m.SetFloat("_Spread", 0.008f); });
+        Material spires = IceIsle.Glass(b, "Glass Spires", m => { m.SetFloat("_Thick", 2.2f); m.SetFloat("_Spread", 0.011f); m.SetFloat("_Frost", 0.3f); }), crown = IceIsle.Glass(b, "Glass Crown", m => { m.SetFloat("_Thick", 5f); m.SetFloat("_Spread", 0.011f); m.SetFloat("_Light", 0.3f); m.SetFloat("_Frost", 0.3f); }), bare = IsleKit.Bare(b);
         Material glow = b.ShaderMaterial("BWM/FairyLight", "Ice Lights"), crystal = b.ShaderMaterial("BWM/Crystal", "Ice Heart", m => { m.SetFloat("_Glow", 1.9f); m.SetFloat("_Pulse", 0.25f); m.SetFloat("_Speed", 0.6f); });
 
         Top(ground);
@@ -215,7 +217,7 @@ public sealed class IceIslandPuzzle : PuzzleDef
                         const float e = 1.2f;
                         v.Add(new Vector3(x, h, z));
                         n.Add(new Vector3(IceIsle.Height(x - e, z) - IceIsle.Height(x + e, z), 2f * e, IceIsle.Height(x, z - e) - IceIsle.Height(x, z + e)).normalized);
-                        c.Add(new Color(0.9f, 1.03f, 1.06f, IceIsle.Snowed(x, z)));
+                        c.Add(new Color(0.9f, 1.03f, 1.06f, IceIsle.Frosted(x, z, OnPath(x, z))));
                         low = Mathf.Min(low, h); high = Mathf.Max(high, h);
                     }
                 for (int k = 0; k < k1 - k0; k++)
@@ -240,13 +242,13 @@ public sealed class IceIslandPuzzle : PuzzleDef
     // The underside: a broken cliff round the rim, then a keel that deepens to the middle, with great hanging spikes
     void Keel(Material m)
     {
-        const int around = 160, rings = 30;
+        const int around = 112, rings = 18;
         var random = new System.Random(4711);
         var spikes = new List<(float x, float z, float r, float l)>();
-        for (int i = 0; i < 90; i++)
+        for (int i = 0; i < 34; i++)
         {
             float a = (float)random.NextDouble() * 6.2832f, s = Mathf.Sqrt((float)random.NextDouble()) * 0.93f, r = s * IceIsle.Size * 0.95f;
-            spikes.Add((Mathf.Cos(a) * r, Mathf.Sin(a) * r, 9f + 15f * (float)random.NextDouble(), (12f + 46f * (float)random.NextDouble()) * (1.15f - 0.6f * s)));
+            spikes.Add((Mathf.Cos(a) * r, Mathf.Sin(a) * r, 7f + 9f * (float)random.NextDouble(), (6f + 22f * (float)random.NextDouble()) * (1.15f - 0.6f * s)));
         }
         Vector3 P(int k, int a)
         {
@@ -256,10 +258,10 @@ public sealed class IceIslandPuzzle : PuzzleDef
             if (k <= 3)
             {
                 float r = rim * (1.012f - 0.018f * (k - 1) + 0.022f * (j - 0.5f)); x = Mathf.Cos(ang) * r; z = Mathf.Sin(ang) * r;
-                return new Vector3(x, -13f - 8f * k - 9f * (j - 0.5f), z);
+                return new Vector3(x, -3f - 4f * k - 4f * (j - 0.5f), z);
             }
             float share = 1f - (k - 3) / (float)(rings - 3), rr = rim * 0.965f * share; x = Mathf.Cos(ang) * rr; z = Mathf.Sin(ang) * rr;
-            float deep = 38f + 78f * Mathf.Pow(1f - share, 0.75f) * (0.75f + 0.7f * Mathf.PerlinNoise(x / 90f + 40f, z / 90f + 11f)) + 13f * (Mathf.PerlinNoise(x / 19f + 3f, z / 19f + 70f) - 0.5f);
+            float deep = 16f + 36f * Mathf.Pow(1f - share, 0.75f) * (0.75f + 0.7f * Mathf.PerlinNoise(x / 40f + 40f, z / 40f + 11f)) + 5f * (Mathf.PerlinNoise(x / 14f + 3f, z / 14f + 70f) - 0.5f);
             foreach (var s in spikes) { float d = Mathf.Sqrt((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z)) / s.r; if (d < 1f) deep += s.l * (1f - d) * (1f - d * 0.5f); }
             return new Vector3(x, -deep, z);
         }
@@ -273,18 +275,18 @@ public sealed class IceIslandPuzzle : PuzzleDef
                     Vector3 p = P(k, a), q = P(k, a + 1), u = P(k + 1, a), o = P(k + 1, a + 1);
                     deepest = Mathf.Min(deepest, u.y);
                     Vector3 hint = k < 3 ? new Vector3(p.x, 0f, p.z) : Vector3.down;
-                    float j = Mathf.PerlinNoise(a * 0.9f, k * 0.8f + 5f); float lit = 1.25f - 0.85f * Mathf.Clamp01((k - 2) / 14f), hang = Mathf.Clamp01(0.5f + (P(k, a).y - (P(Mathf.Max(0, k - 2), a).y + P(Mathf.Min(rings, k + 2), a).y) * 0.5f) * -0.035f);      // (the light comes through its rim; its folds are dark)
-                    Color c = Color.Lerp(Teal, Blue, j) * (0.8f + 0.3f * j) * lit * (0.55f + 0.75f * hang); c.a = 0f;
+                    float j = Mathf.PerlinNoise(a * 0.9f, k * 0.8f + 5f);
+                    Color c = Color.Lerp(Teal, Blue, j) * (0.85f + 0.15f * j); c.a = 0f;
                     IceIsle.Face(mb, p, q, o, hint, c); c *= 0.96f; c.a = 0f; IceIsle.Face(mb, p, o, u, hint, c);
                 }
             Put("Ice Isle Keel " + s, mb.ToMesh(), m);
         }
         // icicles along the cliff and from the keel
         var ice = new MeshBuilder[Sectors]; for (int i = 0; i < Sectors; i++) ice[i] = new MeshBuilder();
-        for (int i = 0; i < 520; i++)
+        for (int i = 0; i < 190; i++)
         {
-            bool edge = i < 380; int a = random.Next(around), k = edge ? 1 + random.Next(3) : 4 + random.Next(rings - 8);
-            Vector3 p = P(k, a); float l = (edge ? 4f : 8f) + (edge ? 15f : 26f) * Mathf.Pow((float)random.NextDouble(), 2f);
+            bool edge = i < 140; int a = random.Next(around), k = edge ? 1 + random.Next(3) : 4 + random.Next(rings - 8);
+            Vector3 p = P(k, a); float l = (edge ? 2f : 4f) + (edge ? 8f : 13f) * Mathf.Pow((float)random.NextDouble(), 2f);
             Color c = Color.Lerp(Blue, Teal, (float)random.NextDouble()); c.a = 0f;
             IceIsle.Icicle(ice[Sector(p.x, p.z)], p + Vector3.up * 1.5f, l, l * (0.07f + 0.05f * (float)random.NextDouble()), i, c);
         }
@@ -299,19 +301,19 @@ public sealed class IceIslandPuzzle : PuzzleDef
         var ice = new MeshBuilder[Sectors]; for (int i = 0; i < Sectors; i++) ice[i] = new MeshBuilder();
         var crown = new MeshBuilder(); var lights = new MeshBuilder(); var posts = new MeshBuilder(); var hearts = new MeshBuilder();
         Vector3 On(float x, float z, float up = 0f) => new Vector3(x, IceIsle.Height(x, z) + up, z);
-        bool Corridor(float x, float z, float spare) => Mathf.Abs(z - IceIsle.RunwayZ) < 34f + spare || (Mathf.Abs(x - 10f) < 40f && z < -140f);      // (planes come in over both ends)
+        bool Corridor(float x, float z, float spare) => Mathf.Abs(z - IceIsle.RunwayZ) < 16f + spare || (Mathf.Abs(x) < 28f && z < -30f);      // (planes come in over both ends)
 
         // the crown: great spires leaning out round the heart, with three ways in
         for (int i = 0; i < 21; i++)
         {
             float a = i * 6.2832f / 21f; if (i % 7 == 0) continue;
-            float r = R(24f, 29f), h = R(17f, 34f) * (i % 7 == 3 || i % 7 == 4 ? 1.35f : 0.85f);
+            float r = R(14f, 17.5f), h = R(9f, 17f) * (i % 7 == 3 || i % 7 == 4 ? 1.35f : 0.85f);
             Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-            IceIsle.Spire(crown, On(d.x * r, d.z * r, -2f), Vector3.up + d * R(0.08f, 0.3f), h, R(2.4f, 3.9f), 100 + i, Color.Lerp(i % 2 == 0 ? Blue : Teal, Violet, R(0f, 0.5f)));
+            IceIsle.Spire(crown, On(d.x * r, d.z * r, -2f), Vector3.up + d * R(0.08f, 0.3f), h, R(1.3f, 2.2f), 100 + i, Color.Lerp(i % 2 == 0 ? Blue : Teal, Violet, R(0f, 0.5f)));
             for (int k = 0; k < 3; k++)
             {
-                float a2 = a + R(-0.14f, 0.14f), r2 = r + R(-4f, 6f); Vector3 e = new Vector3(Mathf.Cos(a2), 0f, Mathf.Sin(a2));
-                IceIsle.Spire(crown, On(e.x * r2, e.z * r2, -0.8f), Vector3.up + e * R(0.1f, 0.6f), R(3f, 9f), R(0.7f, 1.6f), 200 + i * 3 + k, Teal);
+                float a2 = a + R(-0.14f, 0.14f), r2 = r + R(-2f, 3f); Vector3 e = new Vector3(Mathf.Cos(a2), 0f, Mathf.Sin(a2));
+                IceIsle.Spire(crown, On(e.x * r2, e.z * r2, -0.8f), Vector3.up + e * R(0.1f, 0.6f), R(1.8f, 5f), R(0.4f, 0.9f), 200 + i * 3 + k, Teal);
             }
         }
         for (int i = 0; i < 9; i++)
@@ -320,15 +322,15 @@ public sealed class IceIslandPuzzle : PuzzleDef
             IceIsle.Spire(hearts, On(d.x * 1.1f, d.z * 1.1f, -0.5f), Vector3.up + d * (i % 2 == 0 ? 0.35f : 0.75f), i % 2 == 0 ? R(4.2f, 5.6f) : R(2f, 3.2f), R(0.4f, 0.65f), 400 + i, new Color(0.35f, 0.8f, 1f));
         }
         IceIsle.Spire(hearts, On(0f, 0f, -0.5f), Vector3.up, 8.2f, 0.95f, 420, new Color(0.5f, 0.9f, 1f));
-        b.Empty("Room Light Ice Heart 8FDCFF 40 3", 0f, 0f, IceIsle.Height(0f, 0f) + 5f, false);
+        b.Empty("Room Light Ice Heart 8FDCFF 30 2.4", 0f, 0f, IceIsle.Height(0f, 0f) + 5f, false);
 
         // clusters about the isle, thick towards the rim, and groves of ice firs
         int clusters = 0, firs = 0;
-        for (int i = 0; i < 900 && clusters < 64; i++)
+        for (int i = 0; i < 900 && clusters < 26; i++)
         {
-            float a = R(0f, 6.2832f), rim = IceIsle.Rim(a), r = rim * Mathf.Pow(R(0.1f, 1f), 0.45f) - 7f, x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
-            if (IceIsle.FromFlats(x, z) < 9f || Corridor(x, z, 12f) || IceIsle.OnTarn(x, z) || OnPath(x, z) < 8f) continue;
-            clusters++; int n = 3 + random.Next(6); float big = r > rim * 0.8f ? R(0.9f, 1.8f) : R(0.5f, 1.1f);
+            float a = R(0f, 6.2832f), rim = IceIsle.Rim(a), r = rim * Mathf.Pow(R(0.1f, 1f), 0.45f) - 3.5f, x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
+            if (IceIsle.FromFlats(x, z) < 3.5f || Corridor(x, z, 5f) || OnPath(x, z) < 5f) continue;
+            clusters++; int n = 3 + random.Next(6); float big = r > rim * 0.8f ? R(0.5f, 1f) : R(0.35f, 0.7f);
             Color tint = Color.Lerp(Blue, random.Next(3) == 0 ? Violet : Teal, R(0f, 1f));
             for (int k = 0; k < n; k++)
             {
@@ -336,15 +338,15 @@ public sealed class IceIslandPuzzle : PuzzleDef
                 IceIsle.Spire(ice[Sector(x, z)], On(x + d.x * s, z + d.z * s, -1f), Vector3.up + d * R(0.05f, 0.65f), R(3f, 11f) * big * (k == 0 ? 1.4f : 0.8f), R(0.6f, 1.4f) * big, 1000 + i * 9 + k, tint);
             }
         }
-        for (int g = 0; g < 400 && firs < 150; g++)
+        for (int g = 0; g < 400 && firs < 34; g++)
         {
-            float a = R(0f, 6.2832f), r = Mathf.Sqrt(R(0.02f, 0.78f)) * IceIsle.Size, gx = Mathf.Cos(a) * r, gz = Mathf.Sin(a) * r;
-            if (IceIsle.FromFlats(gx, gz) < 14f || Corridor(gx, gz, 16f)) continue;
-            for (int k = 0, n = 3 + random.Next(6); k < n; k++)
+            float a = R(0f, 6.2832f), r = Mathf.Sqrt(R(0.02f, 0.84f)) * IceIsle.Size, gx = Mathf.Cos(a) * r, gz = Mathf.Sin(a) * r;
+            if (IceIsle.FromFlats(gx, gz) < 4f || Corridor(gx, gz, 6f)) continue;
+            for (int k = 0, n = 2 + random.Next(3); k < n; k++)
             {
-                float x = gx + R(-14f, 14f), z = gz + R(-14f, 14f);
-                if (IceIsle.FromFlats(x, z) < 6f || Corridor(x, z, 8f) || IceIsle.OnTarn(x, z) || OnPath(x, z) < 5f) continue;
-                IceIsle.Fir(ice[Sector(x, z)], On(x, z), R(4f, 10.5f), 5000 + g * 10 + k); firs++;
+                float x = gx + R(-7f, 7f), z = gz + R(-7f, 7f);
+                if (IceIsle.FromFlats(x, z) < 2.5f || Corridor(x, z, 4f) || OnPath(x, z) < 4f || x * x + z * z > 122f * 122f) continue;
+                IceIsle.Fir(ice[Sector(x, z)], On(x, z), R(3f, 7f), 5000 + g * 10 + k); firs++;
             }
         }
         for (int i = 0; i < Sectors; i++) Put("Ice Isle Spires " + i, ice[i].ToMesh(), spires);
@@ -357,7 +359,7 @@ public sealed class IceIslandPuzzle : PuzzleDef
             for (int k = -3; k <= 3; k++) Kit.AddBox(marks, new Vector3(end * (IceIsle.RunwayHalf - 5f), 0f, IceIsle.RunwayZ + k * 3.4f), new Vector3(9f, 0.04f, 1.4f), new Color(0.6f, 0.95f, 1.1f, 0f));
         Put("Ice Runway Marks", marks.ToMesh(), IceIsle.Ice(b, "Ice Marks", 2f), false);
         int lamp = 0;
-        for (float x = -IceIsle.RunwayHalf; x <= IceIsle.RunwayHalf + 0.1f; x += 12.5f)
+        for (float x = -IceIsle.RunwayHalf; x <= IceIsle.RunwayHalf + 0.1f; x += 12f)
             foreach (float s in new[] { -1f, 1f })
             {
                 Vector3 p = On(x, IceIsle.RunwayZ + s * IceIsle.RunwayWide); bool end = Mathf.Abs(x) > IceIsle.RunwayHalf - 1f;
@@ -368,10 +370,10 @@ public sealed class IceIslandPuzzle : PuzzleDef
         // lanterns of ice along the ways from where planes stand to the crown and on to each puzzle
         foreach ((Vector2 from, Vector2 to) in Ways)
         {
-            Vector2 d = to - from; float l = d.magnitude; d /= l; var side = new Vector2(-d.y, d.x); int n = Mathf.Max(1, Mathf.RoundToInt(l / 21f));
+            Vector2 d = to - from; float l = d.magnitude; d /= l; var side = new Vector2(-d.y, d.x); int n = Mathf.Max(1, Mathf.RoundToInt(l / 13f));
             for (int k = 0; k <= n; k++)
             {
-                Vector2 q = from + d * (l * k / n) + side * (k % 2 == 0 ? 2.6f : -2.6f); if (new Vector2(q.x, q.y).magnitude < 22f) continue;
+                Vector2 q = from + d * (l * k / n) + side * (k % 2 == 0 ? 2.6f : -2.6f); if (new Vector2(q.x, q.y).magnitude < 13f) continue;
                 Vector3 p = On(q.x, q.y);
 
                 Lantern(posts, lights, p, lamp);
@@ -391,12 +393,13 @@ public sealed class IceIslandPuzzle : PuzzleDef
         Kit.AddGlow(lights, p + Vector3.up * 1.94f, new Vector3(0.22f, 0.28f, 0.22f), 0f, new Color(0.62f, 0.88f, 1f), seed * 0.13f);
     }
 
+    // (the crown's three ways in are at 0, 120 and 240 degrees: the paths go by them)
     static readonly (Vector2, Vector2)[] Ways =
     {
-        (new Vector2(10f, -150f), new Vector2(0f, -30f)),
-        (new Vector2(-28f, 4f), new Vector2(IceIsle.BlackIce.x + 30f, IceIsle.BlackIce.y - 22f)),
-        (new Vector2(12f, 28f), new Vector2(IceIsle.Freight.x - 6f, IceIsle.Freight.y - 30f)),
-        (new Vector2(29f, 2f), new Vector2(IceIsle.Drop.x - 24f, IceIsle.Drop.y - 12f)),
+        (new Vector2(0f, -48f), new Vector2(-9f, -16f)),
+        (new Vector2(-11f, -20f), new Vector2(IceIsle.BlackIce.x + 27f, IceIsle.BlackIce.y - 20f)),
+        (new Vector2(-9f, 16f), new Vector2(IceIsle.Freight.x - 3f, IceIsle.Freight.y - 27f)),
+        (new Vector2(18f, 0f), new Vector2(IceIsle.Drop.x - 21f, IceIsle.Drop.y - 16f)),
     };
     static float OnPath(float x, float z)
     {
@@ -409,14 +412,14 @@ public sealed class IceIslandPuzzle : PuzzleDef
     void Floes(Material m)
     {
         var random = new System.Random(1213); var mb = new MeshBuilder(); const int n = 14;
-        for (int i = 0; i < 22; i++)
+        for (int i = 0; i < 14; i++)
         {
-            float a = (i + 0.6f * (float)random.NextDouble()) * 6.2832f / 22f, size = 5f + 15f * Mathf.Pow((float)random.NextDouble(), 1.6f), r = IceIsle.Rim(a) + size + 9f + 45f * (float)random.NextDouble();
-            var c = new Vector3(Mathf.Cos(a) * r, -26f + 34f * (float)random.NextDouble(), Mathf.Sin(a) * r);
-            if (Mathf.Abs(c.z - IceIsle.RunwayZ) < 60f) c.y = Mathf.Min(c.y, -24f);      // (not in the way of a plane coming in)
+            float a = (i + 0.6f * (float)random.NextDouble()) * 6.2832f / 14f, size = 2.5f + 7f * Mathf.Pow((float)random.NextDouble(), 1.6f), r = IceIsle.Rim(a) + size + 5f + 22f * (float)random.NextDouble();
+            var c = new Vector3(Mathf.Cos(a) * r, -14f + 17f * (float)random.NextDouble(), Mathf.Sin(a) * r);
+            if (Mathf.Abs(c.z - IceIsle.RunwayZ) < 34f) c.y = Mathf.Min(c.y, -14f);      // (not in the way of a plane coming in)
             var rim = new float[n]; for (int k = 0; k < n; k++) rim[k] = size * (0.8f + 0.4f * (float)random.NextDouble());
             Vector3 Q(int k, float s, float y) { k = (k + n) % n; float b2 = k * 6.2832f / n; return c + new Vector3(Mathf.Cos(b2) * rim[k] * s, y, Mathf.Sin(b2) * rim[k] * s); }
-            float deep = size * (0.9f + 0.8f * (float)random.NextDouble()); Color top = new Color(0.95f, 1.02f, 1.05f, 1f), under = Color.Lerp(Blue, Teal, (float)random.NextDouble()); under.a = 0f;
+            float deep = size * (0.9f + 0.8f * (float)random.NextDouble()); Color top = new Color(0.95f, 1.02f, 1.05f, 0.3f), under = Color.Lerp(Blue, Teal, (float)random.NextDouble()); under.a = 0f;
             Vector3 crown = c + Vector3.up * size * 0.1f, tip = c - Vector3.up * deep;
             for (int k = 0; k < n; k++)
             {

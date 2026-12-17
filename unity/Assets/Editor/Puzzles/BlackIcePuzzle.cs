@@ -50,7 +50,7 @@ public sealed class BlackIcePuzzle : PuzzleDef
         Piece field = k.Mark("Black Field", new Vector3(X(0), Top, Z(0)), Quaternion.identity, Vector3.one);
         for (int r = 0; r < RowsN; r++) for (int c = 0; c < Cols; c++)
         {
-            Piece p = k.Thing("Plate " + (r * Cols + c), plates[(r * 7 + c * 3) % 3], k.deep, new Vector3(X(c), Top, Z(r)), Quaternion.Euler(0f, 90f * ((r * 5 + c) % 4), 0f), false);
+            Piece p = k.Thing("Plate " + (r * Cols + c), plates[(r * 7 + c * 3) % 3], k.plate, new Vector3(X(c), Top, Z(r)), Quaternion.Euler(0f, 90f * ((r * 5 + c) % 4), 0f), false);
             BoxCollider box = p.Go.AddComponent<BoxCollider>(); box.size = new Vector3(C, 0.16f, C); box.center = new Vector3(0f, -0.08f, 0f);
         }
 
@@ -101,7 +101,7 @@ public sealed class BlackIcePuzzle : PuzzleDef
 
         // over the north bank an arch with three stars for the crossings and, under them, three flames for the falls left
         var arch = new MeshBuilder(); float az = north - 0.1f; foreach (float s in new[] { -1f, 1f }) IceIsle.Spire(arch, new Vector3(s * 4.2f, Top - 0.5f, az), Vector3.up - Vector3.right * s * 0.06f, 5.8f, 0.5f, s < 0f ? 5 : 6, IceKit.Pale, 0f);
-        IceKit.Block(arch, -4.1f, 4.1f, Top + 3.1f, Top + 4.6f, az - 0.15f, az + 0.15f, IceKit.Pale); k.Put("Black Arch", arch, k.ice);
+        IceKit.Block(arch, -4.1f, 4.1f, Top + 3.1f, Top + 4.6f, az - 0.15f, az + 0.15f, IceKit.Pale); k.Put("Black Arch", arch, k.firm);
         for (int i = 0; i < 3; i++)
         {
             float x = (1 - i) * 1.9f; var off = new MeshBuilder(); Kit.AddStar(off, new Vector3(x, Top + 4.05f, az - 0.2f), 0.4f, 0.08f, new Color(0.16f, 0.22f, 0.3f)); k.Put("Black Cross Off " + i, off, k.bare, false);
