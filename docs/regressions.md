@@ -4,6 +4,13 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-17: release 2026.12.17-a37b80c, the ice island solid again
+
+CLAUDE.md: "It is a sixth of its first size". The glass, its pass and its shader taken out, snow over whiter `BWM/Ice` back. Checked alone: looked at by day, at sunset and at midnight, from above, below and inside the puzzles; Frozen
+Freight's answer, Snowball Drop by the bot and Black Ice's three crossings to their wins (a first run counted two: the test's teleports had dropped the blindfold); a block pushed and the yard reset with the game's own use; the plane
+down on the runway and stopped with 43 m to spare; footsteps the snow's; 134 fps at Very High on it. Every pack rebuilt (1070 s; the Winter Isle's own files unchanged), `test offline` and `test game` passed, the zip's 43 packs and plugin are the
+tested build's, this PC's 575cf74 updated in place. Not checked: two or more players, a landing by a person, another make of graphics card.
+
 ## 2026-12-16 (late night): release 2026.12.16-575cf74, prop hunt's button, guesses and outline; the ice island a sixth of its size and glass
 
 CLAUDE.md: "Prop hunt since 2026-12-16", "It is a sixth of its first size, and glass". Checked alone with the game's own use: the hut's button from inside; nothing from the sign, through the wall or from outside the doorway;
