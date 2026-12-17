@@ -4,6 +4,15 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-17 (noon): Santa's sleigh, the ice island filled out, the baby T-rex
+
+CLAUDE.md: "Santa's sleigh (2026-12-17)", "What fills it", "The baby T-rex". Checked alone. **The sleigh:** stays in by day (40 s at 12 and 16 h with the mean set to half a minute) and set out by itself three times of three at 21 h
+(after 4, 60 and 64 s); flown over the summit and the lowland, looked at held still from six sides and filmed from the ground (`clip\santa3.mp4`); from the ground at 49 m the bells -32 dB at 100 m against an ambience of -40, the laugh -15 at
+64 m (at 0.7; now 0.6); 161.4 fps with it 158 m off against 163.2 and 163.5 without; gone and back after a pack reload. **The T-rex:** woken, petted with the game's own use, followed 16 points across the isle, sent to five places and home again
+(a first version was stuck in its own doorway, on a small stone, at a ground's corner and among the crown's spires: each is in `IcePuzzles.Rex.cs`); after a reload asleep and woken again. **The isle:** twelve views by day and by
+night; 149 to 163 fps on it at Very High. Every pack rebuilt (the Winter Isle's own files unchanged), `test offline`, `test game` and `validate` passed. Not checked: two or more players (the sleigh and the T-rex as another PC shows them,
+a friend petting it), anybody's ear on the six new sounds, a weaker graphics card.
+
 ## 2026-12-17: release 2026.12.17-a37b80c, the ice island solid again
 
 CLAUDE.md: "It is a sixth of its first size". The glass, its pass and its shader taken out, snow over whiter `BWM/Ice` back. Checked alone: looked at by day, at sunset and at midnight, from above, below and inside the puzzles; Frozen

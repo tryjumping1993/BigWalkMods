@@ -101,7 +101,7 @@ namespace WinterWalk
         static bool Moves(string n) => n == "Mine Trips" || n == "Trains" || n == "Planes" || n.EndsWith(" Cabins", StringComparison.Ordinal) || n.EndsWith(" Chairs", StringComparison.Ordinal);
 
         // the ice island's puzzles' own moving things, each a thing by itself (in by distance, and followed while they are in)
-        static bool Shifts(string n) => n.StartsWith("Freight Block ", StringComparison.Ordinal) || n.StartsWith("Plate ", StringComparison.Ordinal) || n.StartsWith("Drop Ball ", StringComparison.Ordinal) || n.StartsWith("Drop Bar ", StringComparison.Ordinal) || n == "Drop Slider";
+        static bool Shifts(string n) => n.StartsWith("Freight Block ", StringComparison.Ordinal) || n.StartsWith("Plate ", StringComparison.Ordinal) || n.StartsWith("Drop Ball ", StringComparison.Ordinal) || n.StartsWith("Drop Bar ", StringComparison.Ordinal) || n == "Drop Slider" || n.StartsWith("Ice Figure ", StringComparison.Ordinal);
 
         internal static void Tick(Vector3 eye)
         {

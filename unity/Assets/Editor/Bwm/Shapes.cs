@@ -31,7 +31,7 @@ namespace Bwm
                 if (n.sqrMagnitude < 1e-12f) n = Raw(u < 0.5f ? u + 0.03f : u - 0.03f, v, 1e-3f);
                 if (n.sqrMagnitude < 1e-12f) n = Raw(u, v < 0.5f ? v + 0.03f : v - 0.03f, 1e-3f);
                 if (n.sqrMagnitude < 1e-12f) return Vector3.up;
-                n.Normalize();
+                n /= n.magnitude;      // (not Normalize: it makes nothing of a vector under 1e-5 long, and the middle of a small drift had no normal)
                 if (inside != null && Vector3.Dot(n, P(u, v) - inside(u, v)) < 0f) n = -n;
                 return flip ? -n : n;
             }

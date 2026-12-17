@@ -82,6 +82,8 @@ publishes the outcome.
 | Fight club bets and prizes | host; bouts clocked | `fight club`, `fight club asks` | the state line | a bet that reaches the host more than 0.6 s after the bell is dropped (the pips show the host's bets) | host only |
 | Crystal cavern | host judges each PC's shot | `crystal state`, `crystal beam`, `crystal shots` | the state | none known | host only |
 | Prop hunt | host | `prop hunt`, `prop hunt asks` | the state line; a joiner mid-round watches | none known | dummy hiders and seekers, host only |
+| Santa's sleigh | host: when, and by what places | `ice puzzle` of the kind "sleigh" (SantaSleigh) | the line; it joins the flight where the clock has it | each PC makes Santa of its own player's parts: the same model everywhere | host only |
+| The ice island's baby T-rex | host walks it; any PC pets it | `ice puzzle`, `ice puzzle asks` of the kind "rex" | the line | its place arrives seven times a second and is eased on other PCs | host only |
 | Light the Tree and console shuffles | host | `light the tree slots`, `console order` | the order | none known | host only |
 | Snow: the snowpack, tracks | host | Mirror message 0xB5A1 after a hello (the lobby's `bcwsnow`) | blocks nearest the friend first, then a checksum; changes sent once settled | a friend's own presses in the 2 s before a block arrives are pressed again | `SnowTrails.TestPeer` (a loopback copy) |
 | Versions | each PC | lobby attributes `bcwver`, `bcwsnow` | the join message names the host's version | only a joiner with this code sees the message | `JoinVersion.TestHost` |

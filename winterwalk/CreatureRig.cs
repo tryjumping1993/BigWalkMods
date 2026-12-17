@@ -71,24 +71,24 @@ namespace WinterWalk
         public Transform Spine => spine;
         public Transform Skull => skull;
 
-        static Transform Deep(Transform t, string name)
+        internal static Transform Deep(Transform t, string name)
         {
             if (t.name == name) return t;
             for (int i = 0; i < t.childCount; i++) { Transform f = Deep(t.GetChild(i), name); if (f != null) return f; }
             return null;
         }
-        static SV P(Vector3 v) => new SV(v.x, v.y, v.z);
-        static SQ Q(Quaternion q) => new SQ(q.x, q.y, q.z, q.w);
-        static Vector3 U(SV v) { Vector3 r = default; r.x = v.X; r.y = v.Y; r.z = v.Z; return r; }
-        static Quaternion U(SQ q) { Quaternion r = default; r.x = q.X; r.y = q.Y; r.z = q.Z; r.w = q.W; return r; }
-        static SQ Euler(float x, float y, float z) => SQ.CreateFromYawPitchRoll(y * Mathf.Deg2Rad, x * Mathf.Deg2Rad, z * Mathf.Deg2Rad);
-        static SV Rot(SQ q, SV v) => SV.Transform(v, q);
-        static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
-        static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
-        static float Smooth(float a, float b, float x) { float t = Clamp01((x - a) / (b - a)); return t * t * (3f - 2f * t); }
-        static float Ease(float cur, float target, float rate, float dt) => cur + (target - cur) * (1f - (float)Math.Exp(-rate * dt));
-        static float Frac(float x) => x - (float)Math.Floor(x);
-        static SQ FromTo(SV a, SV b)
+        internal static SV P(Vector3 v) => new SV(v.x, v.y, v.z);
+        internal static SQ Q(Quaternion q) => new SQ(q.x, q.y, q.z, q.w);
+        internal static Vector3 U(SV v) { Vector3 r = default; r.x = v.X; r.y = v.Y; r.z = v.Z; return r; }
+        internal static Quaternion U(SQ q) { Quaternion r = default; r.x = q.X; r.y = q.Y; r.z = q.Z; r.w = q.W; return r; }
+        internal static SQ Euler(float x, float y, float z) => SQ.CreateFromYawPitchRoll(y * Mathf.Deg2Rad, x * Mathf.Deg2Rad, z * Mathf.Deg2Rad);
+        internal static SV Rot(SQ q, SV v) => SV.Transform(v, q);
+        internal static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
+        internal static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+        internal static float Smooth(float a, float b, float x) { float t = Clamp01((x - a) / (b - a)); return t * t * (3f - 2f * t); }
+        internal static float Ease(float cur, float target, float rate, float dt) => cur + (target - cur) * (1f - (float)Math.Exp(-rate * dt));
+        internal static float Frac(float x) => x - (float)Math.Floor(x);
+        internal static SQ FromTo(SV a, SV b)
         {
             a = SV.Normalize(a); b = SV.Normalize(b);
             float d = SV.Dot(a, b);
@@ -324,10 +324,13 @@ namespace WinterWalk
 
         // two-bone IK: the leg's ankle onto 'target' (world), the knee bent towards its pole; the foot kept flat
         void Solve(int i, SV target, SQ rootRot, float footTilt)
+            => SolveLeg(upper[i], lower[i], foot[i], lenU[i], lenL[i], dirU[i], dirL[i], pole[i], i < 2 ? -1f : 1f, target, rootRot, rootRot * Euler(footTilt, 0f, 0f));
+
+        // (shared with the baby T-rex's two legs: BipedRig.cs)
+        internal static void SolveLeg(Transform upper, Transform lower, Transform foot, float l1, float l2, SV dirU, SV dirL, SV pole, float bend, SV target, SQ rootRot, SQ footRot)
         {
-            SV h = P(upper[i].position);
-            SQ parent = Q(upper[i].parent.rotation);
-            float l1 = lenU[i], l2 = lenL[i];
+            SV h = P(upper.position);
+            SQ parent = Q(upper.parent.rotation);
             SV dir = target - h;
             float dist = dir.Length();
             if (dist < 1e-4f) return;
@@ -335,16 +338,16 @@ namespace WinterWalk
             float dd = Clamp(dist, (l1 + l2) * 0.3f, (l1 + l2) * 0.995f);
             float cosA = Clamp((l1 * l1 + dd * dd - l2 * l2) / (2f * l1 * dd), -1f, 1f);
             float sinA = (float)Math.Sqrt(1f - cosA * cosA);
-            SV pw = Rot(rootRot, pole[i]);
+            SV pw = Rot(rootRot, pole);
             SV perp = pw - dir * SV.Dot(pw, dir);
-            if (perp.LengthSquared() < 1e-6f) perp = Rot(rootRot, new SV(0f, 0f, i < 2 ? -1f : 1f)); else perp = SV.Normalize(perp);
+            if (perp.LengthSquared() < 1e-6f) perp = Rot(rootRot, new SV(0f, 0f, bend)); else perp = SV.Normalize(perp);
             SV knee = h + (dir * cosA + perp * sinA) * l1;
             SV end = h + dir * dd;
-            SQ upRot = FromTo(Rot(parent, dirU[i]), knee - h) * parent;
-            upper[i].rotation = U(upRot);
-            SQ loRot = FromTo(Rot(upRot, dirL[i]), end - knee) * upRot;
-            lower[i].rotation = U(loRot);
-            foot[i].rotation = U(rootRot * Euler(footTilt, 0f, 0f));
+            SQ upRot = FromTo(Rot(parent, dirU), knee - h) * parent;
+            upper.rotation = U(upRot);
+            SQ loRot = FromTo(Rot(upRot, dirL), end - knee) * upRot;
+            lower.rotation = U(loRot);
+            foot.rotation = U(footRot);
         }
     }
 }

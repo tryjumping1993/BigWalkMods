@@ -28,6 +28,7 @@ public static class IceIsle
     public const float Level = 600f;             // the sea to its flats
     public const float Size = 135f;              // its radius, more or less
     public static readonly Vector2 BlackIce = new Vector2(-66f, 10f), Freight = new Vector2(0f, 78f), Drop = new Vector2(66f, 8f);
+    public static readonly Vector2 Den = new Vector2(-72f, 78f);      // the baby T-rex's, at the rim (IceIslandPuzzle.Fill.cs)
     public const float RunwayZ = -72f, RunwayHalf = 78f, RunwayWide = 10f;
 
     public struct Flat { public float x, z, hx, hz, blend; public Flat(float x, float z, float hx, float hz, float blend) { this.x = x; this.z = z; this.hx = hx; this.hz = hz; this.blend = blend; } }
@@ -39,6 +40,7 @@ public static class IceIsle
         new Flat(BlackIce.x, BlackIce.y, 27f, 31f, 10f),
         new Flat(Freight.x, Freight.y, 31f, 28f, 10f),
         new Flat(Drop.x, Drop.y, 22f, 36f, 10f),
+        new Flat(Den.x, Den.y, 5.5f, 5.5f, 7f),
     };
 
     static float N(float x, float z, float size, float seed) => Mathf.PerlinNoise(x / size + 137.3f + seed, z / size + 61.7f + seed * 1.7f) * 2f - 1f;
@@ -158,7 +160,7 @@ public static class IceIsle
     }
 }
 
-public sealed class IceIslandPuzzle : PuzzleDef
+public sealed partial class IceIslandPuzzle : PuzzleDef
 {
     public override string Name => "IceIsland";
     public override int PuzzleType => 2;
@@ -192,17 +194,28 @@ public sealed class IceIslandPuzzle : PuzzleDef
 
         Top(ground);
         Keel(keel);
+        Reserve();
         Furniture(spires, crown, bare, glow, crystal);      // (ice holds a little light of its own: by day nothing, at night what there is to see by)
+        Fill(spires, crown, ground, b.ShaderMaterial("BWM/Crystal", "Ice Crystals", m => { m.SetFloat("_Glow", 1.15f); m.SetFloat("_Pulse", 0.16f); m.SetFloat("_Speed", 0.5f); }));
+        Den(spires, bare, glow);
+        Rex(bare);
         Floes(ground);
+
+        Vector3 W(float x, float y, float z) => b.WorldPoint(x, z, y, false); Vector2 den = IceIsle.Den, o = den.normalized;      // (pictures, only with BWM_CLOSEUPS set)
+        Preview.Shot("Isle-all", W(-70f, 95f, -190f), W(0f, 0f, 5f), 62f); Preview.Shot("Isle-south", W(-30f, 4f, -86f), W(6f, 2.5f, -112f), 60f); Preview.Shot("Isle-garden", W(-4f, 2f, 12f), W(6f, 2.5f, 40f), 70f); Preview.Shot("Isle-west", W(-84f, 3f, -40f), W(-108f, 2.5f, -32f), 62f);
+        Preview.Shot("Isle-flake", W(60f, 2.5f, 62f), W(84f, 4f, 82f), 60f); Preview.Shot("Isle-east", W(50f, 3f, -48f), W(110f, 2f, -20f), 70f); Preview.Shot("Den-from-isle", W(-58f, 2f, 60f), W(den.x, 1.5f, den.y), 55f); Preview.Shot("Den-mouth", W(den.x + o.x * 11f + 1.5f, 1.6f, den.y + o.y * 11f), W(den.x, 1.2f, den.y), 50f);
+        Preview.Shot("Den-inside", W(den.x + o.x * 2.6f, 1.5f, den.y + o.y * 2.6f), W(den.x - o.x * 1f, 0.6f, den.y - o.y * 1f), 75f, W(den.x, 1.8f, den.y));
     }
 
     void Top(Material ground)
     {
         float area = 0f, low = 99f, high = -99f;
-        for (int s = 0; s < Sectors; s++)
-            foreach (bool outer in new[] { false, true })
+        // (in 64 pieces: a surface drawn forward takes four lights at most, and in eight the lanterns' light stopped short at a piece's edge)
+        const int Slices = 16, Bands = 4;
+        for (int s = 0; s < Slices; s++)
+            for (int band = 0; band < Bands; band++)
             {
-                int a0 = s * Around / Sectors, a1 = (s + 1) * Around / Sectors, k0 = outer ? Rings / 2 : 0, k1 = outer ? Rings : Rings / 2, w = a1 - a0 + 1;
+                int a0 = s * Around / Slices, a1 = (s + 1) * Around / Slices, k0 = band * Rings / Bands, k1 = (band + 1) * Rings / Bands, w = a1 - a0 + 1;
                 var v = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var t = new List<int>();
                 for (int k = k0; k <= k1; k++)
                     for (int a = a0; a <= a1; a++)
@@ -228,7 +241,7 @@ public sealed class IceIslandPuzzle : PuzzleDef
                     }
                 var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetColors(c); mesh.SetTriangles(t, 0); mesh.RecalculateBounds();
-                Put("Ice Isle Ground " + s + (outer ? " Rim" : " Middle"), mesh, ground);
+                Put("Ice Isle Ground " + s + " " + band, mesh, ground);
             }
         Debug.Log("[BWM] the ice island: " + (area / 1e6f).ToString("0.00") + " km2, from " + low.ToString("0.0") + " to " + high.ToString("0.0") + " m about " + IceIsle.Level + " m");
     }
@@ -294,8 +307,6 @@ public sealed class IceIslandPuzzle : PuzzleDef
         float R(float a, float c) => a + (c - a) * (float)random.NextDouble();
         var ice = new MeshBuilder[Sectors]; for (int i = 0; i < Sectors; i++) ice[i] = new MeshBuilder();
         var crown = new MeshBuilder(); var lights = new MeshBuilder(); var posts = new MeshBuilder(); var hearts = new MeshBuilder();
-        Vector3 On(float x, float z, float up = 0f) => new Vector3(x, IceIsle.Height(x, z) + up, z);
-        bool Corridor(float x, float z, float spare) => Mathf.Abs(z - IceIsle.RunwayZ) < 16f + spare || (Mathf.Abs(x) < 28f && z < -30f);      // (planes come in over both ends)
 
         // the crown: great spires leaning out round the heart, with three ways in
         for (int i = 0; i < 21; i++)
@@ -316,15 +327,15 @@ public sealed class IceIslandPuzzle : PuzzleDef
             IceIsle.Spire(hearts, On(d.x * 1.1f, d.z * 1.1f, -0.5f), Vector3.up + d * (i % 2 == 0 ? 0.35f : 0.75f), i % 2 == 0 ? R(4.2f, 5.6f) : R(2f, 3.2f), R(0.4f, 0.65f), 400 + i, new Color(0.35f, 0.8f, 1f));
         }
         IceIsle.Spire(hearts, On(0f, 0f, -0.5f), Vector3.up, 8.2f, 0.95f, 420, new Color(0.5f, 0.9f, 1f));
-        b.Empty("Room Light Ice Heart 8FDCFF 30 2.4", 0f, 0f, IceIsle.Height(0f, 0f) + 5f, false);
+        b.Empty("Room Light Ice Heart 8FDCFF 30.0 2.4", 0f, 0f, IceIsle.Height(0f, 0f) + 5f, false);
 
         // clusters about the isle, thick towards the rim, and groves of ice firs
         int clusters = 0, firs = 0;
         for (int i = 0; i < 900 && clusters < 26; i++)
         {
             float a = R(0f, 6.2832f), rim = IceIsle.Rim(a), r = rim * Mathf.Pow(R(0.1f, 1f), 0.45f) - 3.5f, x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
-            if (IceIsle.FromFlats(x, z) < 3.5f || Corridor(x, z, 5f) || OnPath(x, z) < 5f) continue;
-            clusters++; int n = 3 + random.Next(6); float big = r > rim * 0.8f ? R(0.5f, 1f) : R(0.35f, 0.7f);
+            if (IceIsle.FromFlats(x, z) < 3.5f || Corridor(x, z, 5f) || OnPath(x, z) < 5f || !Free(x, z, 2.5f)) continue;
+            Take(x, z, 2.5f); clusters++; int n = 3 + random.Next(6); float big = r > rim * 0.8f ? R(0.5f, 1f) : R(0.35f, 0.7f);
             Color tint = Color.Lerp(Blue, random.Next(3) == 0 ? Violet : Teal, R(0f, 1f));
             for (int k = 0; k < n; k++)
             {
@@ -339,8 +350,8 @@ public sealed class IceIslandPuzzle : PuzzleDef
             for (int k = 0, n = 2 + random.Next(3); k < n; k++)
             {
                 float x = gx + R(-7f, 7f), z = gz + R(-7f, 7f);
-                if (IceIsle.FromFlats(x, z) < 2.5f || Corridor(x, z, 4f) || OnPath(x, z) < 4f || x * x + z * z > 122f * 122f) continue;
-                IceIsle.Fir(ice[Sector(x, z)], On(x, z), R(3f, 7f), 5000 + g * 10 + k); firs++;
+                if (IceIsle.FromFlats(x, z) < 2.5f || Corridor(x, z, 4f) || OnPath(x, z) < 4f || !Free(x, z, 1f) || x * x + z * z > 122f * 122f) continue;
+                IceIsle.Fir(ice[Sector(x, z)], On(x, z), R(3f, 7f), 5000 + g * 10 + k); Take(x, z, 1.3f); firs++;
             }
         }
         for (int i = 0; i < Sectors; i++) Put("Ice Isle Spires " + i, ice[i].ToMesh(), spires);
@@ -371,7 +382,7 @@ public sealed class IceIslandPuzzle : PuzzleDef
                 Vector3 p = On(q.x, q.y);
 
                 Lantern(posts, lights, p, lamp);
-                if (lamp++ % 2 == 0) b.Empty("Room Light Night Ice Lantern " + lamp + " A8DCFF 10 1.3", q.x, q.y, IceIsle.Height(q.x, q.y) + 1.9f, false);
+                if (lamp++ % 2 == 0) b.Empty("Room Light Night Ice Lantern " + lamp + " A8DCFF 10.0 1.3", q.x, q.y, IceIsle.Height(q.x, q.y) + 1.9f, false);
             }
         }
         Put("Ice Isle Posts", posts.ToMesh(), bare);

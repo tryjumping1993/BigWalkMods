@@ -27,7 +27,7 @@ namespace WinterWalk
         internal static ConfigEntry<int> EffectsQuality;
         internal static ConfigEntry<float> MonsterVolume;
         internal static ConfigEntry<float> HookRange, HookSpeed, HookBoost, HookVolume;
-        internal static ConfigEntry<float> BlizzardMean;
+        internal static ConfigEntry<float> BlizzardMean, SantaMean;
         internal static ConfigEntry<bool> MonsterOn;
         internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn, FootprintsOn, SnowOnPlayers, SnowFootsteps;
         internal static ConfigEntry<int> SnowStepsVolume, ScreenSpaceIllumination;
@@ -104,6 +104,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<DinoDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<JetpackDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<HookshotDriver>();
+            SantaMean = Config.Bind("General", "SantaMeanMinutes", 20f, "Santa's sleigh flies over the Winter Isle at random at night; this is the average wait between flights, in minutes of darkness (a night is about five). 0: never. Only the host's counts.");
             BlizzardMean = Config.Bind("General", "BlizzardMeanMinutes", 90f, "Blizzards arrive at random on the Winter Isle; this is the average wait between them, in minutes of play.");
             ClassInjector.RegisterTypeInIl2Cpp<WeatherDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<MapDriver>();
@@ -121,6 +122,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<LiftDismount>();
             ClassInjector.RegisterTypeInIl2Cpp<FightClub>();
             ClassInjector.RegisterTypeInIl2Cpp<IcePuzzles>();
+            ClassInjector.RegisterTypeInIl2Cpp<SantaSleigh>();
             ClassInjector.RegisterTypeInIl2Cpp<ModMenu>();
             ClassInjector.RegisterTypeInIl2Cpp<BoardReader>();
             ClassInjector.RegisterTypeInIl2Cpp<Telescopes>();
@@ -149,7 +151,8 @@ namespace WinterWalk
             go.AddComponent<GondolaDriver>().ConfigureLift("Summit Lift Line", "Summit Lift Chairs", "Summit Lift Chair ", 1.6f, 5f);      // the summit lift, from the railway's Summit station to the crest
             go.AddComponent<MineDriver>();
             go.AddComponent<ModMenu>();        // the mod's row in the game's settings
-            go.AddComponent<IcePuzzles>();     // the ice island's three puzzles (BlackIce, FrozenFreight, SnowballDrop)
+            go.AddComponent<IcePuzzles>();     // the ice island's three puzzles (BlackIce, FrozenFreight, SnowballDrop) and its baby T-rex
+            go.AddComponent<SantaSleigh>();    // Santa's sleigh over the isle, now and then at night (the SantaSleigh pack)
             go.AddComponent<FightClub>();      // the dinosaur fight club in the mine's hall (the Dinosaurs pack)
             go.AddComponent<TrainDriver>();
             go.AddComponent<PlaneDriver>();

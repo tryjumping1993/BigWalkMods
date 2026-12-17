@@ -127,7 +127,7 @@ public sealed class IceKit
         var lid = new MeshBuilder(); Block(lid, cx - hx - T - 0.1f, cx + hx + T + 0.1f, RoomHigh + 0.3f, RoomHigh + 0.42f, cz - hz - T - 0.1f, cz + hz + T + 0.1f, c); Put(name + " Lid", lid, ice);
         b.Part("Door", cx, cz - hz - T / 2f, 0.04f, 0f, false).Named(name + " Door").Set("PuzzleDoor", "mode", 1).Set("PuzzleDoor", "soundproof", true);
         b.Part("Switch Start", cx + hx - 0.08f, cz - hz + 0.55f, 1.3f, -90f, false).Named(name + " Switch"); b.Part("Live Light", cx + hx - 0.02f, cz - hz + 0.55f, 1.55f, -90f, false).Named(name + " Live");
-        b.Empty("Room Light " + name + " " + hue + " 5 1.1", cx, cz, 2.35f, false);
+        b.Empty("Room Light " + name + " " + hue + " 5.0 1.1", cx, cz, 2.35f, false);
         b.Empty(string.Format(CultureInfo.InvariantCulture, "Radio Hush {0:0.##} {1:0.##} {2:0.##}", 2f * hx + 1f, 4f, 2f * hz + 1f), cx, cz, 1.5f, false);
         var roof = new MeshBuilder(); var r = new System.Random(name.Length * 31);
         for (int k = 0; k < 9; k++) IceIsle.Spire(roof, new Vector3(cx - hx + (float)r.NextDouble() * 2f * hx, RoomHigh + 0.2f, cz + hz - (float)r.NextDouble() * 0.9f), Vector3.up + new Vector3((float)r.NextDouble() - 0.5f, 0f, (float)r.NextDouble() - 0.2f) * 0.5f, 0.8f + 1.8f * (float)r.NextDouble(), 0.22f + 0.2f * (float)r.NextDouble(), k, Pale);

@@ -102,7 +102,7 @@ public sealed class TheTreePuzzle : PuzzleDef
     static Material LanternGlow(PuzzleBuilder b) => b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); });
 
     // A present: a box with rounded edges (its foot's middle at 'foot'), a ribbon both ways round it, a bow of two loops
-    static void Present(MeshBuilder mb, Vector3 foot, Vector3 size, Color paper, Color ribbon, float yaw, bool bow)
+    internal static void Present(MeshBuilder mb, Vector3 foot, Vector3 size, Color paper, Color ribbon, float yaw, bool bow)
     {
         Quaternion q = Quaternion.Euler(0f, yaw, 0f);
         Vector3 c = foot + Vector3.up * (size.y / 2f);

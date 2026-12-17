@@ -90,7 +90,7 @@ public sealed class BlackIcePuzzle : PuzzleDef
             k.Thing("Black Map " + w, b.SaveMesh("Black Map " + w, board.ToMesh()), k.bare, mid, tilt, true);
             var lit = new MeshBuilder(); Kit.AddBox(lit, Vector3.zero, new Vector3(cell - 0.02f, 0.014f, cell - 0.02f), new Color(0.35f, 0.95f, 1f)); Mesh tile = b.SaveMesh("Map Tile " + w, lit.ToMesh());
             for (int n = 0; n < Cols * RowsN; n++) k.Thing("Map " + w + " " + n, tile, k.crystal, mid + tilt * new Vector3((n % Cols - 4) * cell, 0f, (n / Cols - 5) * cell), tilt, false).Go.SetActive(false);
-            b.Empty("Room Light Night Black " + w + " A8DCFF 7 1.1", tx, TowerZ, Deck + 2.6f, false);
+            b.Empty("Room Light Night Black " + w + " A8DCFF 7.0 1.1", tx, TowerZ, Deck + 2.6f, false);
         }
         k.Put("Black Steps", steps, k.ice, false);
 

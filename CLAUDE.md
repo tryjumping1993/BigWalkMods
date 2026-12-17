@@ -2919,6 +2919,29 @@ and the flats the puzzles stand on; `IceKit.cs` what they share. Reached by plan
   `MineDriver.Roofed` does not see it: a sealed room needs a lid outside that parent, or it snows inside.
 - Tests (host): `IcePuzzles.State`, `Last`, `Way`; `TestPush` (block * 4 + way), `TestSolve` (plays the yard's answer); `TestGo` with `TestU`, `TestAngle`, `TestAuto` (a bot that aims well).
   `Z:\Temp\claude\BigWalkMods\ice\*.py` were the scripts. `texture?name=..&size=..&file=..` (companion) saves a loaded texture as raw RGBA for looking at.
+- **What fills it** (2026-12-17; the user: it "looks a bit barren. Add some more geometrical figures, rocks, etc"): `IceIslandPuzzle.Fill.cs` (a partial of the island's definition). Places with a spot of
+  their own (`Henge`, `Flake`, two `Causeway`s of six-sided columns, the garden of `Figures` that turn over their plinths, arches over three ways) and the rest set down at random wherever `Open` says
+  there is room: off the flats, the ways, the planes' corridor and the rim's fall, and off everything `Take`n before. Rocks are `BWM/Snowy` with `_Surface` 0, or their snow would thaw with the coast 600 m below.
+  **The ground is in 64 pieces**: a surface drawn forward takes four lights, and in eight the lanterns' light stopped short at a piece's edge. **A `Room Light` marker's range and power need a decimal point**
+  ("30.0 2.4"): until that day the crown's, the lanterns' and the three puzzles' whole-number ranges were skipped and their power read as the range (the crown's glow reached 2.4 m). Midnight Finale and
+  Reindeer Count still have such markers ("3 0.35", "12 1.1"): left alone, since those rooms were tuned as they look.
+- **The baby T-rex** (`IceIslandPuzzle.Rex.cs` its body, `.Fill.cs` `Den` its den, `winterwalk\BipedRig.cs` its movements, `IcePuzzles.Rex.cs` what it does; kind "rex" of `IceControl`): the den is a hollow mound at
+  (-72, 78) from the isle's middle, its way in facing the rim. It sleeps until a player comes to the door (5.6 m), hops, follows the nearest player (to 46 m), sits after 9 s, goes home once alone; use while looking at
+  it pets it. The host walks it (`Walk`: whiskers on layer 10, a way round held for a while; `Route`: round the grounds it keeps off, `Shut`, by their corners; `Via`: through the den's door and round the mound) and
+  publishes it; nothing of it is solid. `Shut` repeats the flats of `IceIsle` by hand: move one, move the other. Tests (host): `IcePuzzles.TestWake`, `TestPet`, `TestHome`, `TestRexX/Z`, `RexPlace`; `tools\record\rex.py`.
+
+## Santa's sleigh (2026-12-17)
+
+The user's words are at the head of `unity\Assets\Editor\Puzzles\SantaSleighPuzzle.cs` (the pack: sleigh, nine reindeer, straps, lights, what he wears) and `winterwalk\SantaSleigh.cs` (when, where, and all movement).
+- **When:** the host counts real minutes of dark (the sky's clock from 20 to 4 h: about five of every fifteen) against a wait drawn from an exponential of `[General] SantaMeanMinutes` 20, so flights come at random,
+  one in twenty dark minutes on average: about an hour of play. A flight lasts some two minutes.
+- **Where:** the host lays a few places (in from the western sea, the summit, then by a player or two who are about, the plaza, and away) and publishes them ("S1|when|x,z;..."); every PC works out the same curve (`Course`: eased,
+  its height from `SnowClimate.ElevAt`, no steeper than `Dive` 0.56 down and 0.34 up) and sets everything on it from the network clock.
+- **Santa is the game's own player model** (none of it in our packs): `Puppet` copies the meshes of this PC's player part by part, dyes them by `_Color0`, and copies the game's `LimbSpline`s, which bend the limbs between transforms of
+  ours (`RefreshShaderMode` each frame). `TestParts` writes how the player's parts lie into `Parts`.
+- **Straps** are skinned meshes whose bones ("Rope n|whose|where") are set on the hitches each frame, all turned alike: each point then lies between its two ends however the team bends. `BWM/TinyLight` works skinned.
+- **Sounds:** `tools\santasound.py` (also the T-rex's), by measurement only: nobody who made them can hear. Levels live: `BellLevel`, `HoLevel`, `BellNear`, `HoNear`.
+- Tests (host): `SantaSleigh.TestFly`, `TestHere` (by this PC's player first), `TestAt` s (held there), `TestFrom` s (on from there), `TestStop`, `State`, `Due`; `tools\record\santa.py` (stills), `santaclip.py` (a clip with sound, or `--meter`).
 
 ## Optional graphics: bounced light and extra frames (2026-12-16)
 

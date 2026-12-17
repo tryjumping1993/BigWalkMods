@@ -86,7 +86,7 @@ public sealed class SnowballDropPuzzle : PuzzleDef
         var arm = new MeshBuilder(); Kit.AddBox(arm, Vector3.zero, new Vector3(0.07f, 0.55f, 0.07f), new Color(0.75f, 0.78f, 0.82f)); Kit.AddBall(arm, new Vector3(0f, 0.6f, 0f), 0.1f, IsleKit.Gold); Mesh armMesh = b.SaveMesh("Drop Arm", arm.ToMesh());
         for (int i = 0; i < 3; i++) { float x = R(-3.6f + 3.6f * i, 0f).x * 0.42f; k.Thing("Drop Arm " + i, armMesh, k.bare, new Vector3(x, 0.96f, lz), Quaternion.identity, false); k.Mark("Drop Lever " + i, new Vector3(x, 1.25f, lz), Quaternion.identity, new Vector3(0.9f, 0.9f, 0.9f)); }
 
-        b.Empty("Room Light Night Drop Top A8DCFF 9 1.2", 0f, TopZ + 2.4f, TopY + 2.8f, false); b.Empty("Room Light Night Drop Foot FFD9A8 9 1.2", 0f, lz + 1.5f, 2.8f, false);
+        b.Empty("Room Light Night Drop Top A8DCFF 9.0 1.2", 0f, TopZ + 2.4f, TopY + 2.8f, false); b.Empty("Room Light Night Drop Foot FFD9A8 9.0 1.2", 0f, lz + 1.5f, 2.8f, false);
         IsleKit.StartCorner(b, 8f, -21f, 0f, true, 0f, false);
         Kit.LightString(b, "Ramp Lights West", new System.Collections.Generic.List<Vector3> { R(-Half - 0.3f, 0f, 1.5f), R(-Half - 0.3f, 13f, 1.5f), R(-Half - 0.3f, Long, 1.5f) }, 0.4f, 0.5f, false, false, 521); Kit.LightString(b, "Ramp Lights East", new System.Collections.Generic.List<Vector3> { R(Half + 0.3f, 0f, 1.5f), R(Half + 0.3f, 13f, 1.5f), R(Half + 0.3f, Long, 1.5f) }, 0.4f, 0.5f, false, false, 522);
     }

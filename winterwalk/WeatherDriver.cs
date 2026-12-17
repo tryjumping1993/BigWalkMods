@@ -18,6 +18,7 @@ namespace WinterWalk
     {
         public WeatherDriver(IntPtr ptr) : base(ptr) { }
 
+        public static float Hour = 12f;      // the sky's hour
         public static float Night;           // 0 day .. 1 night: how far the island's lights are lit
         public static float ForceNight = -1f;      // for tests: 0..1 holds the lights there, -1 lets go
         public static float Blizzard;        // 0 none .. 1 full
@@ -72,7 +73,7 @@ namespace WinterWalk
                 nextWeather = Time.unscaledTime + 0.2f;
                 Enviro.EnviroManager env = Enviro.EnviroManager.instance;
                 if (env == null || env.Time == null) { State = "no sky"; return; }
-                float hour = env.Time.Settings.timeOfDay;
+                float hour = env.Time.Settings.timeOfDay; Hour = hour;
                 // by the hour: mist thickest about six in the morning and again at dusk, least at one in the afternoon
                 float dawn = Mathf.Exp(-Mathf.Pow(Mathf.DeltaAngle(hour * 15f, 6.5f * 15f) / 30f, 2f));
                 float dusk = Mathf.Exp(-Mathf.Pow(Mathf.DeltaAngle(hour * 15f, 18.5f * 15f) / 34f, 2f));

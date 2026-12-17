@@ -17,11 +17,11 @@ namespace WinterWalk
     {
         public IcePuzzles(IntPtr ptr) : base(ptr) { }
 
-        public static string State => (black != null ? "black ice: " + black.Say : "") + " | " + (freight != null ? "freight: " + freight.Say : "") + " | " + (drop != null ? "drop: " + drop.Say : "");
+        public static string State => (black != null ? "black ice: " + black.Say : "") + " | " + (freight != null ? "freight: " + freight.Say : "") + " | " + (drop != null ? "drop: " + drop.Say : "") + " | " + (rex != null ? "the T-rex: " + rex.Say : "");
         public static string Last = "";
         static void Log(string s) { Last = s; Diag.Event("ice island: " + s); }
 
-        abstract class Part
+        internal abstract class Part
         {
             public readonly string kind;
             protected Part(string kind) { this.kind = kind; }
@@ -29,6 +29,7 @@ namespace WinterWalk
             IntPtr seen; string text;
             protected bool running, was;
             public string Say = "not here";
+            protected virtual bool Always => false;             // (a part with nothing to start: the host thinks all the time)
             protected readonly Dictionary<string, Transform> named = new Dictionary<string, Transform>(StringComparer.Ordinal);
             protected Transform T(string n) => named.TryGetValue(n, out Transform t) && t != null ? t : null;
             protected Transform store;
@@ -57,7 +58,7 @@ namespace WinterWalk
                     store = T("Ice Sounds");
                     Found();
                 }
-                running = (bool)Lnk.running.Invoke(null, new object[] { kind });
+                running = Always || (bool)Lnk.running.Invoke(null, new object[] { kind });
                 if (IsHost)
                 {
                     if (running && !was) { was = true; Begin(); }
@@ -119,10 +120,11 @@ namespace WinterWalk
         }
 
         public static float Level = 0.5f;      // (all its sounds)
-        static BlackIceGame black; static FreightGame freight; static DropGame drop;
-        static bool IsHost { get { try { return Mirror.NetworkServer.active; } catch (Exception) { return false; } } }
-        static string F(double v, string f = "0.###") => v.ToString(f, CultureInfo.InvariantCulture);
-        static double D(string s) => double.Parse(s, CultureInfo.InvariantCulture);
+        static BlackIceGame black; static FreightGame freight; static DropGame drop; static RexGame rex;
+        internal static bool Linked => Lnk.ask != null;
+        internal static bool IsHost { get { try { return Mirror.NetworkServer.active; } catch (Exception) { return false; } } }
+        internal static string F(double v, string f = "0.###") => v.ToString(f, CultureInfo.InvariantCulture);
+        internal static double D(string s) => double.Parse(s, CultureInfo.InvariantCulture);
         static string Join(IEnumerable<int> l) => string.Join(",", l);
         static List<int> Ints(string s) { var l = new List<int>(); foreach (string x in s.Split(',')) if (int.TryParse(x, out int v)) l.Add(v); return l; }
 
@@ -198,22 +200,22 @@ namespace WinterWalk
             Camera cam = Camera.main;
             if (cam == null) return;
             Vector3 eye = cam.transform.position;
-            if (black == null) { black = new BlackIceGame(); freight = new FreightGame(); drop = new DropGame(); }
+            if (black == null) { black = new BlackIceGame(); freight = new FreightGame(); drop = new DropGame(); rex = new RexGame(); }
             GiveSheet();
             double now = Mirror.NetworkTime.time;
             pressed = eye.y > 450f && Pressed();
-            One(black, now, eye); One(freight, now, eye); One(drop, now, eye);
+            One(black, now, eye); One(freight, now, eye); One(drop, now, eye); One(rex, now, eye);
             if (!IsHost) return;
             for (int i = 0; i < 16; i++)
             {
                 string s = Lnk.next.Invoke(null, null) as string;
                 if (s == null) break;
                 string[] f = s.Split('|');
-                Part p = f[0] == "black" ? black : f[0] == "freight" ? freight : drop;
+                Part p = f[0] == "black" ? black : f[0] == "freight" ? freight : f[0] == "rex" ? rex : drop;
                 try { p.Asked(f[1].Split(' '), now); } catch (Exception e) { WalkRuntime.Warn("ice island: an ask", e); }
             }
         }
-        static void One(Part p, double now, Vector3 eye)
+        internal static void One(Part p, double now, Vector3 eye)
         {
             try { p.Step(now, eye); }
             catch (Exception e) { WalkRuntime.Warn("ice island: " + p.kind, e is TargetInvocationException && e.InnerException != null ? e.InnerException : e); }
