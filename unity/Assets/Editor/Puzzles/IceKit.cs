@@ -9,17 +9,14 @@ using UnityEngine;
 public sealed class IceKit
 {
     public readonly PuzzleBuilder b;
-    // ('ice' and 'deep' are clear as glass; 'firm' and 'plate' are solid ice, for what must not be seen through or must be seen)
-    public readonly Material ice, deep, firm, plate, snowy, bare, glow, crystal, symbols;
+    public readonly Material ice, deep, snowy, bare, glow, crystal, symbols;
     public static readonly Color Pale = new Color(0.95f, 1.03f, 1.06f, 1f), Clear = new Color(0.95f, 1.03f, 1.06f, 0f), Dark = new Color(0.45f, 0.62f, 0.78f, 0f);
     public static readonly Color[] Rows = { IsleKit.Red, new Color(0.15f, 0.6f, 0.25f), IsleKit.Gold, new Color(0.2f, 0.4f, 0.9f), new Color(0.95f, 0.95f, 0.95f) };
 
     public IceKit(PuzzleBuilder b, string kind)
     {
         this.b = b;
-        ice = IceIsle.Glass(b, "Glass", m => { m.SetFloat("_Thick", 0.9f); m.SetFloat("_Prism", 0.6f); m.SetFloat("_Frost", 0.45f); m.SetFloat("_FrostSize", 1.4f); m.SetFloat("_Light", 0.2f); });
-        deep = IceIsle.Glass(b, "Glass Clear", m => { m.SetFloat("_Thick", 0.25f); m.SetFloat("_Frost", 0f); m.SetFloat("_Light", 0.25f); });
-        firm = IceIsle.Ice(b, "Ice", 0.72f, 1.2f, false, m => m.SetFloat("_Light", 0.06f)); plate = IceIsle.Ice(b, "Ice Clear", 2f, 1f, false, m => { m.SetFloat("_Cracks", 1.3f); m.SetFloat("_Light", 0.12f); });
+        ice = IceIsle.Ice(b, "Ice", 0.72f, 1.2f, false, m => m.SetFloat("_Light", 0.06f)); deep = IceIsle.Ice(b, "Ice Clear", 2f, 1f, false, m => { m.SetFloat("_Cracks", 1.3f); m.SetFloat("_Light", 0.12f); });
         snowy = IsleKit.Snowy(b); bare = IsleKit.Bare(b); glow = b.ShaderMaterial("BWM/FairyLight", "Ice Glow");
         crystal = b.ShaderMaterial("BWM/Crystal", "Ice Mark", m => { m.SetFloat("_Glow", 2.2f); m.SetFloat("_Pulse", 0.1f); });
         symbols = b.ShaderMaterial("BWM/Symbol", "Ice Symbols");
@@ -125,9 +122,9 @@ public sealed class IceKit
         Block(s, cx - hx - T, cx - hx, -0.6f, RoomHigh, cz - hz - T, cz + hz + T, c); Block(s, cx + hx, cx + hx + T, -0.6f, RoomHigh, cz - hz - T, cz + hz + T, c); Block(s, cx - hx, cx + hx, -0.6f, RoomHigh, cz + hz, cz + hz + T, c);
         Block(s, cx - hx, cx - D, -0.6f, RoomHigh, cz - hz - T, cz - hz, c); Block(s, cx + D, cx + hx, -0.6f, RoomHigh, cz - hz - T, cz - hz, c); Block(s, cx - D, cx + D, 2.02f, RoomHigh, cz - hz - T, cz - hz, c);
         Block(s, cx - hx - T - 0.15f, cx + hx + T + 0.15f, RoomHigh, RoomHigh + 0.35f, cz - hz - T - 0.15f, cz + hz + T + 0.15f, c); Block(s, cx - hx, cx + hx, -0.6f, 0.04f, cz - hz - T, cz + hz, Clear);
-        Put(name + " Shell", s, firm).Under(seal);
+        Put(name + " Shell", s, ice).Under(seal);
         // (a sealed wall is on the game's voice-blocking layer, where Winter Walk's look for a roof does not see it, and it snowed inside: a lid of its own)
-        var lid = new MeshBuilder(); Block(lid, cx - hx - T - 0.1f, cx + hx + T + 0.1f, RoomHigh + 0.3f, RoomHigh + 0.42f, cz - hz - T - 0.1f, cz + hz + T + 0.1f, c); Put(name + " Lid", lid, firm);
+        var lid = new MeshBuilder(); Block(lid, cx - hx - T - 0.1f, cx + hx + T + 0.1f, RoomHigh + 0.3f, RoomHigh + 0.42f, cz - hz - T - 0.1f, cz + hz + T + 0.1f, c); Put(name + " Lid", lid, ice);
         b.Part("Door", cx, cz - hz - T / 2f, 0.04f, 0f, false).Named(name + " Door").Set("PuzzleDoor", "mode", 1).Set("PuzzleDoor", "soundproof", true);
         b.Part("Switch Start", cx + hx - 0.08f, cz - hz + 0.55f, 1.3f, -90f, false).Named(name + " Switch"); b.Part("Live Light", cx + hx - 0.02f, cz - hz + 0.55f, 1.55f, -90f, false).Named(name + " Live");
         b.Empty("Room Light " + name + " " + hue + " 5 1.1", cx, cz, 2.35f, false);
@@ -135,6 +132,6 @@ public sealed class IceKit
         var roof = new MeshBuilder(); var r = new System.Random(name.Length * 31);
         for (int k = 0; k < 9; k++) IceIsle.Spire(roof, new Vector3(cx - hx + (float)r.NextDouble() * 2f * hx, RoomHigh + 0.2f, cz + hz - (float)r.NextDouble() * 0.9f), Vector3.up + new Vector3((float)r.NextDouble() - 0.5f, 0f, (float)r.NextDouble() - 0.2f) * 0.5f, 0.8f + 1.8f * (float)r.NextDouble(), 0.22f + 0.2f * (float)r.NextDouble(), k, Pale);
         for (int k = 0; k < 24; k++) { float side = k % 2 == 0 ? -1f : 1f; IceIsle.Icicle(roof, new Vector3(cx + side * (hx + T + 0.08f), RoomHigh + 0.02f, cz - hz + (k / 2) * (2f * hz / 11f)), 0.25f + 0.5f * (float)r.NextDouble(), 0.05f, k, Clear); }
-        Put(name + " Crest", roof, firm, false);
+        Put(name + " Crest", roof, ice, false);
     }
 }

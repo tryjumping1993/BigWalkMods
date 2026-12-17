@@ -1,5 +1,7 @@
 // Ice, for the floating ice island and its puzzles (2026-12-16). Made for this edition.
 //
+// Whiter since 2026-12-17 (the user: it "should read as whiter"; the deep was 0.03, 0.17, 0.30, the thin 0.50, 0.76, 0.86).
+//
 // Opaque to the renderer, clear to the eye: the colour under the surface deepens with the way light has to go through it (thin
 // edges and faces seen square-on are pale, deep ones blue), cracks and milky clouds lie at two depths and slide against each other
 // as one walks past, the sun comes through from behind, the sky is mirrored at shallow angles. Snow lies on what faces up, lit as all
@@ -10,8 +12,8 @@ Shader "BWM/Ice"
 {
     Properties
     {
-        _Deep ("Deep ice", Color) = (0.03, 0.17, 0.30, 1)
-        _Pale ("Thin ice", Color) = (0.50, 0.76, 0.86, 1)
+        _Deep ("Deep ice", Color) = (0.18, 0.36, 0.47, 1)
+        _Pale ("Thin ice", Color) = (0.78, 0.90, 0.95, 1)
         _SnowColor ("Snow", Color) = (0.94, 0.96, 1, 1)
         _SnowShade ("Snow in shade", Color) = (0.58, 0.70, 0.93, 1)
         _SnowLine ("Snow line (0 = everything, 1 = only flat tops, 2 = none)", Range(0, 2)) = 0.62

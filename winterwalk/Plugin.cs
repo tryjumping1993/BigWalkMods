@@ -120,7 +120,6 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<SeatReach>();
             ClassInjector.RegisterTypeInIl2Cpp<LiftDismount>();
             ClassInjector.RegisterTypeInIl2Cpp<FightClub>();
-            ClassInjector.RegisterTypeInIl2Cpp<GlassView>();
             ClassInjector.RegisterTypeInIl2Cpp<IcePuzzles>();
             ClassInjector.RegisterTypeInIl2Cpp<ModMenu>();
             ClassInjector.RegisterTypeInIl2Cpp<BoardReader>();
@@ -150,7 +149,6 @@ namespace WinterWalk
             go.AddComponent<GondolaDriver>().ConfigureLift("Summit Lift Line", "Summit Lift Chairs", "Summit Lift Chair ", 1.6f, 5f);      // the summit lift, from the railway's Summit station to the crest
             go.AddComponent<MineDriver>();
             go.AddComponent<ModMenu>();        // the mod's row in the game's settings
-            go.AddComponent<GlassView>();      // the ice island's clear ice
             go.AddComponent<IcePuzzles>();     // the ice island's three puzzles (BlackIce, FrozenFreight, SnowballDrop)
             go.AddComponent<FightClub>();      // the dinosaur fight club in the mine's hall (the Dinosaurs pack)
             go.AddComponent<TrainDriver>();

@@ -2130,6 +2130,9 @@ head of its `PuzzleDef`.
    Put it a few metres above a zone and let it fall in: an item placed directly inside a zone is not counted,
    because the zone only notices things entering.
 
+**Close the game when a test is done** (the user, 2026-12-17: "make sure to exit the game when finished with testing"): `bwm.ps1 game quit`, or the process if it does not answer, and check that no "Big Walk" process is left
+before ending a turn, the install's first start from Steam included.
+
 An idle test player falls asleep about 12 s after the walk loads (red screen); asleep it reports no ground and ignores
 `press`, so movement tests must start within those seconds of `play`.
 
@@ -2893,17 +2896,14 @@ The user's brief is quoted at the head of `IceIslandPuzzle.cs`. Four packs, all 
 for them): **IceIsland** (scenery: the disc, 0.06 km2 and 135 m in radius, about (-600, -880), its top at the summit's height over the airfield, a level runway 156 m long along z -952, the
 crown, a keel) and the puzzles **BlackIce**, **FrozenFreight**, **SnowballDrop** (each file's head says how it is played). `IceIsle` (in `IceIslandPuzzle.cs`) is its shape
 and the flats the puzzles stand on; `IceKit.cs` what they share. Reached by plane or jetpack only.
-- **It is a sixth of its first size, and glass** (the user, 2026-12-16, night: "The ice island is far too large for the puzzles it contains; shrink it to 1/6 of its current size, and enhance the icy visuals
-  significantly so that the entire island is mostly see through. The ice should look like nearly perfect glass"). A sixth of its ground: at a sixth of its width the puzzles do not fit.
-  **`BWM/Glass` is drawn by `winterwalk\GlassView.cs`**, a RenderHooks pass after the game's own see-through things (the sea is one: Crest), from copies of the finished picture: the far sides' glints, the
-  island's body (`_Body` 1), what stands on it as glints, then itself. A pass that draws things of the world needs `Hook.target` (the depth to draw against, and the frame's globals: the sun's shadows). What is drawn
-  by command gets no light probe: the sky's light comes as `_BwmGlassAmb`. Further than `Reach` 1100 m, or with `GlassView.Off`, the shader's plain pass is drawn by the game instead (nothing bends). `GlassView.State`.
-  It costs about 0.5 ms (150 against 161 fps looking over it at Very High; 121 in the busiest view).
-  **What is not glass, on purpose** (`IceKit.firm`, `plate`: the old `BWM/Ice`): the sealed rooms (their answers would be seen), Black Ice's plates, the ramp's posts, dividers and slots (a ball's thrower must not read the
-  symbols from behind), the pushed blocks. `BWM/Symbol` writes no depth: never lay a symbol on glass, which is drawn after it.
-  A plane low over the ground with the throttle let go settles onto its wheels since then (`PlaneDriver.SettleUnder`, `SettleAt`): levelled off a metre up it used to glide on for ever, off the shorter runway's end.
+- **It is a sixth of its first size** (the user, 2026-12-16, night: "far too large for the puzzles it contains; shrink it to 1/6 of its current size"). A sixth of its ground: at a sixth of its width the puzzles
+  do not fit. **It was clear as glass for one release** (575cf74, the same message: "mostly see through ... nearly perfect glass"); a whiter, 25 % milky glass was tried on 2026-12-17, and then: "The highly translucent
+  ice doesn't play quite the way I was hoping; we can go back to something closer to the original." So it is snow over solid `BWM/Ice` again, the ice whiter than at first ("should read as whiter": the shader's
+  `_Deep` and `_Pale`), scoured bare in patches (`IceIsle.Snowed`: never on the flats or the ways), the runway's marks of the old, darker ice. **Do not make it see-through again unless asked.** The glass (`BWM/Glass`,
+  `GlassView.cs`, a RenderHooks pass drawing world meshes after the sea, from copies of the picture) is in git at 575cf74.
+  A plane low over the ground with the throttle let go settles onto its wheels since 575cf74 (`PlaneDriver.SettleUnder`, `SettleAt`): levelled off a metre up it used to glide on for ever, off the shorter runway's end.
 - **Its ground is "Ice Isle Ground ...", never "Island ..."**: that name is the Winter Isle's own ground to the plugin, whose tracks, snow climate, prints and
-  rescues go by place on the map alone, and the airfield lies underneath. So no tracks are kept up there; footsteps are the game's hard floor (bare ice). **A ray from high above the
+  rescues go by place on the map alone, and the airfield lies underneath. So no tracks are kept up there; footsteps are the snow's (`SnowSounds.IsSnow`). **A ray from high above the
   airfield now meets the ice island first** (the test helpers' `park` did): start such rays under 400 m.
 - **`BWM/Ice`**: opaque, with cracks and milk at two depths, the sky mirrored (`_BwmSkyCube`), sun through it, snow by the vertex colour's alpha; `_Light` its own light at night;
   `_Local` 1 for things that move. Its snow does not follow the weather (the climate below would thaw it).
