@@ -2883,7 +2883,7 @@ game links its list for controllers after the menu opens (`Link`). **To add a se
 `Unlocks`, so friends hear it. The snow steps' board by the plaza is gone. Tests: `ModMenu.State`, `Links`, `TestPage`; the companion's `menutree?path=..&depth=..` (objects, texts and button calls) and `click?path=..`. A guest's
 view of the host's page (`LockRows`: greyed, "(THE HOST'S)"; the same way ray tracing shows without Direct3D 12) has not been seen: one PC.
 
-## The ice island (2026-12-16, branch `ice-island`, on top of `graphics`)
+## The ice island (2026-12-16)
 
 The user's brief is quoted at the head of `IceIslandPuzzle.cs`. Four packs, all `Underground` with `FixedHeight` 600 (the Winter Isle's build takes no ground
 for them): **IceIsland** (scenery: the disc, 0.34 km2, about (-600, -880), its top at the summit's height over the airfield, a level runway along z -1085, the crown, the tarn, a
@@ -2907,7 +2907,7 @@ and the flats the puzzles stand on; `IceKit.cs` what they share. Reached by plan
 - Tests (host): `IcePuzzles.State`, `Last`, `Way`; `TestPush` (block * 4 + way), `TestSolve` (plays the yard's answer); `TestGo` with `TestU`, `TestAngle`, `TestAuto` (a bot that aims well).
   `Z:\Temp\claude\BigWalkMods\ice\*.py` were the scripts. `texture?name=..&size=..&file=..` (companion) saves a loaded texture as raw RGBA for looking at.
 
-## Optional graphics: bounced light and extra frames (2026-12-16, branch `graphics`)
+## Optional graphics: bounced light and extra frames (2026-12-16)
 
 The user: "add optional global illumination and frame generation support if possible", then "what about a full hardware RT
 option". All are off by default (`[Graphics] ScreenSpaceIllumination` 0..3, `HardwareRayTracing`, `FrameGeneration`), each PC for itself, nothing sent.
@@ -2925,6 +2925,8 @@ option". All are off by default (`[Graphics] ScreenSpaceIllumination` 0..3, `Har
   players and trees that bend are not in the rays' scene. **Our shaders tell the GBuffer their real colour since then**
   (`BwmGBuffer(normal, front, albedo)`; every one said 0.8, and dark logs beside snow lit up like snow): a new solid shader must.
   It is a subtle change by design: most of the isle's light is the sky's and is there already.
+- **Where the rays' scene holds nothing of ours (`RayScene.Ready`: the mainland, the menu, a walk's first seconds) the screen-space level works**; a new solid shader of ours must be named in `RayScene.Colour` or its things are
+  not there for the rays, and a puzzle's own moving thing in `RayScene.Shifts`.
 - **Extra frames** (`ExtraFrames.cs`, `BWM/ExtraFrame`): after each real frame one is made from it, seen from where the eyes are now: the last
   picture moved by its depth and the things' motion, never held back, so no added delay. What travels with the player (mitts, a held thing,
   limbs, the vehicle, the dinosaur ridden) and the nearest vehicles are boxes with their true places in both frames

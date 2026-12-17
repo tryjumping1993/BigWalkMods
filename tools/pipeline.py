@@ -48,6 +48,9 @@ def plugin_stamp():
     return {'src':fingerprint([*ROOT.glob('winterwalk/*.cs'),*ROOT.glob('winterwalk/*.csproj'),
                                *ROOT.glob('winterwalk/WinterIsle.*'),ROOT/'winterwalk/WinterWalk.graphics']), 'dll':sha(WW/'WinterWalk.dll')}
 
+def graphics_stamp():
+    return {'src':fingerprint([A/'Shaders'/(n+'.shader') for n in GRAPHICS]), 'bundle':sha(ROOT/'winterwalk/WinterWalk.graphics')}
+
 def read():
     return json.loads(RECEIPT.read_text()) if RECEIPT.exists() else {}
 
@@ -68,10 +71,14 @@ def snapshot():
                    *U.glob('Land/WinterIsle.*'), *(p for p in A.glob('Puzzles/*/site.json') if p.parent.name!=TUTORIAL),U/'ProjectSettings/BigWalkPuzzleIds.json',
                    *U.glob('Packages/*.json'), U/'ProjectSettings/ProjectVersion.txt'])
     shared = fingerprint(common)
+    # A definition's file may hold other classes that another definition builds with (IceIsle in IceIslandPuzzle.cs): its stem is not
+    # named there, so it is an input of those that name such a class.
+    text = {f:f.read_text(encoding='utf-8-sig') for f in defs.values()}
+    used = lambda f: [g for g in local if g!=f and any(c!=g.stem and re.search(r'\b'+c+r'\s*\.',text[f]) for c in re.findall(r'^public\s+(?:static\s+|sealed\s+)*class\s+(\w+)',text[g],re.M))]
     state = {}
     for n,f in defs.items():
         p = PACKS/(n+'.puzzlepack')
-        state[n] = dict(shared=shared, definition=sha(f), pack=sha(p) if p.exists() else None)
+        state[n] = dict(shared=shared, definition=fingerprint([f,*used(f)]) if used(f) else sha(f), pack=sha(p) if p.exists() else None)
     state[ISLE]['generated'] = fingerprint(island_files())
     state[ISLE]['scripts'] = fingerprint([PACKS/'WinterWalkScripts.dll'])
     return state
@@ -133,6 +140,9 @@ def main(cmd,args):
     if cmd=='plugin':
         old['plugin']=plugin_stamp()
         return save(old)
+    if cmd=='graphics':
+        old['graphics']=graphics_stamp()
+        return save(old)
     now = snapshot()
     if cmd=='record':
         names = args[0].split(',') if args else [n for n in now if n != TUTORIAL]
@@ -147,6 +157,8 @@ def main(cmd,args):
     for n,reason in diff.items(): print(n+' '+reason)
     if cmd=='release':
         validate()
+        if old.get('graphics')!=graphics_stamp():
+            raise ValueError('Winter Walk\'s own shaders are newer than WinterWalk.graphics. Run bwm.ps1 graphics.')
         if diff or old.get('plugin')!=plugin_stamp():
             raise ValueError('Stale build. Run build-changed and companion before packaging.')
 

@@ -46,17 +46,30 @@ namespace WinterWalk
         static int vsyncWas = -1;
         // Some screens hold a game that waits for them to a few frames a second (2026-12-16, this PC with its picture going to a virtual
         // display: 3.9 fps with vertical sync on, with or without made frames, 132 without): then it does without
-        static float slowSince = -1f; static bool slowScreen;
+        static float slowTime; static bool slowScreen; static int slowFrames;
+        static bool madeLast;      // the frame before this one was made, not drawn
 
         static int Id(string s) => Shader.PropertyToID(s);
         static readonly int idColor = Id("_BefColor"), idMotion = Id("_BefMotion"), idDepth = Id("_BefDepth"), idInvVP = Id("_BefInvVP"), idWasVP = Id("_BefWasVP"), idNowVP = Id("_BefNowVP"), idSize = Id("_BefSize"), idHow = Id("_BefHow"), idVP = Id("_BefVP"), idNowInvVP = Id("_BefNowInvVP");
+
+        // vertical sync as the game's own setting has it now (the player may have changed it meanwhile: our 1 and theirs look the same)
+        static void GiveBack()
+        {
+            int v = vsyncWas;
+            try { SettingsHanger h = SettingsWardrobe.vsyncHanger; if (h != null) v = h.value; } catch (Exception) { }
+            QualitySettings.vSyncCount = Math.Max(0, v); vsyncWas = -1;
+        }
+        // The game turns one face of its sky cube a frame, drawn within the player's own camera's frame: after a made frame there is no new face, and the
+        // turn waits (or three faces of six would for ever keep their neighbour's picture, in the reflections and in our fog)
+        static bool SkyFace() => !(On && !broken && madeLast);
 
         void Update()
         {
             if (!On || broken)
             {
-                if (vsyncWas >= 0) { QualitySettings.vSyncCount = vsyncWas; vsyncWas = -1; }
+                if (vsyncWas >= 0) GiveBack();
                 if (color != null) Free();
+                slowScreen = false; slowTime = 0f; slowFrames = 0; madeLast = false;      // (switched off and on, it looks at the screen again)
                 State = broken ? State : "off"; return;
             }
             if (!patched)
@@ -67,15 +80,28 @@ namespace WinterWalk
                     new Harmony("bwm.winterwalk.frames").Patch(AccessTools.Method(typeof(UniversalRenderPipeline), "RenderCameraStack"), prefix: new HarmonyMethod(typeof(ExtraFrames), nameof(Stack)));
                     hook = new RenderHooks.Hook { name = "Winter Walk extra frames", when = RenderPassEvent.AfterRenderingPostProcessing, motion = true, wanted = IsMain, run = Keep };
                     RenderHooks.Add(hook);
+                    try { new Harmony("bwm.winterwalk.frames.sky").Patch(AccessTools.Method(typeof(SkyboxToCubemapCamera), "Update"), prefix: new HarmonyMethod(typeof(ExtraFrames), nameof(SkyFace))); }
+                    catch (Exception e) { Plugin.L.LogWarning("Winter Walk: extra frames: the sky cube's turn: " + e.Message); }
                 }
                 catch (Exception e) { broken = true; State = "broken: " + e.GetType().Name + ": " + e.Message; Plugin.L.LogWarning("Winter Walk: extra frames: " + e); return; }
             }
             if (TestSaveIn <= 0f) saveAt = -1f; else if (saveAt < 0f) saveAt = Time.unscaledTime + TestSaveIn;
-            if (vsyncWas >= 0 && Time.unscaledDeltaTime > 0.08f) { if (slowSince < 0f) slowSince = Time.unscaledTime; else if (Time.unscaledTime - slowSince > 2f) { slowScreen = true; slowSince = -1f; Plugin.L.LogInfo("Winter Walk: extra frames: this screen holds a game that waits for it to a few frames a second: going on without vertical sync"); } }
-            else slowSince = -1f;
+            // (judged by the mean of three seconds outside any loading, for drawn and made frames take turns, one slow and one quick; a stall of half a
+            // second and more is something else, and begins the count again)
+            float took = Time.unscaledDeltaTime;
+            if (vsyncWas < 0 || slowScreen || took > 0.5f || StartFade.Holding) { slowTime = 0f; slowFrames = 0; }
+            else
+            {
+                slowTime += took; slowFrames++;
+                if (slowTime >= 3f)
+                {
+                    if (slowTime / slowFrames > 0.07f) { slowScreen = true; Plugin.L.LogInfo("Winter Walk: extra frames: this screen holds a game that waits for it to a few frames a second: going on without vertical sync"); }
+                    slowTime = 0f; slowFrames = 0;
+                }
+            }
             bool none = NoVSync || slowScreen;
             if (!none && QualitySettings.vSyncCount < 1) { vsyncWas = QualitySettings.vSyncCount; QualitySettings.vSyncCount = 1; }
-            else if (none && vsyncWas >= 0) { QualitySettings.vSyncCount = vsyncWas; vsyncWas = -1; }
+            else if (none && vsyncWas >= 0 && QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0;      // (the game's own is given back when this is switched off)
             State = "on: " + Real + " frames drawn, " + Made + " made" + (hook != null && hook.frame.hasMotion ? "" : " (no motion vectors)") + "; travelling along: " + Travellers.State + (slowScreen ? "; without vertical sync (the screen is slow with it)" : "");
         }
 
@@ -138,6 +164,7 @@ namespace WinterWalk
                 if (!IsMain(baseCamera))
                     // (a camera that draws into a texture keeps its last picture through a made frame)
                     return !(baseCamera.targetTexture != null && have && lastWasReal && !Jumped(Camera.main));
+                madeLast = false;
                 if (!have || !(lastWasReal || Freeze) || Jumped(baseCamera)) { if (!Freeze) lastWasReal = false; return true; }
                 lastWasReal = false;
                 Material m = RenderHooks.MaterialOf("BwmExtraFrame");
@@ -156,7 +183,7 @@ namespace WinterWalk
                 context.ExecuteCommandBuffer(made);
                 context.DrawUIOverlay(baseCamera);      // (the game's panels, which are never warped)
                 context.Submit();
-                Made++;
+                Made++; madeLast = true;
                 if (saving == 1) { saving = 2; ScreenCapture.CaptureScreenshot(TestSave + "-made.png"); }
                 return false;
             }

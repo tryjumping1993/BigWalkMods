@@ -59,7 +59,8 @@ namespace WinterWalk
             void Gate(string title, int bit) => options.Add(new Option
             {
                 title = title, values = new[] { "By tower", "Open" }, host = true,
-                get = () => (Plugin.OpenGates.Value & bit) != 0 ? 1 : 0, set = v => Plugin.OpenGates.Value = v == 1 ? Plugin.OpenGates.Value | bit : Plugin.OpenGates.Value & ~bit,
+                get = () => ((MayHost ? Plugin.OpenGates.Value : Unlocks.Mask) & bit) != 0 ? 1 : 0,      // (a guest sees what is open in this walk)
+                set = v => Plugin.OpenGates.Value = v == 1 ? Plugin.OpenGates.Value | bit : Plugin.OpenGates.Value & ~bit,
             });
             Gate("Planes", Unlocks.PlanesBit); Gate("Gondola and ski lift", Unlocks.TreeBit); Gate("Mantrips", Unlocks.MineBit); Gate("Trains", Unlocks.TrainBit); Gate("Hookshots", Unlocks.HookBit); Gate("Jetpacks", Unlocks.AllBit);
             options.Add(new Option { title = "Monsters", values = new[] { "On", "Off" }, host = true, get = () => Plugin.MonsterOn.Value ? 0 : 1, set = v => Plugin.MonsterOn.Value = v == 0 });
@@ -268,6 +269,7 @@ namespace WinterWalk
                 if (row == null || (!o.host && o.locked == null)) continue;
                 Say(Heading(row), Title(o));
                 bool may = Locked(o) == "";
+                if (o.host && o.title == "Monsters") { row.gameObject.SetActive(may); continue; }      // (a guest's PC is not told; it is the page's last row)
                 foreach (Button b in row.GetComponentsInChildren<Button>(true)) b.interactable = may;
             }
         }

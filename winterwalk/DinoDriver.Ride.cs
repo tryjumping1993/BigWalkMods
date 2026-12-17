@@ -148,7 +148,7 @@ namespace WinterWalk
                 if (seated || !CalmMode(d.mode) || !d.root.gameObject.activeSelf || PlaneDriver.Flying) { d.alert = Mathf.Max(0f, d.alert - dt * 0.5f); continue; }
                 float dx = mp.x - d.shown.x, dz = mp.z - d.shown.y;
                 float dist = (float)Math.Sqrt(dx * dx + dz * dz);
-                if (dist > 30f) { d.alert = Mathf.Max(0f, d.alert - dt * 0.3f); continue; }
+                if (dist > 30f || Math.Abs(mp.y - d.ground) > 40f) { d.alert = Mathf.Max(0f, d.alert - dt * 0.3f); continue; }
                 float h = d.heading * Mathf.Deg2Rad;
                 float ahead = dist > 0.01f ? ((float)Math.Sin(h) * dx + (float)Math.Cos(h) * dz) / dist : 1f;
                 bool front = ahead > (float)Math.Cos(SeeCone * Mathf.Deg2Rad);
@@ -336,6 +336,7 @@ namespace WinterWalk
                             PlayerCharacter pc = all[i];
                             if (pc == null) continue;
                             Vector3 p = pc.transform.position;
+                            if (Math.Abs(p.y - d.ground) > 40f) continue;
                             float dx = p.x - d.shown.x, dz = p.z - d.shown.y, dd = dx * dx + dz * dz;
                             if (dd < best) { best = dd; at = p + Vector3.up * 0.6f; any = true; }
                         }

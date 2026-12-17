@@ -343,7 +343,10 @@ namespace WinterWalk
             // standing away from its stand: back to it once nobody has been near for a while
             float nearest = float.MaxValue;
             foreach (Vector3 q in players) nearest = Mathf.Min(nearest, (q - p.pos).magnitude);
-            if (seated || nearest < NobodyWithin) { p.restSince = -1f; return; }
+            // (on the ice island it is the way down for everybody up there, however far off their puzzle is)
+            bool waited = false;
+            if (p.pos.y > 450f) foreach (Vector3 q in players) if (q.y > 450f && new Vector2(q.x - p.pos.x, q.z - p.pos.z).sqrMagnitude < 660f * 660f) waited = true;
+            if (seated || waited || nearest < NobodyWithin) { p.restSince = -1f; return; }
             if (p.restSince < 0f) p.restSince = now;
             if (now - p.restSince < RestSeconds) return;
             p.pos = p.home; p.yaw = p.homeYaw; p.pitch = p.bank = p.speed = 0f; p.atHome = true; p.onGround = true; p.restSince = -1f;

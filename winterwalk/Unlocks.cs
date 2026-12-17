@@ -46,10 +46,10 @@ namespace WinterWalk
 
         readonly List<BigPuzzleSDK.PuzzleGourdPlinth> plinths = new List<BigPuzzleSDK.PuzzleGourdPlinth>();
         float nextCount, nextScan;
-        int published = -1, seenVersion = -1, heard = -1;
+        int published = -1, seenVersion = -1, heard = -1, seenGeneration = -1;
 
         // ---- the link, by reflection ----
-        static FieldInfo lnkText, lnkVersion; static MethodInfo lnkPublish;
+        static FieldInfo lnkText, lnkVersion, lnkGeneration; static PropertyInfo lnkPresent; static MethodInfo lnkPublish;
         static bool Bind()
         {
             if (lnkPublish != null) return true;
@@ -58,7 +58,7 @@ namespace WinterWalk
                 Type t;
                 try { t = asm.GetType("SharedIds"); } catch (Exception) { continue; }
                 if (t == null) continue;
-                lnkText = t.GetField("Unlocks"); lnkVersion = t.GetField("UnlocksVersion"); lnkPublish = t.GetMethod("PublishUnlocks");
+                lnkText = t.GetField("Unlocks"); lnkVersion = t.GetField("UnlocksVersion"); lnkPublish = t.GetMethod("PublishUnlocks"); lnkGeneration = t.GetField("Generation"); lnkPresent = t.GetProperty("Present");
                 return lnkPublish != null;
             }
             return false;
@@ -71,7 +71,8 @@ namespace WinterWalk
             {
                 bool inWalk = false;
                 try { inWalk = Mirror.NetworkClient.localPlayer != null; } catch (Exception) { }
-                if (!inWalk) { plinths.Clear(); heard = -1; published = -1; Mask = 0; State = "not in a walk"; return; }
+                if (!inWalk) { plinths.Clear(); heard = -1; published = -1; Mask = 0; if (lnkVersion != null) seenVersion = (int)lnkVersion.GetValue(null);      // (what was heard or said in the last walk is not the next host's word)
+                    State = "not in a walk"; return; }
                 float now = Time.unscaledTime;
                 if (now >= nextCount)
                 {
@@ -82,7 +83,12 @@ namespace WinterWalk
                     {
                         if (Plugin.OpenGates != null) mine |= Plugin.OpenGates.Value & 63;      // (what the host holds open: ModMenu.cs)
                         Mask = mine;
-                        if (linked && mine != published) { published = mine; try { lnkPublish.Invoke(null, new object[] { "U1|" + mine + "|" + counts }); } catch (Exception) { } }
+                        // (the link is in The Tree's pack, which is built some seconds after hosting begins, and anew at a reload: a word said before
+                        // that is heard by nobody. Until 2026-12-16 it counted as said, and gates the host held open from the start never reached a friend)
+                        int generation = linked && lnkGeneration != null ? (int)lnkGeneration.GetValue(null) : 0;
+                        if (generation != seenGeneration) { seenGeneration = generation; published = -1; }
+                        if (linked && mine != published && (lnkPresent == null || (bool)lnkPresent.GetValue(null)))
+                            try { lnkPublish.Invoke(null, new object[] { "U1|" + mine + "|" + counts }); published = mine; } catch (Exception ex) { WalkRuntime.Warn("unlocks: telling the others", ex); }
                     }
                     else
                     {
@@ -92,7 +98,7 @@ namespace WinterWalk
                             seenVersion = version;
                             string text = lnkText.GetValue(null) as string;
                             string[] f = text != null ? text.Split('|') : null;
-                            if (f != null && f.Length >= 2 && f[0] == "U1" && int.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int m)) heard = m;
+                            if (f != null && f.Length >= 2 && f[0] == "U1" && int.TryParse(f[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int m)) heard = m; else heard = -1;
                         }
                         Mask = heard >= 0 ? heard : mine;
                     }

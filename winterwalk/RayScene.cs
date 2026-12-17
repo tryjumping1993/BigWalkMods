@@ -20,7 +20,7 @@ namespace WinterWalk
         public static string State = "";
         internal static RayTracingAccelerationStructure Scene;
 
-        sealed class Thing { public Renderer r; public float x, y, z, hx, hy, hz; public uint colour; public bool moves, on; public int parts; }
+        sealed class Thing { public Renderer r; public float x, y, z, hx, hy, hz; public uint colour; public bool moves, on, shifts, turns, refused; public int parts; }
 
         // (the friendly way to add a thing hands its list of parts through a wrapper that has lost it by the time it is read, so
         // the engine's own entry is called: every part solid, met at its nearest)
@@ -34,7 +34,8 @@ namespace WinterWalk
         }
 
         // the packs' things, found once a build; each dressing cell's, found as it comes near
-        static readonly List<Thing> things = new List<Thing>(), moving = new List<Thing>();
+        static readonly List<Thing> things = new List<Thing>(), moving = new List<Thing>(), shifting = new List<Thing>();
+        internal static bool Ready;      // the isle's things are in: rays have something to meet (not on the mainland, whose own things are never in it)
         static readonly Dictionary<IntPtr, List<Thing>> cells = new Dictionary<IntPtr, List<Thing>>();
         static readonly List<(Transform t, bool moves)> todo = new List<(Transform, bool)>();
         static readonly List<Transform> near = new List<Transform>();
@@ -57,7 +58,7 @@ namespace WinterWalk
         internal static void Drop()
         {
             if (Scene != null) { try { Scene.Release(); } catch (Exception) { } }
-            Scene = null; things.Clear(); moving.Clear(); cells.Clear(); todo.Clear(); builds = -1; cursor = inside = 0; State = "";
+            Scene = null; things.Clear(); moving.Clear(); shifting.Clear(); cells.Clear(); todo.Clear(); builds = -1; cursor = inside = 0; Ready = false; State = "";
         }
 
         // how a thing looks to light that bounces off it, by what it is drawn with; 0: not in the scene at all
@@ -67,6 +68,8 @@ namespace WinterWalk
             string s = m.shader.name;
             uint C(double r, double g, double b) => 1u | ((uint)(r * 255) << 16) | ((uint)(g * 255) << 8) | (uint)(b * 255);
             if (s == "BWM/Snow" || s == "BWM/SnowOverlay") return C(0.82, 0.86, 0.92);
+            if (s == "BWM/Ice") return C(0.6, 0.74, 0.82);
+            if (s == "BWM/SymbolBall") return C(0.82, 0.86, 0.92);
             if (s == "BWM/Fir") return C(0.36, 0.42, 0.4);
             if (s == "BWM/Snowy") return C(0.5, 0.42, 0.36);
             if (s == "BWM/Mine") return C(0.2, 0.2, 0.22);
@@ -97,8 +100,12 @@ namespace WinterWalk
 
         static bool Moves(string n) => n == "Mine Trips" || n == "Trains" || n == "Planes" || n.EndsWith(" Cabins", StringComparison.Ordinal) || n.EndsWith(" Chairs", StringComparison.Ordinal);
 
+        // the ice island's puzzles' own moving things, each a thing by itself (in by distance, and followed while they are in)
+        static bool Shifts(string n) => n.StartsWith("Freight Block ", StringComparison.Ordinal) || n.StartsWith("Plate ", StringComparison.Ordinal) || n.StartsWith("Drop Ball ", StringComparison.Ordinal) || n.StartsWith("Drop Bar ", StringComparison.Ordinal) || n == "Drop Slider";
+
         internal static void Tick(Vector3 eye)
         {
+            Ready = false;
             if (Scene == null)
             {
                 var s = new RayTracingAccelerationStructure.Settings { managementMode = RayTracingAccelerationStructure.ManagementMode.Manual, rayTracingModeMask = RayTracingAccelerationStructure.RayTracingModeMask.Everything, layerMask = -1 };
@@ -111,7 +118,7 @@ namespace WinterWalk
             {
                 var roots = WalkRuntime.Roots();
                 if (roots.Length == 0) return;
-                Scene.ClearInstances(); things.Clear(); moving.Clear(); cells.Clear(); todo.Clear(); cursor = inside = 0; builds = StartFade.Builds;
+                Scene.ClearInstances(); things.Clear(); moving.Clear(); shifting.Clear(); cells.Clear(); todo.Clear(); cursor = inside = 0; builds = StartFade.Builds;
                 foreach (var root in roots) if (root != null) todo.Add((root.transform, false));
             }
             while (todo.Count > 0 && Time())
@@ -119,7 +126,7 @@ namespace WinterWalk
                 var (t, moves) = todo[todo.Count - 1]; todo.RemoveAt(todo.Count - 1);
                 if (t == null || !t.gameObject.activeSelf) continue;
                 Thing it = Look(t, moves);
-                if (it != null) { things.Add(it); if (moves) moving.Add(it); }
+                if (it != null) { things.Add(it); if (moves) moving.Add(it); else if (Shifts(t.name)) { it.shifts = true; it.turns = !t.name.StartsWith("Plate ", StringComparison.Ordinal); shifting.Add(it); } }
                 moves |= Moves(t.name);
                 for (int i = t.childCount - 1; i >= 0; i--) todo.Add((t.GetChild(i), moves));
             }
@@ -142,16 +149,26 @@ namespace WinterWalk
             for (int k = 0; k < look && changes < 60 && Time(); k++)
             {
                 cursor = (cursor + 1) % things.Count; Thing it = things[cursor];
+                if (it.refused) continue;
                 float dx = Math.Max(0f, Math.Abs(eye.x - it.x) - it.hx), dy = Math.Max(0f, Math.Abs(eye.y - it.y) - it.hy), dz = Math.Max(0f, Math.Abs(eye.z - it.z) - it.hz), d = dx * dx + dy * dy + dz * dz, size = it.hx + it.hy + it.hz;
                 float reach = Math.Min(Range, 12f + size * 40f) * (it.on ? 1.15f : 1f);
                 bool want = it.moves || d < reach * reach;
+                if (want && it.shifts && it.r != null && !it.r.gameObject.activeInHierarchy) want = false;      // (a ball that is put away)
                 if (want == it.on) continue;
                 if (it.r == null) { it.on = false; continue; }
                 changes++;
-                if (want) { if (Add(it)) { it.on = true; inside++; } else it.hx = it.hy = it.hz = -1e6f; }
+                if (want) { if (Add(it)) { it.on = true; inside++; } else it.refused = true; }
                 else { Scene.RemoveInstance(it.r); it.on = false; inside--; }
             }
             foreach (Thing it in moving) if (it.on && it.r != null) Scene.UpdateInstanceTransform(it.r);
+            foreach (Thing it in shifting)
+            {
+                if (!it.on || it.r == null) continue;
+                Vector3 p = it.r.transform.position; float mx = p.x - it.x, my = p.y - it.y, mz = p.z - it.z;
+                it.x = p.x; it.y = p.y; it.z = p.z;
+                if (it.turns || mx * mx + my * my + mz * mz > 1e-8f) Scene.UpdateInstanceTransform(it.r);
+            }
+            Ready = todo.Count == 0 && inside > moving.Count && (eye.y > 450f || (eye.x > Dresser.X0 - 50f && eye.x < Dresser.X1 + 50f && eye.z > Dresser.Z0 - 50f && eye.z < Dresser.Z1 + 50f));
             State = inside + " things in the rays' scene of " + things.Count + " known" + (todo.Count > 0 ? ", still looking" : "");
         }
 

@@ -167,18 +167,18 @@ namespace WinterWalk
 
         // The symbols are the base game's own peg pictures: its sheet goes to our shaders while the game runs (BWM/Symbol, BWM/SymbolBall), so no pack of
         // ours holds it
-        static bool sheetGiven; static float nextSheet;
+        static Texture sheetGiven; static float nextSheet;      // (the game's world owns it: gone with a walk, it is given anew in the next)
         static void GiveSheet()
         {
-            if (sheetGiven || Time.unscaledTime < nextSheet) return;
-            nextSheet = Time.unscaledTime + 5f;
+            if (sheetGiven != null || Time.unscaledTime < nextSheet) return;
+            nextSheet = Time.unscaledTime + 5f; Shader.SetGlobalFloat("_BwmPegAtlasOn", 0f);
             foreach (UnityEngine.Object o in Resources.FindObjectsOfTypeAll(Il2CppInterop.Runtime.Il2CppType.Of<PegTileDataSet>()))
             {
                 PegTileDataSet set = o != null ? o.TryCast<PegTileDataSet>() : null;
                 if (set == null || set.materialPerTextureIndex == null || set.materialPerTextureIndex.Length == 0 || set.materialPerTextureIndex[0] == null) continue;
                 Texture sheet = set.materialPerTextureIndex[0].GetTexture("_MainTex");
                 if (sheet == null) continue;
-                Shader.SetGlobalTexture("_BwmPegAtlas", sheet); Shader.SetGlobalFloat("_BwmPegAtlasOn", 1f); sheetGiven = true;
+                Shader.SetGlobalTexture("_BwmPegAtlas", sheet); Shader.SetGlobalFloat("_BwmPegAtlasOn", 1f); sheetGiven = sheet;
                 return;
             }
             WalkRuntime.Warn("ice island: the game's sheet of peg pictures", new Exception("not found yet"));

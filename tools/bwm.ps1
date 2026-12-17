@@ -384,4 +384,5 @@ if ($code -eq 0 -and $Command -in 'build','build-all','build-changed' -and -not 
     if ($Command -eq 'build-all') { & python $pipeline record } else { & python $pipeline record $Puzzle }
     exit $LASTEXITCODE
 }
+if ($code -eq 0 -and $Command -eq 'graphics') { & python $pipeline graphics; exit $LASTEXITCODE }
 exit $code

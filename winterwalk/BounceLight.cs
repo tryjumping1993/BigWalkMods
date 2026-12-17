@@ -14,7 +14,8 @@
 //    the screen counts too, and where something stands before the sky it grows darker. It needs the game on Direct3D 12 (Steam's launch option
 //    -force-d3d12) and a card that can; anywhere else it does nothing.
 // With both on the rays work alone: they find what is on the screen as well, and adding the two would count that light twice. Where there can be
-// no rays, the screen-space level is what is seen.
+// no rays, the screen-space level is what is seen: without Direct3D 12, and wherever the rays' scene holds nothing (the base game's own things are not
+// in it: the mainland, the menu, the first seconds of a walk).
 // Tests: Level, Tracing (live), Strength, Reach, Thick, Look (the light alone), AnyCamera (the companion's cameras too), State.
 using System;
 using System.Collections.Generic;
@@ -41,7 +42,7 @@ namespace WinterWalk
         static readonly int idRay = Shader.PropertyToID("_BgiRay"), idScene = Shader.PropertyToID("_BgiScene");
         internal static bool CanTrace => RayScene.Can;
         static bool RaysOn => Tracing && !raysFailed && RayScene.Can;
-        static bool Traced => RaysOn && RayScene.Scene != null;
+        static bool Traced => RaysOn && RayScene.Scene != null && RayScene.Ready;
 
         sealed class Eye      // what is kept for a camera from one frame to the next
         {
@@ -76,7 +77,7 @@ namespace WinterWalk
             Camera eye = Camera.main;
             if (rays && eye != null) { using var diag = Diag.Time("ray scene"); try { RayScene.Tick(eye.transform.position); } catch (Exception e) { Plugin.L.LogWarning("Winter Walk: ray scene: " + e); raysFailed = true; } }
             else if (RayScene.Scene != null) RayScene.Drop();
-            State = (rays && !raysFailed ? "ray traced, " + RayScene.State : "screen space, level " + Level + Why()) + ", drawn " + hook.ran + " times, " + eyes.Count + " cameras; " + RenderHooks.State;
+            State = (Traced ? "ray traced, " + RayScene.State : "screen space, level " + Level + Why()) + ", drawn " + hook.ran + " times, " + eyes.Count + " cameras; " + RenderHooks.State;
         }
 
         static string Why() => !Tracing || RaysOn ? "" : raysFailed ? " (the rays failed: see the log)" : " (no ray tracing here: " + RayScene.Why + ")";

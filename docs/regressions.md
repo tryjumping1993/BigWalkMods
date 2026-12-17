@@ -4,6 +4,14 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-16 (night): the review before the merge
+
+Four reviewers over the whole diff of `graphics` and `ice-island`, each with a second agent that tried to refute its findings, and one for what they missed: 12 faults stood, 4 claims did not. Fixed and, where one PC can,
+tried in the game: gates the host held open before hosting never reached friends (said before the link was there); a guest's own old mask taken for the next host's; a guest's view of the host's page showed their
+own settings; a plane on the ice island went home after 15 minutes while its party was at a puzzle; Black Ice's third fall could leave the walker on the new way, uncounted; dinosaurs heard players 600 m overhead; the symbols' sheet given
+once a session; hardware ray tracing left the mainland without the screen-space light, and the ice island out of its scene; with frame generation the game's sky cube kept wrong faces, vertical sync was given
+back wrongly, and two loading stalls passed for a slow screen; the build checks now know that the ice puzzles are built with the island's shape, and that the plugin's shaders have a source. Not tried: the second walk of a session, a guest's PC.
+
 ## 2026-12-16 (night): branch `ice-island`, not released: the mod's row in the game's settings
 
 CLAUDE.md: "The mod's row in the game's settings". Checked alone, in the pause menu and the main menu: both pages, arrows and two-way choices, each change in force at once and in the config (bounced light, frame

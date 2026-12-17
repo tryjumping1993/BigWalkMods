@@ -406,7 +406,7 @@ namespace WinterWalk
                         if (d.mode == 1 && d.target == id) { if (safe) { if (d.safeSince <= 0) d.safeSince = now; } else d.safeSince = 0; }
                         if (d.mode != 0 || amount <= 0f || safe) continue;
                         float dist = Vector2.Distance(new Vector2(at.x, at.z), d.pos);
-                        if (dist > Hearing) continue;
+                        if (dist > Hearing || Math.Abs(at.y - d.ground) > 40f) continue;      // (not from the ice island, 600 m overhead)
                         float heard = amount * (1f - dist / Hearing);
                         d.annoyed += heard;
                         if (heard >= d.loudestAmount * 0.5f || d.loudest == 0) { d.loudest = id; d.loudestAmount = heard; }

@@ -115,7 +115,8 @@ namespace WinterWalk
                     if (falls >= 3)
                     {
                         var keep = new Dictionary<int, double>(broke);
-                        DealWay();
+                        // (not by the plate that has just gone: it would hold after all, and leave the walker in the middle of a way they never set out on)
+                        int tries = 0; do DealWay(); while (way.Contains(cell) && ++tries < 60);
                         foreach (var b in keep) if (!way.Contains(b.Key)) broke[b.Key] = b.Value;
                         Log("black ice: the third fall: a new way");
                     }
