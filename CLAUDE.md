@@ -107,8 +107,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   puzzle's root, and only the host decides):
   - **`Tally`**: targets that each count once, in any order (a basket hit, a window flown through). Wire each target's
     event to `Hit(k)` (k from 1, as the event's int argument) and the root's `onPuzzleStop` to `Clear()`; the lamp named
-    `<lampPrefix>k` lights, every bar named `<barPrefix>...` goes up, all marked wins. `SnowballRangePuzzle.cs`,
-    `BigAirPuzzle.cs`, `SummitShotPuzzle.cs`. For things that lie in a place (Snowman's balls in a plot's bowl) wire
+    `<lampPrefix>k` lights, every bar named `<barPrefix>...` goes up, all marked wins. `BigAirPuzzle.cs`,
+    `SummitShotPuzzle.cs` (through `FairThrow`: a hit counts only if the ball was let go in the pen). For things that lie in a place wire
     the sensor's `onReleased` to `Unhit(k)` too, and `onPuzzleStart` to `Begin()`, so what already lies there when
     the puzzle starts counts (a sensor does not fire again for a thing that never left). Never `Begin()` where
     targets only have `Hit`.
@@ -2908,6 +2908,22 @@ by `BridgeOrders` in `IceRules.cs` (tested in `Ice.cs`).
 - **A child of a `b.Item` stays with it in the hand** (the symbols are one mesh under each block). `IceKit.Symbol` takes any picture of the game's sheet by column and row: the bridge uses eight of the nine of one of its
   sets, in one ink.
 - Tests (host): `IcePuzzles.TestRead` (as if the lookout were manned), `TestBlock` block * 10 + slot (0 to 5; 9 sends it home), `BridgeState`; `Z:\Temp\claude\BigWalkMods\ice\b*.py` were the scripts.
+
+## Five puzzles reworked from the gallery's comments (2026-12-17)
+
+The user left comments on the gallery page's puzzles (read them with `read_all_comments`: they were not sent to Claude, and `read_comments` shows none); each is quoted at the head of its puzzle's
+file with how it plays now. Their answers: in Sleigh Run only the next room hears, a wrong load says how many are right; in Snowball Range a basket each by the group's size, three rounds, harder each
+time. Four are played by `winterwalk\IcePuzzles.Isle.cs` on `IceControl` (kinds "snowmen", "range", "maze", "run"), their rules in `IceRules.cs` (tested in `Ice.cs`); Summit Shot by two small scripts
+(`FairThrow`, `DoorButton`: any of a door's buttons opens and shuts it).
+- **Never change `isKinematic` on a held item:** the game holds a thing in a hand by making its body kinematic itself; set free there it fell through the ground in the player's hand. An item can be fixed in
+  the air by making it kinematic and placing it each frame while nobody has it (the snowmen); once it is lifted leave it, and free it only after it has been let go (`lifted`).
+- **A player holds an item about 1 m up** (1.1 over the ground, 0.6 ahead), not at eye height: what is to be set on something higher must reach for it (`SnowmanRules.Catch`, and the small ball from below).
+- `Things` in that file is a set of items as the host sees them: held or not, where each was last in a hand (`let`), how long still. **Held and let go can be tested alone** with the game's own actions:
+  `WornGear.TestHoldX/Y/Z` + `TestHold`, then `TestDrop` (a short teleport keeps it in the hand). A real throw still cannot.
+- **Voices:** hidden walls under `PuzzleSoundProof` inside the drawn ones (`BuildSeal`), and `CheckVoices` in the build fires lines from head to head: rooms next to each other have open lines through their
+  hatch, any two further apart none, or the build fails. Use the same for any sealed puzzle.
+- The gold glow is `Kit.AddGlow` only (its uv says lit): other shapes in `BWM/FairyLight` stay dark.
+- Tests (host): `IcePuzzles.IsleState`; `TestSnowman` plot * 10 + size, `TestThrow` lane (4 all, + 10 unfair) with `TestThrowers`, `TestNest` and `TestAlcove`, `TestLoad` (so many right) and `TestCheck`.
 
 ## The ice island (2026-12-16)
 

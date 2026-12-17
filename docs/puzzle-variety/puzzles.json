@@ -497,17 +497,17 @@
   "plan": {
    "kind": "group",
    "timer": false,
-   "least": "1",
+   "least": "2",
    "idea": "No signal hut. Anyone can climb the crow's nest, see which alcove is lit and steer the walkers to its button. Five alcoves and no phase timer.",
    "done": true
   },
   "now": {
-   "tag": "A snow maze with a crow's nest over it",
+   "tag": "A snow maze walked in an order only the crow's nest can see",
    "chain": [
     {
      "r": "Lookout",
      "at": "the crow's nest, 14 m over the maze",
-     "has": "sees the whole maze and which alcove's lamp is lit"
+     "has": "sees the maze, and one to five studs over the five alcoves to visit, while somebody is up there"
     },
     {
      "via": "shouts down",
@@ -519,11 +519,11 @@
      "has": "see only walls"
     }
    ],
-   "win": "Five lit alcoves found: stand in the lit one for a moment and another lights.",
-   "cost": "Nothing. No clock.",
-   "own": "Twelve identical dead ends; from inside, the lamp shows only once you are close.",
-   "lobby": "One player can climb, look and walk from memory.",
-   "code": "Seek"
+   "win": "Five alcoves visited in order.",
+   "cost": "A wrong alcove, or an empty nest, starts the walk again in a new order. No clock.",
+   "own": "Twelve identical dead ends, and nothing down there says which is next.",
+   "lobby": "Two at the least: one looks, one walks. More can walk, or look.",
+   "code": "Winter Walk (MazeGame)"
   }
  },
  {
@@ -1346,42 +1346,42 @@
   "plan": {
    "kind": "group",
    "timer": false,
-   "least": "1",
+   "least": "2",
    "idea": "Pass the presents down the line: four rooms in a row with a hatch between each pair. Hand four presents from the workshop through the hatches into the sleigh. Turnstiles keep them from being carried round outside. No clock.",
    "done": true
   },
   "now": {
-   "tag": "Pass four presents down the line to the sleigh",
+   "tag": "Telephone down the shed: call for five presents, room to room",
    "chain": [
     {
-     "r": "Workshop",
-     "at": "the south room",
-     "has": "four presents on a bench"
+     "r": "Sleigh's room",
+     "at": "the north end",
+     "has": "the list: five of the sixteen presents, shown small on the wall, and the button that judges the load"
     },
     {
-     "via": "a hatch with a shelf: room for a present, not for a player",
-     "dir": "fwd"
+     "via": "a hatch: the only way a voice passes",
+     "dir": "both"
     },
     {
      "r": "Two chambers",
      "at": "the rooms between",
-     "has": "ten metres from hatch to hatch"
+     "has": "hear only the rooms next to them"
     },
     {
      "via": "hatch",
-     "dir": "fwd"
+     "dir": "both"
     },
     {
-     "r": "Sleigh's room",
-     "at": "the north end",
-     "has": "the sleigh's bed counts the presents"
+     "r": "Workshop",
+     "at": "the south room",
+     "has": "sixteen presents on shelves, eight pairs of near twins"
     }
    ],
-   "win": "All four presents in the sleigh's bed.",
-   "cost": "Nothing. No clock.",
-   "own": "A bucket brigade: turnstiles let players in and out of every room, but no presents.",
-   "lobby": "Four stand one to a room; fewer walk round between hatches, and one player can do it alone, slowly.",
-   "code": "ItemReturn"
+   "win": "The five presents on the list in the sleigh, and the button pressed.",
+   "cost": "A wrong load only lights a lamp for each right one, never saying which. No clock.",
+   "own": "Every present has a twin that differs in one thing, so the description has to survive three mouths.",
+   "lobby": "Four stand one to a room; two or three walk round through the turnstiles to pass the word on.",
+   "code": "Winter Walk (RunGame), ItemReturn"
   }
  },
  {
@@ -1580,19 +1580,19 @@
    "done": true
   },
   "now": {
-   "tag": "An open range of six baskets on poles",
+   "tag": "A stand, a basket and a bucket each: all score together",
    "chain": [
     {
-     "r": "Anyone",
-     "at": "wherever they like on the range",
-     "has": "twelve snowballs from the bin; six baskets with rims 3.0 to 3.6 m up"
+     "r": "One to four throwers",
+     "at": "a row of stands",
+     "has": "a bucket of snowballs that never runs out, and a basket of their own"
     }
    ],
-   "win": "A snowball into each of the six baskets, in any order. A basket's lamp lights when it is hit.",
-   "cost": "Nothing. A miss lies on the snow to pick up again, and a ball that lands in a basket is laid back in the bin.",
-   "own": "The base game's basketball, six times over at different heights. How far players can throw was not measured: the heights follow the base game's own hoop.",
-   "lobby": "Any number can throw at once.",
-   "code": "Tally, ItemReturn"
+   "win": "Three rounds: a ball in every player's basket within two seconds of each other. Near baskets, then far ones, then sliding ones.",
+   "cost": "Nothing: a finished round is never lost.",
+   "own": "A countdown and a throw together.",
+   "lobby": "As many baskets as players; one player alone has one.",
+   "code": "Winter Walk (RangeGame)"
   }
  },
  {
@@ -1649,11 +1649,11 @@
      "has": "nine snowballs of three sizes, some hidden or up on ledges; three plots with lamp boards"
     }
    ],
-   "win": "A large, a medium and a small ball in each of the three plots.",
+   "win": "Three whole snowmen: a medium ball stuck on a large one and a small one on that, in each plot.",
    "cost": "Nothing: a ball in the wrong plot is only a ball to move. No clock.",
-   "own": "A search and a carry: the group splits up.",
+   "own": "A search, a carry and a build: the balls stick, and a whole snowman gets its hat and scarf.",
    "lobby": "The same for every size.",
-   "code": "Tally, ItemReturn"
+   "code": "Winter Walk (SnowmenGame), ItemReturn"
   }
  },
  {
@@ -1809,9 +1809,9 @@
    ],
    "win": "Each of the four baskets once, in any order.",
    "cost": "Nothing: missed balls are laid back in the tray. No clock.",
-   "own": "Throwing blind, by another player's corrections.",
+   "own": "Throwing blind, by another player's corrections. The gallery has a door with a button; only balls thrown from the pen count.",
    "lobby": "More players take turns throwing.",
-   "code": "Tally, ItemReturn"
+   "code": "Tally, FairThrow, DoorButton, ItemReturn"
   }
  },
  {

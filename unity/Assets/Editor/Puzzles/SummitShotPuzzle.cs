@@ -7,8 +7,10 @@
 // sees) lights, and the bars on the deck and in the pen go up one. Four lamps win the gourd. A miss costs nothing: a
 // ball that stays in the gallery, on the wall's cap or in the gallery's exit is laid back in the tray at the thrower's
 // feet a moment later (ItemReturn; the game pins a prop that comes to rest, so the gallery's sloped floor rolls
-// nothing back). Anyone walks into and out of the pen through its two porches. Nobody can walk into the gallery, so no
-// ball is carried to a basket; its one door is a turnstile that only lets out.
+// nothing back). Anyone walks into and out of the pen through its two porches, and into and out of the gallery through an ordinary door with a button on
+// each side of it. A ball only counts if it was let go in the pen (FairThrow, in PuzzleScripts), so one picked up in the gallery and dropped in does nothing.
+// (The user, 2026-12-17: "The revolving door is unnecessary, and is backwards. Make it so a player can just enter a regular puzzle door with a button."
+// Until then the gallery's one door was a turnstile that only let out.)
 // (The user's rules of 2026-11-24: fewer timers and sealed rooms, and some puzzles one or two players can finish.
 // Before that the thrower was blindfolded behind turnstiles, a caller in a windowless hut read the wanted basket off a
 // lamp panel into an intercom, and eight in a row had to be made against a clock.)
@@ -60,7 +62,8 @@ public sealed class SummitShotPuzzle : PuzzleDef
     const float PenDoorS = -3.8f, PenDoorN = -2.6f;      // the pen's two doorways, in its west and east walls (1.2 m wide)
     const float PorchH = 2.8f;           // porch and vestibule walls
     const float Deck = 1.4f;             // the spotter's deck top
-    const float VestFloor = 0.55f;       // the gallery's exit vestibule floor
+    const float VestFloor = 0.55f;       // the gallery's vestibule's floor
+    const float DoorX = -0.5f, DoorZ = 9.05f, DoorWall = 0.14f, ButtonZ = 10.06f;      // its door, in a wall across it, and the buttons beside that
     static readonly Color Timber = new Color(0.45f, 0.32f, 0.2f);
 
     PuzzleBuilder b;
@@ -172,10 +175,16 @@ public sealed class SummitShotPuzzle : PuzzleDef
 
         // ---- the tally: each basket counts once, in any order; four marked wins (Tally.cs finds the lamps
         // "Basket Lamp 1..4" and every "Tally Bar..." by name, and wins the puzzle itself) ----
-        Component tally = b.AddCustomScript(E("Basket Tally", 0f, 4.1f, 0.5f), "Tally");
+        Piece tallyAt = E("Basket Tally", 0f, 4.1f, 0.5f);
+        Component tally = b.AddCustomScript(tallyAt, "Tally");
         Sdk.Set(tally, "count", BX.Length);
         Sdk.Set(tally, "lampPrefix", "Basket Lamp ");
         Sdk.Set(tally, "barPrefix", "Tally Bar");
+
+        // ---- a throw counts only if the ball was let go in the pen ----
+        Piece pen = E("Pen Throws", 0f, -2.0f, 1.7f); pen.Transform.localScale = new Vector3(10.6f, 4.4f, 4.8f);
+        Component fair = b.AddCustomScript(E("Fair Throw", 0f, -2.0f, 0.5f), "FairThrow");
+        Sdk.Set(fair, "itemPrefix", "Snowball "); Sdk.Set(fair, "basketPrefix", "Basket "); Sdk.Set(fair, "from", pen.Transform); Sdk.Set(fair, "tally", tallyAt.Transform);
 
         // ---- the baskets' zones and lamps ----
         for (int i = 0; i < BX.Length; i++)
@@ -185,7 +194,7 @@ public sealed class SummitShotPuzzle : PuzzleDef
             Piece zone = Sensor("Basket " + (i + 1), BX[i], BZ[i], BH[i] - 0.25f, new Vector3(0.5f, 0.2f, 0.5f))
                 .Set("PuzzlePresenceSensor", "type", 2).Set("PuzzlePresenceSensor", "requiredPlayers", 1);
             zone.Add("PuzzlePresenceSensor", "acceptedCustom", balls.ToArray());
-            zone.On("PuzzlePresenceSensor", "onItemEntered", tally, "Hit", i + 1);
+            zone.On("PuzzlePresenceSensor", "onItemEntered", fair, "Hit", i + 1);
             // its lamp on the post's board, facing east to the deck: lit once the basket has been hit
             P("Light 6", BX[i] + LampOut, BZ[i], BH[i] - LampDown, 90f).Named("Basket Lamp " + (i + 1))
                 .Set("PuzzleLight", "color", LampWhite).Set("PuzzleLight", "range", 3f);
@@ -199,10 +208,14 @@ public sealed class SummitShotPuzzle : PuzzleDef
 
         IsleKit.StartCorner(b, 8f + OX, 13f + OZ, 180f, true, Floor, false);
 
-        // ---- the gallery's only door: a turnstile that lets out, never in ----
-        (float outX, float outZ, float outYaw) = IsleKit.OneWay(-0.5f, 9.36f, -90f);      // walked east to west, out of the gallery
-        P("Gate No items", outX, outZ, VestFloor, outYaw).Named("Gallery Exit")
-            .Set("PuzzleNoItemsGate", "oneWay", true).Set("PuzzleNoItemsGate", "blindMask", false).Set("PuzzleNoItemsGate", "defaultLocked", false);
+        // ---- the gallery's door, across the vestibule: an ordinary one, opened and shut with the button on either side of it ----
+        P("Door", DoorX, DoorZ, VestFloor, -90f).Named("Gallery Door").Set("PuzzleDoor", "mode", 2).Set("PuzzleDoor", "soundproof", false);
+        Component opener = b.AddCustomScript(E("Gallery Door Opener", DoorX, DoorZ, VestFloor + 2.3f), "DoorButton");
+        Sdk.Set(opener, "door", "Gallery Door");
+        foreach (float side in new[] { -1f, 1f })
+            P("Button Poke", DoorX + side * (DoorWall + 0.01f), ButtonZ, VestFloor + 1.15f, side * 90f).Named(side < 0f ? "Gallery Button Out" : "Gallery Button In")
+                .Set("PuzzlePokeButton", "autoEnableSeconds", 1f).On("PuzzlePokeButton", "onPressed", opener, "Press");
+        E("Room Light 3 FFE2B8 4.0 0.8", 2.4f, DoorZ, VestFloor + 2.4f);
 
         // ---- every ball comes back: one that stays 2.5 s anywhere no player can reach is laid in the tray again ----
         Catch("Gallery", -5f, 5f, -0.2f, RoofH - 0.05f, 0.1f, 8.0f);                           // the gallery's inside, from the slot under the wall
@@ -292,16 +305,15 @@ public sealed class SummitShotPuzzle : PuzzleDef
             }
         // the slot's floor under the wall is the pad itself (x -0.6..0.6, z 0..0.25)
 
-        // vestibule: floor level with the gallery's at the doorway, the doorway's sill, steps down at the open west end
+        // vestibule: floor level with the gallery's at the doorway, the doorway's sill, a ramp up to its open west end
         Block(mb, -1.6f, 4.6f, y0, VestFloor, 8.0f, 10.45f, plank);
-        Block(mb, 3.4f, 4.4f, VestFloor, VestFloor + 0.25f, 8.0f, 8.25f, IsleKit.DarkWood);
-        Block(mb, -2.0f, -1.6f, y0, VestFloor * 2f / 3f, 8.12f, 10.45f, IsleKit.Stone);
-        Block(mb, -2.4f, -2.0f, y0, VestFloor / 3f, 8.12f, 10.45f, IsleKit.Stone);
+        Block(mb, 3.4f, 4.4f, y0, VestFloor + 0.005f, 8.0f, 8.25f, IsleKit.DarkWood);      // (level: a player does not climb an upright edge)
+        Column(mb, -3.5f, -1.6f, 8.12f, 10.45f, y0, 0f, VestFloor, VestFloor, 0f, IsleKit.Stone);      // a ramp up to it (a player does not climb an upright edge)
         OnPad("House Floors", mb, bare);
     }
 
     // The timber shell: pen walls and roof, both porches (an open doorway in each one's south wall, another from the
-    // porch into the pen), the gallery's exit vestibule with its baffle, roof and turnstile hood; and the lob wall
+    // porch into the pen), the gallery's vestibule with its roof and the wall its door is in; and the lob wall
     // with its cap. Ordinary walls, which voices pass.
     void BuildShell(Material snowy)
     {
@@ -340,13 +352,19 @@ public sealed class SummitShotPuzzle : PuzzleDef
             Block(mb, Lo(9.4f, 5.25f), Hi(9.4f, 5.25f), PorchH, PorchH + 0.2f, -4.4f, -0.1f, roof);
         }
 
-        // the exit vestibule: inside x -1.6..4.6, z 8.12 (the gallery's glass) to 10.45, open to the west
+        // the vestibule: inside x -1.6..4.6, z 8.12 (the gallery's glass) to 10.45, open to the west
         Block(mb, -1.6f, 4.85f, y0, VestFloor + PorchH, 10.45f, 10.7f, wall);                         // north
         Block(mb, 4.6f, 4.85f, y0, VestFloor + PorchH, 8.12f, 10.7f, wall);                           // east
-        Block(mb, 1.5f, 1.65f, VestFloor, VestFloor + PorchH, 8.12f, 9.3f, wall);                     // the baffle (a 1.15 m way round it: 0.45 m was too tight to walk)
         Block(mb, -1.75f, 5.0f, VestFloor + PorchH, VestFloor + PorchH + 0.2f, 8.12f, 10.85f, roof);
-        Block(mb, -1.2f, 0.2f, VestFloor + 2.3f, VestFloor + PorchH, 8.12f, 10.45f, wall);           // the turnstile's hood
-        Block(mb, -1.2f, 0.2f, VestFloor, VestFloor + 2.3f, 10.37f, 10.45f, trim);                   // the stub to the north wall
+        // the wall across it with the door in it (1.24 m wide, 2.02 m high) and a red frame round that
+        const float d0 = DoorZ - 0.62f, d1 = DoorZ + 0.62f, dTop = VestFloor + 2.02f;
+        Block(mb, DoorX - DoorWall, DoorX + DoorWall, VestFloor, VestFloor + PorchH, 8.12f, d0, wall); Block(mb, DoorX - DoorWall, DoorX + DoorWall, VestFloor, VestFloor + PorchH, d1, 10.45f, wall);
+        Block(mb, DoorX - DoorWall, DoorX + DoorWall, dTop, VestFloor + PorchH, d0, d1, wall);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            float f0 = side < 0f ? DoorX - DoorWall - 0.04f : DoorX + DoorWall, f1 = f0 + 0.04f;
+            Block(mb, f0, f1, VestFloor, dTop + 0.1f, d0 - 0.1f, d0, trim); Block(mb, f0, f1, VestFloor, dTop + 0.1f, d1, d1 + 0.1f, trim); Block(mb, f0, f1, dTop, dTop + 0.1f, d0, d1, trim);
+        }
         OnPad("Lob House Shell", mb, snowy);
 
         // the lob wall with the slot under it, and its sloped cap
@@ -467,7 +485,7 @@ public sealed class SummitShotPuzzle : PuzzleDef
     }
 
     // ---- drawn by hand (2026-12-11): the Lob House of logs (the pen's south wall, its sides above the porches, the
-    // porches, the exit vestibule), the porches' doorways trimmed under small tin gables, a fascia and icicles round the
+    // porches, the vestibule), the porches' doorways trimmed under small tin gables, a fascia and icicles round the
     // pen's and the vestibule's flat roofs, a wreath over the pen ----
     public override bool DressBuildings => false;
     public override void DrawBuildings(PuzzleBuilder b, Buildings.Hand h)

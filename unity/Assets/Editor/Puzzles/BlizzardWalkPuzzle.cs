@@ -1,16 +1,21 @@
 // Blizzard Walk: a snow maze with a crow's nest over it. No clock, and nobody is shut in or out of earshot.
 //
-// A 21 x 21 m maze of 2.6 m packed-snow walls has twelve identical dead-end alcoves, each a Presence Sensor pad with
-// a lamp on a mast over its closed end, turned to face the crow's nest. The nest is caged and stands 14 m over the
-// maze's closed centre cell on four stilts, its floor slatted so the maze shows straight down through it; the way up
-// is the roofed switchback stair tower north of the maze and a caged bridge. One alcove's lamp is lit. From the nest
-// the lit alcove and the whole maze are plain to see; in the corridors a walker sees only walls, and the lamp's glow
-// once they are close. Stand in the lit alcove for a moment and it counts, its lamp goes out and another lights
-// (Seek, in PuzzleScripts). Five alcoves win. One player can do it alone, climbing to look and walking from memory;
-// a group puts a lookout in the nest to call the walkers through.
-// Quit: a Start Switch at the archway, in the nest and inside the maze.
-// (Before the user's rules of 2026-11-24 the lamps were on a plan in a windowless signal hut 289 m away, called by
-// intercom into headphones in the nest, on 22 s phases: a three-link, one-way relay.)
+// A 21 x 21 m maze of 2.6 m packed-snow walls has twelve identical dead-end alcoves, each with a mast at its closed end that carries a lamp and, lying flat on
+// top, a tray. The crow's nest is caged and stands 14 m over the maze's closed centre cell on four stilts, its floor slatted so the maze shows straight down
+// through it; the way up is the roofed switchback stair tower north of the maze and a caged bridge. Five of the trays carry one to five gold studs: the
+// alcoves to visit, and the order. The studs can only be seen from above, and are there only while somebody stands in the nest (or on its bridge). So one or
+// more look and call, the others walk: in the corridors there are only walls.
+//
+// Stand in the right alcove for a moment and it counts: a chime, and its lamp is lit. Stand in any other as long and the walk starts again from nothing, in a new
+// order; so it does when the nest is left empty for four seconds, so nobody can learn the order, climb down and walk it alone. Five in order win.
+// Nobody is shut in, and there is no clock. Quit: a Start Switch at the archway, in the nest and inside the maze.
+// (The user, 2026-12-17: "This puzzle should require more than one player, its too simple to just run through the maze and try every location. You should have to do
+// it in the right order, or it restarts." Until then one alcove at a time was lit, for all to see, and a wrong one cost nothing. Before the user's rules of
+// 2026-11-24 the lamps were on a plan in a windowless signal hut 289 m away, called by intercom into headphones in the nest, on 22 s phases.)
+//
+// Winter Walk plays it (winterwalk\IcePuzzles.Isle.cs, MazeGame; the orders in IceRules.cs), by these names, children of the root: "Pad k" (an alcove's middle,
+// shifted 0.3 m towards its closed end so it never reaches the corridor), "Pad Lamp k", "Order Tray k", "Order Mark n" and "Order Done n" (n studs, gold and green, switched off), "Nest Watch 0, 1" (the
+// boxes of the nest and its bridge) and the "Seek Bar ..."s.
 //
 // Maze-local coordinates: metres from the maze centre, x east, z north, heights above the root's level (the island
 // levels the site).
@@ -25,8 +30,8 @@ public sealed class BlizzardWalkPuzzle : PuzzleDef
     public override Vector2 Footprint => new Vector2(30f, 50f);      // levelled as a circle of radius 29.2 m
     public override Vector2? FixedSite => new Vector2(-1160f, -980f);      // layout-final: a level shelf by a wood, off pistes and the rail bench
 
-    const int Rounds = 5;               // alcoves to find
-    const float Dwell = 1.5f;           // seconds in the lit alcove before it counts
+    const int Rounds = 5;               // alcoves to find (MazeOrders.Wanted in IceRules.cs)
+    const float TrayTop = 4.32f;        // the trays, flat, over the lamps: from the corridors only their undersides show
     const float MastTop = 3.9f;         // the alcove lamps' height: over the 2.6 m walls
     static readonly Color Warm = new Color(1f, 0.92f, 0.75f);      // near white: a lit lamp is a bright disc, an unlit one a dull one
 
@@ -159,6 +164,7 @@ public sealed class BlizzardWalkPuzzle : PuzzleDef
     public override void Build(PuzzleBuilder builder)
     {
         b = builder;
+        var kit = new IceKit(b, "maze");
         b.DebugTeleport(0f, -17f);
         b.ClearGround(30f, 50f);
         Material snowy = IsleKit.Snowy(b), bare = IsleKit.Bare(b);
@@ -198,6 +204,7 @@ public sealed class BlizzardWalkPuzzle : PuzzleDef
         // closed end; painted (no snow), so they read from the nest
         var markers = new MeshBuilder();
         var masts = new MeshBuilder();
+        var trays = new MeshBuilder();      // (painted: no snow lies on them)
         for (int i = 0; i < Pads.Length; i++)
         {
             var (px, pz, ox, oz) = Pads[i];
@@ -216,11 +223,9 @@ public sealed class BlizzardWalkPuzzle : PuzzleDef
             Vector2 post = centre + closed * 1.05f;
             Kit.AddBox(markers, new Vector3(post.x, -0.2f, post.y), new Vector3(0.14f, 1.1f, 0.14f), IsleKit.Wood);
             Kit.AddBox(markers, new Vector3(post.x, 0.9f, post.y), new Vector3(0.22f, 0.14f, 0.22f), IsleKit.Gold);
-            // the pad: a 2 m sensor shifted 0.3 m towards the closed end, so it never reaches the corridor
             Vector2 s = centre + closed * 0.3f;
-            IsleKit.Sensor(b, "Pad " + (i + 1), s.x, s.y, new Vector3(2.0f, 2.6f, 2.0f), 0f, false);
-            // its lamp: on a mast at the closed end, 3.9 m up, turned to look at the crow's nest, so the lookout sees
-            // the lit one as a bright disc; in the maze its light falls on the alcove's walls and snow
+            b.Empty("Pad " + (i + 1), s.x, s.y, 0f, false);
+            // its lamp: on a mast at the closed end, 3.9 m up, turned to look at the crow's nest: lit once the alcove has been found
             Kit.AddBox(masts, new Vector3(post.x, 1.0f, post.y), new Vector3(0.12f, MastTop - 1.15f, 0.12f), IsleKit.DarkWood);
             Kit.AddBox(masts, new Vector3(post.x, MastTop - 0.15f, post.y), new Vector3(0.3f, 0.3f, 0.3f), IsleKit.Board);
             Piece lamp = b.Part("Light 6", post.x, post.y, MastTop, 0f, false).Named("Pad Lamp " + (i + 1))
@@ -229,11 +234,39 @@ public sealed class BlizzardWalkPuzzle : PuzzleDef
             Vector3 toNest = (b.WorldPoint(0f, 0f, Deck + 1.4f, false) - head).normalized;
             lamp.Transform.rotation = Quaternion.LookRotation(toNest, Vector3.up);
             lamp.Transform.position = head + toNest * 0.3f;
+            // the tray over it, a dark board with a raised rim: the order's studs lie in it
+            Kit.AddBox(masts, new Vector3(post.x, MastTop + 0.15f, post.y), new Vector3(0.1f, TrayTop - MastTop - 0.18f, 0.1f), IsleKit.DarkWood);
+            Kit.AddBox(trays, new Vector3(post.x, TrayTop - 0.05f, post.y), new Vector3(1.5f, 0.05f, 1.5f), new Color(0.07f, 0.12f, 0.2f));
+            foreach (float v in new[] { -0.77f, 0.77f })
+            {
+                Kit.AddBox(trays, new Vector3(post.x + v, TrayTop - 0.06f, post.y), new Vector3(0.06f, 0.12f, 1.6f), IsleKit.Wood);
+                Kit.AddBox(trays, new Vector3(post.x, TrayTop - 0.06f, post.y + v), new Vector3(1.6f, 0.12f, 0.06f), IsleKit.Wood);
+            }
+            b.Empty("Order Tray " + (i + 1), post.x, post.y, TrayTop, false);
         }
         b.MeshPiece("Pad Markers", markers.ToMesh(), bare).Transform.position = b.WorldPoint(0f, 0f, 0f, false);
         b.MeshPiece("Pad Masts", masts.ToMesh(), snowy).Transform.position = b.WorldPoint(0f, 0f, 0f, false);
 
+        b.MeshPiece("Order Trays", trays.ToMesh(), bare).Transform.position = b.WorldPoint(0f, 0f, 0f, false);
+        // the order: one to five studs that glow, laid as on a die, each a thing of its own that Winter Walk lays in a tray
+        Vector2[][] studs =
+        {
+            new[] { new Vector2(0f, 0f) }, new[] { new Vector2(-1f, 1f), new Vector2(1f, -1f) }, new[] { new Vector2(-1f, 1f), new Vector2(0f, 0f), new Vector2(1f, -1f) },
+            new[] { new Vector2(-1f, 1f), new Vector2(1f, 1f), new Vector2(-1f, -1f), new Vector2(1f, -1f) }, new[] { new Vector2(-1f, 1f), new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(-1f, -1f), new Vector2(1f, -1f) },
+        };
+        for (int n = 1; n <= Rounds; n++)
+        {
+            foreach (bool done in new[] { false, true })      // (gold; green once the alcove has been found)
+            {
+                var mark = new MeshBuilder(); string name = (done ? "Order Done " : "Order Mark ") + n;
+                foreach (Vector2 q in studs[n - 1]) for (int t = 0; t < 3; t++) Kit.AddGlow(mark, new Vector3(q.x * 0.45f, 0.02f + 0.001f * t, q.y * 0.45f), new Vector3(0.32f, 0.04f, 0.32f), 30f * t, done ? new Color(0.05f, 0.6f, 0.12f) : new Color(0.95f, 0.5f, 0.1f), 0f);
+                kit.Thing(name, b.SaveMesh(name, mark.ToMesh()), kit.glow, new Vector3(0f, TrayTop, 0f), Quaternion.identity, false).Go.SetActive(false);
+            }
+        }
+
         // ================= stilts, crow's nest and caged bridge =================
+        kit.Mark("Nest Watch 0", new Vector3(0f, Deck + 1.2f, 0f), Quaternion.identity, new Vector3(4.6f, 3.4f, 4.6f));
+        kit.Mark("Nest Watch 1", new Vector3(0.5f, Deck + 1.2f, 6.7f), Quaternion.identity, new Vector3(1.8f, 3.4f, 9.0f));
         var nest = new MeshBuilder();
         foreach (float sx in new[] { -1.5f, 1.5f })
             foreach (float sz in new[] { -1.5f, 1.5f })
@@ -322,17 +355,6 @@ public sealed class BlizzardWalkPuzzle : PuzzleDef
         Bar("Seek Bar Maze N", 0f, 1.76f, 3.3f, 0f, 0.7f);
         IsleKit.BoardOnPosts(b, "Count Board", -5f, -13.5f, 180f, 3.8f, 1.6f, 2.8f, IsleKit.Board);
         b.Part("Progress Bar", -5f, -13.5f - IsleKit.FaceZ, 2.2f, 180f).Named("Seek Bar Archway").Set("PuzzleProgressBar", "total", Rounds);
-
-        // ================= the rule: go to the lit alcove; five found win (Seek.cs). Start deals, stop clears =================
-        Component seek = b.AddCustomScript(b.Empty("Maze Seek", 0f, -13.5f, 0.5f, false), "Seek");
-        Sdk.Set(seek, "sensorPrefix", "Pad ");
-        Sdk.Set(seek, "lampPrefix", "Pad Lamp ");
-        Sdk.Set(seek, "barPrefix", "Seek Bar");
-        Sdk.Set(seek, "rounds", Rounds);
-        Sdk.Set(seek, "dwell", Dwell);
-        Sdk.Set(seek, "need", 1);
-        b.RootPiece.On("PuzzleSDK", "onPuzzleStart", seek, "Begin");
-        b.RootPiece.On("PuzzleSDK", "onPuzzleStop", seek, "End");
 
         // ================= start corner and the other switches (all toggle together) =================
         IsleKit.StartCorner(b, 5.5f, -13.5f, 180f);

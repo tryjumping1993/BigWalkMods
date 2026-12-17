@@ -188,4 +188,85 @@ namespace WinterWalk
         }
         public int Slot(int n) => Math.Max(0, Math.Min(n - 1, (int)Math.Floor((u + Half) / (2 * Half) * n)));
     }
+
+    // Sleigh Run: which presents are on the list. There are All of them, in pairs that differ in one thing only (k and k ^ 1): never both of a pair, so
+    // whatever is called down the line has to say what tells it from its twin
+    public static class RunOrders
+    {
+        public const int All = 16, Wanted = 5;
+        public static int[] Deal(Random random)
+        {
+            var pairs = new List<int>(); for (int i = 0; i < All / 2; i++) pairs.Add(i);
+            var l = new int[Wanted];
+            for (int i = 0; i < Wanted; i++) { int at = random.Next(pairs.Count); l[i] = pairs[at] * 2 + random.Next(2); pairs.RemoveAt(at); }
+            return l;
+        }
+        public static int Right(int[] wanted, List<int> load) { int n = 0; foreach (int k in wanted) if (load.Contains(k)) n++; return n; }
+    }
+
+    // Blizzard Walk: Wanted of the maze's All alcoves, in the order they are to be visited; never the same order twice running
+    public static class MazeOrders
+    {
+        public const int All = 12, Wanted = 5;
+        public static int[] Deal(Random random, int[] before)
+        {
+            while (true)
+            {
+                var left = new List<int>(); for (int i = 0; i < All; i++) left.Add(i);
+                var l = new int[Wanted]; bool same = before != null && before.Length == Wanted;
+                for (int i = 0; i < Wanted; i++) { int at = random.Next(left.Count); l[i] = left[at]; left.RemoveAt(at); if (same && before[i] != l[i]) same = false; }
+                if (!same && (before == null || before.Length == 0 || before[0] != l[0])) return l;
+            }
+        }
+    }
+
+    // Snowball Range: where each lane's basket stands in each round (the middle of its rim, in the range's own frame: x along the stands, y over the pad, z out from them).
+    // SnowballRangePuzzle.cs builds the stands and the fence to the same numbers
+    public static class RangeRules
+    {
+        public const int Lanes = 4, Rounds = 3;
+        public const double First = -8.8, Apart = 5.2, Line = -7.2, Rise = 2.0, Swing = 1.2, Period = 9.0, Sunk = -0.2, Together = 2.0;
+        public static double LaneX(int lane) => First + Apart * lane;
+        // which lanes are in play for so many players: the middle ones first
+        public static int Mask(int players) => players <= 1 ? 2 : players == 2 ? 6 : players == 3 ? 7 : 15;
+        static void Rest(int lane, int round, out double y, out double z)
+        {
+            int odd = lane % 2;
+            if (round <= 0) { y = 2.6 + 0.15 * odd; z = Line + 4.6 + 0.5 * odd; }
+            else if (round == 1) { y = 3.3 - 0.2 * odd; z = Line + 7.6 + 0.8 * odd; }
+            else { y = 3.0 + 0.15 * odd; z = Line + 6.0 + 0.5 * odd; }
+        }
+        // 'since': seconds since the round began (the baskets glide there from the round before in Rise seconds); 'up': this lane is in play
+        public static void At(int lane, int round, double since, bool up, out double x, out double y, out double z)
+        {
+            x = LaneX(lane); Rest(lane, round, out y, out z);
+            double e = Math.Max(0, Math.Min(1, since / Rise)); e = e * e * (3 - 2 * e);
+            if (round > 0 && e < 1) { Rest(lane, round - 1, out double y0, out double z0); y = y0 + (y - y0) * e; z = z0 + (z - z0) * e; }
+            if (round >= 2 && since > Rise)
+            {
+                double p = (since - Rise) / Period + (lane % 2) * 0.5; double sway = Math.Sin(p * 2 * Math.PI) * Swing, ease = Math.Min(1, (since - Rise) / 3);
+                x += sway * ease;
+            }
+            if (!up) y = y + (Sunk - y) * (round > 0 ? 1 : e);
+        }
+        // every lane in play hit, all within Together seconds of each other
+        public static bool All(int mask, double[] hit, double now)
+        {
+            double first = double.MaxValue, last = double.MinValue;
+            for (int k = 0; k < Lanes; k++) { if ((mask >> k & 1) == 0) continue; if (hit[k] <= 0) return false; first = Math.Min(first, hit[k]); last = Math.Max(last, hit[k]); }
+            return last - first <= Together && now - first < 60;
+        }
+    }
+
+    // Build Three Snowmen: how high each ball's middle stands over the bowl's floor in a snowman (large, medium, small), each sunk a little into the one below,
+    // and whether a ball let go at (across, up) from the middle of the one below catches on it: the small one even from a little below that (a player holds
+    // a ball about 1 m up, and the medium one's middle is 1.15 m up)
+    public static class SnowmanRules
+    {
+        public static readonly double[] Radius = { 0.46, 0.34, 0.24 };
+        public const double Catch = 0.32, BowlReach = 1.2;
+        public static double Height(int size) { double y = Radius[0] - 0.03; for (int i = 1; i <= size; i++) y += (Radius[i - 1] + Radius[i]) * 0.9; return y; }
+        public static bool Sticks(int size, double across, double up)
+            => size > 0 && up > (size == 1 ? 0.0 : -0.4) && across * across + up * up < (Radius[size - 1] + Radius[size] + Catch) * (Radius[size - 1] + Radius[size] + Catch);
+    }
 }

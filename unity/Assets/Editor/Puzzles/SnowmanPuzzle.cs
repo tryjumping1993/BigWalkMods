@@ -4,18 +4,20 @@
 // place: four inside the fort and five on the snow round it, among the drifts. Most are in plain sight; one is tucked
 // between a drift and the wall, and two sit up on low snow ledges of the wall, one inside and one round the back.
 //
-// Find the balls and carry them in. A plot wants a whole snowman: one large, one medium and one small ball set down in
-// its bowl, side by side or stacked. The three lamps on its board show which sizes it has, big at the bottom to small
-// at the top, and a ball taken out again puts its lamp out. Nine lamps lit win the gourd. There is no clock and
-// nothing to get wrong: a ball in the wrong plot is only a ball to move. One player can finish it; a group splits up
-// to search and carry. The same in every lobby size.
-// (Before the user's rules of 2026-11-24 this was the Snowman Contest: six plots under split-flap faces, a Judge shut
-// in a windowless box who saw which face was lit, and 21 seconds to move all three balls there, eight times running.)
+// Find the balls, carry them in and build: the large ball in a plot's bowl, the medium one on top of it, the small one on that. They stick: a large ball
+// let go in a bowl settles in its middle, and a medium or small one let go against the upper part of the ball it belongs on (within about 30 cm of it) is
+// drawn on top and stays there (one that only lies beside it does not hop up). Only a ball in its place in a snowman counts: one lying in the bowl, or on the wrong ball, does not. The three lamps on the
+// plot's board show what stands, big at the bottom to small at the top; a ball lifted off again takes away what held up those over it. A whole snowman gets
+// its hat, scarf, nose and arms. Three whole snowmen win the gourd. There is no clock. One player can finish it; a group splits up to search and carry.
+// The same in every lobby size.
+// (The user, 2026-12-17: "Building the snowman should be more forgiving, with the snowballs "sticking" to each other slightly better. And you can only
+// succeed when the snowman is built properly in each place, not just when all three balls are in the zone." Until then three sensors a bowl counted any
+// ball of a size that lay in it, side by side or stacked. Before the user's rules of 2026-11-24 this was the Snowman Contest: six plots under split-flap
+// faces, a Judge shut in a windowless box who saw which face was lit, and 21 seconds to move all three balls there, eight times running.)
 //
-// Under the hood: three item-counting Presence Sensors over each bowl, one a size, each taking only that size's three
-// balls, wired to Tally (PuzzleScripts), which lights "Plot Lamp 1..9", fills the fort board's bar and wins at nine.
-// ItemReturn (PuzzleScripts) lays a ball that comes to rest on top of the wall, out of anyone's reach, back in the
-// middle of the fort.
+// Under the hood: Winter Walk plays it (winterwalk\IcePuzzles.Isle.cs, SnowmenGame; heights and reach in IceRules.cs, SnowmanRules), by these names, children of
+// the root: "Snowball <size> n" (items), "Snowman Plot p" (the middle of a bowl's floor), "Snowman Dress p" (switched off), "Plot Lamp k" (plot * 3 + size), and
+// "Tally Bar Fort". ItemReturn (PuzzleScripts) lays a ball that comes to rest on top of the wall, out of anyone's reach, back in the middle of the fort.
 //
 // Coordinates: local metres from the root, which is the fort's centre: x east, z north (+z forward). Heights are above
 // the ground. Each structure is built on the ground under its own anchor (the fort's centre, each plot, each post),
@@ -44,8 +46,6 @@ public sealed class SnowmanPuzzle : PuzzleDef
     const float PostRadius = 8.95f;                     // their posts, behind them
     static readonly float[] PlotAngle = { 180f, 60f, 300f };      // plots 1 to 3: west, north-east, south-east (math angles, from +x towards +z)
     static readonly Color[] PlotColour = { IsleKit.Red, IsleKit.Green, IsleKit.Gold };      // each plot's hat band and scarf
-    // A plot's sensors reach from the bowl's floor to over the head of a stacked snowman (2.08 m), so its top ball counts
-    const float SensorHigh = 2.4f;
     // A plot's board, on the fort's side of its post: 8 cm thick, with the outline's lowest point OutlineFoot up
     const float BoardThick = 0.08f, BoardWide = 1.08f, BoardFoot = 0.22f, BoardTop = 2.36f, OutlineFoot = 0.32f;
     // Part depths from part-metrics.tsv: how far a lamp's pivot stands in front of its back; a Light 6's middle is
@@ -100,10 +100,12 @@ public sealed class SnowmanPuzzle : PuzzleDef
     static readonly Color LampWhite = new Color(1f, 0.92f, 0.75f);      // near white: a lit lamp is a bright disc, an unlit one a dull one
 
     PuzzleBuilder b;
+    IceKit kit;
 
     public override void Build(PuzzleBuilder builder)
     {
         b = builder;
+        kit = new IceKit(b, "snowmen");
         CheckStarts();
         b.ClearGround(26f, 44f);
         b.DebugTeleport(-5f, -16f);
@@ -138,14 +140,6 @@ public sealed class SnowmanPuzzle : PuzzleDef
             }
         }
 
-        // ================= the tally: nine targets, a plot's large, medium and small; all nine marked wins =================
-        // Tally finds "Plot Lamp 1..9" and every "Tally Bar..." by name. A stop clears it (a stop also runs when the
-        // puzzle spawns; the start is not wired, since the SDK's checks reject a start and a stop that do the same thing)
-        Component tally = b.AddCustomScript(b.Empty("Snowman Tally", 0f, 0f, 0.5f), "Tally");
-        Sdk.Set(tally, "count", 9);
-        Sdk.Set(tally, "lampPrefix", "Plot Lamp ");
-        Sdk.Set(tally, "barPrefix", "Tally Bar");
-
         // ================= the three plots =================
         var bowls = new MeshBuilder();
         var posts = new MeshBuilder();
@@ -170,7 +164,7 @@ public sealed class SnowmanPuzzle : PuzzleDef
 
             for (int size = 0; size < 3; size++)
             {
-                int k = p * 3 + size + 1;      // Tally's target: plot 1 has 1 (large), 2 (medium), 3 (small); plot 2 has 4 to 6; plot 3 has 7 to 9
+                int k = p * 3 + size + 1;      // the lamp: plot 1 has 1 (large), 2 (medium), 3 (small); plot 2 has 4 to 6; plot 3 has 7 to 9
 
                 // the outline's disc of this ball's own size, and the lamp in its middle
                 float y = DiscHeight(size), proud = 0.02f + 0.005f * size;
@@ -180,15 +174,11 @@ public sealed class SnowmanPuzzle : PuzzleDef
                     ? FP("Light 6", (lampBack - DepthLight6) * c, (lampBack - DepthLight6) * s, hb + y + DropLight6, yaw)
                     : FP("Light 8", (lampBack - DepthLight8) * c, (lampBack - DepthLight8) * s, hb + y, yaw);
                 lamp.Named("Plot Lamp " + k).Set("PuzzleLight", "color", LampWhite).Set("PuzzleLight", "range", LampRange[size]);
-
-                // the sensor for this size: the bowl's own width, pressed while one or more of that size's balls is in it
-                IsleKit.Sensor(b, "Plot " + (p + 1) + " " + SizeName[size], plot.x, plot.y, new Vector3(2.0f, SensorHigh, 2.0f))
-                    .Set("PuzzlePresenceSensor", "type", 2)                      // SpecificItem
-                    .Set("PuzzlePresenceSensor", "requiredPlayers", 1)
-                    .Add("PuzzlePresenceSensor", "acceptedCustom", balls[size])
-                    .On("PuzzlePresenceSensor", "onPressed", tally, "Hit", k)
-                    .On("PuzzlePresenceSensor", "onReleased", tally, "Unhit", k);
             }
+            // the bowl's middle, at its floor, turned the way a snowman there looks (to the fort's middle), and what a whole snowman wears
+            var dress = new MeshBuilder(); Dress(dress, PlotColour[p], p);
+            kit.Mark("Snowman Plot " + (p + 1), new Vector3(plot.x, pb + 0.03f, plot.y), Quaternion.Euler(0f, yaw, 0f), Vector3.one);
+            kit.Thing("Snowman Dress " + (p + 1), b.SaveMesh("Snowman Dress " + (p + 1), dress.ToMesh()), bare, new Vector3(plot.x, pb + 0.03f, plot.y), Quaternion.Euler(0f, yaw, 0f), false).Go.SetActive(false);
 
             // a hat on the board's top, and a scarf across the outline's neck with its tail down one side
             Vector3 hatFoot = At(PostRadius - 0.09f, BoardTop);
@@ -203,7 +193,7 @@ public sealed class SnowmanPuzzle : PuzzleDef
         Place("Snowman Plots", bowls, snowy, 0f);
         Place("Snowman Posts", posts, snowy, 0f);
 
-        // ---- the fort board on the north wall: the tally's bar over the picture, a start knob and its live lamp ----
+        // ---- the fort board on the north wall: the bar over the picture, a start knob and its live lamp ----
         FP("Progress Bar", 0f, 10.80f, fortBase + 2.4f, 180f).Named("Tally Bar Fort").Scaled(0.6f, 1f, 1f)
             .Set("PuzzleProgressBar", "style", 0).Set("PuzzleProgressBar", "total", 9);
         FP("Switch Start", 1.15f, 10.83f, fortBase + 1.25f, 180f).Named("Fort Knob");
@@ -273,9 +263,6 @@ public sealed class SnowmanPuzzle : PuzzleDef
 
         // ================= events =================
         Piece root = b.RootPiece;
-        root.On("PuzzleSDK", "onPuzzleStop", tally, "Clear");
-        // balls already lying in a bowl when the puzzle starts count at once (every plot has Hit and Unhit)
-        root.On("PuzzleSDK", "onPuzzleStart", tally, "Begin");
         root.On("PuzzleSDK", "onWin", trimmings.Go, "SetActive", true);
 
         // ================= Christmas lights: round the fort's top, and behind the start corner =================
@@ -291,6 +278,27 @@ public sealed class SnowmanPuzzle : PuzzleDef
         {
             new Vector3(3.4f, 2.4f, -16.4f), new Vector3(7.8f, 2.4f, -15.8f), new Vector3(12.3f, 2.4f, -16.4f),
         }, 0.3f, 0.5f, true, true, 182);
+    }
+
+    // What a whole snowman wears, about the middle of its bowl's floor, looking along +z: the balls' middles are where Winter Walk sets them (SnowmanRules.Height)
+    static float StackHeight(int size) { float y = Radius[0] - 0.03f; for (int i = 1; i <= size; i++) y += (Radius[i - 1] + Radius[i]) * 0.9f; return y; }
+    static void Dress(MeshBuilder mb, Color band, int seed)
+    {
+        float body = StackHeight(1), head = StackHeight(2), r = Radius[2], m = Radius[1], brim = head + r * 0.74f;
+        Kit.AddDisc(mb, new Vector3(0f, brim, 0f), 0.27f, 0.035f, Coal, 18); Kit.AddDisc(mb, new Vector3(0f, brim + 0.035f, 0f), 0.17f, 0.25f, Coal, 18); Kit.AddDisc(mb, new Vector3(0f, brim + 0.05f, 0f), 0.178f, 0.06f, band, 18);
+        float neck = (body + m + head - r) / 2f;
+        Ring(mb, Vector3.zero, neck - 0.055f, neck + 0.06f, 0.14f, 0.225f, 12, 0f, null, band);
+        Kit.AddBox(mb, new Vector3(0.1f, neck - 0.36f, m * 0.93f), new Vector3(0.11f, 0.34f, 0.04f), band, 8f);
+        for (int k = 0; k < 4; k++) Kit.AddBox(mb, new Vector3(0f, head - 0.012f - 0.02f + 0.004f * k, r + 0.02f + 0.05f * k), new Vector3(0.056f - 0.012f * k, 0.056f - 0.012f * k, 0.055f), Carrot);
+        foreach (float x in new[] { -0.085f, 0.085f }) Kit.AddBall(mb, new Vector3(x, head + 0.07f, r * 0.93f), 0.03f, Coal);
+        for (int k = -2; k <= 2; k++) Kit.AddBall(mb, new Vector3(0.036f * k, head - 0.1f + 0.012f * k * k, r * 0.93f), 0.014f, Coal);
+        foreach (float y in new[] { -0.13f, 0.02f, 0.15f }) Kit.AddBall(mb, new Vector3(0f, body + y - 0.02f, Mathf.Sqrt(m * m - y * y) * 1.0f), 0.034f, Coal);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            Vector3 a = new Vector3(side * m * 0.88f, body + 0.06f, 0.03f), e = a + new Vector3(side * 0.5f, 0.26f + 0.05f * seed, 0.08f), d = (e - a).normalized;
+            IceKit.Beam(mb, a, e, 0.035f, IsleKit.DarkWood);
+            IceKit.Beam(mb, a + d * 0.4f, a + d * 0.4f + new Vector3(side * 0.12f, 0.17f, 0.02f), 0.024f, IsleKit.DarkWood); IceKit.Beam(mb, a + d * 0.33f, a + d * 0.33f + new Vector3(side * 0.16f, -0.02f, 0.05f), 0.022f, IsleKit.DarkWood);
+        }
     }
 
     // ---- checks ----

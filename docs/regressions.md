@@ -4,6 +4,18 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-17 (evening): five puzzles reworked from the user's comments on the gallery
+
+CLAUDE.md: "Five puzzles reworked from the gallery's comments". Checked alone on the test save, with the game's own pick-up and drop (`WornGear.TestHold`, `TestDrop`) and test switches for other players. **Snowman:** one built by hand
+(each ball picked up where it lies, let go before the plot), the small ball lifted and put back, the large one pulled out (the others fall), all three snowmen by the switch to the win; a first version let a lifted ball fall through the
+ground in the hand. **Snowball Range:** four lanes: one hit lit for 2 s, a ball let go out on the range not counted, the fourth hit 3 s late not counted, three rounds to the win; one player: one basket, three held balls to the win; all 24 balls back in the
+buckets; day and midnight. **Blizzard Walk:** the order seen only with somebody in the nest (the test player stood in it), five in order to the win, a found alcove again (nothing), a wrong one and an empty nest (a new order), a brief step
+(nothing). **Sleigh Run:** a present off the shelf and a load checked with the game's own use, 3, 4 and 5 right, the win; the build fires 120,000 lines of voice: only rooms next to each other have open ones. **Summit Shot:** up the ramp, the door opened and
+shut with the game's use from both sides, walked into the gallery; a ball let go in the pen counts, one let go in the gallery does not. Snow Bridge's blocks laid in their slots by the player's own drop (not possible to test before). Every pack
+rebuilt, `test offline` and `test game` passed.
+Not checked: two or more players (voices in the shed above all: the game's own muffling was not heard, only the walls' lines counted), a real throw (how hard the far and the sliding baskets are, whether a snowball thrown at a snowman sticks),
+a present handed through a hatch by two people.
+
 ## 2026-12-17 (afternoon, second): Snow Bridge for two or more, the hint posts the host's choice
 
 Released and installed on this PC as 2026.12.17-47fd602.

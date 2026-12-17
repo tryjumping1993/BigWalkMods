@@ -26,6 +26,9 @@ public class IceControl : MonoBehaviour
     void OnDestroy() { IceControl c; if (live.TryGetValue(kind, out c) && c == this) live.Remove(kind); }
     void OnAsk(PuzzlePlayer player, string text) { if (text != null && asked.Count < 256) asked.Enqueue(kind + "|" + text); }
 
+    // wired to an SDK button's event in the pack (it fires on the host): the press goes the way a player's ask goes
+    public void Press(int which) { if (PuzzleSDK.IsHost && asked.Count < 256) asked.Enqueue(kind + "|press " + which); }
+
     static IceControl Of(string k) { IceControl c; return live.TryGetValue(k, out c) && c != null ? c : null; }
     PuzzleSDK Puzzle() { if (sdk == null) sdk = PuzzleSDK.Of(transform); return sdk; }
 

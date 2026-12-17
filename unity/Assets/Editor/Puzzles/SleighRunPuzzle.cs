@@ -1,22 +1,22 @@
-// Sleigh Run: pass the presents down the line. Four wrapped presents wait on a bench in Santa's workshop, at the south
-// end of a roofed snow shed; the sleigh stands in its bay at the far end. Between them the shed is four rooms in a row
-// (the workshop, two L-shaped chambers, and the sleigh's room: a third L, a short hall and the bay), with a solid wall
-// between each pair and a hatch through it: a hole 0.7 m wide and 0.6 m high with a plank shelf through it a metre up,
-// big enough to set a present on from one side and take it from the other, too small to climb through. Every room has
-// its own doorway to the outside, a turnstile that lets players through and no presents (the game's No Items gate:
-// without it four players would each walk a present round the shed), and none to the next room. A present goes hand
-// to shelf to hand down the line
-// and into the sleigh's bed; when all four are in it the puzzle is won (the gourd and the confetti at the start
-// corner). Four players stand one to a room and the presents fly along; fewer walk round from doorway to doorway, and
-// one player can do all of it alone, which takes a while. No clock, nothing to get wrong, and everyone can talk: a
-// present dropped on a floor is picked up again, and one thrown onto a roof is laid back on the bench (ItemReturn).
-// (The user's rules of 2026-11-24: fewer timers and sealed rooms. Before that this was a soundproof, radio-dead shed
-// of doors, each opened from a pointsman's peg board outside while a runner inside described two scribbles over a
-// one-way intercom, against the clock of the present, a timer ball.)
+// Sleigh Run: a game of telephone down a roofed snow shed. Santa's sleigh stands in its bay at one end; sixteen wrapped presents lie on the shelves of
+// his workshop at the other. Five of them belong in the sleigh, and which five is shown in one place: as five little presents on the wall of the sleigh's bay.
+// Between bay and workshop the shed is four rooms in a row (the workshop, two L-shaped chambers, and the sleigh's room: a third L, a short hall and the bay), with a
+// soundproof wall between each pair and a hatch through it: a hole 0.7 m wide and 0.6 m high with a plank shelf a metre up, big enough to talk through and to set a
+// present on, too small to climb through. No voice passes but through a hatch, so whoever reads the list tells the next room, who tells the next, down to the workshop; and the presents
+// come back the same way, hand to shelf to hand. The sixteen are eight pairs of near twins, alike but for the shape, the paper, the pattern or the ribbon, and
+// never both of a pair are wanted: "the tall red one" is not enough.
 //
-// One version for every lobby size: the old three-door layout's four rooms (the fourth door's frame is the bay's open
-// arch). The Start Switch lights the lamps over the hatches and nothing else: the sleigh counts presents whether the
-// puzzle is on or not, so nothing can be done in the wrong order.
+// With five in the sleigh, the button under the list judges them: one green lamp for each right one, never saying which. The load stays where it is, and the list
+// stays the same until the puzzle is started again. Five right win. More or fewer than five are not judged (one at a time would tell).
+// Every room has its own doorway to the outside, a turnstile that lets players through and no presents (the game's No Items gate), so nobody is shut in: four players stand one to a
+// room; two or three walk round from doorway to doorway, to pass the word on as well as the presents. No clock. A present thrown onto a roof is laid back in the workshop (ItemReturn).
+// (The user, 2026-12-17: "Sleigh run should play more like a game of telephone, with the player who is at the end near the sleigh needs to communicate what boxes are needed to a
+// chain of up to four players, and the boxes need significant variety and the player near the sleigh should have a button to verify the solution after placing all 5
+// presents in the sleigh." Asked: only the next room hears, and a wrong load says how many are right. Until then four presents, any of them, and everyone could talk through the walls.)
+//
+// Winter Walk plays it (winterwalk\IcePuzzles.Isle.cs, RunGame; the lists in IceRules.cs, RunOrders: present k and k ^ 1, counted from 0, are twins), by these names, children of the root:
+// "Present k" (1 to 16, items), "Wish k" (0 to 15, the same small, switched off), "Wish Place i", "Load Dot i" (lit: so many lie in the sleigh), "Check Lamp i" and "Sleigh Bed" (the box a
+// present lies in). The button calls IceControl.Press.
 //
 // Hatches (the old doors' places): 1 workshop to chamber 1 at (-5.5, -10), 2 chamber 1 to chamber 2 at (0.2, -1.7),
 // 3 chamber 2 to the sleigh's room at (8.5, 4). Doorways (a two-way No Items turnstile in each, under a little red porch): the workshop's
@@ -50,7 +50,9 @@ public sealed class SleighRunPuzzle : PuzzleDef
     const float LampH = 2.05f;
     const float DepthLight8 = 0.1f + 0.01f;      // part-metrics.tsv: a Light 8's back is 0.1 m behind its pivot; 1 cm clear
     const float ArchHalf = 0.62f, ArchTop = 2.04f;      // the bay's arch: the old fourth door's opening
-    const float BenchTop = 0.85f, BenchX = -3.35f, BenchZ = -13.6f, BenchStep = 0.6f;      // the presents' bench: the first one's place, and the next ones' along z
+    static readonly float[] ShelfTop = { 0.5f, 1.2f };      // the workshop's shelves, two tiers along its east and west walls, four presents a tier
+    const float ShelfDeep = 0.62f, ShelfZ0 = -14.9f, ShelfZ1 = -11.5f, ShelfStep = 0.84f;
+    const float WishY = 1.36f, WishStep = 0.66f, WishX = -2.3f, WishScale = 0.72f, BayNorth = 15.3f;      // the list on the bay's north wall: the niches' floor, their spacing and middle
     const float BedTop = 0.73f;         // the sleigh's bed
 
     // The doorways: the middle of each on its wall's outer face
@@ -60,12 +62,29 @@ public sealed class SleighRunPuzzle : PuzzleDef
     static readonly Color SnowBlock = new Color(0.92f, 0.94f, 0.98f);
     static readonly Color Deal = new Color(0.55f, 0.42f, 0.29f);            // floorboards
     static readonly Color Warm = new Color(1f, 0.92f, 0.75f);               // near-white: a lamp's lens is dull when off, a bright disc when lit
-    static readonly Vector3 PresentSize = new Vector3(0.4f, 0.3f, 0.4f);
-    static readonly Color[] Wraps = { new Color(0.86f, 0.12f, 0.12f), new Color(0.12f, 0.62f, 0.25f), new Color(0.16f, 0.4f, 0.86f), new Color(0.96f, 0.76f, 0.2f) };
-    static readonly Color[] Ribbons = { new Color(0.98f, 0.82f, 0.25f), new Color(0.95f, 0.93f, 0.88f), new Color(0.98f, 0.82f, 0.25f), new Color(0.82f, 0.1f, 0.1f) };
+
+    // ---- the presents ----
+    enum Shape { Cube, Tall, Flat, HatBox, Hex, Wedge }
+    enum Pattern { Plain, Stripes, Bands, Dots, Checks, Stars, Trees, Candy }
+    struct Wrapped { public Shape shape; public Pattern pattern; public Color paper, print, ribbon; public Wrapped(Shape s, Pattern p, Color a, Color c, Color r) { shape = s; pattern = p; paper = a; print = c; ribbon = r; } }
+    static readonly Color Red = new Color(0.72f, 0.06f, 0.07f), Green = new Color(0.06f, 0.4f, 0.16f), Blue = new Color(0.08f, 0.22f, 0.66f), Gold = new Color(0.92f, 0.62f, 0.1f),
+        White = new Color(0.93f, 0.93f, 0.9f), Purple = new Color(0.36f, 0.12f, 0.5f), Pink = new Color(0.9f, 0.4f, 0.52f), Black = new Color(0.05f, 0.05f, 0.07f), Teal = new Color(0.1f, 0.5f, 0.52f), Brown = new Color(0.52f, 0.34f, 0.18f);
+    // eight pairs: the two of a pair (1 and 2, 3 and 4...) differ in one thing
+    static readonly Wrapped[] Presents =
+    {
+        new Wrapped(Shape.Cube, Pattern.Dots, Red, White, Gold), new Wrapped(Shape.Cube, Pattern.Dots, Red, White, Green),                // the ribbon
+        new Wrapped(Shape.Tall, Pattern.Stripes, Green, White, Red), new Wrapped(Shape.Tall, Pattern.Bands, Green, White, Red),           // stripes up or across
+        new Wrapped(Shape.Flat, Pattern.Checks, Blue, White, Gold), new Wrapped(Shape.Flat, Pattern.Checks, Purple, White, Gold),         // the paper
+        new Wrapped(Shape.HatBox, Pattern.Bands, White, Pink, Black), new Wrapped(Shape.HatBox, Pattern.Dots, White, Pink, Black),        // the pattern
+        new Wrapped(Shape.Hex, Pattern.Stars, Blue, Gold, White), new Wrapped(Shape.HatBox, Pattern.Stars, Blue, Gold, White),            // six sides or round
+        new Wrapped(Shape.Wedge, Pattern.Candy, White, Red, Green), new Wrapped(Shape.Wedge, Pattern.Candy, White, Red, Blue),            // the ribbon
+        new Wrapped(Shape.Cube, Pattern.Trees, White, Green, Red), new Wrapped(Shape.Tall, Pattern.Trees, White, Green, Red),             // a cube or tall
+        new Wrapped(Shape.Flat, Pattern.Plain, Brown, White, Red), new Wrapped(Shape.Flat, Pattern.Plain, Brown, White, Teal),            // the ribbon
+    };
 
     PuzzleBuilder b;
     Material snowy, bare;
+    IceKit kit;
 
     // ---- small builders ----
 
@@ -219,15 +238,88 @@ public sealed class SleighRunPuzzle : PuzzleDef
         OnPad("Hatch Wall " + number, mb, bare);
     }
 
-    // A wrapped present: a box with a ribbon round it both ways, its middle at the item's origin (where it is held)
-    static Mesh PresentMesh(Color wrap, Color ribbon)
+    // A wrapped present about its own middle: a prism of so many sides in its paper, the print laid on each side, a lid or not, a ribbon round it both ways and a bow
+    static float High(Shape s) => s == Shape.Tall ? 0.5f : s == Shape.Flat ? 0.17f : s == Shape.HatBox ? 0.28f : s == Shape.Hex ? 0.28f : s == Shape.Wedge ? 0.4f : 0.36f;
+    static void Present(MeshBuilder mb, Wrapped p)
     {
-        var mb = new MeshBuilder();
-        Vector3 s = PresentSize;
-        Kit.AddBox(mb, new Vector3(0f, -s.y / 2f, 0f), s, wrap);
-        Kit.AddBox(mb, new Vector3(0f, -s.y / 2f - 0.003f, 0f), new Vector3(s.x + 0.012f, s.y + 0.006f, 0.07f), ribbon);
-        Kit.AddBox(mb, new Vector3(0f, -s.y / 2f - 0.003f, 0f), new Vector3(0.07f, s.y + 0.006f, s.z + 0.012f), ribbon);
-        return mb.ToMesh();
+        int sides = p.shape == Shape.HatBox ? 20 : p.shape == Shape.Hex ? 6 : p.shape == Shape.Wedge ? 3 : 4;
+        float h = High(p.shape), flat = p.shape == Shape.Cube ? 0.18f : p.shape == Shape.Tall ? 0.135f : p.shape == Shape.Flat ? 0.215f : p.shape == Shape.HatBox ? 0.205f : p.shape == Shape.Hex ? 0.2f : 0.13f;      // (the middle to a side)
+        float half = Mathf.PI / sides, r = flat / Mathf.Cos(half), wide = 2f * flat * Mathf.Tan(half), turn = p.shape == Shape.Wedge ? Mathf.PI / 2f : 0f; Color edge = p.paper * 0.82f;
+        for (int s = 0; s < sides; s++)
+        {
+            float a = turn + s * 2f * half; Vector3 n = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)), along = new Vector3(n.z, 0f, -n.x);      // (along: to the right for who looks at the side from outside is -along)
+            Vector3 At(float u, float v, float o) => n * (flat + o) + along * u + Vector3.up * v;
+            void Quad(float u0, float u1, float v0, float v1, float o, Color c) { IceIsle.Face(mb, At(u0, v0, o), At(u1, v0, o), At(u1, v1, o), n, c); IceIsle.Face(mb, At(u0, v0, o), At(u1, v1, o), At(u0, v1, o), n, c); }
+            void Poly(float u, float v, float o, Color c, params Vector2[] q) { for (int i = 0; i < q.Length; i++) { Vector2 q0 = q[i], q1 = q[(i + 1) % q.Length]; IceIsle.Face(mb, At(u, v, o), At(u + q0.x, v + q0.y, o), At(u + q1.x, v + q1.y, o), n, c); } }
+            float w = wide / 2f, t = h / 2f; bool round = sides > 8; const float ink = 0.0016f;
+            Quad(-w, w, -t, t, 0f, p.paper);
+            Vector3 c0 = new Vector3(Mathf.Sin(a - half), 0f, Mathf.Cos(a - half)) * r, c1 = new Vector3(Mathf.Sin(a + half), 0f, Mathf.Cos(a + half)) * r;
+            IceIsle.Face(mb, Vector3.up * t, c0 + Vector3.up * t, c1 + Vector3.up * t, Vector3.up, p.pattern == Pattern.Plain ? p.paper : Color.Lerp(p.paper, p.print, 0.12f)); IceIsle.Face(mb, Vector3.down * t, c0 + Vector3.down * t, c1 + Vector3.down * t, Vector3.down, edge);
+            switch (p.pattern)
+            {
+                case Pattern.Stripes: { int m = round ? 1 : Mathf.Max(2, Mathf.RoundToInt(wide / 0.085f)); if (round) { if (s % 2 == 0) Quad(-w, w, -t, t, ink, p.print); } else for (int i = 0; i < m; i++) Quad(-w + (i + 0.25f) * wide / m, -w + (i + 0.75f) * wide / m, -t, t, ink, p.print); break; }
+                case Pattern.Bands: { int m = Mathf.Max(2, Mathf.RoundToInt(h / 0.085f)); for (int i = 0; i < m; i++) Quad(-w, w, -t + (i + 0.25f) * h / m, -t + (i + 0.75f) * h / m, ink, p.print); break; }
+                case Pattern.Checks: { int m = Mathf.Max(2, Mathf.RoundToInt(wide / 0.07f)), l = Mathf.Max(2, Mathf.RoundToInt(h / 0.07f)); for (int i = 0; i < m; i++) for (int k = 0; k < l; k++) if ((i + k) % 2 == 0) Quad(-w + i * wide / m, -w + (i + 1) * wide / m, -t + k * h / l, -t + (k + 1) * h / l, ink, p.print); break; }
+                case Pattern.Candy:
+                {
+                    const float step = 0.11f;
+                    for (float q = -w - h; q < w; q += step)      // a slanting stripe, cut to the side
+                    {
+                        var poly = new List<Vector2> { new Vector2(q, -t), new Vector2(q + step / 2f, -t), new Vector2(q + step / 2f + h, t), new Vector2(q + h, t) };
+                        poly = Clip(Clip(poly, 1f, w), -1f, w);
+                        for (int i = 2; i < poly.Count; i++) IceIsle.Face(mb, At(poly[0].x, poly[0].y, ink), At(poly[i - 1].x, poly[i - 1].y, ink), At(poly[i].x, poly[i].y, ink), n, p.print);
+                    }
+                    break;
+                }
+                default:
+                {
+                    if (p.pattern == Pattern.Plain) break;
+                    float pitch = p.pattern == Pattern.Dots ? 0.085f : 0.125f, size = p.pattern == Pattern.Dots ? 0.024f : 0.044f;
+                    if (round) { if (s % 2 == 1) break; int l0 = Mathf.Max(2, Mathf.RoundToInt(h / pitch)); for (int k = 0; k < l0; k++) Stamp(0f, -t + (k + 0.5f) * h / l0, Mathf.Min(size, 0.034f)); break; }
+                    int m = Mathf.Max(2, Mathf.RoundToInt(wide / pitch)), l = Mathf.Max(1, Mathf.RoundToInt(h / pitch));
+                    for (int i = 0; i < m; i++) for (int k = 0; k < l; k++) Stamp(-w + (i + 0.5f) * wide / m, -t + (k + 0.5f) * h / l, size);
+                    break;
+                }
+            }
+            void Stamp(float u, float v, float size)
+            {
+                if (p.pattern == Pattern.Dots) { var q = new Vector2[10]; for (int i = 0; i < 10; i++) q[i] = new Vector2(Mathf.Cos(i * Mathf.PI / 5f), Mathf.Sin(i * Mathf.PI / 5f)) * size; Poly(u, v, ink, p.print, q); }
+                else if (p.pattern == Pattern.Stars) { var q = new Vector2[10]; for (int i = 0; i < 10; i++) q[i] = new Vector2(Mathf.Sin(i * Mathf.PI / 5f), Mathf.Cos(i * Mathf.PI / 5f)) * (i % 2 == 0 ? size : size * 0.42f); Poly(u, v, ink, p.print, q); }
+                else
+                {
+                    foreach (float y in new[] { -0.55f, -0.05f, 0.4f }) { float b0 = size * (0.82f - 0.3f * (y + 0.55f)); Poly(u, v + y * size, ink * (1f + y), p.print, new Vector2(-b0, 0f), new Vector2(b0, 0f), new Vector2(0f, size * 0.75f)); }
+                    Quad(u - size * 0.13f, u + size * 0.13f, v - size * 0.85f, v - size * 0.5f, ink, new Color(0.35f, 0.2f, 0.1f));
+                }
+            }
+        }
+        // the ribbon both ways round, and the bow on top
+        float o2 = 0.006f, rw = 0.03f, top = h / 2f;
+        if (p.shape == Shape.Wedge) { for (int s = 0; s < 3; s++) { float a = turn + s * 2f * half; Vector3 n = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)); Kit.AddBox(mb, n * (flat + o2 / 2f) - Vector3.up * rw, new Vector3(wide + 0.01f, 2f * rw, o2), p.ribbon, a * Mathf.Rad2Deg); Kit.AddBox(mb, n * (flat + o2 / 2f) - Vector3.up * top, new Vector3(2f * rw, h, o2), p.ribbon, a * Mathf.Rad2Deg); } }
+        else if (sides > 8) { for (int s = 0; s < 4; s++) { float a = s * Mathf.PI / 2f; Vector3 n = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)); Kit.AddBox(mb, n * (flat + o2 / 2f) - Vector3.up * top, new Vector3(2f * rw, h, o2), p.ribbon, a * Mathf.Rad2Deg); } }
+        else { float reach = sides == 6 ? r : flat; Kit.AddBox(mb, new Vector3(0f, -top - 0.002f, 0f), new Vector3(2f * rw, h + 0.004f + o2, 2f * flat + 2f * o2), p.ribbon); Kit.AddBox(mb, new Vector3(0f, -top - 0.002f, 0f), new Vector3(2f * reach + 2f * o2, h + 0.004f + o2, 2f * rw), p.ribbon); }
+        if (sides != 4 && sides != 6) { foreach (float y in new[] { 0f, 90f }) Kit.AddBox(mb, new Vector3(0f, top, 0f), new Vector3(2f * rw, o2, sides > 8 ? 2f * flat : 1.2f * flat), p.ribbon, y); }
+        foreach (float y in new[] { 0f, 90f })
+            foreach (float s in new[] { -1f, 1f })      // four loops and a knot
+            {
+                Quaternion q = Quaternion.Euler(0f, y + 45f, 0f); Vector3 d = q * Vector3.right * s, e = q * Vector3.forward, b0 = Vector3.up * (top + o2);
+                Vector3 far = b0 + d * 0.085f + Vector3.up * 0.045f, lip = b0 + d * 0.05f + Vector3.up * 0.062f, under = b0 + d * 0.07f + Vector3.up * 0.012f;
+                foreach (float w in new[] { -1f, 1f }) { Vector3 side = e * 0.024f * w; IceIsle.Face(mb, b0, far + side, lip + side, e * w, p.ribbon); IceIsle.Face(mb, b0, under + side, far + side, e * w, p.ribbon); }
+                void Strip(Vector3 x, Vector3 z, Vector3 up, Color c) { Vector3 g = e * 0.024f; IceIsle.Face(mb, x - g, z - g, z + g, up, c); IceIsle.Face(mb, x - g, z + g, x + g, up, c); }
+                Strip(b0, lip, Vector3.up, p.ribbon); Strip(lip, far, Vector3.up + d, p.ribbon); Strip(far, under, d, p.ribbon * 0.8f); Strip(under, b0, Vector3.down, p.ribbon * 0.8f);
+            }
+        Kit.AddBall(mb, Vector3.up * (top + 0.02f), 0.024f, p.ribbon * 0.9f);
+    }
+    // the part of a polygon with x * way <= most
+    static List<Vector2> Clip(List<Vector2> p, float way, float most)
+    {
+        var l = new List<Vector2>();
+        for (int i = 0; i < p.Count; i++)
+        {
+            Vector2 a = p[i], c = p[(i + 1) % p.Count]; float da = most - a.x * way, dc = most - c.x * way;
+            if (da >= 0f) l.Add(a);
+            if (da * dc < 0f) l.Add(Vector2.Lerp(a, c, da / (da - dc)));
+        }
+        return l;
     }
 
     // A reindeer silhouette (dress) at (x, z) facing +x or -x
@@ -252,6 +344,7 @@ public sealed class SleighRunPuzzle : PuzzleDef
     public override void Build(PuzzleBuilder builder)
     {
         b = builder;
+        kit = new IceKit(b, "run");
         b.ClearGround(38f, 48f, 0f, -0.5f);
         b.DebugTeleport(-12f, -21f, 2f);
         snowy = IsleKit.Snowy(b);
@@ -279,32 +372,32 @@ public sealed class SleighRunPuzzle : PuzzleDef
         HatchWall(2, false, 0.2f, -2.9f, -0.5f, -1.7f, IsleKit.Green, "Chamber 1", "Chamber 2", lamps);
         HatchWall(3, true, 4.0f, 7.3f, 9.7f, 8.5f, IsleKit.Gold, "Chamber 2", "Sleigh Bay", lamps);
 
-        // ---- the presents: four items in a row on the workshop's bench (never saved: a reload lays them there again) ----
-        var presents = new List<Object>();
-        for (int i = 0; i < Wraps.Length; i++)
+        // ---- the presents: sixteen items on the workshop's shelves, twins well apart (never saved: a reload lays them there again) ----
+        int[] place = { 0, 9, 4, 14, 10, 3, 13, 6, 2, 12, 8, 5, 15, 1, 7, 11 };
+        for (int i = 0; i < Presents.Length; i++)
         {
-            Piece present = b.Item("Present " + (i + 1), PresentMesh(Wraps[i], Ribbons[i]), bare, BenchX, BenchZ + i * BenchStep,
-                Floor + BenchTop + PresentSize.y / 2f + 0.02f, 1f, false);
-            Component item = present.Component("PuzzleItem");
-            Sdk.Set(item, "savesOnReload", false);
-            presents.Add(item);
+            int at = place[i], tier = at / 4 % 2; bool east = at >= 8; float h = High(Presents[i].shape), x = east ? -3.03f - ShelfDeep / 2f : -10.97f + ShelfDeep / 2f, z = ShelfZ0 + 0.44f + at % 4 * ShelfStep;
+            var mesh = new MeshBuilder(); Present(mesh, Presents[i]);
+            Piece present = b.Item("Present " + (i + 1), mesh.ToMesh(), bare, x, z, Floor + ShelfTop[tier] + h / 2f + 0.02f, 1f, false);
+            Sdk.Set(present.Component("PuzzleItem"), "savesOnReload", false);
+            // ...and the same small, for the list, standing on a niche's floor and turned a little so its shape shows
+            var small = new MeshBuilder(); Present(small, Presents[i]); Mesh wish = small.ToMesh(); var v = wish.vertices; for (int k = 0; k < v.Length; k++) v[k] = v[k] * WishScale + Vector3.up * (h / 2f * WishScale); wish.vertices = v; wish.RecalculateBounds();
+            kit.Thing("Wish " + i, b.SaveMesh("Wish " + i, wish), bare, Vector3.zero, Quaternion.Euler(0f, 24f, 0f), false).Go.SetActive(false);
         }
+        kit.Mark("Sleigh Bed", new Vector3(-2.9f, Floor + BedTop + 0.5f, 12.3f), Quaternion.identity, new Vector3(2.7f, 1.1f, 1.75f));
+        BuildList();
+        BuildSeal();
 
-        // ---- the sleigh's bed counts them: all four inside is the win ----
-        Piece load = IsleKit.Sensor(b, "Sleigh Load", -2.9f, 12.3f, new Vector3(3.0f, 0.7f, 1.8f), Floor + BedTop + 0.02f, false)
-            .Set("PuzzlePresenceSensor", "type", 2).Set("PuzzlePresenceSensor", "requiredPlayers", presents.Count);
-        load.Add("PuzzlePresenceSensor", "acceptedCustom", presents.ToArray());
-
-        // ---- a present that comes to rest on a roof or a porch is laid back on the bench (nobody can reach it there) ----
+        // ---- a present that comes to rest on a roof or a porch is laid back in the middle of the workshop (nobody can reach it there) ----
         E("Roof Catch", 0f, 0f, 2.45f);
-        Piece benchHome = E("Bench Home", BenchX, BenchZ + 1.5f * BenchStep, BenchTop + 0.5f);
+        Piece benchHome = E("Bench Home", -7f, -13.2f, 0.6f);
         Component back = b.AddCustomScript(E("Roof Return", 0f, 0f, 3.5f), "ItemReturn");
         Sdk.Set(back, "itemPrefix", "Present ");
         Sdk.Set(back, "boxPrefix", "Roof Catch");
         Sdk.Set(back, "boxMin", new Vector3(-12.5f, 0f, -18.5f));      // over every roof and porch, from just under the porches' tops
         Sdk.Set(back, "boxMax", new Vector3(12f, 6f, 16.5f));
         Sdk.Set(back, "home", benchHome.Transform);
-        Sdk.Set(back, "spread", 0.15f);
+        Sdk.Set(back, "spread", 0.5f);
         Sdk.Set(back, "delay", 2f);
 
         // ---- the start corner, south of the workshop's doorway, facing arriving players ----
@@ -328,13 +421,78 @@ public sealed class SleighRunPuzzle : PuzzleDef
         Kit.LightString(b, "Hall Lights", new List<Vector3> { new Vector3(-0.6f, sh, 12.3f), new Vector3(2.3f, sh, 12.3f) }, 0.1f, 0.5f, false, false, 176);
         Kit.LightRing(b, "Site Lights", 0f, -0.5f, 33.4f, 44.6f, Floor + 2.7f, false, 177);
 
-        // ---- wiring: the hatch lamps are lit while the puzzle runs; four presents in the sleigh win it ----
+        // ---- wiring: the hatch lamps are lit while the puzzle runs (Winter Walk does the rest) ----
         foreach (Component lamp in lamps)
         {
             root.On("PuzzleSDK", "onPuzzleStart", lamp, "TurnOn");
             root.On("PuzzleSDK", "onPuzzleStop", lamp, "TurnOff");
         }
-        load.On("PuzzlePresenceSensor", "onPressed", b.Puzzle, "Win");
+    }
+
+    // The list on the bay's north wall, over the sleigh: five niches in a board under a little roof, a lamp over each (green: so many are right), and under them the button with a dot for
+    // each present in the sleigh
+    void BuildList()
+    {
+        const float face = BayNorth - 0.06f, deep = 0.36f, half = 2.5f * WishStep, high = 0.52f;
+        var mb = new MeshBuilder(); Color inside = new Color(0.2f, 0.28f, 0.4f);
+        Block(mb, WishX - half - 0.1f, WishX + half + 0.1f, 0.66f, 2.3f, face, BayNorth, IsleKit.Board);
+        Block(mb, WishX - half, WishX + half, WishY, WishY + high, face - 0.01f, face, inside);
+        Block(mb, WishX - half - 0.06f, WishX + half + 0.06f, WishY - 0.05f, WishY, face - deep, face, IsleKit.Wood);
+        Block(mb, WishX - half - 0.06f, WishX + half + 0.06f, WishY + high, WishY + high + 0.05f, face - deep, face, IsleKit.Wood);
+        for (int i = 0; i <= 5; i++) Block(mb, WishX - half + i * WishStep - 0.02f, WishX - half + i * WishStep + 0.02f, WishY, WishY + high, face - deep, face, IsleKit.Wood);
+        Block(mb, WishX - half - 0.16f, WishX + half + 0.16f, 2.3f, 2.38f, face - 0.24f, BayNorth, IsleKit.DarkWood);
+        Block(mb, WishX - 0.2f, WishX + 0.2f, 0.9f, 1.24f, face - 0.04f, face, IsleKit.Red);
+        void Glow(string name, Vector3 at, Vector3 size, Color c) { var g = new MeshBuilder(); Kit.AddGlow(g, Vector3.zero, size, 0f, c, 0f); Kit.AddGlow(g, Vector3.zero, new Vector3(size.x * 0.72f, size.y * 1.32f, size.z), 0f, c, 0f); kit.Thing(name, b.SaveMesh(name, g.ToMesh()), kit.glow, at, Quaternion.identity, false).Go.SetActive(false); }
+        for (int i = 0; i < 5; i++)
+        {
+            float x = WishX - half + (i + 0.5f) * WishStep;      // (from the reader's left)
+            b.Empty("Wish Place " + i, 0f, 0f, 0f, false).Transform.localPosition = new Vector3(x, Floor + WishY + 0.002f, face - deep / 2f);
+            Block(mb, x - 0.11f, x + 0.11f, 1.985f, 2.205f, face - 0.03f, face, IsleKit.DarkWood);
+            Glow("Check Lamp " + i, new Vector3(x, Floor + 2.095f, face - 0.035f), new Vector3(0.16f, 0.12f, 0.03f), new Color(0.06f, 0.75f, 0.14f));
+            float d = WishX + (i - 2) * 0.18f; const float dy = 0.79f;
+            Block(mb, d - 0.07f, d + 0.07f, dy - 0.0525f, dy + 0.0525f, face - 0.02f, face, IsleKit.DarkWood);
+            Glow("Load Dot " + i, new Vector3(d, Floor + dy, face - 0.025f), new Vector3(0.09f, 0.055f, 0.02f), new Color(0.95f, 0.55f, 0.12f));
+        }
+        OnPad("Wish List", mb, bare, false);
+        P("Button Poke", WishX, face - 0.05f, 1.05f, 180f).Named("Check Button").Set("PuzzlePokeButton", "autoEnableSeconds", 2f).On("PuzzlePokeButton", "onPressed", b.Root.transform.Find("Ice Control").GetComponent("IceControl"), "Press", 1);
+        E("Room Light List FFE2B8 3.5 0.8", WishX, 14.2f, 2.35f);
+    }
+
+    // No straight line from one room's heads to those of a room further on than the next may be open, and some line must be between neighbours at a hatch (the build fails otherwise)
+    void CheckVoices(MeshCollider walls)
+    {
+        Physics.SyncTransforms();
+        var rooms = new[] { new[] { new Rect(-10.9f, -15.9f, 7.8f, 5.7f) }, new[] { new Rect(-6.6f, -9.8f, 2.2f, 9.2f), new Rect(-4.3f, -2.8f, 4.3f, 2.2f) }, new[] { new Rect(0.4f, -2.8f, 9.2f, 2.2f), new Rect(7.4f, -0.5f, 2.2f, 4.3f) }, new[] { new Rect(7.4f, 4.2f, 2.2f, 9.2f), new Rect(0.3f, 11.2f, 7f, 2.2f), new Rect(-5.9f, 9.4f, 6f, 5.8f) } };
+        var random = new System.Random(9); float R(float a, float w) => a + w * (float)random.NextDouble(); Vector3 up = b.WorldPoint(0f, 0f, Floor, false);
+        Vector3 Head(int room) { var l = rooms[room]; Rect q = l[random.Next(l.Length)]; return up + new Vector3(R(q.x, q.width), R(1.0f, 0.6f), R(q.y, q.height)); }
+        for (int x = 0; x < 4; x++)
+            for (int y = x + 1; y < 4; y++)
+            {
+                int open = 0; const int N = 20000;
+                for (int i = 0; i < N; i++) { Vector3 p = Head(x), q = Head(y), d = q - p; if (!walls.Raycast(new Ray(p, d.normalized), out _, d.magnitude) && !walls.Raycast(new Ray(q, -d.normalized), out _, d.magnitude)) open++; }
+                Debug.Log("[BWM] Sleigh Run: voices from room " + (x + 1) + " to room " + (y + 1) + ": " + open + " of " + N + " lines open");
+                if (y > x + 1 ? open > 0 : open == 0) throw new System.Exception("Sleigh Run: voices from room " + (x + 1) + " to room " + (y + 1) + ": " + open + " lines open");
+            }
+    }
+
+    // What keeps the voices in: unseen walls inside the drawn ones (the game stops a voice only at its own layer, and a wall on that layer is no roof to Winter Walk: see IceKit.Room), open at the doorways and
+    // round the hatches, where the opening is wider than the hole so that whoever stands by the shelf is heard. And no radio works in there
+    void BuildSeal()
+    {
+        Piece seal = b.Empty("Shed Seal", 0f, 0f, 0f, false); Sdk.Set(b.AddScript(seal, "PuzzleSoundProof"), "material", 0);
+        var mb = new MeshBuilder();
+        foreach (var (foot, size, c, yaw) in roomsRecorded)
+            if (c == SnowBlock || c == IsleKit.Ice) Kit.AddBox(mb, foot, new Vector3(Mathf.Max(0.1f, size.x - (size.x < 0.5f ? 0.1f : 0f)), size.y, Mathf.Max(0.1f, size.z - (size.z < 0.5f ? 0.1f : 0f))), Color.white, yaw);
+        void Wall(bool alongX, float line, float c0, float c1, float centre)
+        {
+            void Part(float a0, float a1, float y0, float y1) { if (alongX) Block(mb, a0, a1, y0, y1, line - 0.08f, line + 0.08f, Color.white); else Block(mb, line - 0.08f, line + 0.08f, y0, y1, a0, a1, Color.white); }
+            const float w = HatchW / 2f;
+            Part(c0, centre - w, Y0, Ceil); Part(centre + w, c1, Y0, Ceil); Part(centre - w, centre + w, Y0, Sill - Plank - 0.01f); Part(centre - w, centre + w, Sill + HatchH + 0.01f, Ceil);
+        }
+        Wall(true, -10f, -6.7f, -4.3f, -5.5f); Wall(false, 0.2f, -2.9f, -0.5f, -1.7f); Wall(true, 4.0f, 7.3f, 9.7f, 8.5f);
+        Piece walls = OnPad("Shed Seal Walls", mb, bare); walls.Go.GetComponent<MeshRenderer>().enabled = false; walls.Under(seal); CheckVoices(walls.Go.GetComponent<MeshCollider>());
+        foreach (var (x0, x1, z0, z1) in new[] { (-11.3f, -2.7f, -16.3f, -10f), (-7f, 0.2f, -10f, -0.2f), (0.2f, 10f, -3.2f, 4f), (7f, 10f, 4f, 13.8f), (-6.3f, 7f, 9f, 15.6f) })
+            b.Empty(string.Format(System.Globalization.CultureInfo.InvariantCulture, "Radio Hush {0:0.##} {1:0.##} {2:0.##}", x1 - x0, 4f, z1 - z0), (x0 + x1) / 2f, (z0 + z1) / 2f, Floor + 1.5f, false);
     }
 
     // The shed's rooms: walls, roofs and porches, one mesh a room (the game lights a mesh from no more than four lamps,
@@ -404,19 +562,25 @@ public sealed class SleighRunPuzzle : PuzzleDef
     // What stands indoors, one mesh a room, of a material that takes no snow: each room's floorboards (to the walls' inner faces: the turnstiles stand on the pad), the workshop's benches and crates, the sleigh and its reindeer in the bay
     void BuildFittings()
     {
-        // the workshop: the presents' bench on the east wall, a wrapping table on the west one, crates in the corner
+        // the workshop: the presents' shelves along its east and west walls, two tiers each with a back, ends and a lip; a wrapping table by the hatch's wall, crates in the corner
         var mb = new MeshBuilder();
         Floorboards(mb, -11f, -3f, -16f, -10f - HatchHalf);
-        Block(mb, -3.65f, -3f, 0f, BenchTop - 0.06f, -14.15f, -11.25f, IsleKit.Wood);
-        Block(mb, -3.7f, -3f, BenchTop - 0.06f, BenchTop, -14.2f, -11.2f, IsleKit.DarkWood);
-        Block(mb, -11f, -10.3f, 0f, 0.85f, -14.6f, -11.6f, IsleKit.Wood);
-        Block(mb, -10.85f, -10.75f, 0.85f, 0.95f, -14.3f, -13.3f, IsleKit.Red);              // rolls of paper
-        Block(mb, -10.7f, -10.6f, 0.85f, 0.95f, -14.2f, -13.2f, IsleKit.Green);
-        Block(mb, -10.55f, -10.45f, 0.85f, 0.95f, -14.4f, -13.4f, IsleKit.Gold);
-        Kit.AddDisc(mb, new Vector3(-10.65f, 0.85f, -12.3f), 0.12f, 0.1f, IsleKit.Red, 12);    // a spool of ribbon
-        Block(mb, -10.8f, -10f, 0f, 0.7f, -15.8f, -15f, IsleKit.Wood);
-        Block(mb, -9.9f, -9.2f, 0f, 0.6f, -15.8f, -15.1f, IsleKit.DarkWood);
-        Block(mb, -10.7f, -10.1f, 0.7f, 1.2f, -15.7f, -15.1f, IsleKit.DarkWood);
+        foreach (bool east in new[] { false, true })
+        {
+            float wallX = east ? -3f : -11f, outX = east ? -3f - ShelfDeep : -11f + ShelfDeep, x0 = Mathf.Min(wallX, outX), x1 = Mathf.Max(wallX, outX), lip = east ? outX : outX - 0.03f;
+            foreach (float y in ShelfTop) { Block(mb, x0, x1, y - 0.05f, y, ShelfZ0, ShelfZ1, IsleKit.Wood); Block(mb, lip, lip + 0.03f, y - 0.07f, y + 0.03f, ShelfZ0, ShelfZ1, IsleKit.DarkWood); }
+            Block(mb, x0, x1, 1.86f, 1.92f, ShelfZ0 - 0.05f, ShelfZ1 + 0.05f, IsleKit.DarkWood);
+            foreach (float z in new[] { ShelfZ0, ShelfZ1 }) Block(mb, x0, x1, 0f, 1.86f, z - 0.03f, z + 0.03f, IsleKit.DarkWood);
+            Block(mb, east ? -3.09f : -11f, east ? -3f : -10.91f, 0f, 1.86f, ShelfZ0, ShelfZ1, IsleKit.Board);      // (over the snow blocks drawn on the wall)
+            Block(mb, x0 + 0.06f, x1 - 0.06f, 0f, 0.43f, ShelfZ0, ShelfZ1, IsleKit.DarkWood);
+        }
+        Block(mb, -10.6f, -7.6f, 0.8f, 0.86f, -10.78f, -10.16f, IsleKit.Wood);
+        foreach (float x in new[] { -10.5f, -7.7f }) foreach (float z in new[] { -10.72f, -10.22f }) Block(mb, x - 0.04f, x + 0.04f, 0f, 0.8f, z - 0.04f, z + 0.04f, IsleKit.DarkWood);
+        Block(mb, -10.3f, -9.4f, 0.86f, 0.95f, -10.4f, -10.31f, IsleKit.Red); Block(mb, -10.2f, -9.3f, 0.86f, 0.95f, -10.55f, -10.46f, IsleKit.Green); Block(mb, -10.35f, -9.45f, 0.86f, 0.95f, -10.7f, -10.61f, IsleKit.Gold);      // rolls of paper
+        Kit.AddDisc(mb, new Vector3(-8.6f, 0.86f, -10.45f), 0.12f, 0.1f, IsleKit.Red, 12); Kit.AddDisc(mb, new Vector3(-8.25f, 0.86f, -10.55f), 0.1f, 0.12f, IsleKit.Gold, 12);      // spools of ribbon
+        Block(mb, -10.8f, -10f, 0f, 0.7f, -15.8f, -15.15f, IsleKit.Wood);
+        Block(mb, -9.9f, -9.2f, 0f, 0.6f, -15.8f, -15.2f, IsleKit.DarkWood);
+        Block(mb, -10.7f, -10.1f, 0.7f, 1.2f, -15.75f, -15.2f, IsleKit.DarkWood);
         OnPad("Workshop Fittings", mb, bare);
 
         mb = new MeshBuilder();
@@ -447,7 +611,6 @@ public sealed class SleighRunPuzzle : PuzzleDef
         Reindeer(mb, -5.2f, 9.8f, 1f);
         Reindeer(mb, -3.8f, 9.8f, 1f);
         Reindeer(mb, -2.4f, 9.8f, 1f);
-        Reindeer(mb, -5.2f, 14.8f, 1f);
         OnPad("Sleigh Bay Fittings", mb, bare);
 
         // a gold star on the bay's south wall over the sleigh

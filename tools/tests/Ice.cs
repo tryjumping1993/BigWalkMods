@@ -31,7 +31,7 @@ public static class IceTests
                 for (int k = 0; k < n; k++) { Check(at[k] == goals[k], "the answer does not solve it"); off += Math.Abs(first[k] % 9 - goals[k] % 9) + Math.Abs(first[k] / 9 - goals[k] / 9); }
                 pushes += answer.Count; deals++;
             }
-        int[] one = new int[0], two = new int[0];      // Snow Bridge's orders
+        int[] maze = null, one = new int[0], two = new int[0];      // Snow Bridge's orders
         for (int i = 0; i < 4000; i++)
         {
             int up = i % 5 == 4 ? 1 : 0; int[] was1 = one, was2 = two; BridgeOrders.Deal(random, up, ref one, ref two);
@@ -40,6 +40,19 @@ public static class IceTests
             Check(two.Any(k => k < BridgeOrders.Near), "a second order with nothing to carry over");
             Check(up == 0 || one.SequenceEqual(was1), "a span that is up dealt again"); Check(!(one.SequenceEqual(was1) && two.SequenceEqual(was2)), "the same order again");
         }
+        for (int i = 0; i < 4000; i++)      // Sleigh Run's lists and Blizzard Walk's orders
+        {
+            int[] list = RunOrders.Deal(random); Check(list.Length == 5 && list.Select(k => k / 2).Distinct().Count() == 5 && list.All(k => k >= 0 && k < 16), "a list with both of a pair");
+            Check(RunOrders.Right(list, list.ToList()) == 5 && RunOrders.Right(list, list.Select(k => k ^ 1).ToList()) == 0, "a load counted wrongly");
+            int[] before = maze; maze = MazeOrders.Deal(random, before); Check(maze.Distinct().Count() == 5 && maze.All(k => k >= 0 && k < 12) && (before == null || !maze.SequenceEqual(before)), "an order of alcoves");
+        }
+        for (int round = 0; round < 3; round++)      // Snowball Range's baskets: inside the fence, out of a jumping hand's reach, clear of each other
+            for (double s = 0; s < 40; s += 0.05)
+            {
+                var xs = new double[4]; for (int k = 0; k < 4; k++) { RangeRules.At(k, round, s, true, out xs[k], out double y, out double z); Check(y > 2.5 && y < 3.6 && z > RangeRules.Line + 4 && z < 3 && xs[k] > -11 && xs[k] < 9, $"a basket at {xs[k]:0.0} {y:0.0} {z:0.0}"); if (k > 0) Check(xs[k] - xs[k - 1] > 1.6, "two baskets that meet"); }
+            }
+        Check(RangeRules.All(6, new[] { 0, 10.0, 11.9, 0 }, 12) && !RangeRules.All(6, new[] { 0, 10.0, 12.1, 0 }, 12.2) && !RangeRules.All(7, new[] { 0, 10.0, 11.9, 0 }, 12), "hits together");
+        Check(SnowmanRules.Sticks(1, 0, 0.72) && SnowmanRules.Sticks(1, 0.6, 0.5) && !SnowmanRules.Sticks(1, 0.9, -0.1) && !SnowmanRules.Sticks(2, 0.3, 1.2) && SnowmanRules.Sticks(2, 0.6, -0.2) && !SnowmanRules.Sticks(2, 0.3, -0.9), "balls that stick");
         Console.WriteLine($"Ice tests passed: ways of {shortest} to {longest} plates; {deals} yards solved, blocks {off / (double)deals:0.0} cells out in all");
         if (tune) Tune();
     }
