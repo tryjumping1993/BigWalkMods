@@ -6,6 +6,8 @@ player on the "BWM Test" save with the dev profile; anything with two players wa
 
 ## 2026-12-17 (night): jumping down the mountain no longer outruns the snow
 
+Released and installed on this PC as 2026.12.17-27ed174.
+
 CLAUDE.md: "A flight has the air's drag and the top speed too". Checked alone with the test player on a board, the new handling: twelve rides before the change (the upper face's fall line plain, carving, uncapped,
 a jump every 2.5 s; from the summit's edge; the Downhill run plain, stick forward, hopping by test switch and by the game's own jump key; skis hopping) and three after. Hopping the Downhill run: 27 to 29 m/s (37 to 42
 before), no trend in the airs; the run ridden plain as before (1 % in the air). Big Air 12 of 12 (`tools\ride\bigair.py`). The model's tests (`test offline`: a hopper on 38 degrees ends no faster than a rider,
