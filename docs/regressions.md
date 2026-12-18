@@ -6,6 +6,8 @@ player on the "BWM Test" save with the dev profile; anything with two players wa
 
 ## 2026-12-17 (late night): the slopes' puzzles finishable, the runs level across, the half-pipe gone
 
+Released and installed on this PC as 2026.12.17-14ed409 (the zip's 44 packs and plugin byte for byte the tested ones; the menu 9.1 s after a Steam start).
+
 CLAUDE.md: "The slopes checked: Downhill, Slalom, Big Air and the park". Checked alone, the new handling unless said:
 - Before any change: Big Air won on a board in one session; Slalom won on skis and 3 of 3 through on a board; Downhill 1
   run of 5 through its lit gates (the rest lost at row 3), its start pad not walked onto from any side
