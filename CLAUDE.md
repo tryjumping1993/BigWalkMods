@@ -2200,7 +2200,7 @@ the user and friends, who must all have the same packs and SDK version.
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
   Winter Walk also patches `GameRefs.Light.ExactPath` (`SdkSpeedups.cs`, Circle lamps' place) with Harmony.
 - **Game folder:** `Z:\SteamLibrary\steamapps\common\Big Walk` (moved from G:'s Steam library on 2026-11-23: G: is a
-  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.17-14ed409, updated in place by each release's own Install.cmd) is in it, so a plain
+  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.18-edfbed3-cip, the Cast Iron Pizza edition, updated in place by each release's own Install.cmd) is in it, so a plain
   Steam start runs that; `play`/`launch` still load the dev profile. Tools find the folder through Steam's library list
   (`Find-Game` in `tools\install\Install-Common.ps1`); `World.GameData` (the Unity side) names it.
 - **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
@@ -3115,7 +3115,13 @@ Center, 131 Lakeview Dr, Madison Heights, Virginia.
   and out of the door, up and down the tiled steps (+0.34 m and back), through the kitchen's doorway; sat with the game's own
   click on a bar stool, a table chair, a left and a right booth, the corner bench and the waiting bench; the plaza's pad
   took the player to the door, its board reading LA CARRETA. Not tried: a second player, carrying the skillets, the frame
-  rate inside (the pizzeria's was never measured either).
+  rate inside (the pizzeria's was never measured either). The pizzeria was built with the flag and looked at outside and
+  in (`shots\cip-sheet.jpg`): as before. `bwm.ps1 test game` and `test offline` passed with La Carreta loaded.
+- **Released that day:** public 2026.12.18-337c17f on GitHub (no file or text in the zip names the pizzeria; its 59 pack and
+  plugin files byte for byte the tested ones); the user's 2026.12.18-edfbed3-cip packaged, not released, and installed on this
+  PC over 14ed409 (the installer took nothing of La Carreta's, `CpuAffinity` kept, the menu 10.8 s after a Steam start). The
+  dev profile is left on La Carreta. The public repo still holds the pizzeria's code and the user's logo
+  (`tools\art\cast-iron-logo.png`): the flag hides them from players, not from readers of the repo.
 
 ## Known open problems
 

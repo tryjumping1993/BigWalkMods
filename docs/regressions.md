@@ -4,6 +4,27 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-18: the summit's restaurant a build flag; La Carreta in the public build
+
+Released as 2026.12.18-337c17f (public, La Carreta; GitHub). The user's edition, 2026.12.18-edfbed3-cip (Cast Iron Pizza),
+packaged and installed on this PC, not released.
+
+CLAUDE.md: "The summit's restaurant is a build flag". Checked alone:
+- La Carreta in the game by day and at midnight, outside and in (`shots\car*.png`); the door walked in and out, the tiled
+  steps up and down, the kitchen's doorway; a bar stool, a table chair, a left and a right booth, the corner bench and the
+  waiting bench sat on with the game's own click; the plaza's teleporter pad to the door.
+- The pizzeria built with `-Restaurant CastIronPizza` and looked at outside and in: unchanged by the refactor.
+- `bwm.ps1 test game` (44 of 44 packs, ids, snow sync, reload) and `test offline` passed; `validate` passed in both builds.
+- The public zip: no file name or text naming the pizzeria; 59 pack and plugin files the tested ones. `bwm.ps1 release`
+  refused the -cip zip.
+- The island's pack was built again (it bakes La Carreta's light strings now): its data beside the plugin and the dressing
+  check's cache unchanged.
+
+### Not checked
+- Two players in either restaurant; a public guest joining a -cip host (they should be refused by the version).
+- Carrying the fajita skillets and the chips; the frame rate inside La Carreta; a players' update from 14ed409 to the
+  public zip on a real install (the installer's own fixtures passed).
+
 ## 2026-12-17 (late night): the slopes' puzzles finishable, the runs level across, the half-pipe gone
 
 Released and installed on this PC as 2026.12.17-14ed409 (the zip's 44 packs and plugin byte for byte the tested ones; the menu 9.1 s after a Steam start).
