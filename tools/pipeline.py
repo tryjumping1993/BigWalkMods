@@ -45,7 +45,10 @@ def fingerprint(paths):
     return h.hexdigest()
 
 def island_files():
-    return [WW/('WinterIsle.'+x) for x in DATA] + [U/'Land'/('WinterIsle.'+x) for x in ('land','lodge','mine')]
+    # (what the island's build writes. Not the dressing check's cache, which the game writes at the first walk after
+    # an island build, nor the game's ticket list: with those counted, that first walk made every pack stale again,
+    # and both are in the plugin's own stamp)
+    return [WW/('WinterIsle.'+x) for x in DATA if x not in ('dresscheck','tickets')] + [U/'Land'/('WinterIsle.'+x) for x in ('land','lodge','mine')]
 
 def plugin_stamp():
     return {'src':fingerprint([*ROOT.glob('winterwalk/*.cs'),*ROOT.glob('winterwalk/*.csproj'),

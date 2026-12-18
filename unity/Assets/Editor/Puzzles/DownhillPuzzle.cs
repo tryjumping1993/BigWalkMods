@@ -116,6 +116,19 @@ public sealed class DownhillPuzzle : PuzzleDef
     const float CatchFrom = 8f, CatchLong = 24f, CatchBeyond = 1f, CatchUnder = 1.5f, CatchOver = 5f;
     // the sight check: a skier's eyes over the snow, and the least distance above its gates at which a row must be in sight
     const float EyeHeight = 0.6f, MinSight = 35f;
+    // Where a row stands (2026-12-17). Until then a row stood on the run's middle wherever the run was wide enough. Row 3
+    // sat astride a ridge, its outside lanes 5 m below the middle one on 30 degree flanks and the way from row 2's right
+    // lane to its own over a 45 degree drop off the run (a test skier steering for the lit gates got down 1 run in 5);
+    // rows 2, 3 and 6 stood under brows that hid their lamps until 14, 6 and 14 m above the gates. (The island now also
+    // holds its runs level across: WinterIslePuzzle.GroomRuns.) Every place in a row's window is tried, along the run and
+    // across it as far as the run's width lets the lanes go, and scored by: how far the ground bows across its lanes (a
+    // crest or a gully between them) and how far it tilts beyond TiltFree; how much too late its lamps are for a pair to
+    // steer for (they must cross from any lane of the row above to any of this one, SteerSlope sideways for each metre
+    // down, after the row is dealt and its lamps, on masts up to MastMost, are in sight from the run's middle and from
+    // SightAside either side); and a little for leaving the run's middle and the row's old place. The lamps then stand
+    // on the lowest masts that show them as early as the pair needs.
+    const float TiltFree = 2.5f, EdgeKeep = 1.5f, SteerSlope = 0.6f, SightAside = 8f, MastStep = 0.5f, MastMost = 6f;
+    const int SightShortlist = 30;
 
     // ---- the two ends ----
     const float PadTop = 0.15f;            // floors stand this far above the levelled ground
@@ -161,7 +174,7 @@ public sealed class DownhillPuzzle : PuzzleDef
     // gates (and where those are, root-local) and the result bars over its exits; and the box that catches a pair skiing past
     sealed class Row
     {
-        public float along;
+        public float along, across, mast;      // metres from the peak; its middle lane's place across the run; its lamps' masts
         public readonly Component[] lanes = new Component[3], lamps = new Component[3], bars = new Component[3];
         public readonly Vector3[] lampAt = new Vector3[3];
         public Component catcher;
@@ -194,6 +207,20 @@ public sealed class DownhillPuzzle : PuzzleDef
         // ---- the start pad: a level stone pad, the red start gate with its lamp, the Start Board ----
         var pad = new MeshBuilder();
         Block(pad, -5f, 5f, -1.15f, 0f, -4f, 4f, IsleKit.Stone);
+        // (a skirt of packed snow all round, 1.4 m out and down past the ground: the pad's edge was an upright 15 cm, which
+        // nobody walks up, so the pair had to jump onto the pad to reach its gate; found walking at it on 2026-12-17)
+        {
+            const float px = 5f, pz = 4f, outBy = 1.4f, drop = 0.45f;
+            var snow = new Color(0.94f, 0.96f, 1f);
+            Vector3 I(float x, float z) => new Vector3(x * px, 0f, z * pz);
+            Vector3 O(float x, float z) => new Vector3(x * (px + outBy), -drop, z * (pz + outBy));
+            for (int k = 0; k < 4; k++)
+            {
+                float x0 = k == 0 || k == 3 ? -1f : 1f, z0 = k < 2 ? -1f : 1f, x1 = k < 2 ? 1f : -1f, z1 = k == 0 || k == 3 ? -1f : 1f;
+                pad.Quad(I(x0, z0), I(x1, z1), O(x1, z1), O(x0, z0), snow);
+                pad.Quad(I(x0, z0), O(x0, z0), O(x1, z1), I(x1, z1), snow);
+            }
+        }
         start.Mesh("Start Pad", pad, snowy);
         var gate = new MeshBuilder();
         Block(gate, -3.68f, -3.52f, 0f, 3.0f, 2.92f, 3.08f, IsleKit.Red);
@@ -222,12 +249,12 @@ public sealed class DownhillPuzzle : PuzzleDef
 
         // ---- the course: six rows of three lanes, each row's catch box below it ----
         var rows = new Row[RowCount];
-        for (int r = 0; r < RowCount; r++) rows[r] = BuildRow(r);
+        for (int r = 0; r < RowCount; r++) rows[r] = BuildRow(r, r == 0 ? startAlong + 8f : rows[r - 1].along, r == 0 ? 0f : rows[r - 1].across);
         for (int r = 0; r < RowCount; r++)
         {
             float entry = rows[r].along - LaneLong / 2f, from = r == 0 ? startAlong + 8f : rows[r - 1].along;
             float sight = SightAbove(from, entry, rows[r].lampAt);
-            string line = "[BWM] Downhill: row " + (r + 1) + "'s lamps are all in sight from " + Sdk.F(sight) + " m above its gates (it is dealt " + Sdk.F(entry - from) + " m above them)";
+            string line = "[BWM] Downhill: row " + (r + 1) + "'s lamps (on masts of " + Sdk.F(rows[r].mast) + " m) are all in sight from " + Sdk.F(sight) + " m above its gates (it is dealt " + Sdk.F(entry - from) + " m above them)";
             if (sight < MinSight) Debug.LogWarning(line + ": too late to steer for, move the row");
             else Debug.Log(line);
         }
@@ -434,17 +461,18 @@ public sealed class DownhillPuzzle : PuzzleDef
 
     // Row r: its three lanes (a gate with its lamp at the upper end, pennants down both edges, the result bar at the
     // lower end, the sensor box between) and the catch box below it
-    Row BuildRow(int r)
+    Row BuildRow(int r, float dealtAt, float cameAcross)
     {
         var row = new Row();
-        row.along = ChooseAlong(r, out float half, out bool narrow);
-        Vector2 centre = WinterIslePuzzle.RunCentre(Run, row.along, out _) - site;
+        ChooseRow(r, dealtAt, cameAcross, row, out float half, out bool narrow, out string why);
         Vector2 down = RunDown(row.along);
         var side = new Vector2(down.y, -down.x);
+        Vector2 centre = WinterIslePuzzle.RunCentre(Run, row.along, out _) - site + side * row.across;
         float yaw = Mathf.Atan2(down.x, down.y) * Mathf.Rad2Deg;
         float spread = narrow ? NarrowSpread : GateSpread, width = narrow ? NarrowWidth : GateWidth;
         Debug.Log("[BWM] Downhill: row " + (r + 1) + " at along " + Sdk.F(row.along) + " (window " + Sdk.F(RowLo[r]) + "-" + Sdk.F(RowHi[r])
-            + "), half-width " + Sdk.F(half) + (narrow ? " NARROW: gates at +-8 m, 4 m wide (no pitch of 16 m half-width in its window)" : ""));
+            + "), its middle lane " + Sdk.F(row.across) + " m across the run's middle, half-width " + Sdk.F(half)
+            + (narrow ? " NARROW: gates at +-8 m, 4 m wide (no pitch of 16 m half-width in its window)" : "") + "; " + why);
         var mb = new MeshBuilder();
         for (int p = 0; p < 3; p++)
         {
@@ -457,8 +485,8 @@ public sealed class DownhillPuzzle : PuzzleDef
             sensor.Transform.rotation = b.Root.transform.rotation * Quaternion.Euler(pitch, yaw, 0f);
             row.lanes[p] = Zone(sensor, new Vector3(width, LaneTall, LaneLong), Pack);
             // the gate, and the lamp on its board's uphill face
-            AddGate(mb, entry, down, width, colour);
-            float lampHigh = BannerLow + BannerTall + LampBoardTall / 2f + LampDrop + Lift(entry, side, width);
+            AddGate(mb, entry, down, width, colour, row.mast);
+            float lampHigh = BannerLow + BannerTall + LampBoardTall / 2f + LampDrop + Lift(entry, side, width) + row.mast;
             Vector2 lampOn = entry - down * (SignDeep / 2f + LampOut);
             row.lamps[p] = GoLamp(b.Part("Light 6", lampOn.x, lampOn.y, lampHigh + GroundAt(entry) - GroundAt(lampOn), yaw + 180f).Named("Lamp " + tag));
             row.lampAt[p] = new Vector3(entry.x, GroundAt(entry) + lampHigh, entry.y);
@@ -505,23 +533,96 @@ public sealed class DownhillPuzzle : PuzzleDef
         return row;
     }
 
-    // Slides a row within its window to the nearest along where the run is wide enough over the lane's length
-    static float ChooseAlong(int r, out float half, out bool narrow)
+    // Where row r stands (see TiltFree): its along, its middle lane's place across the run and its lamps' masts
+    void ChooseRow(int r, float dealtAt, float cameAcross, Row row, out float half, out bool narrow, out string why)
     {
-        float best = RowNominal[r], bestHalf = -1f;
-        for (int d = 0; d <= 120; d++)
-            for (int sign = 1; sign >= -1; sign -= 2)
+        // (the run must be wide enough over the lanes' length; if nowhere in the window is, narrower gates where it is widest)
+        float WidthAt(float a) => Mathf.Min(HalfAt(a), Mathf.Min(HalfAt(a - LaneLong / 2f), HalfAt(a + LaneLong / 2f)));
+        float widest = 0f;
+        for (float a = RowLo[r]; a <= RowHi[r] + 0.01f; a += 1.5f) widest = Mathf.Max(widest, WidthAt(a));
+        narrow = widest < WideHalf;
+        float spread = narrow ? NarrowSpread : GateSpread, width = narrow ? NarrowWidth : GateWidth, need = narrow ? widest - 0.5f : WideHalf;
+        // what the pair needs: metres above the gates, dealt and in sight, to cross to the furthest lane
+        float Needs(float across) => (2f * spread + Mathf.Abs(across - cameAcross)) / SteerSlope;
+        float Dealt(float along) => along - LaneLong / 2f - dealtAt;
+        var places = new List<(float along, float across, float bow, float tilt, float cost)>();
+        for (float a = RowLo[r]; a <= RowHi[r] + 0.01f; a += 3f)
+        {
+            float h = WidthAt(a);
+            if (h < need) continue;
+            int room = Mathf.FloorToInt(Mathf.Max(0f, h - (spread + width / 2f) - EdgeKeep) / 2f);
+            for (int c = -room; c <= room; c++)
             {
-                if (d == 0 && sign < 0) continue;
-                float a = RowNominal[r] + sign * d;
-                if (a < RowLo[r] || a > RowHi[r]) continue;
-                float h = Mathf.Min(HalfAt(a), Mathf.Min(HalfAt(a - LaneLong / 2f), HalfAt(a + LaneLong / 2f)));
-                if (h >= WideHalf) { half = h; narrow = false; return a; }
-                if (h > bestHalf) { bestHalf = h; best = a; }
+                var (bow, tilt) = Lie(a, c * 2f, spread, width);
+                float cost = bow * 2f + Mathf.Max(0f, tilt - TiltFree) * 0.8f + Mathf.Abs(c * 2f) * 0.1f + Mathf.Abs(a - RowNominal[r]) * 0.03f
+                    + Mathf.Max(0f, Needs(c * 2f) - Dealt(a)) * 0.6f;
+                places.Add((a, c * 2f, bow, tilt, cost));
             }
-        half = bestHalf;
-        narrow = true;
-        return best;
+        }
+        if (places.Count == 0)
+        {
+            var (bow, tilt) = Lie(RowNominal[r], 0f, spread, width);
+            places.Add((RowNominal[r], 0f, bow, tilt, 0f));
+        }
+        // the lamps' sight is dear to work out: only for the best places by everything else
+        places.Sort((x, y) => x.cost.CompareTo(y.cost));
+        var best = places[0];
+        float bestCost = float.MaxValue, bestSeen = 0f;
+        for (int k = 0; k < places.Count && k < SightShortlist; k++)
+        {
+            var place = places[k];
+            float seen = Mathf.Min(Dealt(place.along), Sight(dealtAt, place.along, place.across, spread, width, MastMost));
+            float cost = place.cost + Mathf.Max(0f, Needs(place.across) - seen) * 0.6f - Mathf.Max(0f, Needs(place.across) - Dealt(place.along)) * 0.6f;
+            if (cost < bestCost) { bestCost = cost; best = place; bestSeen = seen; }
+        }
+        row.along = best.along; row.across = best.across;
+        half = WidthAt(best.along);
+        float want = Mathf.Min(Mathf.Max(Needs(best.across), MinSight) + 4f, bestSeen - 0.5f);
+        for (row.mast = 0f; row.mast < MastMost; row.mast += MastStep)
+            if (Mathf.Min(Dealt(best.along), Sight(dealtAt, best.along, best.across, spread, width, row.mast)) >= want) break;
+        var (oldBow, oldTilt) = Lie(RowNominal[r], 0f, spread, width);
+        why = places.Count + " places tried; across its lanes the ground bows " + Sdk.F(best.bow) + " m and tilts " + Sdk.F(best.tilt)
+            + " m (on the middle at its old place " + Sdk.F(oldBow) + " and " + Sdk.F(oldTilt) + "); a pair needs " + Sdk.F(Needs(best.across))
+            + " m to cross to its furthest lane and has " + Sdk.F(bestSeen);
+    }
+
+    // How the ground lies across a row's three lanes at a place: how far it bows from a straight line edge to edge (a crest
+    // or a gully between the lanes) and how far it falls from one edge to the other; the most of the lanes' upper end, middle and lower end
+    (float bow, float tilt) Lie(float along, float across, float spread, float width)
+    {
+        Vector2 down = RunDown(along);
+        var side = new Vector2(down.y, -down.x);
+        Vector2 mid = WinterIslePuzzle.RunCentre(Run, along, out _) - site + side * across;
+        float reach = spread + width / 2f, bow = 0f, tilt = 0f;
+        int n = Mathf.CeilToInt(2f * reach / 1.5f);
+        var g = new float[n + 1];
+        for (int j = -1; j <= 1; j++)
+        {
+            for (int i = 0; i <= n; i++)
+            {
+                g[i] = GroundOr(mid + down * (j * LaneLong / 2f) + side * Mathf.Lerp(-reach, reach, (float)i / n), float.NaN);
+                if (float.IsNaN(g[i])) return (99f, 99f);
+            }
+            for (int i = 0; i <= n; i++) bow = Mathf.Max(bow, Mathf.Abs(g[i] - Mathf.Lerp(g[0], g[n], (float)i / n)));
+            tilt = Mathf.Max(tilt, Mathf.Abs(g[n] - g[0]));
+        }
+        return (bow, tilt);
+    }
+
+    // From how far above its gates a row at a place would show all three lamps on masts of 'mast', to a skier coming down
+    // the run's middle or SightAside to either side of it
+    float Sight(float dealtAt, float along, float across, float spread, float width, float mast)
+    {
+        Vector2 down = RunDown(along);
+        var side = new Vector2(down.y, -down.x);
+        Vector2 centre = WinterIslePuzzle.RunCentre(Run, along, out _) - site + side * across;
+        var lamps = new Vector3[3];
+        for (int p = 0; p < 3; p++)
+        {
+            Vector2 entry = centre + side * ((p - 1) * spread) - down * (LaneLong / 2f);
+            lamps[p] = new Vector3(entry.x, GroundAt(entry) + BannerLow + BannerTall + LampBoardTall / 2f + LampDrop + Lift(entry, side, width) + mast, entry.y);
+        }
+        return SightAbove(dealtAt, along - LaneLong / 2f, lamps);
     }
 
     static float HalfAt(float along) { WinterIslePuzzle.RunCentre(Run, along, out float half); return half; }
@@ -543,15 +644,20 @@ public sealed class DownhillPuzzle : PuzzleDef
         float hiddenTo = from;
         for (float a = from; a < entry - 4f; a += 2f)
         {
-            Vector2 at = WinterIslePuzzle.RunCentre(Run, a, out _) - site;
-            var eye = new Vector3(at.x, GroundAt(at) + EyeHeight, at.y);
+            Vector2 mid = WinterIslePuzzle.RunCentre(Run, a, out float half) - site, down = RunDown(a);
+            var side = new Vector2(down.y, -down.x);
             bool hidden = false;
-            foreach (Vector3 lamp in lamps)
-                for (int k = 1; k < 60 && !hidden; k++)
-                {
-                    Vector3 q = Vector3.Lerp(eye, lamp, k / 60f);
-                    hidden = GroundOr(new Vector2(q.x, q.z), float.MinValue) > q.y + 0.05f;
-                }
+            for (int e = -1; e <= 1 && !hidden; e++)
+            {
+                Vector2 at = mid + side * (e * Mathf.Min(SightAside, Mathf.Max(0f, half - 2f)));
+                var eye = new Vector3(at.x, GroundOr(at, 0f) + EyeHeight, at.y);
+                foreach (Vector3 lamp in lamps)
+                    for (int k = 1; k < 48 && !hidden; k++)
+                    {
+                        Vector3 q = Vector3.Lerp(eye, lamp, k / 48f);
+                        hidden = GroundOr(new Vector2(q.x, q.z), float.MinValue) > q.y + 0.05f;
+                    }
+            }
             if (hidden) hiddenTo = a;
         }
         return entry - hiddenTo;
@@ -560,7 +666,7 @@ public sealed class DownhillPuzzle : PuzzleDef
     // A slalom gate across a lane's upper end at a root-local point: two poles, a banner in the gate's colour with its
     // shape in white on both faces (triangle red, square green, disc blue: for colour-blind players), and standing on
     // the banner the dark board that carries the gate's lamp
-    void AddGate(MeshBuilder mb, Vector2 at, Vector2 down, float width, int colour)
+    void AddGate(MeshBuilder mb, Vector2 at, Vector2 down, float width, int colour, float mast = 0f)
     {
         var side = new Vector2(down.y, -down.x);
         var fwd = new Vector3(down.x, 0f, down.y);
@@ -572,7 +678,9 @@ public sealed class DownhillPuzzle : PuzzleDef
         Kit.AddBox(mb, foot + Vector3.up * BannerLow, new Vector3(width, BannerTall, 0.05f), c, yaw);
         AddShape(mb, foot + Vector3.up * (BannerLow + BannerTall / 2f) - fwd * 0.035f, right, Vector3.up, colour, 0.3f, White);
         AddShape(mb, foot + Vector3.up * (BannerLow + BannerTall / 2f) + fwd * 0.035f, right, Vector3.up, colour, 0.3f, White);
-        Kit.AddBox(mb, foot + Vector3.up * (BannerLow + BannerTall), new Vector3(LampBoardWide, LampBoardTall, SignDeep), IsleKit.Board, yaw);
+        // (the lamp's board stands on the banner, or on a mast over it where a brow would hide it from up the run)
+        if (mast > 0f) Kit.AddBox(mb, foot + Vector3.up * (BannerLow + BannerTall), new Vector3(0.12f, mast, 0.12f), IsleKit.DarkWood, yaw);
+        Kit.AddBox(mb, foot + Vector3.up * (BannerLow + BannerTall + mast), new Vector3(LampBoardWide, LampBoardTall, SignDeep), IsleKit.Board, yaw);
     }
 
     // How far a gate 'width' across at 'at' is raised so that its banner clears the ground under it everywhere: the

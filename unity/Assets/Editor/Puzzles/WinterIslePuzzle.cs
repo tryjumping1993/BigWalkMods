@@ -238,7 +238,14 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // the peak (where the forest runs leave the bowl) down to above the finish, fading in and out over GroomFade metres
     // and out to GroomEdge metres beyond a run's edge
     static float GroomPitch = 38f, GroomPitchAfter = 45f, GroomFrom = 330f, GroomFade = 25f, GroomEdge = 12f;
-    public static float HalfPipeAlong => 1170f * SkiK;      // where the terrain park's half-pipe begins, on the right-hand run
+    // ...and across a run, edge to edge, the ground slopes at most this much (2026-12-17: see GroomRuns)
+    static float GroomCross = 10f, GroomCrossHalf = 14f, GroomCrossEase = 12f;
+    // (the right-hand run's top, down to about 470 m from the peak, crosses a 58 degree face, its ground falling 55 to 59
+    // degrees across it: a level bench there would be a cut and a fill of 24 m each, so it is left as it lies)
+    static float GroomCrossFrom(int run) => run == 2 ? 480f : GroomFrom;
+    // (and the left-hand run only down to where it runs into the middle one, whose ground it is from there: each held
+    // to its own level across, the two left rises of over a metre along their seam)
+    static float GroomCrossTo(int run) => 1e9f;
     static float CatTrack(float along, float off)
     {
         float lane = 1f - Smooth((Mathf.Abs(along - CatTrackAlong) - 3.5f) / 2.5f);
@@ -1695,10 +1702,19 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // 'hold' (0 or 1, or null) keeps ground as it is (the levelled sites' flats), and a strip starts again where it leaves
     // such ground. What went wrong on the way is in the comments below and in CLAUDE.md ("The engineering pass of
     // 2026-12-12"); Z:\Temp\claude\BigWalkMods\groom\runcheck.py checks a .land grid's runs (with BWM_ISLE_STAGES, each step's).
+    //
+    // Across (2026-12-17). The strips smoothed each run along its length and left it as it lay across: between Downhill's
+    // second and third rows the middle run was the crest of a ridge, level for 8 m and falling 30 to 45 degrees to either
+    // side inside its own width (the row's outside lanes lay 5 m under its middle one, and a test skier steering for the
+    // lit gates got down one run in five; found when the user asked whether the slopes' puzzles can be finished). So
+    // before the strips are walked, each station across a run is held to GroomCross degrees from edge to edge: the mean
+    // of the highest such profile under the ground and the lowest over it, which cuts a crest and fills its flanks about
+    // equally (and tilts a side slope less). The strips' own rule comes after it in each pass, so it is the one that
+    // holds exactly; the banks beyond the edges take the edges' change as before.
     static void GroomRuns(float[] height, int count, int nx, int nz, System.Func<Vector2, float> hold, int passes, float pitch, string when)
     {
         int row = nx + 1;
-        float tanMax = Mathf.Tan(pitch * Mathf.Deg2Rad);
+        float tanMax = Mathf.Tan(pitch * Mathf.Deg2Rad), tanCross = Mathf.Tan(GroomCross * Mathf.Deg2Rad);
         const float stepAlong = 1.5f, stepAcross = 2f;
         float groomFrom = GroomFrom, groomTo = SkiRadius - 140f;      // (the finish arch stands at SkiRadius - 110)
         float GridH(Vector2 q)
@@ -1719,33 +1735,121 @@ public sealed class WinterIslePuzzle : PuzzleDef
         var H = new float[nAlong]; var F = new float[nAlong]; var B = new float[nAlong];
         var Held = new bool[nAlong];
         int climbed = 0;
+        // Across: at each station down a run, the ground GroomCrossHalf either side of its middle (or to its edges, if
+        // nearer) along the line square to the way the run goes there, held to GroomCross; beyond that the ground takes the
+        // change at the last sample, easing off over GroomCrossEase. (Square to the run, not along the strips' own
+        // 'across', which is a circle about the peak: a run swings up to 30 degrees off the line from the peak, and held
+        // level along such a line on a 32 degree pitch its ground was twisted to 20 degrees across: Slalom's rows, where a
+        // test rider then drifted 2 m off every lane.) Each point takes it by the same shares between the runs as below.
+        void LevelAcross(int run)
+        {
+            int nMax = Mathf.CeilToInt((GroomCrossHalf + GroomCrossEase) / stepAcross) + 1, wide = 2 * nMax + 1;
+            var centre = new Vector2[nAlong]; var way = new Vector2[nAlong]; var change = new float[nAlong * wide];
+            var h = new float[wide];
+            for (int s = 0; s < nAlong; s++)
+            {
+                float along = groomFrom + s * stepAlong;
+                centre[s] = RunPoint(run, along, 0f);
+                way[s] = (RunPoint(run, along + 3f, 0f) - RunPoint(run, along - 3f, 0f)).normalized;
+                var side = new Vector2(way[s].y, -way[s].x);
+                float fade = Smooth((along - GroomCrossFrom(run)) / GroomFade) * Smooth((GroomCrossTo(run) - along) / GroomFade)
+                    * Smooth((along - groomFrom) / GroomFade) * Smooth((groomTo - along) / GroomFade);
+                if (fade <= 0f) continue;
+                int reach = Mathf.FloorToInt(Mathf.Min(RunHalf(run, along), GroomCrossHalf) / stepAcross);
+                bool all = true;
+                for (int i = -reach; i <= reach && all; i++) { h[i + nMax] = GridH(centre[s] + side * (i * stepAcross)); all = !float.IsNaN(h[i + nMax]); }
+                if (!all) continue;
+                for (int i = -reach; i <= reach; i++)
+                {
+                    if (hold != null && hold(centre[s] + side * (i * stepAcross)) >= 0.99f) continue;
+                    float under = float.MaxValue, over = float.MinValue;
+                    for (int j = -reach; j <= reach; j++)
+                    {
+                        float away = Mathf.Abs(i - j) * stepAcross * tanCross;
+                        under = Mathf.Min(under, h[j + nMax] + away);
+                        over = Mathf.Max(over, h[j + nMax] - away);
+                    }
+                    change[s * wide + i + nMax] = ((under + over) * 0.5f - h[i + nMax]) * fade;
+                }
+                for (int sgn = -1; sgn <= 1; sgn += 2)
+                    for (int i = reach + 1; i <= nMax; i++)
+                        change[s * wide + sgn * i + nMax] = change[s * wide + sgn * reach + nMax] * (1f - Smooth((i - reach) * stepAcross / GroomCrossEase));
+            }
+            float Nearness(int r, float along, float off)
+            {
+                float n = Mathf.Abs((off - RunOffset(r, along)) * along) / Mathf.Max(1f, RunHalf(r, along));
+                if (r == 1) return n;
+                Vector2 mine = RunPoint(r, along, 0f), middle = RunPoint(1, along, 0f);
+                return n + 1f - Smooth((mine - middle).magnitude / Mathf.Max(1f, RunHalf(1, along)));
+            }
+            float reachAll = GroomCrossHalf + GroomCrossEase + 4f;
+            for (int k = 0; k < count; k++)
+            {
+                if (float.IsNaN(height[k])) continue;
+                Vector2 p = new Vector2(X0 + (k % row) * Cell, Z0 + (k / row) * Cell), d = p - Peak;
+                float along = d.magnitude;
+                if (along < groomFrom - 30f || along > groomTo + 30f) continue;
+                // the station whose square line passes through this point
+                float fs = Mathf.Clamp((along - groomFrom) / stepAlong, 0f, nAlong - 1.001f);
+                if ((p - centre[Mathf.RoundToInt(fs)]).sqrMagnitude > 4f * reachAll * reachAll) continue;
+                Vector2 c = default, v = default;
+                for (int it = 0; it < 4; it++)
+                {
+                    int s0 = Mathf.Min(Mathf.FloorToInt(fs), nAlong - 2); float u = fs - s0;
+                    c = Vector2.Lerp(centre[s0], centre[s0 + 1], u); v = Vector2.Lerp(way[s0], way[s0 + 1], u).normalized;
+                    if (it < 3) fs = Mathf.Clamp(fs + Vector2.Dot(p - c, v) / Mathf.Max(0.5f, (centre[s0 + 1] - centre[s0]).magnitude), 0f, nAlong - 1.001f);
+                }
+                if (Mathf.Abs(Vector2.Dot(p - c, v)) > 2f) continue;      // (beyond the run's ends)
+                float fi = Vector2.Dot(p - c, new Vector2(v.y, -v.x)) / stepAcross + nMax;
+                int i0 = Mathf.FloorToInt(fi), sA = Mathf.Min(Mathf.FloorToInt(fs), nAlong - 2);
+                if (i0 < 0 || i0 >= wide - 1) continue;
+                float ua = fs - sA, uc = fi - i0;
+                float dd = Mathf.Lerp(Mathf.Lerp(change[sA * wide + i0], change[(sA + 1) * wide + i0], ua), Mathf.Lerp(change[sA * wide + i0 + 1], change[(sA + 1) * wide + i0 + 1], ua), uc);
+                if (Mathf.Abs(dd) < 0.005f) continue;
+                float off = Mathf.DeltaAngle(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, SkiBearing * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+                float w = hold != null ? 1f - hold(p) : 1f, nearness = Nearness(run, along, off);
+                for (int other = 0; other < 3 && w > 0f; other++)
+                    if (other != run) w *= Smooth((Nearness(other, along, off) - nearness) / 0.25f + 0.5f);
+                if (w > 0f) height[k] += dd * w;
+            }
+        }
         for (int pass = 0; pass < passes; pass++)
             foreach (int run in new[] { 1, 0, 2 })
             {
+                if (tanCross > 0f) LevelAcross(run);
                 float widest = (run == 1 ? 20f : 14f) * 1.55f + 8f;      // RunHalf at its widest
                 int nAcross = Mathf.CeilToInt(widest / stepAcross);
                 var delta = new float[(2 * nAcross + 1) * nAlong];
+                // the ground under every strip, and where it is held
+                int nStrips = 2 * nAcross + 1;
+                var was = new float[nStrips * nAlong]; var now = new float[nStrips * nAlong];
+                var held = new bool[nStrips * nAlong]; var wholeStrip = new bool[nStrips];
                 for (int ci = -nAcross; ci <= nAcross; ci++)
                 {
-                    bool whole = true;
+                    int at = (ci + nAcross) * nAlong;
+                    wholeStrip[ci + nAcross] = true;
                     for (int ai = 0; ai < nAlong; ai++)
                     {
                         Vector2 q = RunPoint(run, groomFrom + ai * stepAlong, ci * stepAcross);
-                        H[ai] = GridH(q);
-                        if (float.IsNaN(H[ai])) whole = false;
-                        Held[ai] = hold != null && hold(q) >= 0.99f;
+                        was[at + ai] = now[at + ai] = GridH(q);
+                        if (float.IsNaN(was[at + ai])) wholeStrip[ci + nAcross] = false;
+                        held[at + ai] = hold != null && hold(q) >= 0.99f;
                     }
+                }
+                for (int ci = -nAcross; ci <= nAcross; ci++)
+                {
                     int at = (ci + nAcross) * nAlong;
-                    if (!whole) { for (int ai = 0; ai < nAlong; ai++) delta[at + ai] = float.NaN; continue; }
+                    if (!wholeStrip[ci + nAcross]) { for (int ai = 0; ai < nAlong; ai++) delta[at + ai] = float.NaN; continue; }
+                    for (int ai = 0; ai < nAlong; ai++) { H[ai] = now[at + ai]; Held[ai] = held[at + ai]; }
                     F[0] = H[0];
                     for (int ai = 1; ai < nAlong; ai++)
                     {
                         F[ai] = Held[ai] || Held[ai - 1] ? H[ai] : Mathf.Clamp(H[ai], F[ai - 1] - tanMax * stepAlong, F[ai - 1]);
-                        if (pass == 0 && ci == 0 && H[ai] > H[ai - 1] + 0.05f) climbed++;
+                        if (pass == 0 && ci == 0 && was[at + ai] > was[at + ai - 1] + 0.05f) climbed++;
                     }
                     B[nAlong - 1] = H[nAlong - 1];
                     for (int ai = nAlong - 2; ai >= 0; ai--) B[ai] = Held[ai] || Held[ai + 1] ? H[ai] : Mathf.Clamp(H[ai], B[ai + 1], B[ai + 1] + tanMax * stepAlong);
-                    for (int ai = 0; ai < nAlong; ai++) delta[at + ai] = (F[ai] + B[ai]) * 0.5f - H[ai];
+                    for (int ai = 0; ai < nAlong; ai++) delta[at + ai] = (F[ai] + B[ai]) * 0.5f - was[at + ai];
                 }
                 for (int k = 0; k < count; k++)
                 {
@@ -2223,7 +2327,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             // at over 45 degrees for 18 m, held in part 6 m were left)
             for (int f = 0; f < flats.Count; f++) if ((q - flats[f].at).magnitude < flats[f].radius + 1f) return 1f;
             return 0f;
-        }, 2, GroomPitchAfter, "after the sites' levelling and the no-walls sweeps");
+        }, 4, GroomPitchAfter, "after the sites' levelling and the no-walls sweeps");
         DumpStage("3b2-mended", nx, nz, count, height);
         float Slope(int k)      // steepest rise to a neighbour, as a gradient (1 = 45 degrees)
         {
@@ -4725,8 +4829,12 @@ public sealed class WinterIslePuzzle : PuzzleDef
             var flags = new MeshBuilder();
             var white = new Color(0.94f, 0.96f, 1f);
             int kickers = 0;
-            // (only the top one now: the two below, at 1035 and 1075, stood on Big Air's in-run lanes: BigAir.impl.md)
-            foreach (var (parkAlong, offset, lip, length, width) in new[] { (985f, -0.25f, 1.0f, 6f, 4f) })
+            // (the two that stood at 1035 and 1075 were on Big Air's in-run lanes: BigAir.impl.md.) Their places are metres
+            // down a 1450 m face, scaled to the face's length as everything else on it: from release S (2026-11-29) to
+            // 2026-12-17 the one kicker left was built at 985 unscaled, which is past the face's foot, on the flat by the
+            // lodge where nobody arrives with any speed. It stands 25 m below the cat track now: a rider who drops in from the
+            // cat track is in the air most of a second and comes down on the same steep pitch, well above Big Air's hut.
+            foreach (var (parkAlong, offset, lip, length, width) in new[] { (962f * SkiK, -0.25f, 1.0f, 6f, 4f) })
             {
                 Vector2 parkMid = RunCentre(2, parkAlong, out float half);
                 Vector2 down = (RunCentre(2, parkAlong + 6f, out _) - parkMid).normalized, across = new Vector2(down.y, -down.x);
@@ -4757,47 +4865,14 @@ public sealed class WinterIslePuzzle : PuzzleDef
             // (its object is named as the pistes' sheet, which is what Winter Walk rides on; its mesh keeps its own name, or
             // the sheet's own mesh, saved under that name later, would replace it)
             b.MeshPiece("Terrain Park", park.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), true).Named("Piste Sheet");
-            // the half-pipe, below the Big Air game's kicker: a channel of packed snow sixty metres long down the run, its
-            // floor six metres across and its walls curving up to vertical three and a half metres up, with a deck along
-            // each top. Riders swing from wall to wall (Winter Walk flies them off the lips and lands them back)
-            var pipe = new MeshBuilder();
-            float PipeFrom = HalfPipeAlong, PipeTo = HalfPipeAlong + 60f;
-            const float PipeFloor = 3f, PipeR = 3.5f, PipeDeck = 1.6f;
-            float[] pipeAcross = { -(PipeFloor + PipeR + PipeDeck), -(PipeFloor + PipeR), -(PipeFloor + PipeR * 0.95f), -(PipeFloor + PipeR * 0.8f), -(PipeFloor + PipeR * 0.55f), -(PipeFloor + PipeR * 0.25f), -PipeFloor, PipeFloor, PipeFloor + PipeR * 0.25f, PipeFloor + PipeR * 0.55f, PipeFloor + PipeR * 0.8f, PipeFloor + PipeR * 0.95f, PipeFloor + PipeR, PipeFloor + PipeR + PipeDeck };
-            float PipeUp(float x)
-            {
-                float t = Mathf.Abs(x) - PipeFloor;
-                if (t <= 0f) return 0.15f;
-                if (t >= PipeR) return PipeR + 0.15f;
-                return PipeR - Mathf.Sqrt(PipeR * PipeR - t * t) + 0.15f;      // a quarter circle up to vertical
-            }
-            Vector3 PipeAt(float pipeAlong, float x)
-            {
-                Vector2 pm = RunCentre(2, pipeAlong, out _);
-                Vector2 pd = (RunCentre(2, pipeAlong + 2f, out _) - pm).normalized, ps = new Vector2(pd.y, -pd.x);
-                Vector2 q = pm + ps * x;
-                // the floor follows the run's middle line down the slope, level across (not the ground under each point)
-                return new Vector3(q.x - root.x, HeightAt(pm) + PipeUp(x) - root.y, q.y - root.z);
-            }
-            for (float pal = PipeFrom; pal < PipeTo; pal += 2f)
-            {
-                for (int k = 0; k + 1 < pipeAcross.Length; k++)
-                {
-                    Vector3 a0 = PipeAt(pal, pipeAcross[k]), a1 = PipeAt(pal, pipeAcross[k + 1]), c0 = PipeAt(pal + 2f, pipeAcross[k]), c1 = PipeAt(pal + 2f, pipeAcross[k + 1]);
-                    pipe.Quad(a0, c0, c1, a1, white); pipe.Quad(a0, a1, c1, c0, white);
-                }
-                // the outer faces, pd to the ground
-                foreach (float edge in new[] { pipeAcross[0], pipeAcross[pipeAcross.Length - 1] })
-                {
-                    Vector3 t0 = PipeAt(pal, edge), t1 = PipeAt(pal + 2f, edge);
-                    Vector3 b0 = t0, b1 = t1;
-                    b0.y = HeightAt(new Vector2(t0.x + root.x, t0.z + root.z)) - 0.4f - root.y;
-                    b1.y = HeightAt(new Vector2(t1.x + root.x, t1.z + root.z)) - 0.4f - root.y;
-                    pipe.Quad(b0, b1, t1, t0, white); pipe.Quad(b0, t0, t1, b1, white);
-                }
-            }
-            b.MeshPiece("Half Pipe", pipe.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Snowy"), true).Named("Piste Sheet");
-            Debug.Log("[BWM] Winter Isle terrain park: " + kickers + " kickers and a half-pipe");
+            // (No half-pipe since 2026-12-17. It was a channel sixty metres long from HalfPipeAlong, 1170 down the old face:
+            // on the half-size face that put its top 8 m below where Big Air's riders land, its walls' open ends in the
+            // way of the two outer lanes, and its lower half across the middle run, the left wall's 3.6 m outer face
+            // through Downhill's sixth row. Nor did it work: its floor began as an upright 15 cm, the ground it stood on
+            // came up through it every few metres, and a test boarder sent down it wall to wall was stopped a dozen
+            // times and never left the floor. A pipe needs a pitch of its own, level across, of about 18 degrees; the
+            // face has none free.)
+            Debug.Log("[BWM] Winter Isle terrain park: " + kickers + " kickers");
         }
 
         // 14. The coal mine under the mountain (WinterIsleMine)

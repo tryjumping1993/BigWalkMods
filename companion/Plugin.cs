@@ -257,6 +257,7 @@ namespace BwmCompanion
                 case "teleport": yield return Teleport(r); break;
                 case "reload": yield return Reload(); break;
                 case "puzzle": yield return Puzzle(r); break;
+                case "parts": yield return Parts(r); break;
                 case "time": yield return SetTime(r); break;
                 case "weather": yield return Weather(r); break;
                 case "season": yield return Season(r); break;
@@ -413,10 +414,45 @@ namespace BwmCompanion
                 case "start": p.StartPuzzle(); break;
                 case "stop": p.StopPuzzle(); break;
                 case "win": p.Win(); break;
+                // (for tests on a save that has the puzzle won already: as not won, for this game run only. The save still
+                // says won, so its vice stays open; scripts that stop counting once a puzzle is won count again)
+                case "unwin":
+                    FieldInfo won = typeof(PuzzleSDK).GetField("won", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                    if (won == null) return "ERROR the SDK's PuzzleSDK has no field 'won'";
+                    won.SetValue(p, false);
+                    break;
                 case "": break;
-                default: return "ERROR do=start|stop|win";
+                default: return "ERROR do=start|stop|win|unwin";
             }
             return p.transform.root.name + ": running " + p.IsRunning + " won " + p.IsWon;
+        }
+
+        // parts?puzzle=Name[&need=1]: a puzzle's lit lamps and its bars, for tests that have to see which gate is lit; with need, every
+        // player sensor that wants more players is made to want that many (a test of a course for two with the one test player: a
+        // pack reload puts them back)
+        static string Parts(Request r)
+        {
+            PuzzleSDK p = Puzzles().FirstOrDefault(x => string.Equals(x.transform.root.name, r.Str("puzzle"), StringComparison.OrdinalIgnoreCase));
+            if (p == null) return "ERROR no loaded puzzle named '" + r.Str("puzzle") + "'";
+            var sb = new StringBuilder(p.transform.root.name + ": running " + p.IsRunning + " won " + p.IsWon + "\n");
+            foreach (PuzzleLight l in p.transform.root.GetComponentsInChildren<PuzzleLight>(true))
+                if (l != null && l.IsOn) sb.AppendLine("lit | " + l.name);
+            foreach (PuzzleProgressBar b in p.transform.root.GetComponentsInChildren<PuzzleProgressBar>(true))
+                if (b != null && b.Progress > 0) sb.AppendLine("bar | " + b.name + " | " + b.Progress + " of " + b.Total);
+            if (r.Has("need"))
+            {
+                int need = Math.Max(1, (int)r.Num("need")), changed = 0;
+                const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+                FieldInfo want = typeof(PuzzlePresenceSensor).GetField("requiredPlayers", any), kind = typeof(PuzzlePresenceSensor).GetField("type", any);
+                if (want == null || kind == null) return "ERROR the SDK's sensor has no requiredPlayers or type";
+                foreach (PuzzlePresenceSensor z in p.transform.root.GetComponentsInChildren<PuzzlePresenceSensor>(true))
+                {
+                    if (z == null || Convert.ToInt32(kind.GetValue(z)) != 0 || (int)want.GetValue(z) <= need) continue;
+                    want.SetValue(z, need); changed++;
+                }
+                sb.AppendLine("sensors | " + changed + " now want " + need + " player(s)");
+            }
+            return sb.ToString();
         }
 
         // ---- environment ----

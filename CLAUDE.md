@@ -171,8 +171,8 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
     `Kit.AsLooseSnow(...)`, or build it in `Kit.LooseSnow`, the colour of fresh snow lying in a hollow, **and set the material's `_Loose` to 1** (2026-12-17): until then the
     shader read the thaw of the ground where the thing lay, and every snowball and block on a thawed coast turned to rock again.
 - **Downhill counts skiers in pairs** (`Pack` and `CatchPack` in `DownhillPuzzle.cs`), so the one test player lights
-  nothing: build it once with both at 1 to go down the course by teleport (`find?name=Lane 3 ` lists a row's lanes; a
-  screenshot from 40 m up the run shows which gate's lamp is lit), then set both back to 2 and build again. Its start
+  nothing: the companion's `parts?puzzle=Downhill&need=1` makes every sensor of the running game want one (until the next
+  pack reload) and lists the lit lamps and the bars, which is how `tools\ride\gates.py Downhill <gear>` rides it. Its start
   pad is 17 m off run 1's edge, and gear comes off 6 s after its wearer leaves a piste (`SkiDriver`), so the island
   stands a pair of racks on the run's edge by the pad (rack 6); the lift-top pair is 67 m away.
 - **The companion's `use?name=` takes the first object of that name in the whole world**, and several puzzles have a
@@ -2772,7 +2772,7 @@ not; `docs\engineering.md` is Codex's engineering guide.
   of row 6's right lane; Slalom's three seeded deals 11 of 12 (2 of 12 before grooming), the new handling's board 6.9 m
   short of row 4's right lane in one. The new handling turns gently for small corrections (its weight transfer), and the
   test skier's steering is all small corrections: its misses are a question for the A/B playtest, not a bug.
-- **The runs are groomed** (the user, 2026-12-12: "Smooth all three runs"; `WinterIslePuzzle.GroomRuns`, steps 2b and 3b3):
+- **The runs are groomed** (along their length here; across too since 2026-12-17: "The slopes checked". The user, 2026-12-12: "Smooth all three runs"; `WinterIslePuzzle.GroomRuns`, steps 2b and 3b3):
   no rise along any run from `GroomFrom` 330 m from the peak to above the finish, and no pitch over `GroomPitch` 38 degrees
   (step 2b, before the sites are levelled) or `GroomPitchAfter` 45 (3b3, after the no-walls sweeps, which erode a run that
   passes the top of a drop: run 2 by its start). The middle run had rises of up to 4.6 m (three of about 3 m at 43 degrees
@@ -2931,6 +2931,51 @@ time. Four are played by `winterwalk\IcePuzzles.Isle.cs` on `IceControl` (kinds 
   hatch, any two further apart none, or the build fails. Use the same for any sealed puzzle.
 - The gold glow is `Kit.AddGlow` only (its uv says lit): other shapes in `BWM/FairyLight` stay dark.
 - Tests (host): `IcePuzzles.IsleState`; `TestSnowman` plot * 10 + size, `TestThrow` lane (4 all, + 10 unfair) with `TestThrowers`, `TestNest` and `TestAlcove`, `TestLoad` (so many right) and `TestCheck`.
+
+## The slopes checked: Downhill, Slalom, Big Air and the park (2026-12-17)
+
+The user: "Verify that all of the puzzles on the slopes can be completed and the ramps function correctly." Ridden with the
+test player as the puzzles really play (`tools\ride\gates.py <Slalom|Downhill> <gear>`: every start switch woken, the
+puzzle started, each row's lit lamp read with the companion's `parts`, the rider steered at that gate; `kicker.py`;
+`bigair.py`). Big Air and Slalom could be won as they stood. What could not, and what was done:
+- **Downhill got down 1 run in 5.** Its third row sat astride a ridge (outside lanes 5 m under the middle one), the way to
+  it from row 2's right lane went over a 45 degree drop off the run, rows 2, 3 and 6 showed their lamps 14, 6 and 14 m
+  above the gates, and the start pad's edge was an upright 15 cm nobody walks up (the pair had to jump onto it). Now:
+  `ChooseRow` puts each row where its lanes lie level and its lamps are seen in time (the head of `DownhillPuzzle.cs`'s
+  "Where a row stands"), lamps stand on masts where a brow would hide them (rows 1 and 6: 4 and 6 m), and the pad has a
+  skirt of snow. 4 runs of 4 to the win on the final ground (4 of 4 on the one before it), skis and board, every gate within
+  1.2 m of its lane's middle; the outside lanes in turn 4 of 4. **Only with the pair lowered to one** (`need=1`).
+- **The runs are level across** (`WinterIslePuzzle.GroomRuns`' `LevelAcross`, `GroomCross` 10 degrees over `GroomCrossHalf`
+  14 m either side of each run's middle): the grooming of 2026-12-12 smoothed each run along its length only. Measured
+  square to the runs (`python tools\ride\runs.py new.land old.land`): the middle run 24 degrees across at the worst and a
+  bow of 8.3 m (the ridge) before, 10 and 2.6 after; the left run (Slalom) lay on 20 to 26 degrees of side slope from its
+  first row to its fourth, 10 to 12 now (25 where it runs into the middle run, about 628 m from the peak). The right run's
+  top (to about 470 m) crosses a 58 degree face and is left as it lies. The mine, the railway, the lodge and every seam
+  count came out as before; **the island's whole dressing was dealt anew** (25,000 of 26,400 trees and rocks in new
+  places, 47 lamps and most gear posts moved a little), as after any change to the ground.
+- **A run's "across" in the strips (and in `runcheck.py`) is a circle about the peak, not square to the run.** A run swings
+  up to 30 degrees off the line from the peak; the first version levelled along that circle and twisted Slalom's ground to
+  20 degrees across (a test rider then drifted 2 m off every lane, 2 runs of 4). `LevelAcross` works on lines square to the
+  run; `runs.py`'s `square(run, along, x)` is the same for tools. Slalom now also swings a row to the level side of the
+  run where the other falls away (its row 4). 6 runs of 6.
+- **The half-pipe is gone.** It was sixty metres long from 1170 m down the old face; on the half-size face its top was 8 m
+  below where Big Air's riders land and its lower half lay across the middle run, a 3.6 m wall through Downhill's sixth
+  row. It never worked either (an upright 15 cm at its mouth, the ground through its floor: a test boarder was stopped a
+  dozen times and never left the floor). The face has no pitch of about 18 degrees, level across, free for one: a proper
+  pipe needs ground of its own. **The park's kicker** stood at 985 m unscaled, past the face's foot on the flat by the
+  lodge; it is 25 m below the cat track now (962 x `SkiK`). Ridden: 16 m/s at the lip from the cat track, 0.5 to 0.7 s and
+  1.9 m of air, down 11 m past the lip; 22 m/s from 90 m above, 0.8 s, 2.5 m, 20 m; skis and board.
+- **Big Air** 12 of 12 again on the new ground (lips 11.7 to 12.3 m/s), and its run-out is free (a rider rides on to 15 m/s
+  60 m below the lip in all three lanes).
+- **A trial build of the island (`BWM_ISLE_KNOBS`) deletes `unity\Land\Strings\WinterIsle.strings`** (it hangs no strings):
+  `git checkout` that file before the next full island build, or the island's own strings are left out of its glow map.
+- **`tools\islemap.py` changes a shared texture**, so after it every pack is stale to `build-changed` (13 minutes).
+- The companion: `parts?puzzle=X[&need=1]`, and `puzzle?name=X&do=unwin` (as not won for this game run: `bigair.py` reads
+  the Tally's marks, which stop once a puzzle is won; the test save has Big Air, Slalom and Downhill won since).
+- Also after it: the bore audit clean (1150 spans, 24150 rays), `test game` passed, the clip check as before on the slopes
+  (gate posts sunk on purpose), the dressing check's cache written again (9 copies off).
+- Not done: a second player (Downhill's pairs); a person's hands on the courses; the right run above the cat track
+  (nothing stands on it; its top is the cliff's side).
 
 ## The ice island (2026-12-16)
 

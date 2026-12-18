@@ -4,6 +4,27 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-17 (late night): the slopes' puzzles finishable, the runs level across, the half-pipe gone
+
+CLAUDE.md: "The slopes checked: Downhill, Slalom, Big Air and the park". Checked alone, the new handling unless said:
+- Before any change: Big Air won on a board in one session; Slalom won on skis and 3 of 3 through on a board; Downhill 1
+  run of 5 through its lit gates (the rest lost at row 3), its start pad not walked onto from any side
+  (`Z:\Temp\claude\BigWalkMods\slopes\padwalk.py`), the half-pipe ridden wall to wall on a board (stopped a dozen times).
+- On the final build: Downhill 4 of 4 to the win (skis and board twice each, `need=1`), every gate within 1.2 m of its
+  lane's middle; on the build before it (the same rows' rule) also the outside lanes in turn, 4 of 4. The start pad
+  walked onto from all four sides. Slalom 6 of 6. The park's kicker 4 of 4 (skis and board, from the cat track and from
+  90 m above). Big Air 12 of 12 (each lane, gear and handling) and its run-out in all three lanes.
+- The mine's bore audit with every dressing cell on: nothing in the bore. `bwm.ps1 test game` passed. `clipcheck`: 90 things
+  the ground shows through, 110 wholly buried, nothing new on the slopes but a gear post and Slalom's finish board by
+  0.13 and 0.16 m. Seams as before (L1 14, L2 76, L4 27 and 32, L6 0). Mine line, railway and lodge byte for byte as before.
+- `tools\ride\runs.py` on the trial grids: no rise over 0.3 m on any run's middle or 5 and 10 m either side.
+
+### Not checked
+
+- Two players on Downhill (its sensors want a pair), or a person's hands on any of it.
+- The frame rate after the dressing was dealt anew (the same counts of trees and rocks, in other places).
+- The island by night on the changed runs (the tiny lights along the runs' edges were laid again by the build).
+
 ## 2026-12-17 (night): jumping down the mountain no longer outruns the snow
 
 Released and installed on this PC as 2026.12.17-27ed174.

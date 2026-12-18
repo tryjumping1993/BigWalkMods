@@ -435,10 +435,35 @@ public sealed class SlalomPuzzle : PuzzleDef
             rowMid[r] = RunAt(rowAlong[r], out rowDir[r], out rowSide[r], out _);
             rowYaw[r] = YawOf(rowDir[r]);
             rowLane[r] = c.lane; rowStep[r] = c.step;
-            float s = r % 2 == 0 ? -1f : 1f;
-            rowLat[r] = s * Mathf.Max(0f, c.half - (c.step + c.lane / 2f + 0.5f));
+            float s = r % 2 == 0 ? -1f : 1f, swing = Mathf.Max(0f, c.half - (c.step + c.lane / 2f + 0.5f));
+            // The rows swing to alternate sides of the run, as far as its width lets them, unless the ground there falls
+            // away across the lanes: then less far, or to the other side (2026-12-17: row 4's outer lane stood up a bank
+            // 5 m over its inner one, and a test rider steering for it was down to walking pace and 3 m wide of it in
+            // three runs of four). The swing with the least fall across its three lanes, a quarter of a metre of fall
+            // forgiven for each step nearer the side the row should be on.
+            float bestCost = float.MaxValue, fallThere = 0f, fallWanted = 0f;
+            int tried = 0;
+            foreach (float share in new[] { 1f, 0.5f, 0f, -0.5f, -1f })
+            {
+                float lat = s * swing * share, reach = c.step + c.lane / 2f, fall = 0f;
+                for (int j = -1; j <= 1; j++)
+                {
+                    float lo = float.MaxValue, hi = float.MinValue;
+                    for (float x = -reach; x <= reach + 0.01f; x += 1.5f)
+                    {
+                        Vector2 q = rowMid[r] + rowDir[r] * (j * LaneLong / 2f) + rowSide[r] * (lat + x);
+                        if (!b.SurfaceAt(q.x, q.y, out float y)) { lo = -99f; hi = 99f; break; }
+                        lo = Mathf.Min(lo, y); hi = Mathf.Max(hi, y);
+                    }
+                    fall = Mathf.Max(fall, hi - lo);
+                }
+                if (tried == 0) fallWanted = fall;
+                float cost = fall + 0.25f * tried++;
+                if (cost < bestCost) { bestCost = cost; rowLat[r] = lat; fallThere = fall; }
+            }
             Debug.Log("[BWM] Slalom row " + (r + 1) + " along " + Sdk.F(rowAlong[r]) + " half " + Sdk.F(c.half) + " pitch " + Sdk.F(c.pitch) + " lanes " + Sdk.F(c.lane)
-                + " gap " + Sdk.F(rowAlong[r] - (r == 0 ? StartAlong : rowAlong[r - 1])) + " lateral " + Sdk.F(rowLat[r]));
+                + " gap " + Sdk.F(rowAlong[r] - (r == 0 ? StartAlong : rowAlong[r - 1])) + " lateral " + Sdk.F(rowLat[r]) + " (the ground falls " + Sdk.F(fallThere)
+                + " m across its lanes; " + Sdk.F(fallWanted) + " at its full swing of " + Sdk.F(s * swing) + ")");
         }
         Debug.Log("[BWM] Slalom: " + n + " rows, start " + Sdk.F(StartAlong) + ", finish " + Sdk.F(finishAlong) + " (half " + Sdk.F(fin.half) + " pitch " + Sdk.F(fin.pitch)
             + "), last gap " + Sdk.F(finishAlong - rowAlong[n - 1]));
