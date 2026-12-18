@@ -48,7 +48,7 @@ namespace Bwm
         {
             var defs = new List<PuzzleDef>();
             foreach (Type t in TypeCache.GetTypesDerivedFrom<PuzzleDef>())
-                if (!t.IsAbstract) defs.Add((PuzzleDef)Activator.CreateInstance(t));
+                if (!t.IsAbstract) { var d = (PuzzleDef)Activator.CreateInstance(t); if (d.InBuild) defs.Add(d); }
             return defs.OrderBy(d => d.Name).ToList();
         }
 

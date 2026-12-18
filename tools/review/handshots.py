@@ -3,7 +3,7 @@ Usage: handshots.py [names...]  (default: every puzzle the companion lists, less
 import json, math, os, re, shutil, sys, time, urllib.request
 from PIL import Image, ImageDraw
 REPO = r"Z:\Programming\BigWalkMods"; SHOTS = os.path.join(REPO, "shots"); OUT = r"Z:\Temp\claude\BigWalkMods\hand"
-SKIP = {"WinterIsle", "TheTree", "CastIronPizza", "Dinosaurs", "IslandGear", "SummitDiscGolf", "Airfield", "CrystalCavern", "FightClub", "PropHunt"}
+SKIP = {"WinterIsle", "TheTree", "CastIronPizza", "LaCarreta", "Dinosaurs", "IslandGear", "SummitDiscGolf", "Airfield", "CrystalCavern", "FightClub", "PropHunt"}
 def g(q, t=90):
     try: return urllib.request.urlopen("http://127.0.0.1:17361/" + q, timeout=t).read().decode()
     except Exception as e: return "ERR " + str(e)

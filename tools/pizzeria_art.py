@@ -2503,11 +2503,12 @@ def check_layout():
         assert 0 <= c and c + w <= GRID and 0 <= r and r + h <= GRID, name
         used[r:r + h, c:c + w] += 1
     assert used.max() == 1, "surfaces overlap in LAYOUT"
-    assert set(LAYOUT) == set(SURFACES), set(LAYOUT) ^ set(SURFACES)
+    assert set(LAYOUT) <= set(SURFACES), set(LAYOUT) - set(SURFACES)      # (another restaurant's script may add surfaces)
     assert LAYOUT["white"] == (0, 0, 1, 1)
 
 
-def main():
+def main(prefix="CastIron", label="the pizzeria"):
+    """prefix, label: tools/carreta_art.py builds its own atlas with this module (its LAYOUT and OUT set first)"""
     parser = argparse.ArgumentParser()
     parser.add_argument("--preview", default=None)
     parser.add_argument("--only", default=None)
@@ -2557,13 +2558,13 @@ def main():
         assert (atlas[py, px] == src[src.shape[0] // 2, src.shape[1] // 2]).all(), "rect of %s is misplaced" % name
 
     os.makedirs(OUT, exist_ok=True)
-    Image.fromarray(atlas, "RGBA").save(os.path.join(OUT, "CastIronAtlas.png"), optimize=True)
-    Image.fromarray(normals, "RGB").save(os.path.join(OUT, "CastIronNormals.png"), optimize=True)
+    Image.fromarray(atlas, "RGBA").save(os.path.join(OUT, prefix + "Atlas.png"), optimize=True)
+    Image.fromarray(normals, "RGB").save(os.path.join(OUT, prefix + "Normals.png"), optimize=True)
     meta = {"cell": CELL, "size": SIZE, "names": names, "rects": [[round(v, 6) for v in rect_of(n)] for n in names],
             "tile": [list(SURFACES[n][1]) for n in names], "metres": [list(SURFACES[n][2]) for n in names]}
-    with open(os.path.join(OUT, "CastIronAtlas.json"), "w") as f:
+    with open(os.path.join(OUT, prefix + "Atlas.json"), "w") as f:
         json.dump(meta, f, indent=1)
-    print("wrote the pizzeria's atlas, normals and rects: %d surfaces" % len(names))
+    print("wrote %s's atlas, normals and rects: %d surfaces" % (label, len(names)))
     if args.preview:
         previews(args.preview, atlas, normals, names)
 

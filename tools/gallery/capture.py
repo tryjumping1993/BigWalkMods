@@ -5,7 +5,7 @@ import json, math, os, re, shutil, sys, time, urllib.parse, urllib.request
 REPO = r"Z:\Programming\BigWalkMods"
 SHOTS = os.path.join(REPO, "shots")
 RAW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "raw")
-SKIP = {"WinterIsle", "TheTree", "CastIronPizza", "Dinosaurs", "IslandGear", "SummitDiscGolf"}
+SKIP = {"WinterIsle", "TheTree", "CastIronPizza", "LaCarreta", "Dinosaurs", "IslandGear", "SummitDiscGolf"}
 
 
 def g(q, t=90):

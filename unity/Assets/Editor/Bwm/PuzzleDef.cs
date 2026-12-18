@@ -13,6 +13,10 @@ namespace Bwm
         // Name of the root object, the scene and the exported .puzzlepack. Letters and digits only.
         public abstract string Name { get; }
 
+        // Whether this build has the puzzle at all (the summit's two restaurants: only the one the build flag names, see
+        // SummitTerrace.cs). One that is not in the build is not listed, built, sited round or shipped.
+        public virtual bool InBuild => true;
+
         // Ground the puzzle needs, in metres (x by z). Used to find a flat, clear site the first time it is built.
         public virtual Vector2 Footprint => new Vector2(18f, 14f);
 

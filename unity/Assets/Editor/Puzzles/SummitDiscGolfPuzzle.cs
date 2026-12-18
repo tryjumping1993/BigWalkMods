@@ -59,7 +59,7 @@ public sealed class SummitDiscGolfPuzzle : PuzzleDef
         Material bare = IsleKit.Bare(b), snowy = IsleKit.Snowy(b);
         // all on the pizzeria's terrace (CastIronPizzaPuzzle), level with the summit: this pack's root is at the summit
         // too, so heights here are from the terrace's top (onGround false)
-        Vector2 Here(float u, float v) => CastIronPizzaPuzzle.At(u, v) - WinterIslePuzzle.Summit;
+        Vector2 Here(float u, float v) => SummitTerrace.At(u, v) - WinterIslePuzzle.Summit;
         int n = 0;
         foreach (Vector2 at in new[] { Here(22f, -2f), Here(36f, -11f) })      // in front of the shop, and down the alley beside it
             b.Item("Disc Golf Basket " + (++n), BasketMesh(), bare, at.x, at.y, 0.05f, 8f, false);
@@ -81,9 +81,9 @@ public sealed class SummitDiscGolfPuzzle : PuzzleDef
         }
         // the teleporters' summit end: arriving in front of the pizzeria's door (shop x -2.4, 4 m out from it), facing
         // it; and the way back down, a pad at the terrace's side
-        Vector2 arrive = Here(CastIronPizzaPuzzle.ShopFront - 4f, 2.4f), back = Here(19.5f, -11f);      // (on the open snow by the railing: the terrace's other side is all tables)
-        IsleKit.TeleportArrival(b, "Pizzeria", arrive.x, arrive.y, Mathf.Atan2(CastIronPizzaPuzzle.Out.x, CastIronPizzaPuzzle.Out.y) * Mathf.Rad2Deg, false);
-        IsleKit.TeleportBooth(b, "Summit", "Plaza", "ToPlaza", back.x, back.y, Mathf.Atan2(CastIronPizzaPuzzle.Side.x, CastIronPizzaPuzzle.Side.y) * Mathf.Rad2Deg, false);
+        Vector2 arrive = Here(SummitTerrace.ShopFront - 4f, 2.4f), back = Here(19.5f, -11f);      // (on the open snow by the railing: the terrace's other side is all tables)
+        IsleKit.TeleportArrival(b, "Pizzeria", arrive.x, arrive.y, Mathf.Atan2(SummitTerrace.Out.x, SummitTerrace.Out.y) * Mathf.Rad2Deg, false);
+        IsleKit.TeleportBooth(b, "Summit", "Plaza", "ToPlaza", back.x, back.y, Mathf.Atan2(SummitTerrace.Side.x, SummitTerrace.Side.y) * Mathf.Rad2Deg, false);
         Vector2 board = tee + IsleKit.Turn(2.3f, -1.4f, yaw);
         IsleKit.BoardOnPosts(b, "Disc Golf Sign", board.x, board.y, yaw, 1.6f, 1.2f, 2.0f, IsleKit.Green, false);
         Vector2 face = board + IsleKit.Turn(0f, IsleKit.FaceZ + 0.06f, yaw);
@@ -98,7 +98,7 @@ public sealed class SummitDiscGolfPuzzle : PuzzleDef
         // sign. Whoever holds a pair has it on their feet (Winter Walk's SkiDriver), and pairs left lying come back.
         {
             Vector2 stand = Here(24.5f, -9.5f);      // on the open snow in front of the shop, by the railing
-            float sy = Mathf.Atan2(CastIronPizzaPuzzle.Side.x, CastIronPizzaPuzzle.Side.y) * Mathf.Rad2Deg;      // its front to the terrace's middle
+            float sy = Mathf.Atan2(SummitTerrace.Side.x, SummitTerrace.Side.y) * Mathf.Rad2Deg;      // its front to the terrace's middle
             var table = new MeshBuilder();
             Kit.AddBox(table, new Vector3(0f, 0f, 0f), new Vector3(4.6f, 0.42f, 2.1f), IsleKit.Wood, sy);
             Kit.AddBox(table, new Vector3(0f, 0.42f, 0f), new Vector3(4.7f, 0.05f, 2.2f), IsleKit.DarkWood, sy);

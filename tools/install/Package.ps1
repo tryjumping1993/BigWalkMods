@@ -21,6 +21,10 @@ if (-not $Version) {
     $commit = (& git -C $Repo rev-parse --short HEAD).Trim()
     $Version = (Get-Date -Format 'yyyy.MM.dd') + '-' + $commit
 }
+# The summit's restaurant is a build flag (unity\Assets\Editor\Puzzles\SummitTerrace.cs). A zip with Cast Iron Pizza, the
+# user's own restaurant, is for them and their friends: its version ends in -cip, so it can never be taken for the public
+# one (La Carreta), the two cannot join each other's walks unnoticed, and bwm.ps1 release refuses it.
+if ($env:BWM_RESTAURANT -eq 'CastIronPizza' -and $Version -notmatch '-cip$') { $Version += '-cip' }
 $dirty = & git -C $Repo status --porcelain -- unity winterwalk tools/install
 if ($dirty) { Write-Warning 'There are uncommitted changes in unity\, winterwalk\ or tools\install\: the version stamp names the last commit.' }
 

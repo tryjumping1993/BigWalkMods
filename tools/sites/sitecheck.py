@@ -115,7 +115,7 @@ LIMITS = {
 }
 
 # Checks waived for the sites that stay where they are by design (reported as WAIVED, not PASS)
-SUMMIT_PACKS = {"SummitShot", "CastIronPizza", "SummitDiscGolf"}
+SUMMIT_PACKS = {"SummitShot", "CastIronPizza", "LaCarreta", "SummitDiscGolf"}
 SKI_PACKS = {"Slalom", "BigAir", "Downhill"}
 WAIVE = {
     "TheTree": {"plaza", "gondola", "gondola_station", "tower", "cabins", "lake"},

@@ -21,7 +21,10 @@ param(
     [switch]$Resite,
     [switch]$NoPreview,
     [switch]$NoExport,
-    [switch]$AllowIssues
+    [switch]$AllowIssues,
+    # which restaurant stands on the summit: LaCarreta (the default: public releases) or CastIronPizza (the user's own,
+    # for them and their friends). Also from $env:BWM_RESTAURANT, which bwm.local.ps1 may set. See SummitTerrace.cs.
+    [ValidateSet('', 'LaCarreta', 'CastIronPizza')][string]$Restaurant = ''
 )
 
 $Repo = Split-Path $PSScriptRoot -Parent
@@ -36,6 +39,18 @@ $HubApp = 'shell:AppsFolder\UnityTechnologies.UnityHub_2vrhnee42bhxm!UnityHub'
 # Settings for this machine only (not committed), e.g.  $env:BWM_AFFINITY = 'FFFFFFCF'
 $local = Join-Path $Repo 'bwm.local.ps1'
 if (Test-Path $local) { . $local }
+
+# The summit's restaurant (the build flag): the argument, else the environment, else La Carreta. Everything this script
+# starts (Unity, tools\pipeline.py) reads it from the environment.
+if ($Restaurant) { $env:BWM_RESTAURANT = $Restaurant }
+if (-not $env:BWM_RESTAURANT) { $env:BWM_RESTAURANT = 'LaCarreta' }
+if ($env:BWM_RESTAURANT -notin 'LaCarreta', 'CastIronPizza') { throw "BWM_RESTAURANT is '$($env:BWM_RESTAURANT)': it must be LaCarreta or CastIronPizza" }
+$OtherRestaurant = if ($env:BWM_RESTAURANT -eq 'LaCarreta') { 'CastIronPizza' } else { 'LaCarreta' }
+# Both restaurants stand on the same lot: the one this build does not have must not be among the profile's packs
+function Remove-BwmOtherRestaurant {
+    $pack = Join-Path $Repo "profile\BepInEx\plugins\BigPuzzleSDK\$OtherRestaurant.puzzlepack"
+    if (Test-Path $pack) { Remove-Item $pack -Force; Write-Host "[BWM] took $OtherRestaurant.puzzlepack out of the profile: this build's restaurant is $($env:BWM_RESTAURANT)" }
+}
 
 # Steam's arguments for a modded start: Doorstop is told on the command line to load the dev profile, so it does
 # even when a players' install (tools\install) has put its own BepInEx in the game folder
@@ -103,20 +118,31 @@ function Update-BwmStoneMaps {
 # The pizzeria's atlas, normal map and logo decal (tools/pizzeria_art.py, tools/pizzeria_logo.py) are generated too:
 # about 30 MB of PNG for each regeneration, so they are not committed
 function Update-BwmPizzeriaArt {
-    $dir = Join-Path $Repo 'unity\Assets\Textures\Pizzeria'
-    foreach ($job in @(@('pizzeria_art.py', @('CastIronAtlas.png', 'CastIronNormals.png', 'CastIronAtlas.json')), @('pizzeria_logo.py', @('CastIronLogoInk.png')))) {
-        $script = Join-Path (Join-Path $Repo 'tools') $job[0]
+    # (only the restaurant this build has: La Carreta's atlas is tools/carreta_art.py's, painted with pizzeria_art.py's
+    # helpers, so it is stale when either script is newer)
+    $jobs = New-Object System.Collections.ArrayList
+    if ($env:BWM_RESTAURANT -eq 'LaCarreta') {
+        [void]$jobs.Add(@{ Script = 'carreta_art.py'; Files = @('CarretaAtlas.png', 'CarretaNormals.png', 'CarretaAtlas.json'); Dir = 'Carreta'; Deps = @('pizzeria_art.py') })
+    } else {
+        [void]$jobs.Add(@{ Script = 'pizzeria_art.py'; Files = @('CastIronAtlas.png', 'CastIronNormals.png', 'CastIronAtlas.json'); Dir = 'Pizzeria'; Deps = @() })
+        [void]$jobs.Add(@{ Script = 'pizzeria_logo.py'; Files = @('CastIronLogoInk.png'); Dir = 'Pizzeria'; Deps = @() })
+    }
+    foreach ($job in $jobs) {
+        $dir = Join-Path $Repo ('unity\Assets\Textures\' + $job.Dir)
+        $script = Join-Path (Join-Path $Repo 'tools') $job.Script
+        $newest = (Get-Item $script).LastWriteTimeUtc
+        foreach ($dep in $job.Deps) { $t = (Get-Item (Join-Path (Join-Path $Repo 'tools') $dep)).LastWriteTimeUtc; if ($t -gt $newest) { $newest = $t } }
         $stale = $false
-        foreach ($f in $job[1]) {
+        foreach ($f in $job.Files) {
             $file = Join-Path $dir $f
-            if (-not (Test-Path $file) -or (Get-Item $file).LastWriteTimeUtc -lt (Get-Item $script).LastWriteTimeUtc) { $stale = $true }
+            if (-not (Test-Path $file) -or (Get-Item $file).LastWriteTimeUtc -lt $newest) { $stale = $true }
         }
         if (-not $stale) { continue }
         $p = Start-Process -FilePath python -ArgumentList ('"' + $script + '"') -PassThru -NoNewWindow
         $null = $p.Handle
         Set-BwmAffinity $p
         $p.WaitForExit()
-        if ($p.ExitCode -ne 0) { Write-Warning ($job[0] + ' failed; the pizzeria cannot be built without it.') }
+        if ($p.ExitCode -ne 0) { Write-Warning ($job.Script + ' failed; the restaurant cannot be built without it.') }
     }
 }
 
@@ -158,7 +184,7 @@ function Update-BwmHowTo {
 function Invoke-BwmUnity([string]$Method, [string[]]$Extra) {
     if (Get-Process 'Big Walk' -ErrorAction SilentlyContinue) { Write-Output 'Close Big Walk before opening Unity.'; return 2 }
     if (-not (Test-Path $Unity)) { Write-Output "Unity editor not found at $Unity"; return 2 }
-    if ($Method -like 'Build*') { Update-BwmSnowMaps; Update-BwmTreeMaps; Update-BwmStoneMaps; Update-BwmPizzeriaArt; Update-BwmWarehouseArt; Update-BwmHowTo }
+    if ($Method -like 'Build*') { Remove-BwmOtherRestaurant; Update-BwmSnowMaps; Update-BwmTreeMaps; Update-BwmStoneMaps; Update-BwmPizzeriaArt; Update-BwmWarehouseArt; Update-BwmHowTo }
     # (a build lane, BWM_LANE set, is its own copy of the project, so another editor on another copy is no conflict;
     # the check below still catches a second editor on this copy, by its project path in the command line)
     if ($env:BWM_LANE) {
@@ -318,9 +344,15 @@ switch ($Command) {
         # A players' zip as a release on the private GitHub repo, for the user's own versioning (they copy it to Google
         # Drive themselves): bwm.ps1 release [<version>] [-Notes <file>]; without a version, the newest zip
         $dist = 'Z:\Temp\claude\BigWalkMods\dist'
-        $zip = if ($Puzzle) { Join-Path $dist ("BigChristmasWalk-" + $Puzzle + ".zip") } else { (Get-ChildItem -Path $dist -Filter 'BigChristmasWalk-*.zip' | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
+        # (never a zip with Cast Iron Pizza, whose version ends in -cip: that edition is for the user and their friends)
+        $zip = if ($Puzzle) { Join-Path $dist ("BigChristmasWalk-" + $Puzzle + ".zip") } else { (Get-ChildItem -Path $dist -Filter 'BigChristmasWalk-*.zip' | Where-Object { $_.BaseName -notmatch '-cip$' } | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
         if (-not $zip -or -not (Test-Path $zip)) { Write-Output "No players' zip to release (bwm.ps1 package first)."; exit 1 }
         $version = [IO.Path]::GetFileNameWithoutExtension($zip).Substring('BigChristmasWalk-'.Length)
+        if ($version -match '-cip$') { Write-Output "That zip has Cast Iron Pizza: it is for the user and their friends, and is not released on GitHub."; exit 1 }
+        & python (Join-Path $PSScriptRoot 'release.py') verify $zip | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Output "The zip does not verify (bwm.ps1 verify-package)."; exit 1 }
+        $inside = & python -c "import zipfile,sys; print(any('CastIronPizza' in n for n in zipfile.ZipFile(sys.argv[1]).namelist()))" $zip
+        if ("$inside".Trim() -ne 'False') { Write-Output "That zip holds the Cast Iron Pizza pack: not released on GitHub."; exit 1 }
         $commit = (& git -C $Repo rev-parse ($version.Split('-')[-1])).Trim()
         if ($LASTEXITCODE -ne 0) { Write-Output "The zip's commit ($version) is not in this repo."; exit 1 }
         $noteArgs = if ($Notes) { @('--notes-file', $Notes) } else { @('--notes', ("Players' download, built from " + $version + ". Unzip, run Install.cmd; see README.txt inside.")) }

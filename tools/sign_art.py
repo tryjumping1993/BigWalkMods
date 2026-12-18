@@ -23,6 +23,7 @@ GLOSS = 26
 # the game"): until then each had a small line above telling players what to do ("PICK ONE UP - AIM AND PRESS USE").
 SIGNS = {
     "ToPizzeria": (1024, 400, RED, "CAST IRON PIZZA"),
+    "ToCarreta": (1024, 400, RED, "LA CARRETA"),      # (the public build's restaurant: SummitTerrace.cs)
     "ToPlaza": (1024, 400, RED, "THE PLAZA"),
     "ToWinterIsle": (1024, 400, RED, "THE WINTER ISLE"),
     "SkiStand": (1024, 300, RED, "SKIS AND SNOWBOARDS"),

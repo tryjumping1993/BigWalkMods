@@ -22,7 +22,7 @@ All through `tools\bwm.ps1` (Windows PowerShell):
 | `log` | The puzzle-related lines of the last game run. |
 | `logs [n] [-Full]` | Winter Walk's debug log of the latest session (n = 2 the one before): the header, what became of the session before, warnings, snapshots, marks, slow frames, the last heartbeat. |
 | `release [<version>] [-Notes <file>]` | That zip (default the newest) as a release on the GitHub repo, tagged `v<version>` at its commit: the user's own versioning. They copy it to Google Drive themselves. |
-| `package [<version>]` | The players' download: `Z:\Temp\claude\BigWalkMods\dist\BigChristmasWalk-<date>-<commit>.zip` (about 340 MB since the scatter left the island's pack) with `Install.cmd` / `Uninstall.cmd` and the players' `README.txt` (sources in `tools\install\`). Build the packs and plugins first. Since 2026-12-12 it runs `tools\pipeline.py release` (every pack and the plugin's data up to date and checked) and stages only what `tools\release.py` lists (`runtime.json` pins BepInEx, .NET and the SDK by hash), writes `manifest.json` (every file's SHA-256, the commit, whether the tree was dirty) and verifies the zip; a version that exists is refused. |
+| `package [<version>] [-Restaurant CastIronPizza]` | (Without the flag: the public zip, La Carreta at the summit; with it the user's and friends', version ending `-cip`, never released.) The players' download: `Z:\Temp\claude\BigWalkMods\dist\BigChristmasWalk-<date>-<commit>.zip` (about 340 MB since the scatter left the island's pack) with `Install.cmd` / `Uninstall.cmd` and the players' `README.txt` (sources in `tools\install\`). Build the packs and plugins first. Since 2026-12-12 it runs `tools\pipeline.py release` (every pack and the plugin's data up to date and checked) and stages only what `tools\release.py` lists (`runtime.json` pins BepInEx, .NET and the SDK by hash), writes `manifest.json` (every file's SHA-256, the commit, whether the tree was dirty) and verifies the zip; a version that exists is refused. |
 | `doctor` / `validate` / `build-changed [-DryRun]` | (Codex, 2026-12-12; `tools\pipeline.py`) The editor, Python, .NET, paths and disk; scene roots and puzzle ids, sites, packs and the plugin's data files; rebuilds the packs whose inputs changed and those that read the island's outputs, in dependency order (WinterIsle first), `-DryRun` says which and why. |
 | `test [offline\|game\|ride]` | `offline`: `tools\checks.py offline`, the riding model's fixed-step tests (`tools\tests\Models.csproj`) and the installer's fixtures (`tools\tests\Installer.ps1`: install, upgrade, downgrade, an interrupted update, uninstall on a fake game folder in `logs\`). `game`: shared-id repair, snow sync, movement, a puzzle's start and stop, a reload, in the running game. `ride`: four runs (each gear, each handling) from -1610, -1460 into `logs\ride-*.csv`. The course tests are `tools\ride\` (below). |
 | `bench <startup\|views\|visits\|soak\|vanilla\|menu> -Label x` / `compare -Label x -Baseline y` / `report -Label x` | `tools\bench.py`: labelled measurements in `logs\bench-<label>.json` (startup launches the dev profile and hosts, then reads the debug log's start-up trace: frames over 50 ms in the first 20 s, the fade's release, frames over 100 ms in the minute after it). The game must be closed for startup, menu and vanilla. |
@@ -941,7 +941,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   biplanes on the south-east shelf and the summit deck, boarded by walking up to the cockpit, flown by driving the
   pilot's own body with a copy of the plane hung round them that only their PC drew. `game actions` lists the game's
   input actions (Rewired) with their live values.
-- **Cast Iron Pizza** (`CastIronPizzaPuzzle.cs`, a scenery pack): the user's own restaurant, from their photos and
+- **Cast Iron Pizza** (`CastIronPizzaPuzzle.cs`, a scenery pack; **since 2026-12-18 only in builds with `-Restaurant CastIronPizza`**, the public build has La Carreta there: see "The summit's restaurant is a build flag"): the user's own restaurant, from their photos and
   logo, on a terrace built out level from the summit over the south-west face (a stone bastion near the summit, a
   braced trestle further out), at about the real shop's proportions (9 x 14 m, one door, two windows). Coordinates in
   the code are the shop's own (x right looking out of the door, z out towards the summit). It is drawn in three room
@@ -3060,6 +3060,62 @@ option". All are off by default (`[Graphics] ScreenSpaceIllumination` 0..3, `Har
 - **Measured** on this PC, Very High, fps off / screen-space 1 / 2 / 3 / ray traced on Direct3D 12: the plaza 93 / 92 / 90 / 90 / 86, the wood 130 / 124 / 121 / 120 / 114; at four times the
   pixels (4800 x 3200) 69 / 65 / 63 / 60 / 60 and 86 / 78 / 74 / 70 / 71. Extra frames: the plaza 132 to 161 fps, at 4800 x 3200 77 to 105. **Direct3D 12 itself is
   slower here** (the plaza 93 against 132 to 147 on Direct3D 11, not the same hour of play). Not tested: another make of card, pacing by eye, a long walk.
+
+## The summit's restaurant is a build flag: La Carreta (public) or Cast Iron Pizza (the user's) (2026-12-18)
+
+The user: "For public release, change the restaurant at the summit to La Carreta, specifically the one in the following link.
+Use images from Google to build out the space. Make it a build flag whether to have Cast Iron Pizza or La Carreta shown. The
+Cast Iron Pizza version will be for me and my friends only." The link was La Carreta Mexican Restaurant, Seminole Shopping
+Center, 131 Lakeview Dr, Madison Heights, Virginia.
+- **The flag** is the environment variable `BWM_RESTAURANT`: `LaCarreta` (the default) or `CastIronPizza`. `bwm.ps1` sets it
+  from `-Restaurant <name>` (any command) or from `bwm.local.ps1`; Unity reads it in `SummitTerrace.cs`
+  (`unity\Assets\Editor\Puzzles\`, which also holds the terrace's frame for the island and the disc golf), `tools\pipeline.py` in
+  `restaurant()`. What follows it: which restaurant pack exists (`PuzzleDef.InBuild`: the other is not listed, built, checked or
+  shipped, and `bwm.ps1` takes its pack out of the profile before any build), the name on the teleporter booths at the landing
+  and the plaza (Island Gear, `SummitTerrace.BoothSign`: `ToCarreta` / `ToPizzeria` of `tools\sign_art.py`), whose textures
+  are painted (`Update-BwmPizzeriaArt`), and the zip. **Switching rebuilds two packs** (the restaurant and Island Gear):
+  `bwm.ps1 build-changed -Restaurant CastIronPizza`, and a plain `build-changed` to come back. The island's own pack is the
+  same for both (it bakes La Carreta's light strings for either: `Land\Strings\CastIronPizza.strings` is not read).
+- **The two zips.** `bwm.ps1 package` is the public one. `bwm.ps1 package -Restaurant CastIronPizza` is the user's and their
+  friends': its version ends in `-cip` (`Package.ps1`), its manifest says `"restaurant"`, and **`bwm.ps1 release` refuses it:
+  it never goes on GitHub.** It stays in `Z:\Temp\claude\BigWalkMods\dist\` for the user to copy to Google Drive. The two
+  cannot join each other's walks (different packs; the join message names the version). **The standing release rule now means
+  both zips each time**: the public one released, the -cip one packaged, and this PC's installed copy is the -cip one (Claude's
+  reading of "for me and my friends"). `verify-package` reads the restaurant from the zip's manifest. `CHANGELOG.txt` is one
+  file: a paragraph between `[only LaCarreta]` (or `[only CastIronPizza]`) and `[end]` goes into that zip alone
+  (`release.py stage`). An update removes the other restaurant's pack from a player's game by itself (the installer drops files
+  the new version no longer has).
+- **The code.** Both restaurants are one class, `SummitRestaurant` (abstract, partial): `CastIronPizzaPuzzle.cs` holds the
+  shared machinery (the terrace and its furniture, the drawing helpers, the atlas reader, the baked shading) and the pizzeria;
+  `LaCarretaPuzzle.cs` holds La Carreta (every member's name starts with C). Two small sealed classes give them their names.
+  The lot is the same (9 x 14 m, the door at x -2.9..-1.9), so the terrace, the disc golf, the teleporters' ends and the
+  island's ground under the terrace serve both. The room box is "Indoors Pizzeria" in both (Winter Walk's name for it). On the
+  terrace La Carreta changes only the umbrellas' colours, the A-frame's board and what the sled carries (`carreta`).
+- **La Carreta** (`LaCarretaPuzzle.cs`, its head lists it all; textures `tools\carreta_art.py`, which imports
+  `pizzeria_art.py` for its helpers and plain materials, into `unity\Assets\Textures\Carreta\`, PNGs not committed). Nothing
+  in the pack is a photograph: the restaurant's public photos were looked at in the browser and everything drawn in code,
+  the wall painting of the cart included (the user's Cast Iron logo is theirs; La Carreta's own logo files are not used).
+  Outside: cream stucco over a salmon base, four arched windows (`ArchWindow`: any round-headed window through a 0.3 m wall;
+  `ArchInfill`), a hip roof of clay tiles under snow (`RoofPlane`: tiles in the outside mesh, a blanket of snow from a ragged
+  line up to the ridge in the snowy one), the cart mural over the side patio, the road sign on a 6 m pole at the terrace's
+  head, paper-bag lanterns up the path. Inside: host stand and specials board, four pine booths, two tables, a tiled half wall
+  with rope posts, papel picado (`PapelPicado`: white flags dyed by vertex colour, their cut-outs painted black, which reads
+  as holes against the black ceiling), tin stars, rattan lamps, a pinata; the raised corner (two steps with Talavera risers,
+  **drawn only, over a hidden ramp "Carreta Step Ramp"**, a corner booth under a Talavera wall); the bar; the kitchen behind
+  a pass. 22 lamps, 45 seats. Carried off: "Fajita Skillet 1/2", "Chip Basket 1".
+- **Found while building it:** a moulding run across the whole front at knee height also ran across the doorway and stopped
+  every player at the door (walk in and out with `press?action=moveY` after any change to a front). **A picture that must be
+  lit at night needs a mesh of its own** ("Carreta Mural", "Carreta Sign"): as part of the building's one outside mesh the
+  path's lanterns took its four light places and the mural was black beside its own lamps. The look stick's pitch stays
+  across teleports: a seat test that presses "down" each time ends up staring at the floor (read
+  `Camera.main.transform.eulerAngles` and aim to about 10 degrees down). `walk.ps1` counts a point reached from 4 m: useless
+  for a room; stand the player with `teleport?...&yaw=`, press `moveY`, read `player`. Shop coordinates to the world and
+  back: `Z:\Temp\claude\BigWalkMods\carreta\look.py` (`W(x, y, z)`; shop +x is world yaw 145, +z 55).
+- **Tested alone on 2026-12-18** (shots `shots\car*.png`): the building by day and at midnight, outside and in; walked in
+  and out of the door, up and down the tiled steps (+0.34 m and back), through the kitchen's doorway; sat with the game's own
+  click on a bar stool, a table chair, a left and a right booth, the corner bench and the waiting bench; the plaza's pad
+  took the player to the door, its board reading LA CARRETA. Not tried: a second player, carrying the skillets, the frame
+  rate inside (the pizzeria's was never measured either).
 
 ## Known open problems
 

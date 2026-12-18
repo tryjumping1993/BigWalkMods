@@ -1544,6 +1544,10 @@ public sealed class WinterIslePuzzle : PuzzleDef
         if (System.IO.Directory.Exists(Cli.StringsDir))
             foreach (string file in System.IO.Directory.GetFiles(Cli.StringsDir, "*.strings"))
             {
+                // (the summit has one restaurant or the other, SummitTerrace.cs: the island bakes La Carreta's strings for both
+                // builds, so its own pack is the same whichever is chosen; the terrace's strings are the same in both lists,
+                // and only the lights along the building's eaves differ)
+                if (System.IO.Path.GetFileNameWithoutExtension(file) == SummitTerrace.Pizzeria) continue;
                 if (System.IO.Path.GetFileNameWithoutExtension(file) == b.Root.name) continue;
                 stringFiles++;
                 foreach (string line in System.IO.File.ReadAllLines(file))
@@ -3578,8 +3582,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
             // falls, which stood as a mound of snow on the kitchen's floor (a player's F8 marks, 2026-12-07)
             {
                 Vector2 rel = p - Summit;
-                float u = Vector2.Dot(rel, CastIronPizzaPuzzle.Out), v = Mathf.Abs(Vector2.Dot(rel, CastIronPizzaPuzzle.Side));
-                float inside = Mathf.Min(Mathf.Min(u - CastIronPizzaPuzzle.TerraceFrom, CastIronPizzaPuzzle.TerraceTo - u), CastIronPizzaPuzzle.TerraceHalf - v);
+                float u = Vector2.Dot(rel, SummitTerrace.Out), v = Mathf.Abs(Vector2.Dot(rel, SummitTerrace.Side));
+                float inside = Mathf.Min(Mathf.Min(u - SummitTerrace.TerraceFrom, SummitTerrace.TerraceTo - u), SummitTerrace.TerraceHalf - v);
                 if (inside >= 0f) y = Mathf.Min(y, pizzaLevel - 0.04f - 0.41f * Smooth(inside / 1.5f));
             }
             // ...and under the summit's airstrip deck, the same way, and easing down to its level within 1 m outside it: at the

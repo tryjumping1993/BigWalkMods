@@ -320,7 +320,7 @@ public sealed partial class IslandGearPuzzle : PuzzleDef
             }
             if (!boothPlaced) Debug.LogWarning("[BWM] Island Gear: no clear ground for the teleporter beside " + name + "; it stands at its first place");
             string stop = name.Replace(" Gear", "");
-            IsleKit.TeleportBooth(b, stop, "Pizzeria", "ToPizzeria", boothAt.x - site.x, boothAt.y - site.z, yaw + 180f);
+            IsleKit.TeleportBooth(b, stop, "Pizzeria", SummitTerrace.BoothSign, boothAt.x - site.x, boothAt.y - site.z, yaw + 180f);
             if (stop == "Plaza")
             {
                 Vector2 arrive = boothAt + front2 * 3.6f;

@@ -29,20 +29,23 @@ using System.Text.RegularExpressions;
 using Bwm;
 using UnityEngine;
 
-public sealed class CastIronPizzaPuzzle : PuzzleDef
+// The class below is both restaurants' shared machinery (the terrace, the drawing helpers, the atlas) and the pizzeria
+// itself; La Carreta's building is its other part, LaCarretaPuzzle.cs. Which of the two is built: SummitTerrace.cs.
+public abstract partial class SummitRestaurant : PuzzleDef
 {
-    public override string Name => "CastIronPizza";
+    public override bool InBuild => SummitTerrace.Restaurant == Name;
     public override int PuzzleType => 2;
     public override Vector2 Footprint => new Vector2(8f, 8f);
     public override Vector2? FixedSite => WinterIslePuzzle.Summit;
 
     // ---- the terrace's frame: u out from the summit along Bearing, v across (positive to the right looking out) ----
-    public const float Bearing = 235f;
-    public const float TerraceFrom = 10.5f, TerraceTo = 44f, TerraceHalf = 13f;
-    public const float ShopFront = 28f, ShopDepth = 14f, ShopHalf = 4.5f;
-    public static Vector2 Out => new Vector2(Mathf.Sin(Bearing * Mathf.Deg2Rad), Mathf.Cos(Bearing * Mathf.Deg2Rad));
-    public static Vector2 Side => new Vector2(Out.y, -Out.x);
-    public static Vector2 At(float u, float v) => WinterIslePuzzle.Summit + Out * u + Side * v;
+    // (SummitTerrace.cs holds it, for the island and the disc golf, which must not depend on this file)
+    public const float Bearing = SummitTerrace.Bearing;
+    public const float TerraceFrom = SummitTerrace.TerraceFrom, TerraceTo = SummitTerrace.TerraceTo, TerraceHalf = SummitTerrace.TerraceHalf;
+    public const float ShopFront = SummitTerrace.ShopFront, ShopDepth = SummitTerrace.ShopDepth, ShopHalf = SummitTerrace.ShopHalf;
+    public static Vector2 Out => SummitTerrace.Out;
+    public static Vector2 Side => SummitTerrace.Side;
+    public static Vector2 At(float u, float v) => SummitTerrace.At(u, v);
     // In the shop's own frame (below) u = ShopFront - z and v = -x: the terrace runs z +17.5 (the summit's edge) to -16,
     // x -13..13. Its top is the summit's level, this pack's root.
 
@@ -115,6 +118,8 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
     // ================= drawing helpers =================
     // Shading baked into vertex colours, for the rooms' floors, walls and ceilings (when 'shading' is on)
     bool shading;
+    bool carreta;      // La Carreta is being built (LaCarretaPuzzle.cs): the terrace's own few pizzeria things change
+    float ceilSplit = CounterZ, ceilFront = CD, ceilBack = CK;      // the rooms' ceilings, for the baked shading
     readonly List<Vector4> walls = new List<Vector4>();      // (x0, z0, x1, z1): wall faces, for the floor's dark edges
     readonly List<Vector4> blobs = new List<Vector4>();      // (x, z, rx, rz): the floor darkens under furniture
     readonly List<Vector2> pools = new List<Vector2>();      // the floor brightens under lamps
@@ -138,7 +143,7 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
     }
     float Occlusion(Vector3 p, Vector3 n)
     {
-        float ceil = p.z > CounterZ ? CD : CK, f = 1f;
+        float ceil = p.z > ceilSplit ? ceilFront : ceilBack, f = 1f;
         if (n.y > 0.7f)
         {
             f *= 1f - 0.38f * Mathf.Exp(-WallDistance(p.x, p.z, -1f) / 0.28f);
@@ -328,7 +333,7 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
     }
 
     // ================= build =================
-    public override void Build(PuzzleBuilder builder)
+    protected void BuildPizzeria(PuzzleBuilder builder)
     {
         b = builder;
         rootPos = b.Root.transform.position;
@@ -1495,7 +1500,7 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
                 {
                     float a0 = k * Mathf.PI / 4f, a1 = (k + 1) * Mathf.PI / 4f;
                     Vector3 e0 = c + up * 2.15f + new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)) * 1.2f, e1 = c + up * 2.15f + new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1)) * 1.2f;
-                    Color panel = k % 2 == 0 ? B(22, 22, 24) : Tan;
+                    Color panel = k % 2 == 0 ? (carreta ? B(190, 40, 44) : B(22, 22, 24)) : (carreta ? B(240, 224, 184) : Tan);
                     Vector3 outward = (e0 + e1) * 0.5f - c - up * 2.15f;
                     QuadOut(shell, e0, e1, apex, apex, up, panel);
                     QuadOut(shell, e0, e1, apex, apex, -up, Scale(panel, 0.6f));
@@ -1511,7 +1516,7 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
                 {
                     float a0 = k * Mathf.PI / 4f, a1 = (k + 1) * Mathf.PI / 4f;
                     Vector3 e0 = c + up * 1.25f + new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)) * 0.11f, e1 = c + up * 1.25f + new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1)) * 0.11f;
-                    QuadOut(shell, e0, e1, c + up * 2.4f, c + up * 2.4f, (e0 + e1) * 0.5f - c - up * 1.25f, k % 2 == 0 ? B(22, 22, 24) : Tan);
+                    QuadOut(shell, e0, e1, c + up * 2.4f, c + up * 2.4f, (e0 + e1) * 0.5f - c - up * 1.25f, k % 2 == 0 ? (carreta ? B(190, 40, 44) : B(22, 22, 24)) : (carreta ? B(240, 224, 184) : Tan));
                 }
             }
             int chairs = (t2 % 3) == 0 ? 3 : 2;
@@ -1572,7 +1577,7 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
                 Vector3 facing = f * sd, lean = (up * 0.96f - facing * 0.26f).normalized, right = -Vector3.Cross(up, facing).normalized;
                 Vector3 mid = c + facing * 0.15f + lean * 0.5f;
                 Strut(face, mid - lean * 0.49f, mid + lean * 0.49f, 0.62f, 0.03f, B(95, 62, 40), right);
-                Pic(face, mid + Vector3.Cross(lean, right).normalized * 0.017f, right, lean, 0.52f, 0.78f, sd > 0 ? "chalk_special" : "chalk_treats", null, false, 0.12f, 0.88f, 0f, 1f);
+                Pic(face, mid + Vector3.Cross(lean, right).normalized * 0.017f, right, lean, 0.52f, 0.78f, carreta ? "chalk_specials" : sd > 0 ? "chalk_special" : "chalk_treats", null, false, 0.12f, 0.88f, 0f, 1f);
             }
         }
         {
@@ -1587,7 +1592,8 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
             foreach (int sd in new[] { -1, 1 }) Strut(shell, c + Dir(sd * 0.22f, 0.05f, -0.5f), c + Dir(sd * 0.22f, 0.05f, 0.5f), 0.03f, 0.04f, B(120, 40, 30));
             foreach (int sd in new[] { -1, 1 }) Strut(shell, c + Dir(sd * 0.22f, 0.05f, 0.5f), c + Dir(sd * 0.22f, 0.25f, 0.62f), 0.03f, 0.04f, B(120, 40, 30));
             Kit.AddBox(shell, c + up * 0.15f, new Vector3(0.5f, 0.04f, 0.9f), B(150, 105, 65), shopYaw);
-            for (int k = 0; k < 5; k++) TBox(face, -3.7f + (k % 2) * 0.02f, 0.19f + k * 0.045f, 1.6f, 0.41f, 0.044f, 0.41f, "box_side", null, "logo_box", 0.41f);
+            if (carreta) { TBox(face, -3.7f, 0.19f, 1.6f, 0.44f, 0.3f, 0.7f, "timber", B(170, 130, 90)); for (int k = 0; k < 3; k++) Poinsettia(S(-3.7f, 0.49f, 1.36f + k * 0.24f), 1.1f); }      // a crate of poinsettias on the sled
+            else for (int k = 0; k < 5; k++) TBox(face, -3.7f + (k % 2) * 0.02f, 0.19f + k * 0.045f, 1.6f, 0.41f, 0.044f, 0.41f, "box_side", null, "logo_box", 0.41f);
         }
         // the Christmas tree with its star, spiral lights and presents, and a snowman beside it
         {
@@ -1712,4 +1718,10 @@ public sealed class CastIronPizzaPuzzle : PuzzleDef
         foreach (var (za, xa, zb, xb) in new[] { (zA, -xs, zB, -xs), (zA, xs, zB, xs), (zB, -xs, zB, xs) })
             Strut(shell, S(xa, -0.95f, za), S(xb, -0.95f, zb), 0.5f, 0.7f, Scale(Timber, 0.8f));
     }
+}
+
+public sealed class CastIronPizzaPuzzle : SummitRestaurant
+{
+    public override string Name => "CastIronPizza";
+    public override void Build(PuzzleBuilder builder) => BuildPizzeria(builder);
 }

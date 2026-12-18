@@ -54,7 +54,7 @@ def footprints():
     return fp
 
 
-SCENERY = {"WinterIsle", "BwmTutorial", "IslandGear", "Airfield", "Dinosaurs", "CastIronPizza", "SummitDiscGolf", "TheTree", "CrystalCavern"}
+SCENERY = {"WinterIsle", "BwmTutorial", "IslandGear", "Airfield", "Dinosaurs", "CastIronPizza", "LaCarreta", "SummitDiscGolf", "TheTree", "CrystalCavern"}
 
 
 def run_trial(layout, name):
