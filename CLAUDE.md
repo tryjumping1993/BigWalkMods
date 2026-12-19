@@ -2200,7 +2200,7 @@ the user and friends, who must all have the same packs and SDK version.
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
   Winter Walk also patches `GameRefs.Light.ExactPath` (`SdkSpeedups.cs`, Circle lamps' place) with Harmony.
 - **Game folder:** `Z:\SteamLibrary\steamapps\common\Big Walk` (moved from G:'s Steam library on 2026-11-23: G: is a
-  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.18-f3ee2f8, the default edition with both restaurants, updated in place by each release's own Install.cmd) is in it, so a plain
+  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.19-ac70e27, the default edition with both restaurants, updated in place by each release's own Install.cmd) is in it, so a plain
   Steam start runs that; `play`/`launch` still load the dev profile. Tools find the folder through Steam's library list
   (`Find-Game` in `tools\install\Install-Common.ps1`); `World.GameData` (the Unity side) names it.
 - **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
@@ -3152,6 +3152,9 @@ we're shipping to."
   (`SnowFall.State`: 0 flakes shown); the pizzeria looked at outside and in, as before; `test game` (45 packs), `validate`
   and `test offline` passed. Not tried: a second player, carrying the skillets, the frame rate inside, the pizzeria
   alone since the terrace's code changed (its numbers are the same when `carreta` is false).
+  **Released as 2026.12.19-ac70e27 (both restaurants) and installed on this PC** (60 pack and plugin files byte for byte
+  the tested ones, `CpuAffinity` kept, the menu 7.2 s after a Steam start). The La Carreta-alone zip in `dist\`
+  (f3ee2f8-lc) still holds the first building: package it again when the wider audience's repository exists.
 - **Found while building it:** a moulding run across the whole front at knee height also ran across the doorway and stopped
   every player at the door (walk in and out with `press?action=moveY` after any change to a front). **A picture that must be
   lit at night needs a mesh of its own** ("Carreta Mural", "Carreta Sign"): as part of the building's one outside mesh the

@@ -6,6 +6,9 @@ player on the "BWM Test" save with the dev profile; anything with two players wa
 
 ## 2026-12-19: La Carreta rebuilt as a round hall, from the user's photographs
 
+Released and installed on this PC as 2026.12.19-ac70e27 (both restaurants). The La Carreta-alone edition was built and
+checked but not packaged again.
+
 CLAUDE.md: "La Carreta is a round hall since 2026-12-19". Checked alone, on the default build (both restaurants) and on
 La Carreta alone (`-Restaurant LaCarreta`, the south-west lot):
 - Shots by day and at midnight, outside and in (`shots\rc-r1-*.jpg`, `rc-r2-sheet.jpg`, `rc-m1-sheet.jpg`).
