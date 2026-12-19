@@ -84,8 +84,11 @@ public abstract partial class SummitRestaurant : PuzzleDef
 
     Vector3 S(float x, float y, float z) => o3 + rgt * x + up * y + fwd * z - rootPos;
     Vector3 Dir(float x, float y, float z) => rgt * x + up * y + fwd * z;
-    Vector3 ToShop(Vector3 local) { Vector3 w = local + rootPos - o3; return new Vector3(Vector3.Dot(w, rgt), w.y, Vector3.Dot(w, fwd)); }
-    Vector3 ToShopDir(Vector3 n) => new Vector3(Vector3.Dot(n, rgt), n.y, Vector3.Dot(n, fwd));
+    // (the shop's own frame even while a turned frame is in use: LaCarretaPuzzle.cs's Push; the baked shading's lists are in it)
+    Vector3 baseO, baseR, baseF;
+    bool turned;
+    Vector3 ToShop(Vector3 local) { Vector3 w = local + rootPos - (turned ? baseO : o3); return new Vector3(Vector3.Dot(w, turned ? baseR : rgt), w.y, Vector3.Dot(w, turned ? baseF : fwd)); }
+    Vector3 ToShopDir(Vector3 n) => new Vector3(Vector3.Dot(n, turned ? baseR : rgt), n.y, Vector3.Dot(n, turned ? baseF : fwd));
     void Box(MeshBuilder mb, float x, float y, float z, float w, float h, float d, Color c) => Kit.AddBox(mb, S(x, y, z), new Vector3(w, h, d), c, shopYaw);
     static Color Scale(Color c, float f) => new Color(c.r * f, c.g * f, c.b * f, c.a);
 
@@ -1450,7 +1453,9 @@ public abstract partial class SummitRestaurant : PuzzleDef
         // the deck: a granite slab that takes snow; a swept path to the door; the patio and the cafe floor paved
         Kit.AddBox(shell, S(0f, -0.6f, zm), new Vector3(2f * xs, 0.6f, len), Granite, shopYaw);
         Tiled(deck, S(-2.4f, 0.006f, zA * 0.5f), rgt, fwd, 1.6f, zA, "paving");
-        Tiled(deck, S(-8.75f, 0.006f, -6.5f), rgt, fwd, 7.5f, 13f, "paving");
+        // (La Carreta's round hall reaches 6 m to the left of the door's line: its patio starts further out)
+        float patioIn = carreta ? -6.9f : -5f, patioShift = carreta ? -1.3f : 0f;
+        Tiled(deck, S((-12.5f + patioIn) * 0.5f, 0.006f, -6.5f), rgt, fwd, patioIn + 12.5f, 13f, "paving");
         bool forecourt = zA > 13.2f;      // (the front patio and what stands on it: not on a terrace with a short forecourt)
         if (forecourt) Tiled(deck, S(-8.0f, 0.006f, 8.25f), rgt, fwd, 6.0f, 9.5f, "paving");
         Foundation(zA, zB, xs);
@@ -1513,10 +1518,11 @@ public abstract partial class SummitRestaurant : PuzzleDef
         }
         // cafe tables with bistro chairs, three umbrellas open, three closed
         int t2 = 0;
-        foreach (var (x, z) in new[] { (-6.5f, 5.5f), (-9.5f, 8f), (-6.5f, 11f), (-7f, -3f), (-10f, -6f), (-7f, -9f) })
+        foreach (var (x0, z) in new[] { (-6.5f, 5.5f), (-9.5f, 8f), (-6.5f, 11f), (-7f, -3f), (-10f, -6f), (-7f, -9f) })
         {
             bool open = (t2++ % 2) == 0;
             if (z > 0f && !forecourt) continue;
+            float x = z < 0f ? x0 + (x0 > -8f ? patioShift : patioShift * 0.5f) : x0;
             Vector3 c = S(x, 0f, z);
             Kit.AddDisc(shell, c, 0.225f, 0.03f, Iron, 14);
             Kit.AddBox(shell, c, new Vector3(0.06f, 0.71f, 0.06f), Iron, shopYaw);
@@ -1565,7 +1571,7 @@ public abstract partial class SummitRestaurant : PuzzleDef
         }
         // festoon lights over the side patio, on black poles
         {
-            var poles = new[] { new Vector2(-5f, 0f), new Vector2(-12.5f, 0f), new Vector2(-12.5f, -6.5f), new Vector2(-5f, -6.5f), new Vector2(-5f, -13f), new Vector2(-12.5f, -13f) };
+            var poles = new[] { new Vector2(patioIn, 0f), new Vector2(-12.5f, 0f), new Vector2(-12.5f, -6.5f), new Vector2(patioIn, -6.5f), new Vector2(patioIn, -13f), new Vector2(-12.5f, -13f) };
             foreach (Vector2 p in poles) { Kit.AddBox(shell, S(p.x, 0f, p.y), new Vector3(0.08f, 3.2f, 0.08f), Iron, shopYaw); Kit.AddBox(shell, S(p.x, 0f, p.y), new Vector3(0.2f, 0.06f, 0.2f), Iron, shopYaw); }
             var warm = new[] { new Color(1f, 0.84f, 0.63f) };
             int[][] runs = { new[] { 0, 2, 3, 5 }, new[] { 1, 3, 2, 4 } };
@@ -1578,17 +1584,19 @@ public abstract partial class SummitRestaurant : PuzzleDef
             }
         }
         // patio heaters
-        foreach (var (x, z) in new[] { (-8.5f, -1.5f), (-8.5f, -10.5f) })
+        foreach (var (x0, z) in new[] { (-8.5f, -1.5f), (-8.5f, -10.5f) })
         {
+            float x = x0 + patioShift * 0.8f;
             Vector3 c = S(x, 0f, z);
             Kit.AddDisc(shell, c, 0.225f, 0.06f, B(140, 142, 146), 14);
             Kit.AddBox(shell, c, new Vector3(0.06f, 2.1f, 0.06f), B(150, 152, 156), shopYaw);
             Kit.AddDisc(shell, c + up * 2.22f, 0.4f, 0.03f, B(160, 162, 166), 18);
             Glow(glow, x, 2.1f, z, 0.25f, 0.14f, 0.25f, new Color(1f, 0.43f, 0.16f), x + z);
         }
-        Lamp(S(-8.5f, 2.1f, -1.5f), "FF6E28", 4.0f, 1.2f);
+        Lamp(S(-8.5f + patioShift * 0.8f, 2.1f, -1.5f), "FF6E28", 4.0f, 1.2f);
         // planters by the door with small firs wrapped in lights; an A-frame board; a bench; bins; a sled of pizza boxes
-        foreach (float x in new[] { -3.5f, 3.6f })
+        // (La Carreta's door is in a porch 2 m wide: its firs flank that; its bench and bins stand against the round wall)
+        foreach (float x in carreta ? new[] { -3.8f, -1.0f } : new[] { -3.5f, 3.6f })
         {
             Kit.AddBox(shell, S(x, 0f, 0.45f), new Vector3(0.5f, 0.6f, 0.5f), B(28, 28, 30), shopYaw);
             var pine = new MeshBuilder();
@@ -1610,12 +1618,16 @@ public abstract partial class SummitRestaurant : PuzzleDef
             }
         }
         {
-            Vector3 c = S(1.9f, 0f, 0.45f);
+            if (carreta) CarretaFrame(1);
+            Vector3 c = carreta ? S(0f, 0f, 0.45f) : S(1.9f, 0f, 0.45f);
             Kit.AddBox(shell, c + up * 0.42f, new Vector3(1.6f, 0.05f, 0.4f), Walnut, shopYaw);
             Kit.AddBox(shell, c + up * 0.5f + Dir(0f, 0f, -0.18f), new Vector3(1.6f, 0.35f, 0.04f), Walnut, shopYaw);
             foreach (int sd in new[] { -1, 1 }) Kit.AddBox(shell, c + Dir(sd * 0.7f, 0f, 0f), new Vector3(0.06f, 0.42f, 0.36f), Iron, shopYaw);
+            if (carreta) Pop();
         }
-        foreach (float x in new[] { 4.85f, 5.45f }) { Kit.AddBox(shell, S(x, 0f, -1.0f), new Vector3(0.5f, 0.95f, 0.5f), B(28, 28, 30), shopYaw); Kit.AddBox(shell, S(x, 0.95f, -1.0f), new Vector3(0.52f, 0.05f, 0.52f), B(36, 36, 38), shopYaw); }
+        if (carreta) CarretaFrame(2);
+        foreach (float x in carreta ? new[] { -0.3f, 0.3f } : new[] { 4.85f, 5.45f }) { Kit.AddBox(shell, S(x, 0f, -1.0f), new Vector3(0.5f, 0.95f, 0.5f), B(28, 28, 30), shopYaw); Kit.AddBox(shell, S(x, 0.95f, -1.0f), new Vector3(0.52f, 0.05f, 0.52f), B(36, 36, 38), shopYaw); }
+        if (carreta) Pop();
         {
             Vector3 c = S(-3.7f, 0f, 1.6f);
             foreach (int sd in new[] { -1, 1 }) Strut(shell, c + Dir(sd * 0.22f, 0.05f, -0.5f), c + Dir(sd * 0.22f, 0.05f, 0.5f), 0.03f, 0.04f, B(120, 40, 30));

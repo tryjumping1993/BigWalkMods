@@ -449,7 +449,7 @@ namespace WinterWalk
         }
 
         // Rooms where it must not snow: empty objects named "Indoors ..." whose position, turn and size are the room's box
-        // (the summit pizzeria's, "Indoors Pizzeria")
+        // (the summit restaurants', "Indoors Pizzeria" and "Indoors Carreta")
         readonly List<Transform> rooms = new List<Transform>();
         float nextRoomLook;
         bool Indoors(Vector3 eye)
@@ -457,7 +457,7 @@ namespace WinterWalk
             if (rooms.Count == 0 && Time.unscaledTime >= nextRoomLook)
             {
                 nextRoomLook = Time.unscaledTime + 5f;
-                foreach (string roomName in new[] { "Indoors Pizzeria", "Indoors Crystal Cavern", "Indoors Crystal Passage", "Indoors Crystal Descent", "Indoors Warehouse" })
+                foreach (string roomName in new[] { "Indoors Pizzeria", "Indoors Carreta", "Indoors Crystal Cavern", "Indoors Crystal Passage", "Indoors Crystal Descent", "Indoors Warehouse" })
                 {
                     GameObject room = WalkRuntime.Find(roomName);
                     if (room != null) rooms.Add(room.transform);

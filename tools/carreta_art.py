@@ -35,6 +35,8 @@ pa.LAYOUT = {
     "sun_mirror": (5, 4, 1, 1), "tv_soccer": (6, 4, 1, 1), "exit_sign": (7, 4, 1, 1),
     "chips_top": (0, 5, 1, 1), "salsa_top": (1, 5, 1, 1), "fajita_top": (2, 5, 1, 1), "plate_top": (3, 5, 1, 1),
     "wreath": (4, 5, 1, 1), "poinsettia": (5, 5, 1, 1), "menu_cover": (6, 5, 1, 1), "pinata_paper": (7, 5, 1, 1),
+    "blinds": (0, 6, 1, 1), "gift_wrap": (1, 6, 1, 1), "ceiling_tuft": (2, 6, 1, 1), "tv_football": (3, 6, 1, 1),
+    "bark": (4, 6, 1, 1), "flock": (5, 6, 1, 1), "collar_bull": (6, 6, 2, 1),
 }
 
 COOPER, BRUSH, HAND, SCRIPT = "COOPBL.TTF", "BRUSHSCI.TTF", "Inkfree.ttf", "segoescb.ttf"
@@ -266,7 +268,7 @@ def stone_stack(W, H, rng):
     t = tint[idx]
     base = mix(C(128, 124, 118), C(176, 156, 126), t[..., 0:1]) * (0.8 + 0.3 * t[..., 1:2])
     colour = base * (1 + 0.1 * N.fbm(12, 4) + 0.05 * N.blob(0.7))[..., None]
-    colour = mix(C(26, 24, 22) * np.ones((H, W, 3)), colour, face)
+    colour = mix(C(96, 86, 72) * (1 + 0.1 * N.blob(1.0))[..., None], colour, face)      # (mortar, as round the room's column)
     bulge = smooth(0.0, 14.0, F2 - F1)
     h = 9.0 * face * (0.45 + 0.55 * bulge) + 0.8 * face * N.fbm(6, 3)
     colour *= (1 + 0.07 * np.clip(cavity(h, 4), -2, 1))[..., None]
@@ -307,8 +309,9 @@ def tile_white(W, H, rng):
     return np.clip(colour, 0, 1), 0.1 + 0.75 * face, h
 
 
-SERAPE = [C(198, 30, 44), C(236, 110, 30), C(244, 196, 40), C(40, 140, 80), C(30, 150, 170), C(40, 70, 170),
-          C(120, 50, 140), C(240, 236, 226), C(24, 22, 24), C(226, 60, 120)]
+# (the booths' own blankets, from the user's photos of the room: mustard, reds, green and pink between thin dark lines)
+SERAPE = [C(198, 36, 46), C(232, 196, 92), C(232, 196, 92), C(54, 128, 70), C(142, 30, 40), C(226, 72, 122),
+          C(230, 122, 44), C(240, 230, 200), C(24, 22, 24), C(122, 132, 52)]
 
 
 @surface("serape", metres=(1.0, 0.25))
@@ -364,6 +367,87 @@ def pinata_paper(W, H, rng):
     colour = C(244, 244, 240) * (0.72 + 0.2 * fv + 0.14 * lip - 0.3 * cut + 0.04 * N.blob(1.0))[..., None]
     h = 3.5 * fv + 1.5 * lip - 2.5 * cut
     return np.clip(colour, 0, 1), 0.12, h
+
+
+@surface("blinds", metres=(0.69, 0.5))
+def blinds(W, H, rng):
+    """Slatted window blinds, let down: twenty tan slats to the tile, each a little curled and shadowing the next,
+    two cords: 0.69 m wide (half a window), 0.5 m of drop"""
+    N = Noise(W, H, rng)
+    X, Y = coords(W, H)
+    slats = 20
+    f = Y * slats / H - np.floor(Y * slats / H)
+    curl = np.sin(np.pi * f) ** 0.7
+    gap = smooth(0.9, 1.0, f)
+    colour = C(214, 186, 140) * (0.66 + 0.4 * curl - 0.35 * gap + 0.03 * N.fbm(40, 3, sy=3))[..., None]
+    for cx in (W * 0.25, W * 0.75):
+        cord = smooth(2.2, 0.8, np.abs(X - cx))
+        colour = mix(colour, C(236, 226, 200), 0.8 * cord[..., None])
+    return np.clip(colour, 0, 1), 0.25 + 0.1 * curl, 3.0 * curl - 2.0 * gap
+
+
+@surface("gift_wrap", metres=(0.3, 0.3))
+def gift_wrap(W, H, rng):
+    """Wrapping paper: cream kraft printed with little green fir trees in staggered rows: 30 cm"""
+    N = Noise(W, H, rng)
+    X, Y = coords(W, H)
+    colour = C(226, 208, 164) * (1 + 0.04 * N.fbm(30, 3) + 0.03 * N.blob(0.8))[..., None]
+    m = Mask(W, H, wrap=True)
+    cols, rows = 5, 5
+    for j in range(rows):
+        for i in range(cols):
+            cx, cy = (i + 0.5 + 0.5 * (j % 2)) * W / cols, (j + 0.5) * H / rows
+            s = W / cols * 0.3
+            for t in range(3):
+                top, wid = cy - s + t * s * 0.55, s * (0.45 + 0.28 * t)
+                m.poly([(cx, top), (cx + wid, top + s * 0.75), (cx - wid, top + s * 0.75)])
+            m.rect(cx - s * 0.12, cy + s * 0.85, cx + s * 0.12, cy + s * 1.15)
+    colour = mix(colour, C(52, 112, 64), 0.9 * m.get()[..., None])
+    return np.clip(colour, 0, 1), 0.18, 0.15 * N.blob(0.8)
+
+
+@surface("ceiling_tuft", metres=(1.2, 1.2))
+def ceiling_tuft(W, H, rng):
+    """The room's black ceiling: padded panels pulled down by buttons on a diamond grid, soft folds between them: 1.2 m"""
+    N = Noise(W, H, rng)
+    X, Y = coords(W, H)
+    n = 4
+    u, v = X * n / W, Y * n / H
+    a, b = u + v, u - v
+    fa, fb = np.abs(a - np.round(a)), np.abs(b - np.round(b))       # distance to the fold lines (the diamonds' edges)
+    fold = np.minimum(fa, fb)
+    button = np.sqrt(fa ** 2 + fb ** 2)                               # ...and to their crossings, where the buttons are
+    pillow = smooth(0.0, 0.42, fold) ** 0.6
+    h = 9.0 * pillow - 5.0 * smooth(0.16, 0.0, button) + 0.5 * N.fbm(14, 3)
+    colour = C(30, 29, 31) * (0.62 + 0.5 * pillow + 0.05 * N.fbm(20, 3))[..., None]
+    knob = smooth(0.05, 0.03, button)
+    colour = mix(colour, C(58, 54, 50), knob[..., None])
+    return np.clip(colour, 0, 1), 0.2 + 0.12 * pillow, h
+
+
+@surface("bark", metres=(0.8, 0.8))
+def bark(W, H, rng):
+    """Rough bark for the logs (the island's cap, the rail dividers): deep furrows along u, plates between: 0.8 m"""
+    N = Noise(W, H, rng)
+    X, Y = coords(W, H)
+    furrow = N.blob(90, 5.0) + 0.5 * N.blob(40, 3.0)
+    plate = smooth(-0.25, 0.35, furrow)
+    colour = mix(C(52, 38, 28), C(126, 98, 72), plate[..., None]) * (1 + 0.12 * N.fbm(10, 3) + 0.06 * N.blob(1.0))[..., None]
+    colour = mix(colour, C(150, 136, 110), 0.25 * smooth(0.5, 1.2, N.fbm(30, 3))[..., None])
+    h = 7.0 * plate + 1.2 * N.fbm(8, 3)
+    return np.clip(colour, 0, 1), 0.05, h
+
+
+@surface("flock", metres=(0.5, 0.5))
+def flock(W, H, rng):
+    """A flocked Christmas tree's boughs: dark needles under clumps of white flock: 0.5 m"""
+    N = Noise(W, H, rng)
+    needles = np.abs(N.blob(2.0, 14.0, angle=0.5)) + np.abs(N.blob(2.0, 14.0, angle=-0.6))
+    green = C(40, 78, 52) * (0.7 + 0.5 * smooth(0.2, 1.4, needles))[..., None]
+    snow = smooth(-0.55, 0.15, N.fbm(26, 4) + 0.3 * N.blob(6.0))
+    colour = mix(green, C(244, 246, 248) * (0.9 + 0.1 * N.fbm(8, 3))[..., None], snow[..., None])
+    h = 3.0 * snow + 1.5 * smooth(0.2, 1.4, needles)
+    return np.clip(colour, 0, 1), 0.06 + 0.06 * snow, h
 
 
 # ------------------------------------------------------------------------------------------------ pictures
@@ -661,6 +745,70 @@ def tv_soccer(W, H, rng):
     p.lay(Mask(W, H, ss=3).text(W * 0.205, H * 0.115, "LOC 2  -  1 VIS", "arialbd.ttf", H * 0.05, anchor="ms").get(), C(240, 240, 240))
     scan = 0.96 + 0.04 * np.sin(Y * math.pi / 1.5)
     p.col = p.col * scan[..., None] * 1.08
+    return p.out()
+
+
+@surface("tv_football", tile=(False, False))
+def tv_football(W, H, rng):
+    """A television on the other football: a striped field with yard lines and hash marks from the high camera, two
+    lines of players, a score strip along the bottom. Hung 16:9"""
+    N = Noise(W, H, rng)
+    X, Y = coords(W, H)
+    band = np.floor(X / (W / 8.0)) % 2
+    grass = mix(C(40, 122, 58), C(52, 142, 68), band[..., None]) * (1 + 0.05 * N.fbm(6, 3))[..., None]
+    p = Pic(W, H, grass, 0.85)
+    lines = Mask(W, H, ss=3)
+    for k in range(1, 8):
+        lines.line([(W * k / 8.0, H * 0.16), (W * k / 8.0, H * 0.86)], 2.6)
+        for y in (0.4, 0.62):
+            for j in range(1, 5):
+                lines.line([(W * (k - 1 + j / 5.0) / 8.0, H * y), (W * (k - 1 + j / 5.0) / 8.0, H * (y + 0.02))], 1.6)
+    lines.line([(0, H * 0.16), (W, H * 0.16)], 3.0)
+    lines.line([(0, H * 0.86), (W, H * 0.86)], 3.0)
+    p.lay(lines.get(), C(238, 242, 238))
+    p.lay(smooth(H * 0.15, H * 0.13, Y), C(60, 64, 84) * (1 + 0.35 * N.blob(1.5))[..., None])                # the crowd
+    for k in range(22):
+        home = k % 2 == 0
+        px = W * (0.47 if home else 0.53) + rng.normal(0, W * 0.035) + (-1 if home else 1) * abs(rng.normal(0, W * 0.05))
+        py = rng.uniform(H * 0.3, H * 0.78)
+        p.lay(Mask(W, H).ellipse(px, py, 5.0, 8.5).get(), C(236, 236, 240) if home else C(150, 30, 40))
+        p.lay(Mask(W, H).ellipse(px, py - 10, 4.0).get(), C(210, 170, 60) if home else C(230, 230, 230))
+        p.lay(Mask(W, H).ellipse(px + 5, py + 9, 9, 2.5).get() * 0.4, C(20, 60, 30))
+    p.lay(Mask(W, H).rect(0, H * 0.9, W, H).get(), C(16, 20, 36))
+    p.lay(Mask(W, H, ss=3).text(W * 0.5, H * 0.975, "HOME 14     AWAY 10     3RD 8:42", "arialbd.ttf", H * 0.055, anchor="ms").get(), C(240, 240, 240))
+    scan = 0.96 + 0.04 * np.sin(Y * math.pi / 1.5)
+    p.col = p.col * scan[..., None] * 1.08
+    return p.out()
+
+
+@surface("collar_bull", tile=(False, False))
+def collar_bull(W, H, rng):
+    """The dark timber box round the top of the stone column, one face of it (2 x 1): planks along u, and a bull cut
+    from rusted plate fixed to it"""
+    N = Noise(W, H, rng)
+    X, Y = coords(W, H)
+    plank = np.floor(Y / (H / 4.0))
+    seam = smooth(2.5, 0.5, np.abs(Y - np.round(Y / (H / 4.0)) * (H / 4.0)))
+    grain = N.blob(160, 2.5) + 0.4 * N.fbm(40, 3, sy=4)
+    wood = C(74, 50, 36) * (0.85 + 0.12 * np.sin(plank * 2.3) + 0.14 * grain)[..., None]
+    wood = mix(wood, C(20, 14, 10), 0.8 * seam[..., None])
+    p = Pic(W, H, wood, 0.12)
+    p.h = 1.2 * grain - 3.0 * seam
+    m = Mask(W, H, ss=3)
+    cx, cy, s = W * 0.5, H * 0.52, H * 0.3
+    body = [(-1.45, -0.42), (-0.95, -0.62), (0.2, -0.56), (0.95, -0.7), (1.3, -0.52), (1.42, -0.18), (1.25, 0.2), (0.75, 0.42),
+            (-0.7, 0.42), (-1.3, 0.2)]
+    m.poly([(cx + x * s, cy + y * s) for x, y in body])
+    for lx, w in ((-1.05, 0.2), (-0.6, 0.18), (0.62, 0.18), (1.02, 0.2)):                                     # the legs
+        m.poly([(cx + (lx - w / 2) * s, cy + 0.3 * s), (cx + (lx + w / 2) * s, cy + 0.3 * s), (cx + (lx + w * 0.3) * s, cy + 1.25 * s), (cx + (lx - w * 0.3) * s, cy + 1.25 * s)])
+    m.poly([(cx + x * s, cy + y * s) for x, y in [(1.1, -0.66), (1.7, -0.86), (2.05, -0.56), (2.1, -0.12), (1.8, 0.1), (1.4, -0.1)]])      # the head, lowered
+    m.line([(cx + 1.75 * s, cy - 0.82 * s), (cx + 1.95 * s, cy - 1.25 * s), (cx + 2.3 * s, cy - 1.3 * s)], 0.11 * s)                       # the horns
+    m.line([(cx + 1.55 * s, cy - 0.84 * s), (cx + 1.5 * s, cy - 1.22 * s), (cx + 1.2 * s, cy - 1.36 * s)], 0.1 * s)
+    m.line([(cx - 1.42 * s, cy - 0.38 * s), (cx - 1.85 * s, cy - 0.1 * s), (cx - 1.8 * s, cy + 0.7 * s)], 0.07 * s)                        # the tail
+    rust = mix(C(96, 52, 30), C(150, 84, 44), smooth(-0.4, 0.6, N.fbm(18, 4))[..., None]) * (1 + 0.1 * N.blob(1.0))[..., None]
+    shadow = blur(m.get(), 5) * 0.5
+    p.lay(np.clip(np.roll(shadow, (5, 4), axis=(0, 1)) - m.get(), 0, 1), C(10, 8, 6))
+    p.lay(m.get(), rust, gloss=0.3, height=3.0)
     return p.out()
 
 

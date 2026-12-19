@@ -265,19 +265,29 @@ namespace WinterWalk
         // out". This was the first guess; measured from the player's own camera it changed a player's look by a few per cent.
         // What washed them out was the warehouse lamps' real lights: RoomLights.Baked.)
         public static float IndoorSky = 0.2f;
+        // The summit's restaurants (each pack's own box: "Indoors Pizzeria", "Indoors Carreta"; both stand in the default build)
         static float pizzeria, nextPizzeriaLook;
-        static Transform pizzeriaBox;
+        static readonly string[] restaurantRooms = { "Indoors Pizzeria", "Indoors Carreta" };
+        static readonly Transform[] restaurantBoxes = new Transform[2];
         static float InPizzeria(Vector3 eye)
         {
-            if (pizzeriaBox == null && Time.unscaledTime >= nextPizzeriaLook)
+            if (Time.unscaledTime >= nextPizzeriaLook)
             {
                 nextPizzeriaLook = Time.unscaledTime + 5f;
-                GameObject box = WalkRuntime.Find("Indoors Pizzeria");
-                pizzeriaBox = box != null ? box.transform : null;
+                for (int i = 0; i < restaurantRooms.Length; i++)
+                {
+                    if (restaurantBoxes[i] != null) continue;
+                    GameObject box = WalkRuntime.Find(restaurantRooms[i]);
+                    restaurantBoxes[i] = box != null ? box.transform : null;
+                }
             }
-            if (pizzeriaBox == null) return 0f;
-            Vector3 l = pizzeriaBox.InverseTransformPoint(eye);
-            return Math.Abs(l.x) < 0.5f && Math.Abs(l.y) < 0.5f && Math.Abs(l.z) < 0.5f ? 1f : 0f;
+            for (int i = 0; i < restaurantBoxes.Length; i++)
+            {
+                if (restaurantBoxes[i] == null) continue;
+                Vector3 l = restaurantBoxes[i].InverseTransformPoint(eye);
+                if (Math.Abs(l.x) < 0.5f && Math.Abs(l.y) < 0.5f && Math.Abs(l.z) < 0.5f) return 1f;
+            }
+            return 0f;
         }
 
         // How the game's renderer packs the normals in its GBuffer, for our shaders' GBuffer pass (BwmGBuffer.hlsl):

@@ -1,28 +1,32 @@
 // La Carreta (a scenery pack): the summit's restaurant in the public build (the user, 2026-12-18: "For public release,
 // change the restaurant at the summit to La Carreta ... Use images from Google to build out the space. Make it a build
-// flag whether to have Cast Iron Pizza or La Carreta shown"). La Carreta Mexican Restaurant of Madison Heights, Virginia,
-// rebuilt from its public photographs on Cast Iron Pizza's lot: the same terrace, the same 9 x 14 m footprint, the door
-// in the same place, so the terrace's furniture, the disc golf and the teleporters serve both (SummitTerrace.cs says
-// which is built). The real building is wider (a road-side restaurant under one hip roof); this one keeps its looks at
-// the lot's size. Everything is drawn in code (tools\carreta_art.py paints the atlas): no photograph is in the pack.
-//  - Outside: cream stucco over a salmon base, arched windows in white frames (two in the front, two by the booths on the
-//    right), a pine door with nine panes standing open, a hip roof of clay barrel tiles under snow with clay ridges,
-//    brown fascias and downpipes, the cart painting on the wall over the side patio (as on the restaurant's own wall),
-//    the dark road sign with the name in red on a tall pole at the head of the terrace, paper-bag lanterns up the path.
-//  - The dining room: saltillo tiles with dark insets, knotty pine wainscot under mango stucco, a black ceiling with dark
-//    rafters, punched-tin star lanterns, rattan pendants, papel picado from wall to wall, a blue light line under the
-//    ceiling. The host stand inside the door (pine, a glass shelf of sweets, baskets of menus) under the specials board
-//    in its frame of bulbs; pine booths with carved tall backs in burgundy along both walls; two tables with red-seated
-//    chairs; a half wall topped in white tile with plants in striped pots and rope posts; a star pinata.
-//  - The raised corner at the back right (the restaurant's tiled steps and tile wall): two steps with Talavera risers up
-//    to a platform with a corner booth in orange under a wall of mixed Talavera tiles; a stacked-stone pier with a tall
-//    clay jar of branches at its foot.
-//  - The bar at the back left: a pine front and a dark glossy top, four stools, a brass rail, taps, a back wall of mixed
-//    planks with shelves of bottles, two televisions on the football, a green neon saguaro.
-//  - The kitchen behind the bar's side wall, through swing doors and a pass with heat lamps: a griddle with tortillas, a
-//    range with pots under a hood, a fryer, a prep table with limes, tomatoes and a molcajete, shelves, a sink.
+// flag whether to have Cast Iron Pizza or La Carreta shown"; and on 2026-12-19, with their own photographs of the room:
+// "Its a circular building with a conical roof, update the design in the game to be more accurate to the photos").
+// La Carreta Mexican Restaurant of Madison Heights, Virginia, on Cast Iron Pizza's lot or its own (SummitTerrace.cs says
+// which is built, and where). Everything is drawn in code (tools\carreta_art.py paints the atlas): no photograph is in
+// the pack.
+//  - The hall is round: sixteen bays, 12.6 m across inside, about a middle 0.6 m right of and 7.3 m behind the door's
+//    line (RX, RZ), under a cone of clay barrel tiles with the stone chimney through its peak. The door keeps its place
+//    on the path (x -2.9..-1.9 at z 0) in a small gabled porch that runs into the hall's wall (bay 0).
+//  - Outside: cream stucco over a salmon base, a window in white frames in most bays with the blinds down behind the
+//    glass, brown fascia, the cart painting folded over two bays by the side patio, the road sign on its pole, paper-bag
+//    lanterns up the path.
+//  - Inside, as the room is: a black padded ceiling rising to the middle, with a rosette wherever a lamp hangs; pine
+//    posts between the bays, slatted blinds over every window, a dark header beam with a line of green light on it
+//    (red over the bar); in the middle the great column of stacked fieldstone with a timber collar and an iron bull,
+//    standing in a round island walled in stone under a cap of rough timber, heaped with snow: a little lit village,
+//    wrapped presents, a paper tree, and a tall slim flocked Christmas tree against the stone. Punched-tin stars (gold
+//    with coloured glass, silver, amber), rattan globes and copper tassel lamps hang at all heights.
+//  - Seating: booths in the bays to the right of the door with serape cloth on their backs and black seats, two in
+//    orange on the left and a waiting bench; small square tables on black pedestals round the island with ladder-back
+//    chairs with red seats; rails of lashed logs wound with red tinsel.
+//  - At the back, behind a straight partition from corner to corner: the kitchen (four bays), through a doorway and a
+//    pass with heat lamps. In front of the partition on the left the bar: a plank front and dark top, stools, taps, two
+//    slush machines, shelves of bottles, two televisions on the two kinds of football, a slatted screen at its end.
 // Players can carry off two sizzling fajita skillets and a basket of chips.
-// Steps: a player does not climb an upright edge, so the two steps are drawn only and a hidden ramp carries the walk.
+// Working in a turned frame: Push / Hall move the shop's frame (o3, rgt, fwd, shopYaw) so that every helper written for
+// the shop's own axes (S, TBox, Box, Glow, Seat's yaw) draws turned; Pop puts it back. In a bay's frame (Hall(bearing))
+// the origin is the hall's middle, +z points out through the bay, +x to the right looking out.
 using System.Collections.Generic;
 using System.IO;
 using Bwm;
@@ -31,21 +35,168 @@ using UnityEngine;
 public abstract partial class SummitRestaurant
 {
     // ---- La Carreta's own measures (the shop's frame is the pizzeria's: x right looking out of the door, z out) ----
-    const float CEave = 3.4f, CCeil = 3.4f, CKitCeil = 3.0f;      // wall tops outside, the dining room's and kitchen's ceilings
-    const float CKitZ = -8.5f, CKitX = 0.5f;                       // the kitchen's front wall and its wall to the bar
-    const float CWinSill = 0.9f, CWinSpring = 2.0f, CWinR = 0.95f; // the front's arched windows
-    const float CSideSill = 1.25f, CSideR = 0.7f;                  // the right wall's, over the booths
-    const float CPlatX = 1.5f, CPlatZ = -5.9f, CPlatH = 0.34f;     // the raised corner: x CPlatX..IX, z CPlatZ..CKitZ
-    static readonly float[] CFrontWin = { -0.65f, 1.9f }, CSideWin = { -1.9f, -4.4f };      // window middles: x in the front, z on the right
-    static readonly Color CClay = B(184, 96, 58), CSalmon = B(222, 146, 118), CCream = B(250, 226, 162), CMango = B(226, 160, 84);
+    const float RX = 0.6f, RZ = -7.3f;                              // the hall's middle
+    const float Bay = 22.5f, Bay0 = -28.3f;                         // sixteen bays; the bearing of the entrance's (0 = out of the front, 90 = to the right)
+    const float RIn = 6.3f, WallT = 0.3f;                           // to the inside corners; the wall's thickness
+    static readonly float ApIn = RIn * Mathf.Cos(Bay * 0.5f * Mathf.Deg2Rad), ApOut = ApIn + WallT, ROut = ApOut / Mathf.Cos(Bay * 0.5f * Mathf.Deg2Rad);
+    static readonly float HalfIn = RIn * Mathf.Sin(Bay * 0.5f * Mathf.Deg2Rad), HalfOut = ROut * Mathf.Sin(Bay * 0.5f * Mathf.Deg2Rad);
+    const float CEave = 3.3f, CCeilLow = 3.05f, CCeilHigh = 4.4f, CKitCeil = 2.8f, CColumn = 0.72f, IslandR = 1.55f;
+    const float CSill = 0.95f, CHead = 2.25f, CWinHalf = 0.95f;     // the windows
+    const float CPitch = 27f, CEaveOut = 0.65f;                     // the roof
+    const float VL = -3.4f, VR = -1.4f, VIn = 0.2f, VCeil = 2.3f, VTop = 2.7f, VRidge = 3.25f;      // the porch: its outer sides, its side walls' thickness
+    const float BackBearing = Bay0 + 9.5f * Bay;                    // the partition's middle: bays 8 to 11 behind it are the kitchen
+    static readonly float PartD = RIn * Mathf.Cos(45f * Mathf.Deg2Rad);      // the partition's distance from the middle (and its half length)
+    static readonly float REave = ROut + CEaveOut;
+    static readonly Color CClay = B(184, 96, 58), CSalmon = B(222, 146, 118), CCream = B(250, 226, 162), CMango = B(226, 160, 84), CDusk = B(52, 44, 40);
     static readonly Color CBurgundy = B(132, 30, 42), COrange = B(222, 110, 44), CPine = Color.white, CDarkWood = B(64, 40, 28);
     static readonly Color CBrown = B(92, 60, 42), CTrim = B(240, 236, 226), CRope = B(196, 160, 110);
     static readonly Color[] CPaper = { B(236, 60, 130), B(250, 200, 40), B(40, 170, 190), B(60, 170, 80), B(240, 120, 30), B(140, 70, 180), B(220, 40, 50), B(250, 250, 244) };
 
-    readonly MeshBuilder soft = new MeshBuilder();      // drawn only: steps, papel picado, hanging things, small table things
+    readonly MeshBuilder soft = new MeshBuilder();      // drawn only: hanging things, small table things, the island's dressing
     // the wall painting and the road sign's faces, each a mesh of its own: a mesh drawn forward takes four lights, and as
     // part of the building's one mesh neither was lit by its own lamps at night (the path's lanterns took the four places)
     readonly MeshBuilder mural = new MeshBuilder(), roadSign = new MeshBuilder();
+
+    static float CeilAt(float r) => CCeilLow + (RIn + 0.12f - r) * (CCeilHigh - CCeilLow) / (RIn + 0.12f - CColumn);
+    static float RoofAt(float r) => CEave + 0.08f + (ROut - r) * Mathf.Tan(CPitch * Mathf.Deg2Rad);
+    static float HX(float r, float bearing) => RX + r * Mathf.Sin(bearing * Mathf.Deg2Rad);
+    static float HZ(float r, float bearing) => RZ + r * Mathf.Cos(bearing * Mathf.Deg2Rad);
+    Vector3 HP(float r, float bearing, float y) => S(HX(r, bearing), y, HZ(r, bearing));      // (in the shop's own frame only)
+    // the shop's coordinates of a point given in the back frame (Hall(BackBearing): x along the partition, z out to it)
+    static float KX(float lx, float lz) => RX + lx * Mathf.Cos(BackBearing * Mathf.Deg2Rad) + lz * Mathf.Sin(BackBearing * Mathf.Deg2Rad);
+    static float KZ(float lx, float lz) => RZ - lx * Mathf.Sin(BackBearing * Mathf.Deg2Rad) + lz * Mathf.Cos(BackBearing * Mathf.Deg2Rad);
+
+    // ---- turned frames ----
+    readonly Stack<(Vector3, Vector3, Vector3, float)> frames = new Stack<(Vector3, Vector3, Vector3, float)>();
+    // a frame at (x, y, z) of the one in use, turned 'turn' degrees clockwise seen from above
+    void Push(float x, float y, float z, float turn)
+    {
+        if (frames.Count == 0) { baseO = o3; baseR = rgt; baseF = fwd; turned = true; }
+        frames.Push((o3, rgt, fwd, shopYaw));
+        float a = turn * Mathf.Deg2Rad;
+        Vector3 o = o3 + rgt * x + up * y + fwd * z, f = fwd * Mathf.Cos(a) + rgt * Mathf.Sin(a), r = rgt * Mathf.Cos(a) - fwd * Mathf.Sin(a);
+        o3 = o; fwd = f; rgt = r; shopYaw += turn;
+    }
+    void Pop()
+    {
+        var (o, r, f, yaw) = frames.Pop();
+        o3 = o; rgt = r; fwd = f; shopYaw = yaw;
+        if (frames.Count == 0) turned = false;
+    }
+    void Hall(float bearing) => Push(RX, 0f, RZ, bearing);                                         // (from the shop's own frame)
+    void HallAt(float bearing, float radius) => Push(HX(radius, bearing), 0f, HZ(radius, bearing), bearing);
+    // for the terrace's own things that stand against the round wall: 1 the bench under the window right of the porch,
+    // 2 the bins behind the kitchen's corner
+    void CarretaFrame(int which)
+    {
+        if (which == 1) HallAt(Bay0 + Bay, ApOut);
+        else HallAt(Bay0 + 7f * Bay, ApOut + 1.4f);
+    }
+
+    // how far out a point of the shop's frame is, measured square to the nearest bay's wall (compare with ApIn, ApOut)
+    static float Reach(float x, float z)
+    {
+        float u = x - RX, v = z - RZ, r = Mathf.Sqrt(u * u + v * v);
+        float a = Mathf.Repeat(Mathf.Atan2(u, v) * Mathf.Rad2Deg - Bay0 + Bay * 0.5f, Bay) - Bay * 0.5f;
+        return r * Mathf.Cos(a * Mathf.Deg2Rad);
+    }
+    static float BackZ(float x, float z) => (x - RX) * Mathf.Sin(BackBearing * Mathf.Deg2Rad) + (z - RZ) * Mathf.Cos(BackBearing * Mathf.Deg2Rad);
+    // a rectangle of floor: 1 wholly in the hall's part (0 the dining room, 1 the kitchen), 0 wholly out, -1 across an edge
+    static int HallCell(float xa, float xb, float za, float zb, int part)
+    {
+        float nx = Mathf.Clamp(RX, xa, xb) - RX, nz = Mathf.Clamp(RZ, za, zb) - RZ;
+        if (nx * nx + nz * nz > (RIn + 0.02f) * (RIn + 0.02f)) return 0;
+        bool allIn = true, allSide = true, anySide = false;
+        for (int i = 0; i < 4; i++)
+        {
+            float x = (i & 1) == 0 ? xa : xb, z = (i & 2) == 0 ? za : zb;
+            allIn &= Reach(x, z) <= ApIn + 0.24f;
+            bool side = part == 0 ? BackZ(x, z) <= PartD : BackZ(x, z) >= PartD;
+            allSide &= side; anySide |= side;
+        }
+        if (!anySide) return 0;
+        return allIn && allSide ? 1 : -1;
+    }
+    static bool HallEdge(float x, float z, int part) => Reach(x, z) <= ApIn + 0.11f && (part == 0 ? BackZ(x, z) <= PartD : BackZ(x, z) >= PartD);
+
+    // A level surface tiled over x0..x1, z0..z1 of the frame wherever 'where' says so (1 in, 0 out, -1 across the edge:
+    // such a piece is cut finer, and the smallest kept if 'edge' takes its middle); 'below': a ceiling
+    void TiledWhere(MeshBuilder mb, float y, float x0, float x1, float z0, float z1, string name, System.Func<float, float, float, float, int> where, System.Func<float, float, bool> edge, bool below = false, Color? tint = null)
+    {
+        float t = Mt(name);
+        for (float tx = x0; tx < x1 - 0.001f; tx += t)
+            for (float tz = z0; tz < z1 - 0.001f; tz += t)
+                WhereCell(mb, y, tx, Mathf.Min(x1, tx + t), tz, Mathf.Min(z1, tz + t), tx, tz, t, name, where, edge, below, tint);
+    }
+    void WhereCell(MeshBuilder mb, float y, float xa, float xb, float za, float zb, float tx, float tz, float t, string name, System.Func<float, float, float, float, int> where, System.Func<float, float, bool> edge, bool below, Color? tint)
+    {
+        int w = where(xa, xb, za, zb);
+        if (w == 0) return;
+        float size = Mathf.Max(xb - xa, zb - za), xm = (xa + xb) * 0.5f, zm = (za + zb) * 0.5f;
+        if (w == 1 ? size <= 0.61f : size <= 0.16f)
+        {
+            if (w != 1 && !edge(xm, zm)) return;
+            if (below) Pic(mb, S(xm, y, zm), rgt, -fwd, xb - xa, zb - za, name, tint, false, (xa - tx) / t, (xb - tx) / t, (tz + t - zb) / t, (tz + t - za) / t);
+            else Pic(mb, S(xm, y, zm), rgt, fwd, xb - xa, zb - za, name, tint, false, (xa - tx) / t, (xb - tx) / t, (za - tz) / t, (zb - tz) / t);
+            return;
+        }
+        WhereCell(mb, y, xa, xm, za, zm, tx, tz, t, name, where, edge, below, tint);
+        WhereCell(mb, y, xm, xb, za, zm, tx, tz, t, name, where, edge, below, tint);
+        WhereCell(mb, y, xa, xm, zm, zb, tx, tz, t, name, where, edge, below, tint);
+        WhereCell(mb, y, xm, xb, zm, zb, tx, tz, t, name, where, edge, below, tint);
+    }
+
+    // A cone's surface (or a level ring's) about the upright line through 'axis': from its outer ring (rA, at height yA)
+    // in to its inner (rB at yB), tiled with 'name' up the slope and round it; seen from above, or 'below'
+    void Cone(MeshBuilder mb, Vector3 axis, float rA, float yA, float rB, float yB, string name, Color? tint = null, bool below = false)
+    {
+        Vector4 r = R(name);
+        float tile = Mt(name), run = rA - rB, rise = yB - yA, slope = Mathf.Sqrt(run * run + rise * rise);
+        Color col = tint ?? White;
+        int rings = Mathf.Max(1, Mathf.CeilToInt(slope / tile - 0.01f));
+        for (int i = 0; i < rings; i++)
+        {
+            float f0 = Mathf.Min(1f, i * tile / slope), f1 = Mathf.Min(1f, (i + 1) * tile / slope);
+            float ra = Mathf.Lerp(rA, rB, f0), rb = Mathf.Lerp(rA, rB, f1), ya = Mathf.Lerp(yA, yB, f0), yb = Mathf.Lerp(yA, yB, f1);
+            int n = Mathf.Max(4, Mathf.RoundToInt(2f * Mathf.PI * ra / tile)), sub = Mathf.Max(1, Mathf.CeilToInt(40f / n));
+            float v1 = (f1 - f0) * slope / tile;
+            for (int j = 0; j < n * sub; j++)
+            {
+                float a0 = 2f * Mathf.PI * j / (n * sub), a1 = 2f * Mathf.PI * (j + 1) / (n * sub);
+                Vector3 d0 = new Vector3(Mathf.Sin(a0), 0f, Mathf.Cos(a0)), d1 = new Vector3(Mathf.Sin(a1), 0f, Mathf.Cos(a1));
+                float u0 = (j % sub) / (float)sub, u1 = (j % sub + 1) / (float)sub;
+                Vector3 p00 = axis + d0 * ra + up * ya, p10 = axis + d1 * ra + up * ya, p11 = axis + d1 * rb + up * yb, p01 = axis + d0 * rb + up * yb;
+                Vector3 nrm = ((d0 + d1).normalized * rise + up * run).normalized;
+                if (below) nrm = -nrm;
+                Color c = Shade(col, (p00 + p11) * 0.5f, nrm);
+                QuadUVOut(mb, p00, p10, p11, p01, new Vector2(Mathf.Lerp(r.x, r.z, u0), r.y), new Vector2(Mathf.Lerp(r.x, r.z, u1), r.y),
+                    new Vector2(Mathf.Lerp(r.x, r.z, u1), Mathf.Lerp(r.y, r.w, v1)), new Vector2(Mathf.Lerp(r.x, r.z, u0), Mathf.Lerp(r.y, r.w, v1)), c, nrm);
+            }
+        }
+    }
+    // an upright round wall about the line through 'axis', from y0 to y1, tiled; seen from outside
+    void Drum(MeshBuilder mb, Vector3 axis, float radius, float y0, float y1, string name, Color? tint = null, int facets = 24)
+    {
+        Vector4 r = R(name);
+        float tile = Mt(name);
+        Color col = tint ?? White;
+        int n = Mathf.Max(1, Mathf.RoundToInt(2f * Mathf.PI * radius / tile)), sub = Mathf.Max(1, Mathf.CeilToInt((float)facets / n));
+        for (float ya = y0; ya < y1 - 0.001f; ya += tile)
+        {
+            float yb = Mathf.Min(y1, ya + tile), v1 = (yb - ya) / tile;
+            for (int j = 0; j < n * sub; j++)
+            {
+                float a0 = 2f * Mathf.PI * j / (n * sub), a1 = 2f * Mathf.PI * (j + 1) / (n * sub);
+                Vector3 d0 = new Vector3(Mathf.Sin(a0), 0f, Mathf.Cos(a0)), d1 = new Vector3(Mathf.Sin(a1), 0f, Mathf.Cos(a1));
+                float u0 = (j % sub) / (float)sub, u1 = (j % sub + 1) / (float)sub;
+                Vector3 p00 = axis + d0 * radius + up * ya, p10 = axis + d1 * radius + up * ya, p11 = axis + d1 * radius + up * yb, p01 = axis + d0 * radius + up * yb;
+                Vector3 nrm = (d0 + d1).normalized;
+                Color c = Shade(col, (p00 + p11) * 0.5f + nrm * 0.05f, nrm);
+                QuadUVOut(mb, p00, p10, p11, p01, new Vector2(Mathf.Lerp(r.x, r.z, u0), r.y), new Vector2(Mathf.Lerp(r.x, r.z, u1), r.y),
+                    new Vector2(Mathf.Lerp(r.x, r.z, u1), Mathf.Lerp(r.y, r.w, v1)), new Vector2(Mathf.Lerp(r.x, r.z, u0), Mathf.Lerp(r.y, r.w, v1)), c, nrm);
+            }
+        }
+    }
 
     // a quad with a picture's coordinates, wound to be seen from 'outward'
     static void QuadUVOut(MeshBuilder mb, Vector3 c0, Vector3 c1, Vector3 c2, Vector3 c3, Vector2 u0, Vector2 u1, Vector2 u2, Vector2 u3, Color col, Vector3 outward)
@@ -65,120 +216,9 @@ public abstract partial class SummitRestaurant
     void Upright(MeshBuilder mb, Vector3 c, Vector3 along, float w, float h, string name, Color? tint = null)
         => Tiled(mb, c, up, -along, h, w, name, tint);
 
-    // The part of a wall round a round-headed opening, from its springing up to the top of its arch: 'centre' is the
-    // middle of the opening at the springing, on the wall's face; the face is seen from 'outward'
-    void ArchInfill(MeshBuilder mb, Vector3 centre, Vector3 along, Vector3 outward, float radius, string name, Color tint)
-    {
-        const int n = 14;
-        float t = Mt(name);
-        for (int k = 0; k < n; k++)
-        {
-            float a0 = Mathf.PI * k / n, a1 = Mathf.PI * (k + 1) / n;
-            float x0 = radius * Mathf.Cos(a0), x1 = radius * Mathf.Cos(a1), y0 = radius * Mathf.Sin(a0), y1 = radius * Mathf.Sin(a1);
-            float aBase = Mathf.Min(x0, x1), yBase = Mathf.Min(y0, y1);
-            if (radius - yBase > t) yBase = radius - t;
-            Vector3 p0 = centre + along * x0 + up * y0, p1 = centre + along * x1 + up * y1, p2 = centre + along * x1 + up * radius, p3 = centre + along * x0 + up * radius;
-            Color c0 = Shade(tint, p0, outward), c2 = Shade(tint, p2, outward);
-            Color col = Color.Lerp(c0, c2, 0.5f);
-            QuadUVOut(mb, p0, p1, p2, p3, WallUV(name, x0, y0, aBase, yBase), WallUV(name, x1, y1, aBase, yBase), WallUV(name, x1, radius, aBase, yBase), WallUV(name, x0, radius, aBase, yBase), col, outward);
-        }
-    }
-
-    // A round-headed window through a 0.3 m wall: 'centre' is the opening's middle at floor level on the OUTER face,
-    // 'along' runs along the wall, 'outward' points outside. Draws the arch infill on both faces (the rectangles round it
-    // are the caller's), the reveals, a white frame with bars and a fanlight, the glass, a tiled sill inside.
-    void ArchWindow(Vector3 centre, Vector3 along, Vector3 outward, float radius, float sill, float spring, Color outside, Color inside)
-    {
-        Vector3 inner = centre - outward * 0.3f, mid = centre - outward * 0.15f;
-        ArchInfill(face, centre + up * spring, along, outward, radius, "stucco", outside);
-        bool keep = shading; shading = true;
-        ArchInfill(dine, inner + up * spring, along, -outward, radius, "stucco", inside);
-        shading = keep;
-        Vector4 w = R("white");
-        Vector2 uv = new Vector2((w.x + w.z) * 0.5f, (w.y + w.w) * 0.5f);
-        Color reveal = Scale(CTrim, 0.9f);
-        // the reveals: jambs, the head's curve, the sill
-        foreach (int sd in new[] { -1, 1 })
-        {
-            Vector3 a = centre + along * (sd * radius) + up * sill, bq = inner + along * (sd * radius) + up * sill;
-            QuadUVOut(face, a, bq, bq + up * (spring - sill), a + up * (spring - sill), uv, uv, uv, uv, reveal, -along * sd);
-        }
-        const int n = 14;
-        for (int k = 0; k < n; k++)
-        {
-            float a0 = Mathf.PI * k / n, a1 = Mathf.PI * (k + 1) / n;
-            Vector3 d0 = along * (radius * Mathf.Cos(a0)) + up * (spring + radius * Mathf.Sin(a0)), d1 = along * (radius * Mathf.Cos(a1)) + up * (spring + radius * Mathf.Sin(a1));
-            QuadUVOut(face, centre + d0, centre + d1, inner + d1, inner + d0, uv, uv, uv, uv, reveal, -(along * Mathf.Cos((a0 + a1) * 0.5f) + up * Mathf.Sin((a0 + a1) * 0.5f)));
-            // the frame's head, and the glass of the fanlight
-            Strut(face, mid + d0, mid + d1, 0.07f, 0.06f, CTrim, outward);
-            Vector3 g0 = mid + along * ((radius - 0.03f) * Mathf.Cos(a0)) + up * (spring + (radius - 0.03f) * Mathf.Sin(a0)), g1 = mid + along * ((radius - 0.03f) * Mathf.Cos(a1)) + up * (spring + (radius - 0.03f) * Mathf.Sin(a1));
-            glass.QuadUV(mid + up * spring, g0, g1, mid + up * spring, uv, uv, uv, uv, White, White, White, White);
-        }
-        QuadUVOut(face, centre + along * -radius + up * sill, centre + along * radius + up * sill, inner + along * radius + up * sill, inner + along * -radius + up * sill, uv, uv, uv, uv, reveal, up);
-        // the frame: jambs, sill bar, the bar at the springing, a mullion, three bars in the fanlight
-        foreach (int sd in new[] { -1, 1 }) Strut(face, mid + along * (sd * (radius - 0.03f)) + up * sill, mid + along * (sd * (radius - 0.03f)) + up * spring, 0.07f, 0.06f, CTrim, outward);
-        foreach (float y in new[] { sill + 0.03f, spring }) Strut(face, mid - along * radius + up * y, mid + along * radius + up * y, 0.07f, 0.06f, CTrim, outward);
-        Strut(face, mid + up * sill, mid + up * spring, 0.05f, 0.05f, CTrim, outward);
-        Strut(face, mid - along * radius + up * ((sill + spring) * 0.5f), mid + along * radius + up * ((sill + spring) * 0.5f), 0.04f, 0.05f, CTrim, outward);
-        foreach (float a in new[] { 0.25f, 0.5f, 0.75f }) Strut(face, mid + up * spring, mid + along * (radius * Mathf.Cos(Mathf.PI * a)) + up * (spring + radius * Mathf.Sin(Mathf.PI * a)), 0.04f, 0.05f, CTrim, outward);
-        Pic(glass, mid + up * ((sill + spring) * 0.5f), Vector3.Cross(outward, up), up, 2f * radius - 0.06f, spring - sill, "white");
-        // the sill inside: white tile, a little proud of the wall
-        Vector3 s0 = inner + up * (sill - 0.05f) - outward * 0.06f, sr = Vector3.Cross(-outward, up);      // (a face seen from n has its right along cross(n, up))
-        Tiled(dine, s0 + up * 0.05f, sr, Vector3.Cross(sr, up), 2f * radius + 0.1f, 0.18f, "tile_white", null, 0.6f, 0.6f);
-        Pic(dine, s0 + up * 0.025f - outward * 0.09f, sr, up, 2f * radius + 0.1f, 0.05f, "tile_white", null, false, 0f, 1f, 0f, 0.08f);
-    }
-
-    // One plane of the hip roof in clay tiles: its eave from eaveA to eaveB, its ridge from ridgeA (above eaveA's end) to
-    // ridgeB (the same point twice for a hip's triangle). Split into tiles' repeats and cut to the plane's edges.
-    void RoofPlane(Vector3 eaveA, Vector3 eaveB, Vector3 ridgeA, Vector3 ridgeB)
-    {
-        Vector3 e = (eaveB - eaveA).normalized;
-        float len = (eaveB - eaveA).magnitude;
-        Vector3 slope = (ridgeA - eaveA) - e * Vector3.Dot(ridgeA - eaveA, e);
-        float tall = slope.magnitude;
-        slope /= tall;
-        float sA = Vector3.Dot(ridgeA - eaveA, e), sB = Vector3.Dot(ridgeB - eaveA, e);
-        Vector3 normal = Vector3.Cross(e, slope);
-        if (normal.y < 0f) normal = -normal;
-        Vector4 r = R("roof_tile");
-        float tile = Mt("roof_tile");
-        Color col = White;
-        for (float t0 = 0f; t0 < tall - 0.001f; t0 += tile)
-        {
-            float t1 = Mathf.Min(tall, t0 + tile);
-            float l0 = Mathf.Lerp(0f, sA, t0 / tall), r0 = Mathf.Lerp(len, sB, t0 / tall), l1 = Mathf.Lerp(0f, sA, t1 / tall), r1 = Mathf.Lerp(len, sB, t1 / tall);
-            for (float s0 = 0f; s0 < len - 0.001f; s0 += tile)
-            {
-                float s1 = Mathf.Min(len, s0 + tile);
-                float a0 = Mathf.Clamp(s0, l0, r0), b0 = Mathf.Clamp(s1, l0, r0), a1 = Mathf.Clamp(s0, l1, r1), b1 = Mathf.Clamp(s1, l1, r1);
-                if (b0 - a0 < 0.002f && b1 - a1 < 0.002f) continue;
-                Vector3 p0 = eaveA + e * a0 + slope * t0, p1 = eaveA + e * b0 + slope * t0, p2 = eaveA + e * b1 + slope * t1, p3 = eaveA + e * a1 + slope * t1;
-                System.Func<float, float, Vector2> uv = (s, t) => new Vector2(Mathf.Lerp(r.x, r.z, Mathf.Clamp01((s - s0) / tile)), Mathf.Lerp(r.y, r.w, Mathf.Clamp01((t - t0) / tile)));
-                QuadUVOut(face, p0, p1, p2, p3, uv(a0, t0), uv(b0, t0), uv(b1, t1), uv(a1, t1), col, normal);
-            }
-        }
-        // the snow lying on it: from a ragged line part of the way up to the ridge, a hand deep, with a lip
-        Color snow = new Color(0.93f, 0.95f, 1f, 1f);
-        const float step = 0.3f, deep = 0.09f;
-        for (float s0 = 0f; s0 < len - 0.001f; s0 += step)
-        {
-            float s1 = Mathf.Min(len, s0 + step);
-            System.Func<float, float> edge = s => tall * (0.32f + 0.05f * Mathf.Sin(s * 1.3f + len) + 0.025f * Mathf.Sin(s * 3.1f + 1.7f));
-            float ta = edge(s0), tb = edge(s1);
-            System.Func<float, float, Vector3> at = (s, t) =>
-            {
-                float l = Mathf.Lerp(0f, sA, t / tall), rr = Mathf.Lerp(len, sB, t / tall);
-                return eaveA + e * Mathf.Clamp(s, l, rr) + slope * t;
-            };
-            Vector3 q0 = at(s0, ta), q1 = at(s1, tb), q2 = at(s1, tall), q3 = at(s0, tall);
-            if ((q1 - q0).magnitude < 0.01f && (q2 - q3).magnitude < 0.01f) continue;
-            QuadOut(shell, q0 + normal * deep, q1 + normal * deep, q2 + normal * deep, q3 + normal * deep, normal, snow);
-            QuadOut(shell, q0, q1, q1 + normal * deep, q0 + normal * deep, -slope + normal * 0.3f, snow);
-        }
-    }
-
-    // a hanging star lantern of punched tin: a core with fourteen points, lit from inside (the glow mesh)
-    void TinStar(Vector3 c, float radius, Color colour, float phase, float hang)
+    // a hanging star lantern of punched tin: a core with fourteen points, lit from inside (the glow mesh); with 'inset'
+    // its eight shorter points are coloured glass
+    void TinStar(Vector3 c, float radius, Color colour, float phase, float hang, Color? inset = null)
     {
         var dirs = new List<Vector3> { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back };
         foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 }) dirs.Add(new Vector3(sx, sy, sz).normalized);
@@ -194,7 +234,7 @@ public abstract partial class SummitRestaurant
             for (int i = 0; i < 4; i++)
             {
                 Vector3 a = ring[i], bq = ring[(i + 1) % 4];
-                Color shade = Scale(colour, 0.75f + 0.25f * ((i + k) % 2));
+                Color shade = Scale(axis || !inset.HasValue ? colour : inset.Value, 0.75f + 0.25f * ((i + k) % 2));
                 if (Vector3.Dot(Vector3.Cross(tip - a, bq - a), (a + bq) * 0.5f - c) >= 0f) glow.QuadUV(a, bq, tip, tip, uv, uv, uv, uv, shade, shade, shade, shade);
                 else glow.QuadUV(a, tip, tip, bq, uv, uv, uv, uv, shade, shade, shade, shade);
             }
@@ -212,30 +252,6 @@ public abstract partial class SummitRestaurant
         Kit.AddGlow(glow, c + up * (-radius * 0.5f), new Vector3(radius * 0.9f, radius * 0.5f, radius * 0.9f), shopYaw, Warm, c.x + c.z);
         Strut(soft, c + up * radius, c + up * (radius + cord), 0.012f, 0.012f, Black);
         if (marker) Lamp(c - up * (radius + 0.1f), "FFC07A", 4.5f, 1.3f);
-    }
-
-    // a row of papel picado between two points, sagging, each flag dyed in turn; drawn from both sides
-    void PapelPicado(Vector3 a, Vector3 bEnd, float sag, int seed)
-    {
-        float len = (bEnd - a).magnitude;
-        Vector3 along = (bEnd - a).normalized, normal = Vector3.Cross(up, along).normalized;
-        const float fw = 0.3f, fh = 0.38f, gap = 0.05f;
-        int n = Mathf.Max(1, Mathf.FloorToInt(len / (fw + gap)));
-        float start = (len - n * (fw + gap) + gap) * 0.5f;
-        Vector3 last = a;
-        for (int k = 0; k < n; k++)
-        {
-            float t = (start + k * (fw + gap) + fw * 0.5f) / len;
-            Vector3 top = Vector3.Lerp(a, bEnd, t) - up * (sag * 4f * t * (1f - t));
-            Color dye = CPaper[(k + seed) % CPaper.Length];
-            bool second = ((k + seed) % 2) == 1;
-            float u0 = second ? 0.5f : 0f, u1 = second ? 1f : 0.5f;
-            Pic(soft, top - up * (fh * 0.5f) + normal * 0.004f, along, up, fw, fh, "papel_picado", dye, false, u0, u1, 0f, 1f);
-            Pic(soft, top - up * (fh * 0.5f) - normal * 0.004f, -along, up, fw, fh, "papel_picado", dye, true, u0, u1, 0f, 1f);
-            Strut(soft, last, top, 0.006f, 0.006f, B(230, 226, 214));
-            last = top;
-        }
-        Strut(soft, last, bEnd, 0.006f, 0.006f, B(230, 226, 214));
     }
 
     // chips in their basket and a bowl of salsa, on a table at 'at' (the table top)
@@ -262,12 +278,30 @@ public abstract partial class SummitRestaurant
         Seat("Table Chair", c + up * 0.55f, facing, -0.06f, -0.03f);
     }
 
+
     // ================= build =================
+    float entZL, entZR, entT0, entT1, entOZL, entOZR, entO0, entO1;      // where the porch runs into bay 0: see CPlan
+    // what hangs from the ceiling: (distance from the middle, bearing, height, kind: 0 a tin star, 1 a rattan globe, 2 a
+    // copper tassel lamp; size; tone of a star: 0..2 gold with red, green, blue glass, 3 silver, 4 amber, 5 gold with orange; a real lamp)
+    static readonly (float r, float bearing, float y, int kind, float size, int tone, bool lamp)[] CHung =
+    {
+        (5.45f, Bay0 + 2f * Bay, 2.3f, 0, 0.2f, 0, false), (5.45f, Bay0 + 3f * Bay, 2.35f, 1, 0.2f, 0, true), (5.45f, Bay0 + 4f * Bay, 2.25f, 0, 0.22f, 4, false),
+        (5.45f, Bay0 + 5f * Bay, 2.35f, 1, 0.2f, 0, true), (5.45f, Bay0 + 6f * Bay, 2.3f, 0, 0.2f, 2, false), (5.45f, Bay0 + 13f * Bay, 2.3f, 0, 0.21f, 1, true),
+        (5.45f, Bay0 + 14f * Bay, 2.35f, 1, 0.2f, 0, false),
+        (3.35f, 22f, 2.5f, 0, 0.26f, 5, true), (3.35f, 68f, 2.6f, 2, 0.2f, 0, false), (3.35f, 112f, 2.45f, 0, 0.24f, 1, true), (3.35f, 146f, 2.55f, 1, 0.22f, 0, false),
+        (3.35f, 298f, 2.5f, 0, 0.25f, 2, true),
+        (2.45f, 352f, 3.0f, 0, 0.3f, 0, false), (4.5f, 322f, 2.75f, 0, 0.18f, 3, false), (2.5f, 45f, 3.1f, 0, 0.16f, 1, false), (2.4f, 95f, 3.05f, 0, 0.2f, 3, false),
+        (4.3f, 3f, 2.85f, 1, 0.24f, 0, false), (2.6f, 262f, 3.0f, 0, 0.22f, 4, false), (4.25f, 128f, 2.7f, 0, 0.17f, 0, false), (2.35f, 150f, 3.15f, 2, 0.18f, 0, false),
+        (4.4f, 48f, 2.9f, 0, 0.15f, 3, false), (4.35f, 90f, 2.8f, 0, 0.19f, 5, false), (2.5f, 305f, 3.15f, 2, 0.17f, 0, false), (4.5f, 276f, 2.85f, 0, 0.16f, 0, false),
+    };
+    static readonly float[] CTables = { 22f, 68f, 112f, 146f, 298f };      // the tables round the island: their bearings
+    const float CTableR = 3.35f;
+
     protected void BuildCarreta(PuzzleBuilder builder)
     {
         b = builder;
         carreta = true;
-        ceilSplit = CKitZ; ceilFront = CCeil; ceilBack = CKitCeil;
+        ceilSplit = 0f; ceilFront = 3.5f; ceilBack = 3.5f;
         rootPos = b.Root.transform.position;
         string dir = "Assets/Textures/Carreta/";
         var importer = UnityEditor.AssetImporter.GetAtPath(dir + "CarretaAtlas.png") as UnityEditor.TextureImporter;
@@ -322,12 +356,16 @@ public abstract partial class SummitRestaurant
         rgt = Vector3.Cross(Vector3.up, fwd).normalized;
         shopYaw = Bearing + 180f;
 
-        CRooms();
+        CPlan();
+        CHall();
+        CPorch();
+        CRoof();
         COutside();
+        CIsland();
         CDining();
-        CCorner();
         CBar();
         CKitchen();
+        if (frames.Count != 0) throw new System.Exception("La Carreta: a turned frame was left in use");
         Terrace();
         if (SummitTerrace.IsBoth)
         {
@@ -336,11 +374,12 @@ public abstract partial class SummitRestaurant
             IsleKit.TeleportBooth(b, "Carreta", "Plaza", "ToPlaza", at.x, at.z, Mathf.Atan2(Side.x, Side.y) * Mathf.Rad2Deg, false, lift);
         }
 
-        var indoors = new GameObject("Indoors Pizzeria");      // for Winter Walk: where it does not snow (the name both restaurants' rooms have)
+        // for Winter Walk: where it does not snow, and where the room's own baked light is all the light there is
+        var indoors = new GameObject("Indoors Carreta");
         indoors.transform.SetParent(b.Root.transform, false);
-        indoors.transform.position = S(0f, 2.2f, -D * 0.5f) + rootPos;
+        indoors.transform.position = S(RX, 2.5f, RZ + 0.35f) + rootPos;
         indoors.transform.rotation = Quaternion.Euler(0f, shopYaw, 0f);
-        indoors.transform.localScale = new Vector3(2f * W, 4.4f, D);
+        indoors.transform.localScale = new Vector3(2f * ROut + 0.1f, 5.2f, 2f * ROut + 0.8f);
 
         b.MeshPiece("Carreta Shell", shell.ToMesh(), snowy, true);
         b.MeshPiece("Carreta Front", face.ToMesh(true), outside, true);
@@ -356,189 +395,246 @@ public abstract partial class SummitRestaurant
         panes.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         CItems();
         if (missing.Count > 0) Debug.LogWarning("[BWM] La Carreta: the atlas has no " + string.Join(", ", missing));
-        Debug.Log("[BWM] La Carreta: " + Sdk.F(2f * W) + " x " + Sdk.F(D) + " m on a terrace " + Sdk.F(TerraceTo - TerraceFrom) + " m out from the summit at bearing " + Bearing + ", floor at " + Sdk.F(rootPos.y) + " m; " + lightMarkers + " lamps, " + seats + " seats");
+        Debug.Log("[BWM] La Carreta: a round hall " + Sdk.F(2f * ROut) + " m across on a terrace " + Sdk.F(TerraceTo - TerraceFrom) + " m out from the summit at bearing " + Bearing + ", floor at " + Sdk.F(rootPos.y + lift) + " m; " + lightMarkers + " lamps, " + seats + " seats");
     }
 
-    // ================= the rooms' floors, walls and ceilings =================
-    // a dining wall: pine boards to 1.1 m under a cap, mango stucco above; 'along' runs to the right looking at it
-    void CWall(Vector3 foot, Vector3 along, float length, float from, float top, float lift = 0f)
+    // where a line x = const of the shop's frame meets bay 0's wall plane (at apothem 'ap'): its z; and how far along
+    // that bay's wall the point is (the bay's own x)
+    static float Bay0Z(float x, float ap) => RZ + (ap - (x - RX) * Mathf.Sin(Bay0 * Mathf.Deg2Rad)) / Mathf.Cos(Bay0 * Mathf.Deg2Rad);
+    static float Bay0T(float x, float z) => (x - RX) * Mathf.Cos(Bay0 * Mathf.Deg2Rad) - (z - RZ) * Mathf.Sin(Bay0 * Mathf.Deg2Rad);
+
+    // the entrance's lines, and the baked shading's lists (walls, what stands on the floor, where lamps hang)
+    void CPlan()
+    {
+        entZL = Bay0Z(VL + VIn, ApIn); entZR = Bay0Z(VR - VIn, ApIn); entT0 = Bay0T(VL + VIn, entZL); entT1 = Bay0T(VR - VIn, entZR);
+        entOZL = Bay0Z(VL, ApOut); entOZR = Bay0Z(VR, ApOut); entO0 = Bay0T(VL, entOZL); entO1 = Bay0T(VR, entOZR);
+        for (int k = 0; k < 16; k++)
+        {
+            float b0 = Bay0 + (k - 0.5f) * Bay, b1 = b0 + Bay;
+            walls.Add(new Vector4(HX(RIn, b0), HZ(RIn, b0), HX(RIn, b1), HZ(RIn, b1)));
+            walls.Add(new Vector4(HX(IslandR, b0), HZ(IslandR, b0), HX(IslandR, b1), HZ(IslandR, b1)));
+        }
+        walls.Add(new Vector4(KX(-PartD, PartD), KZ(-PartD, PartD), KX(PartD, PartD), KZ(PartD, PartD)));
+        walls.Add(new Vector4(VL + VIn, -0.3f, VL + VIn, entZL));
+        walls.Add(new Vector4(VR - VIn, -0.3f, VR - VIn, entZR));
+        foreach (int k in new[] { 2, 3, 4, 5, 6, 13, 14 }) blobs.Add(new Vector4(HX(5.5f, Bay0 + k * Bay), HZ(5.5f, Bay0 + k * Bay), 1.0f, 1.0f));
+        foreach (float a in CTables) blobs.Add(new Vector4(HX(CTableR, a), HZ(CTableR, a), 0.75f, 0.75f));
+        blobs.Add(new Vector4(KX(2.5f, 2.9f), KZ(2.5f, 2.9f), 1.8f, 0.6f));
+        foreach (var l in CHung) if (l.lamp) pools.Add(new Vector2(HX(l.r, l.bearing), HZ(l.r, l.bearing)));
+        pools.Add(new Vector2(HX(2.2f, Bay0), HZ(2.2f, Bay0)));
+    }
+
+    // a dining wall seen from the room: pine boards to the sills' height, mango stucco to the header's, dusk above;
+    // 'along' runs to the right looking at it
+    void CWall(Vector3 foot, Vector3 along, float length, float from, float top)
     {
         if (length < 0.02f) return;
-        Vector3 normal = Vector3.Cross(up, along).normalized;
-        float cap = 1.1f + lift;
-        if (from < cap) Upright(dine, foot + up * ((from + Mathf.Min(cap, top)) * 0.5f), along, length, Mathf.Min(cap, top) - from, "pine", CPine);
-        if (top > cap) Tiled(dine, foot + up * ((Mathf.Max(cap, from) + top) * 0.5f), along, up, length, top - Mathf.Max(cap, from), "stucco", CMango);
-        if (from < cap && top > cap)
+        void band(float lo, float hi, bool boards, Color tint)
         {
-            bool keep = shading; shading = false;
-            Pic(dine, foot + up * (cap + 0.03f) + normal * 0.03f, along, up, length, 0.06f, "pine", Scale(CPine, 0.8f), false, 0f, Mathf.Clamp01(length / 1.2f), 0f, 0.05f);
-            Pic(dine, foot + up * (cap + 0.06f) + normal * 0.015f, along, -normal, length, 0.03f, "pine", Scale(CPine, 0.9f), false, 0f, Mathf.Clamp01(length / 1.2f), 0f, 0.03f);
-            shading = keep;
+            lo = Mathf.Max(lo, from); hi = Mathf.Min(hi, top);
+            if (hi - lo < 0.005f) return;
+            Vector3 c = foot + up * ((lo + hi) * 0.5f);
+            if (boards) Upright(dine, c, along, length, hi - lo, "pine", tint);
+            else Tiled(dine, c, along, up, length, hi - lo, "stucco", tint);
+        }
+        band(0f, CSill, true, CPine);
+        band(CSill, CHead, false, CMango);
+        band(CHead, 99f, false, CDusk);
+    }
+    // a stucco wall seen from outside: a salmon base, cream above
+    void CExt(Vector3 foot, Vector3 along, float length, float from, float top)
+    {
+        if (length < 0.02f) return;
+        if (from < 0.5f) Tiled(face, foot + up * ((from + Mathf.Min(0.5f, top)) * 0.5f), along, up, length, Mathf.Min(0.5f, top) - from, "stucco", CSalmon);
+        if (top > 0.5f) Tiled(face, foot + up * ((Mathf.Max(0.5f, from) + top) * 0.5f), along, up, length, top - Mathf.Max(0.5f, from), "stucco", CCream);
+    }
+    // in a bay's frame: its wall from x0 to x1, inside and out
+    void CInner(float x0, float x1, float from, float top) => CWall(S((x0 + x1) * 0.5f, 0f, ApIn), rgt, x1 - x0, from, top);
+    void COuter(float x0, float x1, float from, float top) => CExt(S((x0 + x1) * 0.5f, 0f, ApOut), -rgt, x1 - x0, from, top);
+
+    // ================= the hall: floors, ceilings, the sixteen bays, the partition =================
+    void CHall()
+    {
+        Vector3 axis = S(RX, 0f, RZ);
+        float x0 = RX - RIn - 0.3f, x1 = RX + RIn + 0.3f, z0 = RZ - RIn - 0.3f, z1 = RZ + RIn + 0.3f;
+        shading = true;
+        TiledWhere(dine, 0.005f, x0, x1, z0, z1, "saltillo", (a, c, d, e) => HallCell(a, c, d, e, 0), (x, z) => HallEdge(x, z, 0));
+        TiledWhere(kit, 0.005f, x0, x1, z0, z1, "concrete", (a, c, d, e) => HallCell(a, c, d, e, 1), (x, z) => HallEdge(x, z, 1));
+        TiledWhere(kit, CKitCeil, x0, x1, z0, z1, "white", (a, c, d, e) => HallCell(a, c, d, e, 1), (x, z) => HallEdge(x, z, 1), true, B(206, 206, 204));
+        // the black padded ceiling, rising from the walls to the column
+        Cone(dine, axis, RIn + 0.12f, CCeilLow, CColumn - 0.05f, CCeilHigh, "ceiling_tuft", null, true);
+        shading = false;
+        for (int k = 0; k < 16; k++) CBay(k);
+        CPartition();
+    }
+
+    void CBay(int k)
+    {
+        float bearing = Bay0 + k * Bay, top = CCeilLow + 0.2f;
+        bool kitchen = k >= 8 && k <= 11, window = k != 0 && k != 12 && !kitchen;
+        Hall(bearing);
+        shading = true;
+        if (k == 0)
+        {
+            // the entrance: the porch's passage comes through this wall (CPorch)
+            CInner(-HalfIn, entT0, 0f, top);
+            CInner(entT1, HalfIn, 0f, top);
+            CInner(entT0, entT1, VCeil, top);
+        }
+        else if (kitchen)
+        {
+            Tiled(kit, S(0f, 0.9f, ApIn), rgt, up, 2f * HalfIn, 1.8f, "tile_white");
+            Tiled(kit, S(0f, (1.8f + CKitCeil) * 0.5f, ApIn), rgt, up, 2f * HalfIn, CKitCeil - 1.8f, "white", B(236, 232, 222));
+        }
+        else if (window)
+        {
+            CInner(-HalfIn, -CWinHalf, 0f, top);
+            CInner(CWinHalf, HalfIn, 0f, top);
+            CInner(-CWinHalf, CWinHalf, 0f, CSill);
+            CInner(-CWinHalf, CWinHalf, CHead, top);
+        }
+        else CInner(-HalfIn, HalfIn, 0f, top);
+        shading = false;
+        if (k == 0)
+        {
+            COuter(-HalfOut, entO0, 0f, CEave);
+            COuter(entO1, HalfOut, 0f, CEave);
+            COuter(entO0, entO1, VCeil, CEave);
+        }
+        else if (window)
+        {
+            COuter(-HalfOut, -CWinHalf, 0f, CEave);
+            COuter(CWinHalf, HalfOut, 0f, CEave);
+            COuter(-CWinHalf, CWinHalf, 0f, CSill);
+            COuter(-CWinHalf, CWinHalf, CHead, CEave);
+        }
+        else COuter(-HalfOut, HalfOut, 0f, CEave);
+        if (k != 0) Kit.AddBox(shell, S(0f, 0.5f, ApOut + 0.02f), new Vector3(2f * HalfOut + 0.05f, 0.05f, 0.04f), Kit.Dry(Scale(CSalmon, 0.85f)), shopYaw);
+        if (window) CWindow(k);
+        if (!kitchen)
+        {
+            // the header beam from post to post, the line of light lying on it (green round the room, red by the bar)
+            TBox(soft, 0f, CHead, ApIn - 0.06f, 2f * HalfIn + 0.02f, 0.2f, 0.12f, "timber", CDarkWood, null, 0f, true);
+            bool bar = k >= 12 && k <= 13;
+            Kit.AddGlow(bulbs, S(0f, CHead + 0.225f, ApIn - 0.05f), new Vector3(2f * HalfIn - 0.04f, 0.035f, 0.035f), shopYaw, bar ? new Color(1f, 0.16f, 0.12f) : new Color(0.2f, 1f, 0.35f), k * 0.21f);
+        }
+        if (k == 0)
+        {
+            // the way out, marked over the opening
+            Vector3 c = S((entT0 + entT1) * 0.5f, VCeil + 0.2f, ApIn - 0.03f);
+            Pic(soft, c, rgt, up, 0.5f, 0.24f, "exit_sign", new Color(1.3f, 1.3f, 1.3f));
+            Kit.AddBox(soft, c + fwd * 0.02f - up * 0.14f, new Vector3(0.54f, 0.28f, 0.03f), B(30, 30, 32), shopYaw);
+        }
+        Pop();
+        // the pine post at this bay's right-hand corner (none between two of the kitchen's bays)
+        if (!kitchen || k == 11)
+        {
+            Hall(bearing + Bay * 0.5f);
+            TBox(dine, 0f, 0f, RIn - 0.09f, 0.17f, CHead + 0.2f, 0.16f, "pine", Scale(CPine, 0.82f));
+            Pop();
         }
     }
 
-    void CRooms()
+    // a window, in its bay's frame: slatted blinds let down inside (some drawn part of the way up), glass in the middle
+    // of the wall, a white frame outside, its reveals, a stone sill outside and a pine board inside
+    void CWindow(int k)
     {
-        walls.AddRange(new[]
-        {
-            new Vector4(-IX, -0.3f, IX, -0.3f), new Vector4(-IX, -0.3f, -IX, IZ), new Vector4(IX, -0.3f, IX, IZ), new Vector4(-IX, IZ, IX, IZ),
-            new Vector4(CKitX, CKitZ, IX, CKitZ), new Vector4(CKitX, CKitZ, CKitX, IZ), new Vector4(CPlatX, CPlatZ, IX, CPlatZ), new Vector4(CPlatX, CPlatZ, CPlatX, CKitZ),
-            new Vector4(-IX, -10.5f, -0.5f, -10.5f),
-        });
-        blobs.AddRange(new[]
-        {
-            new Vector4(-0.1f, -2.2f, 1.0f, 0.5f), new Vector4(-3.6f, -3.6f, 0.7f, 1.2f), new Vector4(-3.6f, -6.1f, 0.7f, 1.2f), new Vector4(3.6f, -1.9f, 0.7f, 1.2f),
-            new Vector4(3.6f, -4.4f, 0.7f, 1.2f), new Vector4(-0.7f, -3.9f, 0.6f, 0.9f), new Vector4(-0.7f, -5.8f, 0.6f, 0.9f), new Vector4(0.95f, -4.2f, 0.25f, 1.5f),
-            new Vector4(-2.3f, -10.1f, 1.9f, 0.4f), new Vector4(-2.2f, -13.4f, 2.0f, 0.4f), new Vector4(2.1f, -11.3f, 0.7f, 1.1f), new Vector4(3.85f, -10.8f, 0.4f, 2.0f),
-        });
-        pools.AddRange(new[] { new Vector2(-3.6f, -3.6f), new Vector2(-3.6f, -6.1f), new Vector2(3.6f, -1.9f), new Vector2(3.6f, -4.4f), new Vector2(-0.1f, -2.2f), new Vector2(-2.3f, -10.6f), new Vector2(2.4f, -11f) });
-
+        float mid = (CSill + CHead) * 0.5f, h = CHead - CSill, w = 2f * CWinHalf, zg = ApIn + 0.15f;
+        bool raised = k % 4 == 1;
+        float drop = raised ? h * 0.56f : h;
         shading = true;
-        // floors: saltillo in the dining room and the bar, concrete in the kitchen
-        float dz = -0.3f - CKitZ, bz = CKitZ - IZ;
-        Tiled(dine, S(0f, 0.004f, (-0.3f + CKitZ) * 0.5f), rgt, fwd, 2f * IX, dz, "saltillo");
-        Tiled(dine, S((-IX + CKitX) * 0.5f, 0.004f, (CKitZ + IZ) * 0.5f), rgt, fwd, CKitX + IX, bz, "saltillo");
-        Tiled(kit, S((CKitX + IX) * 0.5f, 0.004f, (CKitZ + IZ) * 0.5f), rgt, fwd, IX - CKitX, bz, "concrete");
-        // ceilings: black over the dining room and the bar, with dark rafters; pale in the kitchen
-        Tiled(dine, S(0f, CCeil, (-0.3f + CKitZ) * 0.5f), rgt, -fwd, 2f * IX, dz, "ceiling_black");
-        Tiled(dine, S((-IX + CKitX) * 0.5f, CCeil, (CKitZ + IZ) * 0.5f), rgt, -fwd, CKitX + IX, bz, "ceiling_black");
-        Tiled(kit, S((CKitX + IX) * 0.5f, CKitCeil, (CKitZ + IZ) * 0.5f), rgt, -fwd, IX - CKitX, bz, "white", B(206, 206, 204));
+        Tiled(dine, S(0f, CHead - drop * 0.5f, ApIn + 0.03f), rgt, up, w, drop, "blinds");
         shading = false;
-        for (float z = -1.2f; z > CKitZ + 0.3f; z -= 1.2f) TBox(soft, 0f, CCeil - 0.2f, z, 2f * IX, 0.2f, 0.12f, "timber", CDarkWood, null, 0f, true);
-        for (float z = CKitZ - 0.6f; z > IZ + 0.3f; z -= 1.2f) TBox(soft, (-IX + CKitX) * 0.5f, CCeil - 0.2f, z, CKitX + IX, 0.2f, 0.12f, "timber", CDarkWood, null, 0f, true);
-        shading = true;
-        // walls. Left: the whole length. Right: to the kitchen, with the booths' two windows and the tile wall of the corner
-        CWall(S(-IX, 0f, (-0.3f + IZ) * 0.5f), fwd, -0.3f - IZ, 0f, CCeil);
+        Tiled(face, S(0f, CHead - drop * 0.5f, ApIn + 0.09f), -rgt, up, w, drop, "blinds", Scale(White, 0.72f));
+        Box(dine, 0f, CHead - drop - 0.02f, ApIn + 0.03f, w - 0.02f, 0.035f, 0.03f, B(150, 120, 84));
+        Box(soft, 0f, CHead - 0.07f, ApIn - 0.005f, w + 0.04f, 0.07f, 0.07f, B(170, 138, 96));
+        Pic(glass, S(0f, mid, zg), -rgt, up, w, h, "white");
+        if (raised) Pic(glass, S(0f, mid, zg - 0.01f), rgt, up, w, h, "white");
+        Vector4 wr = R("white");
+        Vector2 uv = new Vector2((wr.x + wr.z) * 0.5f, (wr.y + wr.w) * 0.5f);
+        Color reveal = Scale(CTrim, 0.9f), lining = B(150, 112, 76);
+        foreach (int sd in new[] { -1, 1 })
         {
-            float z = -0.3f;
-            foreach (float wz in CSideWin)
-            {
-                float a = wz + CSideR, c = wz - CSideR;
-                CWall(S(IX, 0f, (z + a) * 0.5f), -fwd, z - a, 0f, CCeil);
-                CWall(S(IX, 0f, wz), -fwd, 2f * CSideR, 0f, CSideSill);
-                Tiled(dine, S(IX, (CWinSpring + CSideR + CCeil) * 0.5f, wz), -fwd, up, 2f * CSideR, CCeil - CWinSpring - CSideR, "stucco", CMango);
-                z = c;
-            }
-            CWall(S(IX, 0f, (z + CPlatZ) * 0.5f), -fwd, z - CPlatZ, 0f, CCeil);
-            // the corner: pine to 1.1 m over the platform, Talavera above, on the right wall and the kitchen's
-            float len = CPlatZ - CKitZ, capY = CPlatH + 1.1f;
-            Upright(dine, S(IX, (CPlatH + capY) * 0.5f, (CPlatZ + CKitZ) * 0.5f), -fwd, len, capY - CPlatH, "pine", CPine);
-            Tiled(dine, S(IX, (capY + 2.9f) * 0.5f, (CPlatZ + CKitZ) * 0.5f), -fwd, up, len, 2.9f - capY, "talavera");
-            Tiled(dine, S(IX, (2.9f + CCeil) * 0.5f, (CPlatZ + CKitZ) * 0.5f), -fwd, up, len, CCeil - 2.9f, "stucco", CMango);
-            float wl = IX - CPlatX;
-            Upright(dine, S((CPlatX + IX) * 0.5f, (CPlatH + capY) * 0.5f, CKitZ + 0.05f), -rgt, wl, capY - CPlatH, "pine", CPine);
-            Tiled(dine, S((CPlatX + IX) * 0.5f, (capY + 2.9f) * 0.5f, CKitZ + 0.05f), -rgt, up, wl, 2.9f - capY, "talavera");
-            Tiled(dine, S((CPlatX + IX) * 0.5f, (2.9f + CCeil) * 0.5f, CKitZ + 0.05f), -rgt, up, wl, CCeil - 2.9f, "stucco", CMango);
-            CWall(S((CKitX + CPlatX) * 0.5f, 0f, CKitZ + 0.05f), -rgt, CPlatX - CKitX, 0f, CCeil);
+            TexQuadOut(face, S(sd * CWinHalf, CSill, ApOut), S(sd * CWinHalf, CSill, zg), S(sd * CWinHalf, CHead, zg), S(sd * CWinHalf, CHead, ApOut), uv, reveal, -rgt * sd);
+            TexQuadOut(dine, S(sd * CWinHalf, CSill, ApIn), S(sd * CWinHalf, CSill, zg), S(sd * CWinHalf, CHead, zg), S(sd * CWinHalf, CHead, ApIn), uv, lining, -rgt * sd);
         }
-        // the front wall inside: round the door and the two windows
+        foreach (var (y, n) in new[] { (CSill, up), (CHead, -up) })
         {
-            float x = -IX;
-            CWall(S((x + DoorL) * 0.5f, 0f, -0.3f), rgt, DoorL - x, 0f, CCeil);
-            CWall(S((DoorL + DoorR) * 0.5f, 0f, -0.3f), rgt, DoorR - DoorL, DoorTop + 0.08f, CCeil);
-            x = DoorR;
-            foreach (float wx in CFrontWin)
-            {
-                CWall(S((x + wx - CWinR) * 0.5f, 0f, -0.3f), rgt, wx - CWinR - x, 0f, CCeil);
-                CWall(S(wx, 0f, -0.3f), rgt, 2f * CWinR, 0f, CWinSill);
-                Tiled(dine, S(wx, (CWinSpring + CWinR + CCeil) * 0.5f, -0.3f), rgt, up, 2f * CWinR, CCeil - CWinSpring - CWinR, "stucco", CMango);
-                x = wx + CWinR;
-            }
-            CWall(S((x + IX) * 0.5f, 0f, -0.3f), rgt, IX - x, 0f, CCeil);
+            TexQuadOut(face, S(-CWinHalf, y, ApOut), S(CWinHalf, y, ApOut), S(CWinHalf, y, zg), S(-CWinHalf, y, zg), uv, reveal, n);
+            TexQuadOut(dine, S(-CWinHalf, y, ApIn), S(CWinHalf, y, ApIn), S(CWinHalf, y, zg), S(-CWinHalf, y, zg), uv, lining, n);
         }
-        // the bar's back wall: mixed planks; its side wall to the kitchen (a doorway and the pass through it)
-        Tiled(dine, S((-IX + CKitX) * 0.5f, CCeil * 0.5f, IZ), -rgt, up, CKitX + IX, CCeil, "counter_planks");
-        {
-            float x = CKitX - 0.05f;
-            CWall(S(x, 0f, (CKitZ - 0.8f + CKitZ) * 0.5f), -fwd, 0.8f, 0f, CCeil);                       // z -8.5..-9.3
-            CWall(S(x, 0f, -9.8f), -fwd, 1.0f, 2.1f, CCeil);                                             // over the doorway -9.3..-10.3
-            CWall(S(x, 0f, -10.6f), -fwd, 0.6f, 0f, CCeil);                                              // -10.3..-10.9
-            CWall(S(x, 0f, -11.9f), -fwd, 2.0f, 0f, 1.05f);                                              // under the pass -10.9..-12.9
-            CWall(S(x, 0f, -11.9f), -fwd, 2.0f, 1.9f, CCeil);                                            // over it
-            CWall(S(x, 0f, (-12.9f + IZ) * 0.5f), -fwd, -12.9f - IZ, 0f, CCeil);
-        }
-        // the kitchen: white tile to 1.8 m, white above; its sides of the two partitions
-        {
-            float kx = (CKitX + IX) * 0.5f, kw = IX - CKitX;
-            System.Action<Vector3, Vector3, float, float, float> tiled = (foot, along, length, from, top) =>
-            {
-                if (from < 1.8f) Tiled(kit, foot + up * ((from + Mathf.Min(1.8f, top)) * 0.5f), along, up, length, Mathf.Min(1.8f, top) - from, "tile_white");
-                if (top > 1.8f) Tiled(kit, foot + up * ((Mathf.Max(1.8f, from) + top) * 0.5f), along, up, length, top - Mathf.Max(1.8f, from), "white", B(236, 232, 222));
-            };
-            tiled(S(IX, 0f, (CKitZ + IZ) * 0.5f), -fwd, bz, 0f, CKitCeil);
-            tiled(S(kx, 0f, IZ), -rgt, kw, 0f, CKitCeil);
-            tiled(S(kx, 0f, CKitZ - 0.05f), rgt, kw, 0f, CKitCeil);
-            float x = CKitX + 0.05f;
-            tiled(S(x, 0f, (CKitZ - 0.8f + CKitZ) * 0.5f), fwd, 0.8f, 0f, CKitCeil);
-            tiled(S(x, 0f, -9.8f), fwd, 1.0f, 2.1f, CKitCeil);
-            tiled(S(x, 0f, -10.6f), fwd, 0.6f, 0f, CKitCeil);
-            tiled(S(x, 0f, -11.9f), fwd, 2.0f, 0f, 1.05f);
-            tiled(S(x, 0f, -11.9f), fwd, 2.0f, 1.9f, CKitCeil);
-            tiled(S(x, 0f, (-12.9f + IZ) * 0.5f), fwd, -12.9f - IZ, 0f, CKitCeil);
-        }
-        shading = false;
-        // the partitions' ends and reveals: pine round the doorway and the pass; the wall over the kitchen up to the dining ceiling
-        foreach (float z in new[] { -9.3f, -10.3f }) TBox(dine, CKitX, 0f, z, 0.16f, 2.1f, 0.06f, "pine", Scale(CPine, 0.85f));
-        TBox(dine, CKitX, 2.1f, -9.8f, 0.16f, 0.06f, 1.06f, "pine", Scale(CPine, 0.85f), null, 0f, true);
-        foreach (float z in new[] { -10.9f, -12.9f }) TBox(dine, CKitX, 1.05f, z, 0.14f, 0.85f, 0.05f, "pine", Scale(CPine, 0.85f));
-        TBox(dine, CKitX, 1.9f, -11.9f, 0.14f, 0.05f, 2.05f, "pine", Scale(CPine, 0.85f), null, 0f, true);
-        Tiled(dine, S((CKitX + IX) * 0.5f, (CKitCeil + CCeil) * 0.5f + 0.2f, CKitZ + 0.05f), -rgt, up, IX - CKitX, 0.01f, "white", Black);
-        // the blue line of light under the ceiling, round the back of the dining room and the bar
-        Color blue = new Color(0.25f, 0.45f, 1f);
-        Kit.AddGlow(bulbs, S(-IX + 0.03f, CCeil - 0.12f, (-5f + IZ) * 0.5f), new Vector3(0.03f, 0.03f, -5f - IZ), shopYaw, blue, 0.2f);
-        Kit.AddGlow(bulbs, S((-IX + CKitX) * 0.5f, CCeil - 0.12f, IZ + 0.03f), new Vector3(CKitX + IX, 0.03f, 0.03f), shopYaw, blue, 0.4f);
-        Kit.AddGlow(bulbs, S(IX - 0.03f, CCeil - 0.12f, (-5f + CKitZ) * 0.5f), new Vector3(0.03f, 0.03f, -5f - CKitZ), shopYaw, blue, 0.6f);
-        Kit.AddGlow(bulbs, S((CKitX + IX) * 0.5f, CCeil - 0.12f, CKitZ + 0.08f), new Vector3(IX - CKitX, 0.03f, 0.03f), shopYaw, blue, 0.8f);
+        float zf = ApOut - 0.06f;
+        foreach (int sd in new[] { -1, 1 }) Strut(face, S(sd * (CWinHalf - 0.035f), CSill, zf), S(sd * (CWinHalf - 0.035f), CHead, zf), 0.07f, 0.07f, CTrim, fwd);
+        foreach (float y in new[] { CSill + 0.035f, CHead - 0.035f }) Strut(face, S(-CWinHalf, y, zf), S(CWinHalf, y, zf), 0.07f, 0.07f, CTrim, fwd);
+        Strut(face, S(0f, CSill, zf), S(0f, CHead, zf), 0.05f, 0.05f, CTrim, fwd);
+        Strut(face, S(-CWinHalf, mid + 0.3f, zf), S(CWinHalf, mid + 0.3f, zf), 0.05f, 0.04f, CTrim, fwd);
+        Kit.AddBox(shell, S(0f, CSill - 0.07f, ApOut + 0.05f), new Vector3(w + 0.2f, 0.07f, 0.16f), CTrim, shopYaw);
+        TBox(dine, 0f, CSill - 0.04f, ApIn - 0.06f, w + 0.12f, 0.04f, 0.14f, "pine", Scale(CPine, 0.8f), null, 0f, true);
     }
 
-    // ================= outside =================
-    void COutside()
+    // the partition between the room and the kitchen, from the corner of bays 7 and 8 to that of bays 11 and 12: the bar's
+    // plank wall on the left, the kitchen's doorway, the pass
+    void CPartition()
     {
-        // stucco walls: a salmon base, cream above. Each face is drawn round its openings.
-        System.Action<Vector3, Vector3, float, float, float> ext = (foot, along, length, from, top) =>
+        Hall(BackBearing);
+        float zd = PartD - 0.11f, zk = PartD + 0.11f, top = 3.75f;
+        shading = true;
+        Tiled(dine, S((0.6f + PartD) * 0.5f, top * 0.5f, zd), rgt, up, PartD - 0.6f, top, "counter_planks");
+        CWall(S(0.15f, 0f, zd), rgt, 0.9f, 0f, top);
+        CWall(S(-0.8f, 0f, zd), rgt, 1.0f, 2.1f, top);
+        CWall(S(-1.6f, 0f, zd), rgt, 0.6f, 0f, top);
+        CWall(S(-2.8f, 0f, zd), rgt, 1.8f, 0f, 1.05f);
+        CWall(S(-2.8f, 0f, zd), rgt, 1.8f, 1.9f, top);
+        CWall(S((-3.7f - PartD) * 0.5f, 0f, zd), rgt, PartD - 3.7f, 0f, top);
+        void tiled(float xa, float xb, float from, float to)
         {
-            if (length < 0.02f) return;
-            if (from < 0.5f) Tiled(face, foot + up * ((from + Mathf.Min(0.5f, top)) * 0.5f), along, up, length, Mathf.Min(0.5f, top) - from, "stucco", CSalmon);
-            if (top > 0.5f) Tiled(face, foot + up * ((Mathf.Max(0.5f, from) + top) * 0.5f), along, up, length, top - Mathf.Max(0.5f, from), "stucco", CCream);
-        };
-        // the front (seen from +z: along is -x)
-        {
-            float x = W;
-            for (int k = CFrontWin.Length - 1; k >= 0; k--)
-            {
-                float wx = CFrontWin[k];
-                ext(S((x + wx + CWinR) * 0.5f, 0f, 0f), -rgt, x - wx - CWinR, 0f, CEave);
-                ext(S(wx, 0f, 0f), -rgt, 2f * CWinR, 0f, CWinSill);
-                ext(S(wx, 0f, 0f), -rgt, 2f * CWinR, CWinSpring + CWinR, CEave);
-                ArchWindow(S(wx, 0f, 0f), rgt, fwd, CWinR, CWinSill, CWinSpring, CCream, CMango);
-                x = wx - CWinR;
-            }
-            ext(S((x + DoorR) * 0.5f, 0f, 0f), -rgt, x - DoorR, 0f, CEave);
-            ext(S((DoorL + DoorR) * 0.5f, 0f, 0f), -rgt, DoorR - DoorL, DoorTop + 0.08f, CEave);
-            ext(S((DoorL - W) * 0.5f, 0f, 0f), -rgt, DoorL + W, 0f, CEave);
+            float xm = (xa + xb) * 0.5f, w = xb - xa;
+            if (from < 1.8f) Tiled(kit, S(xm, (from + Mathf.Min(1.8f, to)) * 0.5f, zk), -rgt, up, w, Mathf.Min(1.8f, to) - from, "tile_white");
+            if (to > 1.8f) Tiled(kit, S(xm, (Mathf.Max(1.8f, from) + to) * 0.5f, zk), -rgt, up, w, to - Mathf.Max(1.8f, from), "white", B(236, 232, 222));
         }
-        // the right side (seen from +x: along is +z) with the booths' windows; the left and the back, plain
-        {
-            float z = -D;
-            for (int k = CSideWin.Length - 1; k >= 0; k--)
-            {
-                float wz = CSideWin[k];
-                ext(S(W, 0f, (z + wz - CSideR) * 0.5f), fwd, wz - CSideR - z, 0f, CEave);
-                ext(S(W, 0f, wz), fwd, 2f * CSideR, 0f, CSideSill);
-                ext(S(W, 0f, wz), fwd, 2f * CSideR, CWinSpring + CSideR, CEave);
-                ArchWindow(S(W, 0f, wz), fwd, rgt, CSideR, CSideSill, CWinSpring, CCream, CMango);
-                z = wz + CSideR;
-            }
-            ext(S(W, 0f, z * 0.5f), fwd, -z, 0f, CEave);
-        }
-        ext(S(-W, 0f, -D * 0.5f), -fwd, D, 0f, CEave);
-        ext(S(0f, 0f, -D), rgt, 2f * W, 0f, CEave);
-        // a moulding where the salmon stops
-        // (not across the doorway: a bar at knee height there stopped everybody at the door)
-        Kit.AddBox(shell, S((-W - 0.04f + DoorL) * 0.5f, 0.5f, 0.02f), new Vector3(DoorL + W + 0.04f, 0.05f, 0.04f), Kit.Dry(Scale(CSalmon, 0.85f)), shopYaw);
-        Kit.AddBox(shell, S((DoorR + W + 0.04f) * 0.5f, 0.5f, 0.02f), new Vector3(W + 0.04f - DoorR, 0.05f, 0.04f), Kit.Dry(Scale(CSalmon, 0.85f)), shopYaw);
+        tiled(-PartD, -3.7f, 0f, CKitCeil); tiled(-3.7f, -1.9f, 0f, 1.05f); tiled(-3.7f, -1.9f, 1.9f, CKitCeil);
+        tiled(-1.9f, -1.3f, 0f, CKitCeil); tiled(-1.3f, -0.3f, 2.1f, CKitCeil); tiled(-0.3f, PartD, 0f, CKitCeil);
+        shading = false;
+        Color lining = Scale(CPine, 0.85f);
+        foreach (float x in new[] { -1.33f, -0.27f }) TBox(dine, x, 0f, PartD, 0.06f, 2.1f, 0.26f, "pine", lining);
+        TBox(dine, -0.8f, 2.1f, PartD, 1.12f, 0.06f, 0.26f, "pine", lining, null, 0f, true);
+        TBox(dine, -0.8f, 0f, PartD, 1.0f, 0.012f, 0.26f, "stainless");
+        foreach (float x in new[] { -3.72f, -1.88f }) TBox(dine, x, 1.05f, PartD, 0.05f, 0.85f, 0.25f, "pine", lining);
+        TBox(dine, -2.8f, 1.9f, PartD, 1.89f, 0.05f, 0.25f, "pine", lining, null, 0f, true);
+        Pop();
+    }
 
-        // the door: a pine frame through the wall, the leaf standing open into the room, a wreath on it
+    // ================= the porch: the door in its place on the path, a passage into bay 0 =================
+    void CPorch()
+    {
+        float xl = VL + VIn, xr = VR - VIn, xm = (VL + VR) * 0.5f;
+        // outside: the sides back to the hall's wall, the front round the door, the gable
+        CExt(S(VL, 0f, entOZL * 0.5f), -fwd, -entOZL, 0f, VTop);
+        CExt(S(VR, 0f, entOZR * 0.5f), fwd, -entOZR, 0f, VTop);
+        CExt(S((VL + DoorL) * 0.5f, 0f, 0f), -rgt, DoorL - VL, 0f, VTop);
+        CExt(S((DoorR + VR) * 0.5f, 0f, 0f), -rgt, VR - DoorR, 0f, VTop);
+        CExt(S((DoorL + DoorR) * 0.5f, 0f, 0f), -rgt, DoorR - DoorL, DoorTop + 0.08f, VTop);
+        QuadUVOut(face, S(VL, VTop, 0f), S(VR, VTop, 0f), S(xm, VRidge, 0f), S(xm, VRidge, 0f), WallUV("stucco", 0f, 0f, 0f, 0f), WallUV("stucco", 2f, 0f, 0f, 0f),
+            WallUV("stucco", 1f, 0.55f, 0f, 0f), WallUV("stucco", 1f, 0.55f, 0f, 0f), CCream, fwd);
+        foreach (var (xa, xb) in new[] { (VL - 0.02f, DoorL), (DoorR, VR + 0.02f) })      // (the moulding, not across the doorway: a bar at knee height stops everybody)
+            Kit.AddBox(shell, S((xa + xb) * 0.5f, 0.5f, 0.02f), new Vector3(xb - xa, 0.05f, 0.04f), Kit.Dry(Scale(CSalmon, 0.85f)), shopYaw);
+        // inside: the passage's walls, floor and ceiling, through to the hall
+        shading = true;
+        CWall(S(xl, 0f, (-0.3f + entZL) * 0.5f), fwd, -0.3f - entZL, 0f, VCeil);
+        CWall(S(xr, 0f, (-0.3f + entZR) * 0.5f), -fwd, -0.3f - entZR, 0f, VCeil);
+        CWall(S((xl + DoorL) * 0.5f, 0f, -0.3f), rgt, DoorL - xl, 0f, VCeil);
+        CWall(S((DoorR + xr) * 0.5f, 0f, -0.3f), rgt, xr - DoorR, 0f, VCeil);
+        CWall(S((DoorL + DoorR) * 0.5f, 0f, -0.3f), rgt, DoorR - DoorL, DoorTop + 0.08f, VCeil);
+        // (the passage's floor lies a hair under the hall's, which covers it wherever the two overlap)
+        Tiled(dine, S((xl + xr) * 0.5f, 0.003f, (-0.3f + entZL - 0.3f) * 0.5f), rgt, fwd, xr - xl, -entZL, "saltillo");
+        Tiled(dine, S((DoorL + DoorR) * 0.5f, 0.004f, -0.15f), rgt, fwd, DoorR - DoorL, 0.3f, "saltillo");
+        {
+            Vector4 cr = R("ceiling_black");
+            Color c = Shade(White, S(xm, VCeil, -1f), -up);
+            QuadUVOut(dine, S(xl, VCeil, -0.3f), S(xr, VCeil, -0.3f), S(xr, VCeil, entZR), S(xl, VCeil, entZL), new Vector2(cr.x, cr.y), new Vector2(cr.z, cr.y), new Vector2(cr.z, cr.w), new Vector2(cr.x, cr.w), c, -up);
+        }
+        shading = false;
+        // the door: a pine frame through the wall, the leaf standing open along the passage, a wreath on it
         Color frame = Scale(CPine, 0.8f);
         foreach (float x in new[] { DoorL + 0.03f, DoorR - 0.03f }) TBox(face, x, 0f, -0.15f, 0.06f, DoorTop + 0.08f, 0.32f, "pine", frame);
         TBox(face, (DoorL + DoorR) * 0.5f, DoorTop, -0.15f, DoorR - DoorL, 0.08f, 0.32f, "pine", frame, null, 0f, true);
@@ -550,59 +646,92 @@ public abstract partial class SummitRestaurant
             Ring(dine, S(x + 0.06f, 1.02f, z1 + 0.12f), rgt, 0.06f, 0.014f, Iron, 10);
             Wreath(S(x + 0.06f, 1.2f, zm), rgt, 0.2f);
         }
-        // the roof: clay tiles on four planes, overhanging 0.7 m; its soffit, fascia and gutters; clay ridges
+        // its roof: two planes of clay tiles under snow to a ridge over the door's line, running back into the cone
         {
-            const float over = 0.7f, pitch = 24f;
-            float ex = W + over, ez0 = over, ez1 = -D - over, ey = CEave - 0.02f;
-            float rise = ex * Mathf.Tan(pitch * Mathf.Deg2Rad), ry = ey + rise, rz0 = ez0 - ex, rz1 = ez1 + ex;
-            Vector3 fl = S(-ex, ey, ez0), fr = S(ex, ey, ez0), bl = S(-ex, ey, ez1), br = S(ex, ey, ez1), ra = S(0f, ry, rz0), rb = S(0f, ry, rz1);
-            RoofPlane(fr, fl, ra, ra);
-            RoofPlane(bl, br, rb, rb);
-            RoofPlane(fl, bl, ra, rb);
-            RoofPlane(br, fr, rb, ra);
-            foreach (var (a, c) in new[] { (fl, ra), (fr, ra), (bl, rb), (br, rb) })
-            {
-                Vector3 lo = Vector3.Lerp(a, c, 0.02f), hi = Vector3.Lerp(a, c, 0.34f);
-                CylAlong(face, lo + up * 0.03f, hi + up * 0.03f, 0.1f, "roof_tile", Scale(White, 0.95f), 8);
-            }
-            Kit.AddBox(shell, S(0f, ry - 0.02f, (rz0 + rz1) * 0.5f), new Vector3(0.3f, 0.16f, rz0 - rz1 + 0.3f), new Color(0.93f, 0.95f, 1f, 1f), shopYaw);
-            // soffit boards under the overhang, the fascia, gutters with downpipes at the front corners
-            Color soffit = Kit.Dry(B(236, 230, 214)), fascia = Kit.Dry(CBrown);
-            Kit.AddBox(shell, S(0f, ey - 0.1f, over * 0.5f), new Vector3(2f * ex, 0.06f, over), soffit, shopYaw);
-            Kit.AddBox(shell, S(0f, ey - 0.1f, -D - over * 0.5f), new Vector3(2f * ex, 0.06f, over), soffit, shopYaw);
-            foreach (int sd in new[] { -1, 1 }) Kit.AddBox(shell, S(sd * (W + over * 0.5f), ey - 0.1f, -D * 0.5f), new Vector3(over, 0.06f, D), soffit, shopYaw);
-            Kit.AddBox(shell, S(0f, ey - 0.16f, ez0), new Vector3(2f * ex + 0.06f, 0.18f, 0.05f), fascia, shopYaw);
-            Kit.AddBox(shell, S(0f, ey - 0.16f, ez1), new Vector3(2f * ex + 0.06f, 0.18f, 0.05f), fascia, shopYaw);
-            foreach (int sd in new[] { -1, 1 }) Kit.AddBox(shell, S(sd * ex, ey - 0.16f, (ez0 + ez1) * 0.5f), new Vector3(0.05f, 0.18f, ez0 - ez1), fascia, shopYaw);
+            const float over = 0.22f, zf = 0.32f, zb = -2.3f;
+            float fall = (VRidge - VTop) / (xm - VL), ye = VTop - over * fall, half = xm - VL + over, slope = Mathf.Sqrt(half * half + (VRidge - ye) * (VRidge - ye));
             foreach (int sd in new[] { -1, 1 })
             {
-                float x = sd * (W - 0.12f);
-                CylAlong(face, S(x, ey - 0.1f, 0.1f), S(x, 0.25f, 0.1f), 0.05f, "white", CBrown, 8);
-                Strut(face, S(x, 0.25f, 0.1f), S(x, 0.08f, 0.3f), 0.1f, 0.1f, CBrown);
+                Vector3 upv = (rgt * (-sd * half) + up * (VRidge - ye)).normalized, c = S(xm + sd * half * 0.5f, (ye + VRidge) * 0.5f, (zf + zb) * 0.5f);
+                Tiled(face, c, fwd * sd, upv, zf - zb, slope, "roof_tile");
+                Vector3 n = Vector3.Cross(upv, fwd * sd).normalized, hs = upv * (slope * 0.5f), hz = fwd * ((zf - zb) * 0.5f);
+                Color snow = new Color(0.93f, 0.95f, 1f, 1f);
+                QuadOut(shell, c - hs * 0.55f - hz + n * 0.08f, c - hs * 0.55f + hz + n * 0.08f, c + hs + hz + n * 0.08f, c + hs - hz + n * 0.08f, n, snow);
+                QuadOut(shell, c - hs * 0.55f - hz, c - hs * 0.55f + hz, c - hs * 0.55f + hz + n * 0.08f, c - hs * 0.55f - hz + n * 0.08f, -upv, snow);
+                QuadOut(shell, c - hs * 0.55f + hz, c + hs + hz, c + hs + hz + n * 0.08f, c - hs * 0.55f + hz + n * 0.08f, fwd, snow);
+                Strut(shell, S(xm + sd * half, ye - 0.05f, zf), S(xm, VRidge - 0.05f, zf), 0.16f, 0.04f, Kit.Dry(CBrown), up);
+                Strut(shell, S(xm + sd * half, ye - 0.06f, zf), S(xm + sd * half, ye - 0.06f, zb + 0.6f), 0.14f, 0.04f, Kit.Dry(CBrown), up);
             }
-            // icicles along the front eave
-            var random = new System.Random(11);
-            for (float x = -ex + 0.2f; x < ex - 0.1f; x += 0.22f + 0.3f * (float)random.NextDouble())
-            {
-                float l = 0.12f + 0.3f * (float)random.NextDouble();
-                Vector3 top = S(x, ey - 0.25f, ez0 + 0.01f);
-                QuadOut(shell, top - rgt * 0.025f, top + rgt * 0.025f, top - up * l, top - up * l, fwd, new Color(0.85f, 0.92f, 1f, 1f));
-                QuadOut(shell, top - rgt * 0.025f, top + rgt * 0.025f, top - up * l, top - up * l, -fwd, new Color(0.85f, 0.92f, 1f, 1f));
-            }
-            // lights along the front and the patio side's eaves
-            Kit.LightString(b, "Carreta Eave Lights", new List<Vector3> { S(-ex, ey - 0.3f, ez0 + 0.06f), S(-1.7f, ey - 0.3f, ez0 + 0.06f), S(1.7f, ey - 0.3f, ez0 + 0.06f), S(ex, ey - 0.3f, ez0 + 0.06f) }, 0.1f, 0.25f, false, false, 141);
-            Kit.LightString(b, "Carreta Side Lights", new List<Vector3> { S(-ex - 0.06f, ey - 0.3f, ez0), S(-ex - 0.06f, ey - 0.3f, -4.5f), S(-ex - 0.06f, ey - 0.3f, -9.5f), S(-ex - 0.06f, ey - 0.3f, ez1) }, 0.1f, 0.25f, false, false, 142);
+            // a lantern under the gable
+            Kit.AddBox(shell, S(xm, VTop - 0.32f, 0.14f), new Vector3(0.04f, 0.3f, 0.04f), Iron, shopYaw);
+            Glow(glow, xm, VTop - 0.5f, 0.14f, 0.18f, 0.24f, 0.18f, Warm, 0.6f);
+            Lamp(S(xm, 2.2f, 0.9f), "FFAA5A", 4.5f, 1.1f);
         }
-        // the cart painting on the wall over the side patio, under two lamps on swan necks
-        Pic(mural, S(-W - 0.012f, 1.85f, -6.6f), -fwd, up, 4.6f, 2.3f, "mural");
-        foreach (float z in new[] { -5.5f, -7.7f })
+    }
+
+    // ================= the roof: a cone of clay tiles under snow, the chimney through its peak =================
+    void CRoof()
+    {
+        Vector3 axis = S(RX, 0f, RZ);
+        float yE = RoofAt(REave), yC = RoofAt(0.75f), tan = Mathf.Tan(CPitch * Mathf.Deg2Rad);
+        Cone(face, axis, REave, yE, 0.75f, yC, "roof_tile");
+        System.Func<float, Vector3> dir = a => new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+        System.Func<float, float, Vector3> on = (r, a) => axis + dir(a) * r + up * RoofAt(r);
+        Color snow = new Color(0.93f, 0.95f, 1f, 1f), soffit = Kit.Dry(B(236, 230, 214)), fascia = Kit.Dry(CBrown);
+        const int seg = 64;
+        const float deep = 0.09f;
+        // the snow lying on it: from a ragged line part of the way down to the chimney, a hand deep, with a lip
+        System.Func<float, float> edge = a => REave * (0.63f + 0.05f * Mathf.Sin(a * 3f + 1f) + 0.03f * Mathf.Sin(a * 7f + 2f));
+        for (int k = 0; k < seg; k++)
         {
-            Strut(shell, S(-W, 3.2f, z), S(-W - 0.45f, 3.3f, z), 0.025f, 0.025f, Iron);
-            Lathe(face, S(-W - 0.5f, 3.18f, z), new[] { 0.14f, 0.08f, 0.03f }, new[] { 0f, 0.1f, 0.14f }, "white", Iron, 10);
-            Glow(glow, -W - 0.5f, 3.19f, z, 0.16f, 0.02f, 0.16f, Warm, z);
+            float a0 = 2f * Mathf.PI * k / seg, a1 = 2f * Mathf.PI * (k + 1) / seg;
+            Vector3 n0 = (dir(a0) * tan + up).normalized, n1 = (dir(a1) * tan + up).normalized;
+            Vector3 e0 = on(edge(a0), a0), e1 = on(edge(a1), a1), t0 = on(0.75f, a0), t1 = on(0.75f, a1);
+            QuadOut(shell, e0 + n0 * deep, e1 + n1 * deep, t1 + n1 * deep, t0 + n0 * deep, up, snow);
+            QuadOut(shell, e0, e1, e1 + n1 * deep, e0 + n0 * deep, dir((a0 + a1) * 0.5f), snow);
+            // the soffit under the overhang, the fascia
+            Vector3 d0 = dir(a0), d1 = dir(a1);
+            float ys = yE - 0.12f;
+            QuadOut(shell, axis + d0 * (ApOut - 0.05f) + up * ys, axis + d0 * REave + up * ys, axis + d1 * REave + up * ys, axis + d1 * (ApOut - 0.05f) + up * ys, -up, soffit);
+            QuadOut(shell, axis + d0 * REave + up * (yE - 0.2f), axis + d1 * REave + up * (yE - 0.2f), axis + d1 * REave + up * (yE + 0.03f), axis + d0 * REave + up * (yE + 0.03f), dir((a0 + a1) * 0.5f), fascia);
         }
-        Lamp(S(-W - 1.3f, 2.7f, -5.5f), "FFD8A8", 5.5f, 1.6f);
-        Lamp(S(-W - 1.3f, 2.7f, -7.7f), "FFD8A8", 5.5f, 1.6f);
+        // the chimney: the room's stone column come through, a slab on it
+        Drum(face, axis, 0.82f, yC - 0.4f, yC + 1.35f, "stone_stack", null, 16);
+        Kit.AddDisc(shell, axis + up * (yC + 1.35f), 0.98f, 0.12f, Granite, 16);
+        // icicles round the front of the eave
+        var random = new System.Random(11);
+        for (float deg = -95f; deg < 95f; deg += 1.6f + 2.6f * (float)random.NextDouble())
+        {
+            float a = (shopYaw + Bay0 * 0.5f + deg) * Mathf.Deg2Rad, l = 0.12f + 0.3f * (float)random.NextDouble();
+            Vector3 topp = axis + dir(a) * (REave + 0.01f) + up * (yE - 0.2f), side = Vector3.Cross(up, dir(a)) * 0.025f;
+            QuadOut(shell, topp - side, topp + side, topp - up * l, topp - up * l, dir(a), new Color(0.85f, 0.92f, 1f, 1f));
+            QuadOut(shell, topp - side, topp + side, topp - up * l, topp - up * l, -dir(a), new Color(0.85f, 0.92f, 1f, 1f));
+        }
+        // lights under the eave, all the way round but for the porch
+        var posts = new List<Vector3>();
+        for (int k = 0; k <= 15; k++)
+        {
+            float deg = Bay0 + Bay * 0.6f + k * (360f - Bay * 1.2f) / 15f;
+            posts.Add(axis + dir((shopYaw + deg) * Mathf.Deg2Rad) * (REave + 0.05f) + up * (yE - 0.3f));
+        }
+        Kit.LightString(b, "Carreta Eave Lights", posts, 0.1f, 0.28f, false, false, 141);
+    }
+
+    // ================= outside: the painting, the road sign, lanterns, drifts =================
+    void COutside()
+    {
+        // the cart painting over the side patio, folded over the corner of bays 11 and 12, a lamp on a swan neck over each half
+        foreach (int k in new[] { 11, 12 })
+        {
+            Hall(Bay0 + k * Bay);
+            float xc = k == 11 ? HalfOut - 1.05f : -HalfOut + 1.05f;
+            Pic(mural, S(xc, 1.75f, ApOut + 0.012f), -rgt, up, 2.1f, 2.1f, "mural", null, false, k == 11 ? 0.5f : 0f, k == 11 ? 1f : 0.5f, 0f, 1f);
+            Strut(shell, S(xc, 2.95f, ApOut), S(xc, 3.02f, ApOut + 0.45f), 0.025f, 0.025f, Iron);
+            Lathe(face, S(xc, 2.9f, ApOut + 0.5f), new[] { 0.14f, 0.08f, 0.03f }, new[] { 0f, 0.1f, 0.14f }, "white", Iron, 10);
+            Kit.AddGlow(glow, S(xc, 2.91f, ApOut + 0.5f), new Vector3(0.16f, 0.02f, 0.16f), shopYaw, Warm, k);
+            Lamp(S(xc, 2.5f, ApOut + 1.3f), "FFD8A8", 5.5f, 1.6f);
+            Pop();
+        }
         // the road sign: a tall pole at the head of the terrace, the name on both faces, lit from a bar above each
         {
             float px = 1.7f, pz = Mathf.Min(16.3f, ShopFront - TerraceFrom - 1.1f), top = 6.2f, sw = 3.0f, sh = 1.5f;
@@ -621,8 +750,8 @@ public abstract partial class SummitRestaurant
             Lamp(S(px, top - 0.4f, pz - 1.1f), "FFE6C0", 5.0f, 1.8f);
         }
         // paper-bag lanterns up both sides of the path, a candle in each
-        float head = ShopFront - TerraceFrom;      // (the terrace's head: 17.5 m out from the door, 6 on the east terrace)
-        for (float z = 3.0f; z < head - 1.9f; z += 1.4f)
+        float head = ShopFront - TerraceFrom;      // (the terrace's head: 17.5 m out from the door, 3.5 on the east terrace)
+        for (float z = 2.6f; z < head - 1.9f || z < 2.7f; z += 1.4f)
             foreach (float x in new[] { -3.42f, -1.38f })
             {
                 Glow(glow, x, 0.13f, z, 0.17f, 0.22f, 0.12f, new Color(1f, 0.66f, 0.3f), x * 3f + z);
@@ -635,91 +764,360 @@ public abstract partial class SummitRestaurant
                     Glow(glow, x, 0.13f - lift - 0.05f, z, 0.17f, 0.22f, 0.12f, new Color(1f, 0.66f, 0.3f), x * 3f + z);
                     Box(face, x, 0.24f - lift - 0.05f, z, 0.175f, 0.012f, 0.125f, B(206, 170, 120));
                 }
-        Lamp(S(-2.4f, 0.5f, Mathf.Min(6f, head - 2.5f)), "FFA850", 5.0f, 0.9f);
+        Lamp(S(-2.4f, 0.5f, Mathf.Min(6f, head - 0.6f)), "FFA850", 5.0f, 0.9f);
         Lamp(S(-2.4f, 0.5f, head > 13f ? 12f : head + 3f), "FFA850", 5.0f, 0.9f);
-        // snow drifted against the right side and the back
+        // snow drifted against the wall round the back
         int drift = 0;
-        foreach (var (x, z, along) in new[] { (W + 0.5f, -7.5f, true), (W + 0.5f, -12.0f, true), (-2.4f, -D - 0.5f, false), (1.6f, -D - 0.5f, false), (-W - 0.5f, -12.6f, true) })
+        foreach (float deg in new[] { Bay0 + 5f * Bay, Bay0 + 8f * Bay, Bay0 + 10f * Bay, Bay0 + 13f * Bay })
         {
+            HallAt(deg, ApOut + 0.45f);
             Piece mound = b.MeshPiece("Carreta Drift " + (++drift), Kit.Mound(1.1f, 0.42f, 40 + drift), snowy, false);
-            mound.Transform.position = S(x, -0.05f, z) + rootPos;
-            mound.Transform.rotation = Quaternion.Euler(0f, shopYaw + (along ? 0f : 90f), 0f);
+            mound.Transform.position = S(0f, -0.05f, 0f) + rootPos;
+            mound.Transform.rotation = Quaternion.Euler(0f, shopYaw + 90f, 0f);
             mound.Transform.localScale = new Vector3(0.7f, 1f, 1.9f);
+            Pop();
         }
         // window spill: warm light on the snow in front
-        Lamp(S(-0.7f, 1.6f, 1.4f), "FFAA5A", 5.0f, 1.2f);
-        Lamp(S(-2.4f, 2.0f, 1.0f), "FFAA5A", 4.5f, 1.0f);
+        HallAt(Bay0 + 2f * Bay, ApOut + 1.2f);
+        Lamp(S(0f, 1.6f, 0f), "FFAA5A", 5.0f, 1.2f);
+        Pop();
+    }
+
+    // ================= the middle: the stone column and its island =================
+    static float SnowAt(float r) => 0.5f + (IslandR - 0.36f - r) / (IslandR - 0.36f - CColumn + 0.02f) * 0.18f;      // the island's snow
+
+    void CIsland()
+    {
+        Vector3 axis = S(RX, 0f, RZ);
+        shading = true;
+        Drum(dine, axis, CColumn, 0f, CCeilHigh + 0.05f, "stone_stack", null, 18);
+        Drum(dine, axis, IslandR, 0f, 0.46f, "stone_stack", null, 30);
+        shading = false;
+        // its cap of rough timber, bark on the outer edge
+        Cone(dine, axis, IslandR + 0.06f, 0.5f, IslandR - 0.36f, 0.5f, "timber", B(176, 132, 90));
+        Drum(dine, axis, IslandR + 0.06f, 0.43f, 0.5f, "bark", null, 30);
+        var random = new System.Random(21);
+        for (int k = 0; k < 30; k++)
+        {
+            float a0 = k * 12f, r0 = IslandR + 0.05f + 0.03f * (float)random.NextDouble();
+            CylAlong(dine, HP(r0, a0 - 1f, 0.47f), HP(r0 + 0.02f, a0 + 13f, 0.47f), 0.04f + 0.014f * (float)random.NextDouble(), "bark");
+        }
+        // snow heaped up to the stone, in lumps
+        Color snow = B(246, 248, 252);
+        Cone(dine, axis, IslandR - 0.36f, 0.5f, CColumn - 0.02f, 0.68f, "white", snow);
+        for (int k = 0; k < 16; k++)
+        {
+            float a = k * 23f + 9f, rr = 0.84f + 0.3f * (float)random.NextDouble();
+            Kit.AddBall(soft, HP(rr, a, SnowAt(rr) - 0.03f), 0.07f + 0.05f * (float)random.NextDouble(), snow);
+        }
+        // the tall slim flocked tree against the column, looking at the door
+        CTree(HP(1.12f, Bay0, SnowAt(1.12f) - 0.02f), 2.85f, 0.4f);
+        Lamp(HP(2.2f, Bay0, 1.9f), "FFD9A6", 4.5f, 1.2f);
+        // presents at its foot
+        CPresent(1.2f, Bay0 + 24f, SnowAt(1.2f), 20f, 0.3f, 0.2f, 0.24f, B(190, 30, 40), true);
+        CPresent(1.14f, Bay0 + 40f, SnowAt(1.14f), -30f, 0.22f, 0.26f, 0.22f, B(232, 186, 70), true);
+        CPresent(1.24f, Bay0 - 23f, SnowAt(1.24f), 10f, 0.26f, 0.16f, 0.3f, B(190, 30, 40), true);
+        CPresent(1.1f, Bay0 - 40f, SnowAt(1.1f), 50f, 0.2f, 0.2f, 0.2f, B(40, 130, 70), false);
+        CPresent(1.3f, Bay0 + 6f, SnowAt(1.3f), -15f, 0.18f, 0.12f, 0.18f, B(232, 186, 70), false);
+        // the little village round the rest of the island, its windows lit; bottle-brush trees between the houses
+        Color[] wallsC = { B(232, 224, 206), B(190, 60, 50), B(214, 190, 140), B(120, 150, 170), B(236, 232, 226), B(170, 110, 70), B(200, 64, 56), B(226, 214, 180) };
+        Color[] roofsC = { B(246, 248, 252), B(96, 60, 44), B(246, 248, 252), B(150, 50, 44), B(70, 90, 80), B(246, 248, 252), B(246, 248, 252), B(110, 70, 50) };
+        for (int k = 0; k < 8; k++)
+        {
+            float deg = Bay0 + 62f + k * 34f, rr = 0.98f + 0.08f * (k % 2);
+            float w = 0.2f + 0.05f * (k % 3), h = 0.14f + 0.04f * ((k + 1) % 3);
+            CHouse(HP(rr, deg, SnowAt(rr) - 0.01f), shopYaw + deg + (k % 2 == 0 ? 12f : -14f), w, h, 0.18f, wallsC[k], roofsC[k], k == 3);
+            Vector3 foot = HP(1.2f, deg + 17f, SnowAt(1.2f) - 0.01f);
+            Lathe(soft, foot, new[] { 0.012f, 0.012f, 0.06f, 0.04f, 0.045f, 0.004f }, new[] { 0f, 0.03f, 0.03f, 0.09f, 0.09f, 0.2f }, "flock", null, 8);
+        }
+        // the folding paper tree with its baubles, on the side to the bar
+        {
+            Vector3 foot = HP(1.15f, Bay0 + 196f, SnowAt(1.15f) - 0.01f);
+            var rs = new List<float>(); var ys = new List<float>();
+            for (int i = 0; i < 9; i++) { float rr = 0.21f * (1f - i / 9.5f); rs.Add(rr); ys.Add(i * 0.07f); rs.Add(rr * 0.74f); ys.Add(i * 0.07f + 0.035f); }
+            rs.Add(0.005f); ys.Add(0.66f);
+            Lathe(soft, foot, rs.ToArray(), ys.ToArray(), "white", B(56, 150, 74), 12);
+            Kit.AddBall(soft, foot + up * 0.71f, 0.06f, B(200, 28, 40));
+            Kit.AddBall(soft, foot + up * 0.66f + Dir(0.07f, 0f, 0.03f), 0.05f, B(232, 186, 70));
+            Kit.AddBall(soft, foot + up * 0.65f + Dir(-0.06f, 0f, -0.04f), 0.05f, B(40, 140, 76));
+        }
+        // the dark timber collar round the column's top, an iron bull on each face
+        Hall(Bay0);
+        {
+            const float y0 = 3.28f, ch = 0.82f, half = 0.82f;
+            Pic(soft, S(0f, y0 + ch * 0.5f, half), -rgt, up, 2f * half, ch, "collar_bull");
+            Pic(soft, S(0f, y0 + ch * 0.5f, -half), rgt, up, 2f * half, ch, "collar_bull");
+            Pic(soft, S(half, y0 + ch * 0.5f, 0f), fwd, up, 2f * half, ch, "collar_bull");
+            Pic(soft, S(-half, y0 + ch * 0.5f, 0f), -fwd, up, 2f * half, ch, "collar_bull");
+            Tiled(soft, S(0f, y0, 0f), rgt, -fwd, 2f * half, 2f * half, "wood_dark", B(96, 66, 46));
+        }
+        Pop();
+    }
+
+    // a flocked Christmas tree: tiers of white boughs, warm lights wound round it, baubles, red poinsettias, a star
+    void CTree(Vector3 foot, float h, float radius)
+    {
+        CylAlong(soft, foot, foot + up * (h * 0.12f), 0.035f, "bark");
+        const int tiers = 9;
+        for (int i = 0; i < tiers; i++)
+        {
+            float t = i / (float)tiers, y0 = h * (0.08f + 0.86f * t), r0 = radius * (1f - 0.86f * t), th = h * 0.86f / tiers * 1.7f;
+            Lathe(soft, foot + up * y0, new[] { r0 * 0.2f, r0, i == tiers - 1 ? 0.006f : r0 * 0.3f }, new[] { 0f, 0f, th }, "flock", null, 12);
+        }
+        System.Func<float, float> rAt = t => radius * (1f - 0.86f * t);
+        for (int k = 0; k < 56; k++)
+        {
+            float t = k / 56f, a = k * 0.9f, rr = rAt(t) * 0.92f + 0.015f;
+            GlowAt(bulbs, foot + up * (h * (0.1f + 0.84f * t)) + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * rr, 0.03f, 0.03f, 0.03f, Warm, k * 0.37f);
+        }
+        var random = new System.Random(6);
+        Color[] balls = { B(214, 30, 110), B(200, 28, 40), B(232, 186, 70), B(214, 30, 110) };
+        for (int k = 0; k < 28; k++)
+        {
+            float t = 0.04f + 0.84f * (float)random.NextDouble(), a = (float)random.NextDouble() * 6.283f, rr = rAt(t) * 0.9f;
+            Kit.AddBall(soft, foot + up * (h * (0.1f + 0.84f * t)) + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * rr, 0.045f, balls[k % balls.Length]);
+        }
+        for (int k = 0; k < 7; k++)
+        {
+            float t = 0.1f + 0.7f * (float)random.NextDouble(), a = k * 0.9f + 0.4f, rr = rAt(t) * 0.95f + 0.02f;
+            Vector3 n = new Vector3(Mathf.Cos(a), 0.2f, Mathf.Sin(a)).normalized, c = foot + up * (h * (0.1f + 0.84f * t)) + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * rr;
+            Vector3 p1 = Vector3.Cross(n, up).normalized, p2 = Vector3.Cross(p1, n);
+            for (int q = 0; q < 6; q++)
+            {
+                Vector3 d = p1 * Mathf.Cos(q * 1.047f) + p2 * Mathf.Sin(q * 1.047f);
+                Strut(soft, c, c + d * 0.1f + n * 0.02f, 0.05f, 0.006f, Scale(B(206, 26, 36), 0.85f + 0.3f * (q % 2)), Vector3.Cross(n, d));
+            }
+            Kit.AddBox(soft, c + n * 0.015f - up * 0.012f, Vector3.one * 0.024f, Gold, 0f);
+        }
+        Kit.AddStar(soft, foot + up * (h + 0.1f), 0.12f, 0.03f, Gold);
+    }
+
+    // a little house of the village: walls, a pitched roof, lit windows either side of its door; a steeple for the church
+    void CHouse(Vector3 foot, float yaw, float w, float h, float d, Color wall, Color roof, bool steeple)
+    {
+        Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 x = q * Vector3.right, z = q * Vector3.forward;
+        Kit.AddBox(soft, foot, new Vector3(w, h, d), wall, yaw);
+        float rise = w * 0.42f;
+        Vector3 ridge = foot + up * (h + rise);
+        foreach (int sd in new[] { -1, 1 })
+        {
+            Strut(soft, foot + up * (h - 0.01f) + x * (sd * (w * 0.5f + 0.02f)), ridge, d + 0.04f, 0.016f, roof, z);
+            QuadOut(soft, foot + up * h - x * (w * 0.5f) + z * (sd * d * 0.5f), foot + up * h + x * (w * 0.5f) + z * (sd * d * 0.5f), ridge + z * (sd * d * 0.5f), ridge + z * (sd * d * 0.5f), z * sd, wall);
+        }
+        foreach (float dx in new[] { -0.28f, 0.28f })
+            Kit.AddGlow(bulbs, foot + up * (h * 0.6f) + x * (dx * w) + z * (d * 0.5f + 0.004f), new Vector3(w * 0.2f, h * 0.32f, 0.008f), yaw, new Color(1f, 0.78f, 0.36f), dx + w * 7f);
+        Kit.AddBox(soft, foot + z * (d * 0.5f + 0.002f), new Vector3(w * 0.18f, h * 0.5f, 0.008f), B(96, 52, 34), yaw);
+        if (steeple)
+        {
+            Kit.AddBox(soft, foot + up * (h + rise * 0.3f) + z * (d * 0.2f), new Vector3(w * 0.32f, h * 0.9f, w * 0.32f), wall, yaw);
+            Lathe(soft, foot + up * (h * 1.9f + rise * 0.3f) + z * (d * 0.2f), new[] { w * 0.26f, 0.004f }, new[] { 0f, w * 0.8f }, "white", roof, 4);
+        }
+    }
+
+    // a wrapped present on the island: 'r' from the middle at 'bearing', turned 'turn'; in the printed paper, or plain
+    void CPresent(float r, float bearing, float y, float turn, float w, float h, float d, Color ribbon, bool paper)
+    {
+        HallAt(bearing, r);
+        Push(0f, y, 0f, turn);
+        if (paper) TBox(soft, 0f, 0f, 0f, w, h, d, "gift_wrap");
+        else Box(soft, 0f, 0f, 0f, w, h, d, B(196, 34, 44));
+        Box(soft, 0f, 0f, 0f, w + 0.006f, h + 0.004f, 0.03f, ribbon);
+        Box(soft, 0f, 0f, 0f, 0.03f, h + 0.004f, d + 0.006f, ribbon);
+        foreach (int sd in new[] { -1, 1 }) Strut(soft, S(0f, h, 0f), S(sd * 0.06f, h + 0.05f, 0f), 0.03f, 0.012f, ribbon, fwd);
+        Pop();
+        Pop();
+    }
+
+    // ================= what hangs from the ceiling =================
+    // a copper lamp of fringed tiers, like a fir cone, a warm light under it
+    void CopperLamp(Vector3 c, float size, float toCeil)
+    {
+        var rs = new List<float>(); var ys = new List<float>();
+        rs.Add(0.02f); ys.Add(-size * 1.4f);
+        for (int i = 0; i < 6; i++)
+        {
+            float y = -size * 1.4f + i * size * 0.36f, r = size * (0.35f + 0.65f * Mathf.Sin(Mathf.PI * (i + 1) / 7.5f));
+            rs.Add(r); ys.Add(y); rs.Add(r * 0.62f); ys.Add(y + size * 0.36f);
+        }
+        Lathe(soft, c, rs.ToArray(), ys.ToArray(), "copper", new Color(1f, 0.78f, 0.7f), 12);
+        Kit.AddGlow(glow, c - up * (size * 1.45f), new Vector3(size * 0.5f, 0.03f, size * 0.5f), shopYaw, Warm, c.x + c.z);
+        Strut(soft, c + up * (size * 0.76f), c + up * toCeil, 0.01f, 0.01f, Black);
+    }
+
+    void CHang()
+    {
+        Color gold = new Color(1f, 0.8f, 0.45f), silver = new Color(0.86f, 0.93f, 1f), amber = new Color(1f, 0.66f, 0.3f);
+        Color?[] glassC = { new Color(1f, 0.22f, 0.18f), new Color(0.25f, 0.95f, 0.4f), new Color(0.3f, 0.5f, 1f), null, null, new Color(1f, 0.5f, 0.12f) };
+        foreach (var l in CHung)
+        {
+            Vector3 c = HP(l.r, l.bearing, l.y);
+            float ceil = CeilAt(l.r), phase = l.r * 3f + l.bearing * 0.07f;
+            // the rosette on the ceiling it hangs from
+            Lathe(soft, HP(l.r, l.bearing, ceil - 0.11f), new[] { 0.03f, 0.1f, 0.2f, 0.26f, 0.27f }, new[] { -0.02f, 0f, 0.025f, 0.05f, 0.22f }, "pipe_iron", B(84, 76, 68), 14);
+            if (l.kind == 0) TinStar(c, l.size, l.tone == 3 ? silver : l.tone == 4 ? amber : gold, phase, ceil - l.y - l.size, glassC[l.tone]);
+            else if (l.kind == 1) RattanLamp(c, l.size, ceil - l.y - l.size, false);
+            else CopperLamp(c, l.size, ceil - l.y);
+            if (l.lamp) Lamp(c - up * (l.size + 0.12f), l.kind == 0 ? "FFC98A" : "FFC07A", 4.5f, 1.0f);
+        }
+    }
+
+    // a fir garland from a to b (b to the right of a, looking at the wall it hangs on), sagging: lights and baubles in it
+    void Garland(Vector3 a, Vector3 bEnd, float sag, int seed)
+    {
+        const int n = 8;
+        Color[] balls = { B(200, 28, 40), B(232, 186, 70), B(40, 130, 70) };
+        Vector3 room = Vector3.Cross(up, (bEnd - a).normalized), last = a;
+        for (int k = 1; k <= n; k++)
+        {
+            float t = k / (float)n;
+            Vector3 p = Vector3.Lerp(a, bEnd, t) - up * (sag * 4f * t * (1f - t));
+            CylAlong(soft, last, p, 0.05f, "flock", new Color(0.5f, 0.78f, 0.5f), 6);
+            Vector3 m = (last + p) * 0.5f;
+            if ((k + seed) % 2 == 0) Kit.AddBall(soft, m - up * 0.075f + room * 0.01f, 0.036f, balls[(k + seed) % 3]);
+            GlowAt(bulbs, m + up * 0.03f + room * 0.045f, 0.022f, 0.022f, 0.022f, Warm, k * 0.7f + seed);
+            last = p;
+        }
+    }
+
+    // a sombrero hung flat on a wall (its crown towards 'n')
+    void Sombrero(Vector3 c, Vector3 n, float s)
+    {
+        Color straw = B(240, 214, 150);
+        Disc(soft, c + n * 0.02f, n, up, 0.36f * s, "woven", straw, 20);
+        Ring(soft, c + n * 0.03f, n, 0.36f * s, 0.035f * s, B(190, 40, 44), 18);
+        CylAlong(soft, c + n * 0.02f, c + n * (0.2f * s), 0.13f * s, "woven", straw, 12);
+        Disc(soft, c + n * (0.2f * s), n, up, 0.11f * s, "woven", straw, 12);
+        Ring(soft, c + n * 0.06f, n, 0.14f * s, 0.03f * s, B(40, 130, 80), 12);
+    }
+
+    // ================= seating =================
+    // A booth's divider, on the line between two bays ('bearing'): a pine partition with a timber cap, and against it a
+    // bench on its lower-bearing side ('low'), its higher ('high'), or both: black seats under serape cloth, or orange
+    void CDivider(float bearing, bool low, bool high, bool serape)
+    {
+        Hall(bearing);
+        const float z0 = 4.85f, z1 = 6.12f;
+        float zm = (z0 + z1) * 0.5f, len = z1 - z0;
+        Color pineDark = Scale(CPine, 0.78f);
+        TBox(dine, 0f, 0f, zm, 0.09f, 1.2f, len, "pine", pineDark);
+        TBox(dine, 0f, 1.2f, zm, 0.16f, 0.05f, len + 0.04f, "wood_dark", B(96, 66, 46));
+        TBox(dine, 0f, 0f, z0 - 0.04f, 0.2f, 1.28f, 0.09f, "pine", pineDark);
+        foreach (int s in new[] { -1, 1 })
+        {
+            if (s < 0 ? !low : !high) continue;
+            TBox(dine, s * 0.265f, 0f, zm, 0.44f, 0.33f, len, "pine", pineDark);
+            TBox(dine, s * 0.265f, 0.33f, zm, 0.44f, 0.12f, len - 0.02f, "vinyl", serape ? B(30, 30, 32) : COrange);
+            Vector3 lo = S(s * 0.1f, 0.45f, zm), hi = S(s * 0.07f, 1.17f, zm), lean = (hi - lo).normalized;
+            Strut(dine, lo, hi, len - 0.02f, 0.08f, serape ? B(60, 40, 30) : COrange, fwd);
+            Tiled(dine, (lo + hi) * 0.5f + rgt * (s * 0.043f), fwd * s, lean, len - 0.02f, 0.72f, serape ? "serape" : "vinyl", serape ? (Color?)null : COrange);
+            for (int k = 0; k < 2; k++) Seat("Booth Seat", S(s * 0.28f, 0.48f, z0 + 0.34f + k * 0.6f), shopYaw + s * 90f, -0.03f, 0.075f);
+        }
+        Pop();
+    }
+    // the table in a booth's bay: pine on a black pedestal, chips and salsa, the caddy at the wall's end
+    void CBoothTable(float bearing)
+    {
+        Hall(bearing);
+        const float zc = 5.52f;
+        TBox(dine, 0f, 0.705f, zc, 0.7f, 0.04f, 1.2f, "pine", Scale(CPine, 0.9f), null, 0f, true);
+        Cyl(dine, S(0f, 0f, zc), 0.05f, 0.705f, "pipe_iron", null, Black, 8);
+        Cyl(dine, S(0f, 0f, zc), 0.26f, 0.03f, "pipe_iron", "pipe_iron", Black, 14);
+        ChipsAndSalsa(S(-0.06f, 0.746f, zc - 0.25f));
+        TBox(soft, 0f, 0.745f, zc + 0.47f, 0.12f, 0.1f, 0.1f, "stainless", null, null, 0.3f);
+        Cyl(soft, S(0.13f, 0.745f, zc + 0.47f), 0.02f, 0.09f, "glass_plain", "stainless", B(240, 240, 240), 8);
+        Cyl(soft, S(-0.13f, 0.745f, zc + 0.47f), 0.02f, 0.13f, "glass_plain", "white", B(190, 40, 30), 8);      // the hot sauce
+        foreach (int sd in new[] { -1, 1 }) Pic(soft, S(sd * 0.2f, 0.747f, zc + 0.12f), rgt, fwd, 0.16f, 0.22f, "menu_cover");
+        Pop();
+    }
+    // a small square table on a black pedestal, a ladder-back chair either side of it
+    void CTable(float bearing, float r)
+    {
+        Hall(bearing);
+        TBox(dine, 0f, 0.71f, r, 0.72f, 0.04f, 0.72f, "pine", Scale(CPine, 0.9f), null, 0f, true);
+        Cyl(dine, S(0f, 0f, r), 0.045f, 0.71f, "pipe_iron", null, Black, 8);
+        Box(dine, 0f, 0f, r, 0.56f, 0.03f, 0.08f, Black);
+        Box(dine, 0f, 0f, r, 0.08f, 0.03f, 0.56f, Black);
+        ChipsAndSalsa(S(-0.08f, 0.751f, r + 0.12f));
+        Disc(soft, S(0.14f, 0.752f, r - 0.17f), up, fwd, 0.12f, "plate_top", null, 16);
+        TBox(soft, 0f, 0.75f, r - 0.02f, 0.1f, 0.09f, 0.08f, "stainless", null, null, 0.3f);
+        CChair(S(0.62f, 0f, r), shopYaw - 90f);
+        CChair(S(-0.62f, 0f, r), shopYaw + 90f);
+        Pop();
+    }
+    // a rail of logs lashed with rope and wound with red tinsel, between two posts (pack-local feet)
+    void CLogRail(Vector3 a, Vector3 bEnd)
+    {
+        Vector3 along = (bEnd - a).normalized, side = Vector3.Cross(up, along);
+        float len = (bEnd - a).magnitude;
+        foreach (Vector3 p in new[] { a, bEnd })
+        {
+            CylAlong(dine, p, p + up * 1.04f, 0.065f, "bark");
+            Disc(dine, p + up * 1.04f, up, along, 0.065f, "timber", B(190, 150, 104), 10);
+        }
+        CylAlong(dine, a + up * 0.92f - along * 0.14f, bEnd + up * 0.92f + along * 0.14f, 0.055f, "bark");
+        CylAlong(dine, a + up * 0.24f, bEnd + up * 0.24f, 0.045f, "bark");
+        CylAlong(soft, a + up * 0.3f + side * 0.05f, bEnd + up * 0.86f + side * 0.05f, 0.038f, "bark");
+        CylAlong(soft, a + up * 0.86f - side * 0.05f, bEnd + up * 0.3f - side * 0.05f, 0.038f, "bark");
+        foreach (Vector3 p in new[] { a, bEnd })
+            foreach (float y in new[] { 0.24f, 0.92f })
+                for (int k = -1; k <= 1; k++) Ring(soft, p + up * (y + k * 0.035f), up, 0.072f, 0.02f, CRope, 8);
+        for (int k = -1; k <= 1; k++) Ring(soft, (a + bEnd) * 0.5f + up * 0.58f + along * (k * 0.03f), along, 0.075f, 0.02f, CRope, 8);
+        // the tinsel, wound round the top rail
+        int turns = Mathf.Max(2, Mathf.RoundToInt(len / 0.22f));
+        Vector3 last = Vector3.zero;
+        for (int k = 0; k <= turns * 6; k++)
+        {
+            float t = k / (float)(turns * 6), ang = k * Mathf.PI / 3f;
+            Vector3 p = Vector3.Lerp(a, bEnd, t) + up * 0.92f + (up * Mathf.Cos(ang) + side * Mathf.Sin(ang)) * 0.075f;
+            if (k > 0) Strut(soft, last, p, 0.035f, 0.035f, k % 2 == 0 ? B(206, 24, 36) : B(236, 60, 70));
+            last = p;
+        }
     }
 
     // ================= the dining room =================
-    // a booth against a side wall (wall +1 right, -1 left), its middle at zc: two pine benches with tall carved backs, a
-    // pine table with chips and salsa, a rattan lamp over it
-    void CBooth(float zc, int wall, Color dye, float lift = 0f)
-    {
-        float xa = wall * 3.0f, xw = wall * (IX - 0.01f), xm = (xa + xw) * 0.5f, len = Mathf.Abs(xw - xa);
-        Color pineDark = Scale(CPine, 0.82f);
-        foreach (int s in new[] { -1, 1 })
-        {
-            float seatFront = zc + s * 0.575f, seatBack = zc + s * 1.025f;
-            TBox(dine, xm, lift, (seatFront + seatBack) * 0.5f, len, 0.33f, 0.45f, "pine", pineDark);
-            TBox(dine, xm, lift + 0.33f, (seatFront + seatBack) * 0.5f - s * 0.01f, len, 0.12f, 0.43f, "vinyl", dye);
-            CylAlong(dine, S(xa, lift + 0.39f, seatFront + s * 0.03f), S(xw, lift + 0.39f, seatFront + s * 0.03f), 0.06f, "vinyl", dye, 10);
-            Vector3 lo = S(xm, lift + 0.45f, seatBack - s * 0.06f), hi = S(xm, lift + 1.0f, seatBack + s * 0.02f);
-            Strut(dine, lo, hi, len, 0.12f, dye, rgt);
-            // the tall pine back with its carved header: a row of small arches cut through under a shaped rail
-            TBox(dine, xm, lift + 0.33f, seatBack + s * 0.085f, len, 0.92f, 0.07f, "pine", CPine);
-            TBox(dine, xm, lift + 1.25f, seatBack + s * 0.085f, len + 0.04f, 0.3f, 0.07f, "pine", CPine);
-            TBox(dine, xm, lift + 1.55f, seatBack + s * 0.085f, len + 0.08f, 0.05f, 0.11f, "pine", pineDark);
-            for (int k = 0; k < 4; k++)
-            {
-                float hx = xm + (k - 1.5f) * (len / 4.4f);
-                foreach (int fs in new[] { -1, 1 })
-                {
-                    Vector3 c = S(hx, lift + 1.36f, seatBack + s * 0.085f + fs * 0.037f);
-                    Vector3 nrm = fwd * fs;
-                    Pic(soft, c, Vector3.Cross(nrm, up), up, 0.13f, 0.1f, "white", B(46, 28, 20));
-                    Disc(soft, c + up * 0.05f, nrm, up, 0.065f, "white", B(46, 28, 20), 10);
-                }
-            }
-            TBox(dine, xa - wall * 0.02f, lift, zc + s * 0.83f, 0.04f, 1.25f, 0.58f, "pine", pineDark);
-            for (int k = 0; k < 2; k++) Seat("Booth Seat", S(xa + wall * (0.32f + k * 0.55f), lift + 0.48f, zc + s * 0.8f), shopYaw + (s > 0 ? 180f : 0f), -0.03f, 0.075f);
-        }
-        // the table: a pine top under varnish, a turned pine leg
-        float tx = xm - wall * 0.05f;
-        TBox(dine, tx, lift + 0.705f, zc, 1.1f, 0.04f, 0.75f, "pine", Scale(CPine, 0.9f));
-        Lathe(dine, S(tx, lift, zc), new[] { 0.2f, 0.06f, 0.05f, 0.08f, 0.05f, 0.1f }, new[] { 0f, 0.05f, 0.3f, 0.4f, 0.6f, 0.705f }, "pine", Scale(CPine, 0.8f), 10);
-        ChipsAndSalsa(S(tx - wall * 0.05f, lift + 0.746f, zc));
-        TBox(soft, xw - wall * 0.2f, lift + 0.745f, zc, 0.1f, 0.14f, 0.12f, "stainless", null, null, 0.3f);
-        Cyl(soft, S(xw - wall * 0.2f, lift + 0.745f, zc + 0.13f), 0.02f, 0.09f, "glass_plain", "stainless", B(240, 240, 240), 8);
-        Cyl(soft, S(xw - wall * 0.2f, lift + 0.745f, zc - 0.13f), 0.02f, 0.13f, "glass_plain", "white", B(190, 40, 30), 8);      // the hot sauce
-        foreach (int sd in new[] { -1, 1 }) Pic(soft, S(tx + wall * 0.25f, lift + 0.747f, zc + sd * 0.22f), rgt, fwd, 0.16f, 0.22f, "menu_cover");
-        RattanLamp(S(tx, 2.35f, zc), 0.2f, CCeil - 2.55f, true);
-    }
-
     void CDining()
     {
-        // ---- the host stand inside the door, facing it: pine, a tiled top, a glass shelf of sweets, baskets of menus ----
+        // booths to the right of the door (bays 2 to 6) in serape; on the left (bays 13 and 14) in orange, and a waiting
+        // bench in bay 15 looking at the door
+        for (int k = 2; k <= 7; k++) CDivider(Bay0 + (k - 0.5f) * Bay, k > 2, k < 7, true);
+        for (int k = 2; k <= 6; k++) CBoothTable(Bay0 + k * Bay);
+        for (int k = 13; k <= 15; k++) CDivider(Bay0 + (k - 0.5f) * Bay, k > 13, true, false);
+        for (int k = 13; k <= 14; k++) CBoothTable(Bay0 + k * Bay);
+        foreach (float a in CTables) CTable(a, CTableR);
+        CLogRail(HP(2.5f, 315f, 0f), HP(4.25f, 315f, 0f));
+        CLogRail(HP(2.5f, 45f, 0f), HP(4.2f, 45f, 0f));
+        CHang();
+        // fir garlands under the headers, poinsettias on some sills
+        foreach (int k in new[] { 1, 2, 3, 4, 5, 6, 13, 14, 15 })
         {
-            float x0 = -0.9f, x1 = 0.7f, zf = -1.9f, zb = -2.5f, xm = (x0 + x1) * 0.5f;
-            TBox(dine, xm, 0f, (zf + zb) * 0.5f, x1 - x0, 1.05f, zf - zb, "pine", CPine);
-            TBox(dine, xm, 1.05f, (zf + zb) * 0.5f, x1 - x0 + 0.08f, 0.04f, zf - zb + 0.08f, "pine", Scale(CPine, 0.75f));
-            Box(dine, xm, 0f, zf + 0.012f, x1 - x0, 0.12f, 0.02f, B(150, 34, 36));                       // the red kick board
-            // the open end with its glass shelf: jars of sweets, a blue and white bowl
-            TBox(dine, x0 - 0.35f, 0f, (zf + zb) * 0.5f, 0.7f, 0.5f, zf - zb, "pine", CPine);
-            Pic(glass, S(x0 - 0.35f, 0.82f, (zf + zb) * 0.5f), rgt, fwd, 0.66f, zf - zb - 0.06f, "white");
+            Hall(Bay0 + k * Bay);
+            Garland(S(-HalfIn + 0.14f, CHead + 0.02f, ApIn - 0.16f), S(HalfIn - 0.14f, CHead + 0.02f, ApIn - 0.16f), 0.16f, k);
+            if (k % 2 == 1) Poinsettia(S(0.55f, CSill, ApIn - 0.07f), 0.9f);
+            Pop();
+        }
+        // ---- the host stand inside the door, facing it: pine, a glass shelf of sweets, a basket of menus, the specials
+        //      board over it in its frame of bulbs ----
+        Hall(Bay0 + Bay);
+        Push(0f, 0f, 4.95f, -90f);
+        {
+            float x0 = -0.8f, x1 = 0.8f, zf = 0.3f, zb = -0.3f;
+            TBox(dine, 0f, 0f, 0f, x1 - x0, 1.05f, zf - zb, "pine", CPine);
+            TBox(dine, 0f, 1.05f, 0f, x1 - x0 + 0.08f, 0.04f, zf - zb + 0.08f, "pine", Scale(CPine, 0.75f));
+            Box(dine, 0f, 0f, zf + 0.012f, x1 - x0, 0.12f, 0.02f, B(150, 34, 36));
+            TBox(dine, x0 - 0.35f, 0f, 0f, 0.7f, 0.5f, zf - zb, "pine", CPine);
+            Pic(glass, S(x0 - 0.35f, 0.82f, 0f), rgt, fwd, 0.66f, zf - zb - 0.06f, "white");
             foreach (var (dx, dye) in new[] { (-0.52f, B(236, 60, 130)), (-0.34f, B(250, 200, 40)), (-0.16f, B(60, 170, 80)) })
             {
-                Lathe(soft, S(x0 + dx, 0.5f, -2.2f), new[] { 0.06f, 0.085f, 0.085f, 0.05f }, new[] { 0f, 0.03f, 0.13f, 0.17f }, "glass_plain", Color.Lerp(dye, White, 0.45f), 10, true, "stainless");
-                for (int k = 0; k < 5; k++) Kit.AddBox(soft, S(x0 + dx + 0.03f * Mathf.Cos(k * 1.9f), 0.52f + 0.02f * k, -2.2f + 0.03f * Mathf.Sin(k * 1.9f)), Vector3.one * 0.03f, CPaper[(k * 3) % CPaper.Length], k * 31f);
+                Lathe(soft, S(x0 + dx, 0.5f, 0f), new[] { 0.06f, 0.085f, 0.085f, 0.05f }, new[] { 0f, 0.03f, 0.13f, 0.17f }, "glass_plain", Color.Lerp(dye, White, 0.45f), 10, true, "stainless");
+                for (int k = 0; k < 5; k++) Kit.AddBox(soft, S(x0 + dx + 0.03f * Mathf.Cos(k * 1.9f), 0.52f + 0.02f * k, 0.03f * Mathf.Sin(k * 1.9f)), Vector3.one * 0.03f, CPaper[(k * 3) % CPaper.Length], k * 31f);
             }
-            Lathe(soft, S(x0 - 0.35f, 0.83f, -2.25f), new[] { 0.05f, 0.11f }, new[] { 0f, 0.05f }, "talavera", null, 12);
-            // two baskets of menus in a crate at the right end's foot
-            TBox(dine, x1 + 0.4f, 0f, -2.2f, 0.6f, 0.34f, 0.5f, "timber", B(170, 130, 90));
-            TBox(soft, x1 + 0.4f, 0.34f, -2.2f, 0.5f, 0.24f, 0.4f, "woven");
-            for (int k = 0; k < 6; k++) Pic(soft, S(x1 + 0.22f + k * 0.07f, 0.61f, -2.2f), -fwd, up + rgt * 0.25f, 0.34f, 0.2f, "menu_cover");
-            // the specials board hung over the stand's left end, in a frame of small bulbs
-            Vector3 c = S(x0 + 0.1f, 2.3f, -2.1f);
-            TBox(soft, x0 + 0.1f, 1.82f, -2.1f, 1.02f, 0.96f, 0.05f, "white", B(120, 26, 28), null, 0f, true);
+            Lathe(soft, S(x0 - 0.35f, 0.83f, -0.05f), new[] { 0.05f, 0.11f }, new[] { 0f, 0.05f }, "talavera", null, 12);
+            TBox(soft, 0.45f, 1.09f, -0.05f, 0.42f, 0.12f, 0.3f, "woven");
+            for (int k = 0; k < 5; k++) Pic(soft, S(0.31f + k * 0.07f, 1.28f, -0.05f), -fwd, up + rgt * 0.25f, 0.3f, 0.2f, "menu_cover");
+            Poinsettia(S(-0.5f, 1.09f, 0f), 1.2f);
+            Vector3 c = S(0f, 2.3f, 0f);
+            TBox(soft, 0f, 1.82f, 0f, 1.02f, 0.96f, 0.05f, "white", B(120, 26, 28), null, 0f, true);
             Pic(soft, c + fwd * 0.027f, -rgt, up, 0.9f, 0.9f, "chalk_specials");
             Pic(soft, c - fwd * 0.027f, rgt, up, 0.9f, 0.9f, "chalk_specials");
             for (int k = 0; k < 28; k++)
@@ -729,200 +1127,65 @@ public abstract partial class SummitRestaurant
                 float by = side == 0 ? 0.45f : side == 1 ? Mathf.Lerp(0.45f, -0.45f, f) : side == 2 ? -0.45f : Mathf.Lerp(-0.45f, 0.45f, f);
                 foreach (int fs in new[] { -1, 1 }) GlowAt(bulbs, c + rgt * bx + up * by + fwd * (fs * 0.04f), 0.035f, 0.035f, 0.035f, Warm, k * 0.37f);
             }
-            foreach (float dx in new[] { -0.4f, 0.4f }) Strut(soft, c + rgt * dx + up * 0.48f, c + rgt * dx + up * (CCeil - 2.3f), 0.01f, 0.01f, Black);
+            foreach (float dx in new[] { -0.4f, 0.4f }) Strut(soft, c + rgt * dx + up * 0.48f, c + rgt * dx + up * (CeilAt(4.95f) - 2.3f), 0.01f, 0.01f, Black);
             Lamp(c + fwd * 0.6f, "FFC88C", 3.5f, 1.2f);
-            Poinsettia(S(x1 - 0.2f, 1.09f, -2.2f), 1.2f);
         }
-        // a waiting bench under the first window
-        TBox(dine, CFrontWin[0], 0.36f, -0.6f, 1.7f, 0.06f, 0.42f, "pine", CPine);
-        foreach (float x in new[] { CFrontWin[0] - 0.75f, CFrontWin[0] + 0.75f }) TBox(dine, x, 0f, -0.6f, 0.06f, 0.36f, 0.4f, "pine", Scale(CPine, 0.8f));
-        for (int k = 0; k < 2; k++) Seat("Bench Seat", S(CFrontWin[0] - 0.4f + k * 0.8f, 0.5f, -0.62f), shopYaw + 180f, -0.08f, 0.05f);
-        // ---- booths: two on each wall ----
-        CBooth(-3.6f, -1, CBurgundy);
-        CBooth(-6.1f, -1, CBurgundy);
-        CBooth(-1.9f, 1, CBurgundy);
-        CBooth(-4.4f, 1, CBurgundy);
-        // ---- two tables in the middle, each with two chairs ----
-        foreach (float z in new[] { -3.9f, -5.8f })
+        Pop();
+        Pop();
+        // ---- the servers' station in bay 7: a pine cabinet with the tea urns and glasses; a tall clay jar of branches ----
+        Hall(Bay0 + 7f * Bay);
         {
-            float x = -0.75f;
-            TBox(dine, x, 0.71f, z, 0.8f, 0.04f, 0.8f, "pine", Scale(CPine, 0.9f));
-            Lathe(dine, S(x, 0f, z), new[] { 0.22f, 0.06f, 0.05f, 0.08f, 0.05f, 0.1f }, new[] { 0f, 0.05f, 0.3f, 0.4f, 0.6f, 0.71f }, "pine", Scale(CPine, 0.8f), 10);
-            ChipsAndSalsa(S(x - 0.1f, 0.751f, z));
-            Disc(soft, S(x + 0.2f, 0.752f, z - 0.2f), up, fwd, 0.13f, "plate_top", null, 16);
-            CChair(S(x, 0f, z + 0.62f), shopYaw + 180f);
-            CChair(S(x, 0f, z - 0.62f), shopYaw);
-        }
-        // ---- the half wall between the tables and the right-hand aisle: pine, a white tile top, rope posts to a beam, plants ----
-        {
-            float x = 0.95f, z0 = -2.95f, z1 = -5.45f, zm = (z0 + z1) * 0.5f, len = z0 - z1;
-            TBox(dine, x, 0f, zm, 0.16f, 1.0f, len, "pine", CPine);
-            TBox(dine, x, 1.0f, zm, 0.26f, 0.05f, len + 0.06f, "tile_white", null, null, 0.6f);
-            TBox(soft, x, 2.5f, zm, 0.14f, 0.14f, len + 0.06f, "timber", CDarkWood, null, 0f, true);
-            for (int k = 0; k < 4; k++)
+            float z = ApIn - 0.3f;
+            TBox(dine, 0.25f, 0f, z, 1.3f, 0.86f, 0.5f, "pine", CPine);
+            TBox(dine, 0.25f, 0.86f, z, 1.36f, 0.04f, 0.56f, "wood_dark", B(70, 50, 40));
+            foreach (float x in new[] { -0.1f, 0.3f })
             {
-                float z = Mathf.Lerp(z0 - 0.06f, z1 + 0.06f, k / 3f);
-                CylAlong(dine, S(x, 1.05f, z), S(x, 2.5f, z), 0.045f, "woven", CRope, 8);
+                Cyl(dine, S(x, 0.9f, z), 0.12f, 0.36f, "stainless", "stainless", null, 12);
+                Strut(soft, S(x, 0.98f, z - 0.12f), S(x, 0.96f, z - 0.2f), 0.02f, 0.02f, Black);
             }
-            for (int k = 0; k < 3; k++)
-            {
-                float z = Mathf.Lerp(z0, z1, (k + 0.5f) / 3f);
-                Vector3 foot = S(x, 1.05f, z);
-                Lathe(soft, foot, new[] { 0.07f, 0.11f, 0.1f }, new[] { 0f, 0.14f, 0.17f }, "serape", null, 10);
-                if (k == 1) { Poinsettia(foot + up * 0.02f, 1.3f); continue; }
-                for (int n = 0; n < 9; n++)
-                {
-                    float a = n * 0.7f + k, lean = 0.12f + 0.05f * (n % 3);
-                    Vector3 tip = foot + up * (0.5f + 0.06f * (n % 4)) + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * lean;
-                    Strut(soft, foot + up * 0.15f, tip, 0.05f, 0.006f, n % 2 == 0 ? B(52, 120, 64) : B(90, 150, 70), new Vector3(Mathf.Sin(a), 0f, -Mathf.Cos(a)));
-                }
-            }
-        }
-        // ---- on the walls: sombreros over the left booths, a sun mirror between them, a serape over the right ones ----
-        foreach (float z in new[] { -3.6f, -6.1f })
-        {
-            Vector3 c = S(-IX + 0.02f, 2.35f, z);
-            Disc(soft, c + rgt * 0.02f, rgt, up, 0.36f, "woven", B(240, 214, 150), 20);
-            Ring(soft, c + rgt * 0.03f, rgt, 0.36f, 0.035f, B(190, 40, 44), 18);
-            CylAlong(soft, c + rgt * 0.02f, c + rgt * 0.2f, 0.13f, "woven", B(240, 214, 150), 12);
-            Disc(soft, c + rgt * 0.2f, rgt, up, 0.11f, "woven", B(240, 214, 150), 12);
-            Ring(soft, c + rgt * 0.06f, rgt, 0.14f, 0.03f, B(40, 130, 80), 12);
-        }
-        Disc(soft, S(-IX + 0.02f, 2.25f, -4.85f), rgt, up, 0.4f, "sun_mirror", null, 24);
-        foreach (float z in new[] { -3.15f })
-            Pic(soft, S(IX - 0.012f, 2.75f, z), -fwd, up, 0.9f, 0.5f, "serape", null, false, 0f, 0.9f, 0f, 1f);
-        // ---- overhead: papel picado from wall to wall, tin stars, the pinata ----
-        PapelPicado(S(-IX + 0.05f, 3.05f, -2.7f), S(IX - 0.05f, 3.05f, -2.7f), 0.3f, 0);
-        PapelPicado(S(-IX + 0.05f, 3.05f, -5.0f), S(IX - 0.05f, 3.05f, -5.0f), 0.3f, 3);
-        PapelPicado(S(-IX + 0.05f, 3.05f, -7.4f), S(IX - 0.05f, 3.05f, -7.4f), 0.3f, 5);
-        PapelPicado(S(-IX + 0.05f, 3.05f, -9.6f), S(CKitX - 0.1f, 3.05f, -9.6f), 0.25f, 2);
-        var stars = new[] { (-2.1f, 2.85f, -1.5f, 0.2f, 0), (1.6f, 2.7f, -3.4f, 0.26f, 1), (-1.9f, 2.8f, -4.9f, 0.18f, 2), (0.2f, 2.9f, -6.6f, 0.22f, 0), (-2.2f, 2.75f, -8.1f, 0.24f, 1), (2.6f, 2.95f, -5.6f, 0.16f, 2), (-0.6f, 2.95f, -11.9f, 0.18f, 0) };
-        Color[] starCol = { new Color(1f, 0.86f, 0.55f), new Color(1f, 0.72f, 0.36f), new Color(0.78f, 0.9f, 1f) };
-        foreach (var (x, y, z, r, c) in stars) TinStar(S(x, y, z), r, starCol[c], x + z, CCeil - y - r);
-        Lamp(S(1.6f, 2.4f, -3.4f), "FFC98A", 4.0f, 0.9f);
-        Lamp(S(-2.2f, 2.4f, -8.1f), "FFB86A", 4.0f, 0.9f);
-        {
-            // the star pinata: a ball of fringed paper with seven cones, each a different colour, tassels at their tips
-            Vector3 c = S(-0.75f, 2.45f, -4.85f);
-            Lathe(soft, c - up * 0.2f, new[] { 0.02f, 0.14f, 0.2f, 0.14f, 0.02f }, new[] { 0f, 0.07f, 0.2f, 0.33f, 0.4f }, "pinata_paper", B(250, 210, 60), 12);
-            var dirs = new List<Vector3> { Vector3.up, Vector3.down };
-            for (int k = 0; k < 5; k++) dirs.Add(new Vector3(Mathf.Cos(k * 1.2566f), 0.12f * (k % 2 == 0 ? 1f : -1f), Mathf.Sin(k * 1.2566f)).normalized);
-            int n = 0;
-            foreach (Vector3 d in dirs)
-            {
-                Color dye = CPaper[n++ % 7];
-                Vector3 p1 = Vector3.Cross(d, Mathf.Abs(d.y) < 0.9f ? Vector3.up : Vector3.right).normalized, p2 = Vector3.Cross(d, p1);
-                Vector3 root = c + d * 0.15f, tip = c + d * 0.52f;
-                Vector4 r = R("pinata_paper");
-                for (int k = 0; k < 8; k++)
-                {
-                    float a0 = k * Mathf.PI / 4f, a1 = (k + 1) * Mathf.PI / 4f;
-                    Vector3 q0 = root + (p1 * Mathf.Cos(a0) + p2 * Mathf.Sin(a0)) * 0.1f, q1 = root + (p1 * Mathf.Cos(a1) + p2 * Mathf.Sin(a1)) * 0.1f;
-                    QuadUVOut(soft, q0, q1, tip, tip, new Vector2(r.x, r.y), new Vector2(r.z, r.y), new Vector2(r.z, r.w), new Vector2(r.x, r.w), dye, (q0 + q1) * 0.5f - c);
-                }
-                if (d.y < 0.9f) for (int k = 0; k < 3; k++) Strut(soft, tip, tip - up * 0.16f + new Vector3(Mathf.Cos(k * 2.1f), 0f, Mathf.Sin(k * 2.1f)) * 0.03f, 0.012f, 0.004f, CPaper[(n + k) % 7]);
-            }
-            Strut(soft, c + up * 0.5f, c + up * (CCeil - 2.45f), 0.008f, 0.008f, B(230, 226, 214));
-        }
-    }
-
-    // ================= the raised corner: tiled steps, a corner booth under the Talavera wall, the stone pier =================
-    void CCorner()
-    {
-        float x0 = CPlatX, x1 = IX - 0.01f, z0 = CPlatZ, z1 = CKitZ + 0.06f, h = CPlatH;
-        float sz0 = -6.6f, sz1 = -7.8f;      // the steps come up the platform's west side between these
-        // the platform: saltillo on top, a pine face to the room
-        TBox(dine, (x0 + x1) * 0.5f, 0f, (z0 + z1) * 0.5f, x1 - x0, h, z0 - z1, "pine", Scale(CPine, 0.85f), "saltillo");
-        // the two steps, drawn only: saltillo treads with pine nosings, Talavera risers
-        for (int k = 0; k < 2; k++)
-        {
-            float sx0 = x0 - 0.6f + k * 0.3f, top = (k + 1) * h * 0.5f;
-            TBox(soft, sx0 + 0.15f, 0f, (sz0 + sz1) * 0.5f, 0.3f, top, sz0 - sz1, "pine", Scale(CPine, 0.85f), "saltillo", 1.2f);
-            Pic(soft, S(sx0 - 0.003f, top - h * 0.25f, (sz0 + sz1) * 0.5f), -fwd, up, sz0 - sz1, h * 0.5f, "talavera", null, false, 0f, 1f, 0.34f * k, 0.34f * k + 0.165f);
-            Box(soft, sx0 + 0.01f, top - 0.012f, (sz0 + sz1) * 0.5f, 0.04f, 0.024f, sz0 - sz1, B(150, 100, 56));
-        }
-        // the hidden ramp the walk goes up (a player does not climb an upright edge)
-        {
-            var ramp = new MeshBuilder();
-            Vector3 a = S(x0 - 0.95f, 0f, sz0), bq = S(x0 - 0.95f, 0f, sz1), c = S(x0 + 0.02f, h, sz1), d = S(x0 + 0.02f, h, sz0);
-            QuadOut(ramp, a, bq, c, d, up, White);
-            Piece hidden = b.MeshPiece("Carreta Step Ramp", ramp.ToMesh(), bare, true);
-            hidden.Go.GetComponent<MeshRenderer>().enabled = false;
-        }
-        // a pine rail with rope round the platform's open edges, but for the steps
-        System.Action<Vector3, Vector3> rail = (from, to) =>
-        {
-            int posts = Mathf.Max(1, Mathf.RoundToInt((to - from).magnitude / 0.9f));
-            for (int k = 0; k <= posts; k++)
-            {
-                Vector3 p = Vector3.Lerp(from, to, (float)k / posts);
-                Kit.AddBox(dine, p, new Vector3(0.07f, 0.85f, 0.07f), B(150, 100, 56), shopYaw);
-            }
-            Strut(dine, from + up * 0.86f, to + up * 0.86f, 0.09f, 0.05f, B(150, 100, 56), up);
-            Strut(soft, from + up * 0.5f, to + up * 0.5f, 0.03f, 0.03f, CRope);
-        };
-        rail(S(x0 + 0.05f, h, z0 - 0.05f), S(x1 - 0.05f, h, z0 - 0.05f));
-        rail(S(x0 + 0.05f, h, z0 - 0.05f), S(x0 + 0.05f, h, sz0 + 0.02f));
-        rail(S(x0 + 0.05f, h, sz1 - 0.02f), S(x0 + 0.05f, h, z1 + 0.05f));
-        // the corner booth in orange: a bench along the kitchen's wall and one along the right wall, a long table
-        {
-            Color pineDark = Scale(CPine, 0.82f);
-            float bz = z1 + 0.25f, bx = x1 - 0.25f;
-            TBox(dine, (2.1f + x1) * 0.5f, h, bz, x1 - 2.1f, 0.33f, 0.5f, "pine", pineDark);
-            TBox(dine, (2.1f + x1) * 0.5f, h + 0.33f, bz + 0.01f, x1 - 2.1f, 0.12f, 0.48f, "vinyl", COrange);
-            Strut(dine, S((2.1f + x1) * 0.5f, h + 0.45f, z1 + 0.1f), S((2.1f + x1) * 0.5f, h + 1.0f, z1 + 0.04f), x1 - 2.1f, 0.1f, COrange, rgt);
-            TBox(dine, bx, h, (bz + 0.25f + z0 - 0.5f) * 0.5f, 0.5f, 0.33f, z0 - 0.5f - bz - 0.25f, "pine", pineDark);
-            TBox(dine, bx - 0.01f, h + 0.33f, (bz + 0.25f + z0 - 0.5f) * 0.5f, 0.48f, 0.12f, z0 - 0.5f - bz - 0.25f, "vinyl", COrange);
-            Strut(dine, S(x1 - 0.1f, h + 0.45f, (bz + z0 - 0.5f) * 0.5f), S(x1 - 0.04f, h + 1.0f, (bz + z0 - 0.5f) * 0.5f), 0.1f, z0 - 0.5f - bz, COrange, rgt);
-            float tx = 2.95f, tz = -7.2f;
-            TBox(dine, tx, h + 0.705f, tz, 1.1f, 0.04f, 1.3f, "pine", Scale(CPine, 0.9f));
-            Lathe(dine, S(tx, h, tz), new[] { 0.24f, 0.06f, 0.05f, 0.08f, 0.05f, 0.1f }, new[] { 0f, 0.05f, 0.3f, 0.4f, 0.6f, 0.705f }, "pine", Scale(CPine, 0.8f), 10);
-            ChipsAndSalsa(S(tx - 0.1f, h + 0.746f, tz + 0.3f));
-            Disc(soft, S(tx + 0.1f, h + 0.747f, tz - 0.3f), up, fwd, 0.14f, "plate_top", null, 16);
-            Disc(soft, S(tx - 0.25f, h + 0.747f, tz - 0.25f), up, fwd, 0.14f, "plate_top", null, 16);
-            for (int k = 0; k < 3; k++) Seat("Corner Seat", S(2.5f + k * 0.55f, h + 0.48f, bz + 0.05f), shopYaw, -0.03f, 0.075f);
-            for (int k = 0; k < 2; k++) Seat("Corner Seat", S(bx - 0.05f, h + 0.48f, -6.5f - k * 0.6f), shopYaw - 90f, -0.03f, 0.075f);
-            RattanLamp(S(tx, 2.45f, tz), 0.22f, CCeil - 2.67f, true);
-        }
-        // the stacked-stone pier where the kitchen's corner comes into the room, a tall clay jar of branches at its foot
-        TBox(dine, CKitX + 0.1f, 0f, CKitZ + 0.12f, 0.62f, CCeil, 0.62f, "stone_stack");
-        {
-            Vector3 foot = S(-0.25f, 0f, CKitZ + 0.35f);
+            for (int k = 0; k < 6; k++) Lathe(soft, S(0.62f + (k % 3) * 0.09f, 0.9f, z - 0.1f + (k / 3) * 0.09f), new[] { 0.03f, 0.04f }, new[] { 0f, 0.13f }, "glass_plain", B(225, 235, 240), 8);
+            Vector3 foot = S(-0.85f, 0f, ApIn - 0.42f);
             Lathe(dine, foot, new[] { 0.14f, 0.24f, 0.27f, 0.2f, 0.1f, 0.13f }, new[] { 0f, 0.2f, 0.5f, 0.75f, 0.86f, 0.92f }, "stucco", CClay, 14);
             var random = new System.Random(5);
             for (int k = 0; k < 9; k++)
             {
-                float a = k * 0.7f, lean = 0.1f + 0.25f * (float)random.NextDouble();
-                Vector3 tip = foot + up * (1.6f + 0.5f * (float)random.NextDouble()) + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * lean;
+                float a = k * 0.7f, leanOut = 0.1f + 0.25f * (float)random.NextDouble();
+                Vector3 tip = foot + up * (1.6f + 0.5f * (float)random.NextDouble()) + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * leanOut;
                 Strut(soft, foot + up * 0.9f, tip, 0.012f, 0.012f, B(120, 96, 76));
                 Strut(soft, Vector3.Lerp(foot + up * 0.9f, tip, 0.6f), Vector3.Lerp(foot + up * 0.9f, tip, 0.85f) + new Vector3(Mathf.Sin(a), 0.1f, Mathf.Cos(a)) * 0.15f, 0.008f, 0.008f, B(120, 96, 76));
             }
         }
+        Pop();
+        // ---- on the windowless wall by the bar (bay 12): a sombrero in a wreath ----
+        Hall(Bay0 + 12f * Bay);
+        Wreath(S(0f, 1.72f, ApIn - 0.03f), -fwd, 0.42f);
+        Sombrero(S(0f, 1.72f, ApIn - 0.02f), -fwd, 0.8f);
+        Pop();
     }
 
-    // ================= the bar =================
+    // ================= the bar (in the back frame: x along the partition, to the left of the room; z out to it) =================
     void CBar()
     {
-        float x0 = -IX + 0.01f, x1 = -0.5f, zf = -10.5f, zb = -11.15f, xm = (x0 + x1) * 0.5f, len = x1 - x0;
-        // the counter: a pine front, a dark glossy top with a rolled edge, a brass foot rail
-        TBox(dine, xm, 0f, (zf + zb) * 0.5f, len, 1.06f, zf - zb, "pine", CPine);
-        TBox(dine, xm, 1.06f, (zf + zb) * 0.5f, len + 0.04f, 0.05f, zf - zb + 0.16f, "wood_dark", B(70, 50, 40));
-        TBox(dine, x1 + 0.02f, 0f, (zf + zb) * 0.5f, 0.04f, 1.06f, zf - zb, "pine", Scale(CPine, 0.85f));
-        CylAlong(dine, S(x0, 0.2f, zf + 0.14f), S(x1, 0.2f, zf + 0.14f), 0.025f, "copper", Gold, 8);
-        for (int k = 0; k < 4; k++) Strut(dine, S(x0 + 0.3f + k * 1.05f, 0.2f, zf + 0.14f), S(x0 + 0.3f + k * 1.05f, 0.2f, zf), 0.02f, 0.02f, Gold);
+        Hall(BackBearing);
+        float x0 = 0.9f, x1 = 4.1f, zf = 2.7f, zb = 3.25f, xm = (x0 + x1) * 0.5f, len = x1 - x0, zm = (zf + zb) * 0.5f, wallZ = PartD - 0.11f;
+        // the counter: rough planks to the room, a dark glossy top with a rolled edge, a brass foot rail
+        TBox(dine, xm, 0f, zm, len, 1.06f, zb - zf, "counter_planks");
+        TBox(dine, xm, 1.06f, zm, len + 0.08f, 0.05f, zb - zf + 0.18f, "wood_dark", B(70, 50, 40));
+        CylAlong(dine, S(x0, 0.2f, zf - 0.14f), S(x1, 0.2f, zf - 0.14f), 0.025f, "copper", Gold, 8);
+        for (int k = 0; k < 4; k++) Strut(dine, S(x0 + 0.3f + k * 0.87f, 0.2f, zf - 0.14f), S(x0 + 0.3f + k * 0.87f, 0.2f, zf), 0.02f, 0.02f, Gold);
         // four stools
         for (int k = 0; k < 4; k++)
         {
-            float x = -3.6f + k * 0.9f, z = zf + 0.42f;
+            float x = 1.35f + k * 0.8f, z = zf - 0.42f;
             Cyl(dine, S(x, 0.76f, z), 0.17f, 0.06f, "vinyl", "vinyl", CBurgundy, 14);
             Cyl(dine, S(x, 0f, z), 0.03f, 0.76f, "pipe_iron", null, Black, 8);
             Cyl(dine, S(x, 0f, z), 0.2f, 0.02f, "pipe_iron", "pipe_iron", Black, 14);
             Ring(dine, S(x, 0.3f, z), up, 0.15f, 0.018f, Chrome, 12);
-            Seat("Bar Stool", S(x, 0.9f, z), shopYaw + 180f, -0.08f, 0f);
+            Seat("Bar Stool", S(x, 0.9f, z), shopYaw, -0.08f, 0f);
         }
-        // on the counter: a tap tower, glasses, limes in a bowl, chips
+        // on the counter: a tap tower, glasses, limes in a bowl, chips, the till's screen, two slush machines
         {
-            Vector3 c = S(-2.2f, 1.11f, (zf + zb) * 0.5f - 0.1f);
+            Vector3 c = S(2.05f, 1.11f, zm + 0.1f);
             Cyl(dine, c, 0.05f, 0.34f, "stainless", "stainless", null, 10);
             CylAlong(dine, c + up * 0.34f - rgt * 0.3f, c + up * 0.34f + rgt * 0.3f, 0.045f, "stainless", null, 10);
             Color[] handles = { B(200, 40, 40), B(40, 110, 60), B(240, 200, 60), B(30, 30, 30) };
@@ -930,160 +1193,172 @@ public abstract partial class SummitRestaurant
             {
                 Vector3 t = c + up * 0.34f + rgt * (-0.225f + k * 0.15f) + fwd * 0.05f;
                 Strut(dine, t, t + fwd * 0.05f - up * 0.03f, 0.02f, 0.02f, Chrome);
-                Strut(soft, t + up * 0.04f, t + up * 0.24f + fwd * 0.03f, 0.03f, 0.03f, handles[k]);
+                Strut(soft, t + up * 0.04f, t + up * 0.24f - fwd * 0.03f, 0.03f, 0.03f, handles[k]);
             }
-            for (int k = 0; k < 6; k++) Lathe(soft, S(-3.5f + (k % 3) * 0.09f, 1.11f, zb + 0.15f + (k / 3) * 0.09f), new[] { 0.03f, 0.04f }, new[] { 0f, 0.13f }, "glass_plain", B(225, 235, 240), 8);
-            Lathe(soft, S(-1.1f, 1.11f, zb + 0.2f), new[] { 0.05f, 0.11f }, new[] { 0f, 0.06f }, "talavera", null, 12);
-            for (int k = 0; k < 6; k++) Kit.AddBall(soft, S(-1.1f + 0.05f * Mathf.Cos(k * 1.1f), 1.19f + 0.02f * (k % 2), zb + 0.2f + 0.05f * Mathf.Sin(k * 1.1f)), 0.03f, k % 3 == 0 ? B(240, 210, 60) : B(110, 180, 60));
-            ChipsAndSalsa(S(-2.9f, 1.111f, zf - 0.22f));
+            for (int k = 0; k < 6; k++) Lathe(soft, S(1.1f + (k % 3) * 0.09f, 1.11f, zb - 0.15f - (k / 3) * 0.09f), new[] { 0.03f, 0.04f }, new[] { 0f, 0.13f }, "glass_plain", B(225, 235, 240), 8);
+            Lathe(soft, S(2.75f, 1.11f, zb - 0.2f), new[] { 0.05f, 0.11f }, new[] { 0f, 0.06f }, "talavera", null, 12);
+            for (int k = 0; k < 6; k++) Kit.AddBall(soft, S(2.75f + 0.05f * Mathf.Cos(k * 1.1f), 1.19f + 0.02f * (k % 2), zb - 0.2f + 0.05f * Mathf.Sin(k * 1.1f)), 0.03f, k % 3 == 0 ? B(240, 210, 60) : B(110, 180, 60));
+            ChipsAndSalsa(S(1.55f, 1.111f, zf + 0.2f));
+            Box(dine, 1.3f, 1.11f, zb - 0.12f, 0.06f, 0.2f, 0.06f, B(24, 24, 28));
+            Box(dine, 1.3f, 1.27f, zb - 0.12f, 0.32f, 0.22f, 0.03f, B(24, 24, 28));
+            Pic(soft, S(1.3f, 1.38f, zb - 0.102f), -rgt, up, 0.28f, 0.18f, "white", new Color(0.35f, 0.55f, 0.95f));
+            foreach (var (x, dye) in new[] { (3.2f, new Color(1f, 0.2f, 0.32f)), (3.66f, new Color(0.55f, 1f, 0.3f)) })
+            {
+                TBox(dine, x, 1.11f, zm + 0.06f, 0.36f, 0.2f, 0.4f, "stainless");
+                Kit.AddGlow(bulbs, S(x, 1.47f, zm + 0.06f), new Vector3(0.3f, 0.32f, 0.3f), shopYaw, dye, x);
+                TBox(dine, x, 1.63f, zm + 0.06f, 0.36f, 0.1f, 0.4f, "pipe_iron", Black);
+                Strut(soft, S(x, 1.28f, zm - 0.12f), S(x, 1.2f, zm - 0.2f), 0.03f, 0.03f, Chrome);
+            }
         }
-        // the back bar along the plank wall: a pine cabinet, two shelves of bottles, two televisions, the neon saguaro
+        // the back bar along the plank wall: a pine cabinet and a bottle cooler, two shelves of bottles with a light under
+        // each, the two televisions, a garland and a rope over them
         {
-            float bz = IZ + 0.26f;
-            TBox(dine, xm, 0f, bz, len, 0.92f, 0.5f, "pine", CPine);
-            TBox(dine, xm, 0.92f, bz, len + 0.02f, 0.04f, 0.54f, "wood_dark", B(70, 50, 40));
-            TBox(dine, x0 + 0.45f, 0f, bz + 0.02f, 0.8f, 0.9f, 0.56f, "stainless");                          // a bottle cooler
+            float bz = wallZ - 0.26f;
+            TBox(dine, 2.75f, 0f, bz, 3.1f, 0.92f, 0.5f, "pine", CPine);
+            TBox(dine, 2.75f, 0.92f, bz, 3.12f, 0.04f, 0.54f, "wood_dark", B(70, 50, 40));
+            TBox(dine, 0.85f + 0.4f, 0f, bz - 0.02f, 0.8f, 0.9f, 0.56f, "stainless");
             foreach (float y in new[] { 1.45f, 1.9f })
             {
-                TBox(dine, xm, y, IZ + 0.12f, len - 0.3f, 0.035f, 0.22f, "pine", Scale(CPine, 0.8f), null, 0f, true);
-                Kit.AddGlow(bulbs, S(xm, y - 0.02f, IZ + 0.2f), new Vector3(len - 0.4f, 0.012f, 0.012f), shopYaw, new Color(1f, 0.78f, 0.5f), y);
+                TBox(dine, 2.5f, y, wallZ - 0.12f, 3.4f, 0.035f, 0.22f, "pine", Scale(CPine, 0.8f), null, 0f, true);
+                Kit.AddGlow(bulbs, S(2.5f, y - 0.02f, wallZ - 0.2f), new Vector3(3.3f, 0.012f, 0.012f), shopYaw, new Color(1f, 0.78f, 0.5f), y);
             }
             var random = new System.Random(8);
             Color[] glassC = { B(60, 110, 60), B(120, 70, 30), B(220, 225, 230), B(200, 160, 60), B(40, 60, 110), B(170, 40, 40), B(230, 200, 150) };
             foreach (float y in new[] { 0.96f, 1.485f, 1.935f })
-                for (float x = x0 + (y < 1f ? 1.1f : 0.35f); x < x1 - 0.25f; x += 0.1f + 0.05f * (float)random.NextDouble())
+                for (float x = y < 1f ? 1.8f : 0.95f; x < 4.1f; x += 0.1f + 0.05f * (float)random.NextDouble())
                 {
                     float hgt = 0.2f + 0.12f * (float)random.NextDouble(), rad = 0.028f + 0.012f * (float)random.NextDouble();
                     Color g = glassC[random.Next(glassC.Length)];
-                    Lathe(soft, S(x, y, IZ + 0.12f + 0.06f * ((float)random.NextDouble() - 0.5f)), new[] { rad, rad, rad * 0.4f, rad * 0.4f }, new[] { 0f, hgt * 0.62f, hgt * 0.78f, hgt }, "glass_plain", g, 7, true, "white");
+                    Lathe(soft, S(x, y, wallZ - 0.12f + 0.06f * ((float)random.NextDouble() - 0.5f)), new[] { rad, rad, rad * 0.4f, rad * 0.4f }, new[] { 0f, hgt * 0.62f, hgt * 0.78f, hgt }, "glass_plain", g, 7, true, "stainless");
                 }
-            foreach (float x in new[] { -3.2f, -1.4f })
+            foreach (var (x, name) in new[] { (1.65f, "tv_soccer"), (3.35f, "tv_football") })
             {
-                TBox(soft, x, 2.38f, IZ + 0.05f, 1.2f, 0.7f, 0.06f, "white", B(18, 18, 20), null, 0f, true);
-                Pic(soft, S(x, 2.73f, IZ + 0.082f), -rgt, up, 1.12f, 0.63f, "tv_soccer", new Color(1.25f, 1.25f, 1.25f));
+                TBox(soft, x, 2.3f, wallZ - 0.05f, 1.2f, 0.7f, 0.06f, "white", B(18, 18, 20), null, 0f, true);
+                Pic(soft, S(x, 2.65f, wallZ - 0.082f), rgt, up, 1.12f, 0.63f, name, new Color(1.25f, 1.25f, 1.25f));
             }
-            Lamp(S(-2.3f, 2.6f, IZ + 0.9f), "A8E0B0", 3.5f, 0.8f);
+            Garland(S(0.75f, 3.22f, wallZ - 0.1f), S(4.3f, 3.22f, wallZ - 0.1f), 0.22f, 3);
+            CylAlong(soft, S(0.7f, 3.32f, wallZ - 0.05f), S(4.35f, 3.32f, wallZ - 0.05f), 0.025f, "woven", CRope, 8);
+            Lamp(S(2.5f, 2.5f, 3.5f), "FFD0A0", 4.0f, 0.9f);
         }
+        // lamps over the counter: two rattan globes, a copper one between them
+        foreach (float x in new[] { 1.6f, 3.4f }) RattanLamp(S(x, 2.35f, zm), 0.17f, CeilAt(Mathf.Sqrt(x * x + zm * zm)) - 2.52f, false);
+        CopperLamp(S(2.5f, 2.5f, zm), 0.16f, CeilAt(Mathf.Sqrt(2.5f * 2.5f + zm * zm)) - 2.5f);
+        // the slatted screen at the counter's end: posts, a rail, upright bars over a plank panel
         {
-            // the neon saguaro on the left wall behind the bar
-            Color neon = new Color(0.3f, 1f, 0.45f);
-            float x = -IX + 0.05f, z = -12.3f, y = 1.75f;
-            System.Action<float, float, float, float> tube = (za, ya, zc, yc) =>
-            {
-                Vector3 a = S(x, ya, za), c = S(x, yc, zc), midp = (a + c) * 0.5f;
-                Kit.AddGlow(bulbs, midp, new Vector3(0.03f, Mathf.Abs(yc - ya) + 0.03f, Mathf.Abs(zc - za) + 0.03f), shopYaw, neon, 0.3f);
-            };
-            tube(z, y, z, y + 1.0f);
-            tube(z, y + 0.35f, z + 0.25f, y + 0.35f); tube(z + 0.25f, y + 0.35f, z + 0.25f, y + 0.75f);
-            tube(z, y + 0.5f, z - 0.22f, y + 0.5f); tube(z - 0.22f, y + 0.5f, z - 0.22f, y + 0.85f);
-            Kit.AddGlow(bulbs, S(x, y - 0.02f, z), new Vector3(0.03f, 0.03f, 0.7f), shopYaw, new Color(1f, 0.35f, 0.55f), 0.5f);
-            Lamp(S(x + 0.5f, y + 0.5f, z), "50FF78", 2.5f, 0.7f);
+            float x = 0.55f, za = 2.4f, zc = 3.6f, zmid = (za + zc) * 0.5f, l = zc - za;
+            Color wood = Scale(CPine, 0.8f);
+            foreach (float z in new[] { za, zc }) TBox(dine, x, 0f, z, 0.12f, 2.3f, 0.12f, "pine", wood);
+            TBox(dine, x, 2.3f, zmid, 0.14f, 0.1f, l + 0.16f, "pine", wood, null, 0f, true);
+            TBox(dine, x, 1.0f, zmid, 0.1f, 0.08f, l - 0.1f, "pine", wood, null, 0f, true);
+            TBox(dine, x, 0f, zmid, 0.05f, 1.0f, l - 0.1f, "counter_planks");
+            for (int k = 1; k <= 7; k++) Box(dine, x, 1.08f, Mathf.Lerp(za, zc, k / 8f), 0.045f, 1.22f, 0.045f, B(176, 132, 90));
+            Garland(S(x - 0.08f, 2.34f, zc), S(x - 0.08f, 2.34f, za), 0.12f, 5);
         }
-        // rattan pendants over the counter
-        for (int k = 0; k < 3; k++) RattanLamp(S(-3.5f + k * 1.3f, 2.3f, (zf + zb) * 0.5f), 0.17f, CCeil - 2.47f, k == 1);
-        // swing doors of slatted pine, hooked open, in the kitchen's doorway
+        // the kitchen's swing doors of slatted pine, hooked open
         foreach (int sd in new[] { -1, 1 })
         {
-            float hz = sd > 0 ? -9.33f : -10.27f;
-            Vector3 hinge = S(CKitX + 0.1f, 0.45f, hz), free = hinge + (rgt * 0.42f - fwd * (sd * 0.12f));
-            Vector3 mid = (hinge + free) * 0.5f + up * 0.45f;
-            Strut(soft, mid - up * 0.45f, mid + up * 0.45f, 0.44f, 0.03f, Scale(CPine, 0.9f), free - hinge);
+            Vector3 hinge = S(-0.8f + sd * 0.48f, 0.45f, PartD - 0.13f), free = hinge - rgt * (sd * 0.14f) - fwd * 0.4f;
+            Vector3 midp = (hinge + free) * 0.5f + up * 0.45f;
+            Strut(soft, midp - up * 0.45f, midp + up * 0.45f, 0.44f, 0.03f, B(190, 146, 98), free - hinge);
         }
+        // the pass: a steel shelf through the wall, heat lamps over it, a plate waiting
+        TBox(kit, -2.8f, 1.02f, PartD, 1.78f, 0.04f, 0.5f, "stainless", null, null, 0f, true);
+        foreach (float x in new[] { -2.3f, -3.3f })
+        {
+            Lathe(kit, S(x, 1.62f, PartD - 0.05f), new[] { 0.13f, 0.06f, 0.03f }, new[] { 0f, 0.12f, 0.2f }, "copper", null, 10);
+            Strut(kit, S(x, 1.82f, PartD - 0.05f), S(x, 1.9f, PartD - 0.05f), 0.015f, 0.015f, Black);
+            Kit.AddGlow(glow, S(x, 1.62f, PartD - 0.05f), new Vector3(0.14f, 0.02f, 0.14f), shopYaw, new Color(1f, 0.5f, 0.2f), x);
+        }
+        Disc(kit, S(-3.4f, 1.063f, PartD - 0.02f), up, fwd, 0.14f, "plate_top", null, 16);
+        Lamp(S(-2.8f, 1.5f, PartD - 0.3f), "FF9050", 2.5f, 0.9f);
+        Pop();
     }
 
-    // ================= the kitchen =================
+    // ================= the kitchen: four bays behind the partition, the cook line round its curved wall =================
     void CKitchen()
     {
-        float kx1 = IX - 0.01f;
-        // the pass: a steel shelf through the wall, heat lamps over it, plates waiting
-        TBox(kit, CKitX, 1.02f, -11.9f, 0.5f, 0.04f, 1.96f, "stainless", null, null, 0f, true);
-        foreach (float z in new[] { -11.4f, -12.4f })
+        float wall = ApIn - 0.01f;
+        // bay 8: a three-bowl sink, a shelf of pans over it
+        Hall(Bay0 + 8f * Bay);
         {
-            Lathe(kit, S(CKitX + 0.05f, 1.62f, z), new[] { 0.13f, 0.06f, 0.03f }, new[] { 0f, 0.12f, 0.2f }, "copper", null, 10);
-            Strut(kit, S(CKitX + 0.05f, 1.82f, z), S(CKitX + 0.05f, 1.9f, z), 0.015f, 0.015f, Black);
-            Kit.AddGlow(glow, S(CKitX + 0.05f, 1.62f, z), new Vector3(0.14f, 0.02f, 0.14f), shopYaw, new Color(1f, 0.5f, 0.2f), z);
+            float z = wall - 0.32f;
+            TBox(kit, 0f, 0f, z, 1.6f, 0.88f, 0.6f, "stainless");
+            for (int k = 0; k < 3; k++) TBox(kit, -0.5f + k * 0.5f, 0.86f, z, 0.42f, 0.025f, 0.46f, "pipe_iron", B(90, 92, 96));
+            CylAlong(kit, S(0f, 0.9f, wall - 0.1f), S(0f, 1.2f, wall - 0.1f), 0.015f, "stainless", null, 8);
+            CylAlong(kit, S(0f, 1.2f, wall - 0.1f), S(0f, 1.15f, wall - 0.35f), 0.015f, "stainless", null, 8);
+            TBox(kit, 0f, 1.6f, wall - 0.18f, 1.6f, 0.02f, 0.32f, "stainless", null, null, 0f, true);
+            for (int k = 0; k < 4; k++) Cyl(kit, S(-0.6f + k * 0.4f, 1.62f, wall - 0.18f), 0.13f, 0.1f + 0.04f * (k % 2), "white", "white", k % 2 == 0 ? B(226, 110, 50) : B(240, 238, 232), 14);
         }
-        Disc(kit, S(CKitX - 0.02f, 1.063f, -12.5f), up, fwd, 0.14f, "plate_top", null, 16);
-        Lamp(S(CKitX, 1.5f, -11.9f), "FF9050", 2.5f, 0.9f);
-        // the cook line along the right wall: griddle, range, fryer, under a hood
+        Pop();
+        // bay 9: the griddle with tortillas on it, the fryer; bay 10: the range with its pots; a hood over each
+        Hall(Bay0 + 9f * Bay);
         {
-            float x = kx1 - 0.4f;
-            TBox(kit, x, 0f, -9.6f, 0.8f, 0.9f, 1.1f, "stainless");                                        // the griddle
-            TBox(kit, x, 0.9f, -9.6f, 0.74f, 0.03f, 1.04f, "pipe_iron", B(40, 40, 42), null, 0f);
-            for (int k = 0; k < 5; k++) Disc(kit, S(x - 0.15f + (k % 2) * 0.3f, 0.932f, -9.25f - k * 0.17f), up, fwd, 0.09f, "white", B(236, 214, 170), 12);      // tortillas
-            TBox(kit, x, 0f, -10.95f, 0.8f, 0.9f, 1.5f, "stainless");                                      // the range
-            TBox(kit, x, 0.9f, -10.95f, 0.76f, 0.02f, 1.46f, "pipe_iron", B(30, 30, 32));
-            for (int k = 0; k < 6; k++) Ring(kit, S(x - 0.18f + (k % 2) * 0.36f, 0.93f, -10.45f - (k / 2) * 0.5f), up, 0.11f, 0.02f, B(20, 20, 22), 10);
-            Lathe(kit, S(x - 0.18f, 0.94f, -10.45f), new[] { 0.13f, 0.14f, 0.14f }, new[] { 0f, 0.02f, 0.2f }, "copper", null, 12, true, "salsa_top");
-            Lathe(kit, S(x + 0.18f, 0.94f, -10.95f), new[] { 0.15f, 0.16f, 0.16f }, new[] { 0f, 0.02f, 0.28f }, "stainless", null, 12, true, "stainless");
-            Lathe(kit, S(x - 0.18f, 0.94f, -11.45f), new[] { 0.16f, 0.17f, 0.17f, 0.2f }, new[] { 0f, 0.01f, 0.05f, 0.06f }, "pipe_iron", Black, 12, true, "fajita_top");
-            for (int k = 0; k < 6; k++) Disc(kit, S(x - 0.402f, 0.8f, -10.35f - k * 0.24f), -rgt, up, 0.025f, "white", Black, 8);      // the knobs
-            Pic(kit, S(x - 0.402f, 0.4f, -10.95f), -fwd, up, 1.3f, 0.5f, "stainless_baffle", B(120, 120, 122));
-            TBox(kit, x, 0f, -12.2f, 0.8f, 0.9f, 0.8f, "stainless");                                       // the fryer
-            Tiled(kit, S(x, 0.905f, -12.2f), rgt, fwd, 0.7f, 0.7f, "white", B(214, 168, 60));
-            foreach (float z in new[] { -12.02f, -12.38f }) { Box(kit, x, 0.9f, z, 0.28f, 0.03f, 0.26f, B(150, 150, 152)); Strut(kit, S(x - 0.1f, 0.93f, z), S(x - 0.45f, 1.15f, z), 0.02f, 0.02f, Black); }
-            TBox(kit, x - 0.05f, 2.0f, -10.8f, 0.9f, 0.5f, 3.7f, "stainless", null, null, 0f, true);       // the hood
-            for (int k = 0; k < 5; k++) Pic(kit, S(x - 0.502f, 2.12f, -9.4f - k * 0.7f), -fwd, up, 0.6f, 0.22f, "stainless_baffle");
-            TBox(kit, x + 0.1f, 2.5f, -10.8f, 0.5f, CKitCeil - 2.5f, 0.6f, "stainless");
+            float z = wall - 0.42f;
+            TBox(kit, -0.5f, 0f, z, 1.1f, 0.9f, 0.8f, "stainless");
+            TBox(kit, -0.5f, 0.9f, z, 1.04f, 0.03f, 0.74f, "pipe_iron", B(40, 40, 42));
+            for (int k = 0; k < 5; k++) Disc(kit, S(-0.85f + k * 0.17f, 0.932f, z - 0.15f + (k % 2) * 0.3f), up, fwd, 0.09f, "white", B(236, 214, 170), 12);
+            TBox(kit, 0.55f, 0f, z, 0.8f, 0.9f, 0.8f, "stainless");
+            Tiled(kit, S(0.55f, 0.905f, z), rgt, fwd, 0.7f, 0.7f, "white", B(214, 168, 60));
+            foreach (float x in new[] { 0.37f, 0.73f }) { Box(kit, x, 0.9f, z, 0.26f, 0.03f, 0.28f, B(150, 150, 152)); Strut(kit, S(x, 0.93f, z - 0.1f), S(x, 1.15f, z - 0.45f), 0.02f, 0.02f, Black); }
+            CHood(z);
         }
-        // the prep table in the middle: a board, limes and tomatoes, an avocado, the molcajete, a tortilla press
+        Pop();
+        Hall(Bay0 + 10f * Bay);
         {
-            float x = 2.1f, z = -11.2f;
-            TBox(kit, x, 0.86f, z, 0.9f, 0.04f, 1.9f, "stainless", null, null, 0f, true);
-            foreach (var (dx, dz) in new[] { (-0.4f, -0.9f), (0.4f, -0.9f), (-0.4f, 0.9f), (0.4f, 0.9f) }) Cyl(kit, S(x + dx, 0f, z + dz), 0.025f, 0.86f, "stainless", null, null, 8);
-            TBox(kit, x, 0.2f, z, 0.86f, 0.03f, 1.86f, "stainless", null, null, 0f, true);
-            TBox(kit, x, 0.9f, z + 0.45f, 0.5f, 0.03f, 0.7f, "pine", Scale(CPine, 0.9f));
-            var random = new System.Random(4);
-            for (int k = 0; k < 9; k++)
+            float z = wall - 0.42f;
+            TBox(kit, 0f, 0f, z, 1.5f, 0.9f, 0.8f, "stainless");
+            TBox(kit, 0f, 0.9f, z, 1.46f, 0.02f, 0.76f, "pipe_iron", B(30, 30, 32));
+            for (int k = 0; k < 6; k++) Ring(kit, S(-0.5f + (k / 2) * 0.5f, 0.93f, z - 0.18f + (k % 2) * 0.36f), up, 0.11f, 0.02f, B(20, 20, 22), 10);
+            Lathe(kit, S(-0.5f, 0.94f, z - 0.18f), new[] { 0.13f, 0.14f, 0.14f }, new[] { 0f, 0.02f, 0.2f }, "copper", null, 12, true, "salsa_top");
+            Lathe(kit, S(0f, 0.94f, z + 0.18f), new[] { 0.15f, 0.16f, 0.16f }, new[] { 0f, 0.02f, 0.28f }, "stainless", null, 12, true, "stainless");
+            Lathe(kit, S(0.5f, 0.94f, z - 0.18f), new[] { 0.16f, 0.17f, 0.17f, 0.2f }, new[] { 0f, 0.01f, 0.05f, 0.06f }, "pipe_iron", Black, 12, true, "fajita_top");
+            for (int k = 0; k < 6; k++) Disc(kit, S(-0.6f + k * 0.24f, 0.8f, z - 0.402f), -fwd, up, 0.025f, "white", Black, 8);
+            Pic(kit, S(0f, 0.4f, z - 0.402f), rgt, up, 1.3f, 0.5f, "stainless_baffle", B(120, 120, 122));
+            CHood(z);
+        }
+        Pop();
+        // bay 11: the walk-in's door, a wire shelf of dry goods, sacks of rice and beans
+        Hall(Bay0 + 11f * Bay);
+        {
+            Pic(kit, S(-0.55f, 1.05f, wall - 0.005f), rgt, up, 1.0f, 2.1f, "stainless");
+            Strut(kit, S(-0.16f, 0.95f, wall - 0.05f), S(-0.16f, 1.25f, wall - 0.05f), 0.03f, 0.03f, Chrome);
+            foreach (float y in new[] { 0.5f, 1.0f, 1.5f })
             {
-                bool lime = k % 2 == 0;
-                Kit.AddBall(kit, S(x - 0.15f + 0.3f * (float)random.NextDouble(), 0.96f, z + 0.25f + 0.4f * (float)random.NextDouble()), lime ? 0.03f : 0.04f, lime ? B(110, 180, 60) : B(204, 44, 36));
-            }
-            Lathe(kit, S(x + 0.1f, 0.9f, z - 0.35f), new[] { 0.07f, 0.13f, 0.14f, 0.11f }, new[] { 0f, 0.03f, 0.1f, 0.1f }, "stone_stack", B(120, 120, 124), 12, true, "salsa_top");      // the molcajete
-            TBox(kit, x - 0.15f, 0.9f, z - 0.75f, 0.24f, 0.03f, 0.24f, "pipe_iron", B(60, 60, 64));          // the press
-            Strut(kit, S(x - 0.15f, 0.95f, z - 0.75f), S(x - 0.15f, 1.02f, z - 0.45f), 0.03f, 0.03f, B(60, 60, 64));
-            for (int k = 0; k < 4; k++) Disc(kit, S(x + 0.22f, 0.905f + k * 0.006f, z - 0.75f), up, fwd, 0.085f, "white", B(236, 214, 170), 12);
-            // bowls of rice and beans on the shelf below, a stock pot
-            Lathe(kit, S(x, 0.23f, z + 0.5f), new[] { 0.18f, 0.2f, 0.2f }, new[] { 0f, 0.02f, 0.4f }, "stainless", null, 12, true, "stainless");
-        }
-        // the back wall: a three-bowl sink, a wire shelf of dry goods, the walk-in's door
-        {
-            float z = IZ + 0.33f;
-            TBox(kit, 3.3f, 0f, z, 1.6f, 0.88f, 0.6f, "stainless");
-            for (int k = 0; k < 3; k++) TBox(kit, 2.75f + k * 0.5f, 0.86f, z, 0.42f, 0.025f, 0.46f, "pipe_iron", B(90, 92, 96));
-            CylAlong(kit, S(3.3f, 0.9f, IZ + 0.1f), S(3.3f, 1.2f, IZ + 0.1f), 0.015f, "stainless", null, 8);
-            CylAlong(kit, S(3.3f, 1.2f, IZ + 0.1f), S(3.3f, 1.15f, IZ + 0.35f), 0.015f, "stainless", null, 8);
-            Pic(kit, S(1.35f, 1.05f, IZ + 0.012f), -rgt, up, 1.0f, 2.1f, "stainless");
-            Strut(kit, S(1.72f, 0.95f, IZ + 0.05f), S(1.72f, 1.25f, IZ + 0.05f), 0.03f, 0.03f, Chrome);
-            foreach (float y in new[] { 1.45f, 1.9f })
-            {
-                TBox(kit, 3.3f, y, IZ + 0.18f, 1.6f, 0.02f, 0.32f, "stainless", null, null, 0f, true);
+                TBox(kit, 0.6f, y, wall - 0.2f, 0.9f, 0.02f, 0.36f, "stainless", null, null, 0f, true);
                 var random = new System.Random((int)(y * 10f));
-                for (float x = 2.6f; x < 4.0f; x += 0.2f + 0.1f * (float)random.NextDouble())
+                for (float x = 0.25f; x < 0.98f; x += 0.2f + 0.1f * (float)random.NextDouble())
                 {
                     float hgt = 0.14f + 0.14f * (float)random.NextDouble();
-                    if (random.Next(2) == 0) Cyl(kit, S(x, y + 0.02f, IZ + 0.18f), 0.06f, hgt, "white", "stainless", CPaper[random.Next(7)], 10);
-                    else TBox(kit, x, y + 0.02f, IZ + 0.18f, 0.14f, hgt, 0.2f, "white", Color.Lerp(CPaper[random.Next(7)], White, 0.4f));
+                    if (random.Next(2) == 0) Cyl(kit, S(x, y + 0.02f, wall - 0.2f), 0.06f, hgt, "white", "stainless", CPaper[random.Next(7)], 10);
+                    else TBox(kit, x, y + 0.02f, wall - 0.2f, 0.14f, hgt, 0.2f, "white", Color.Lerp(CPaper[random.Next(7)], White, 0.4f));
                 }
             }
+            foreach (float x in new[] { 0.18f, 1.02f }) foreach (float dz in new[] { -0.36f, -0.04f }) Cyl(kit, S(x, 0f, wall + dz), 0.015f, 1.55f, "stainless", null, null, 6);
+            foreach (float x in new[] { 0.4f, 0.8f }) TBox(kit, x, 0f, wall - 0.25f, 0.36f, 0.2f + (x - 0.4f) * 0.3f, 0.46f, "woven", B(214, 196, 160));
         }
-        // against the dining room's wall: a rack of plates and bowls, a hand sink, sacks of rice and beans
+        Pop();
+        // strip lights
+        Hall(BackBearing);
+        foreach (float x in new[] { -1.9f, 1.9f })
         {
-            float z = CKitZ - 0.3f;
-            for (int k = 0; k < 3; k++) TBox(kit, 2.6f, 0.5f + k * 0.5f, z, 1.6f, 0.02f, 0.4f, "stainless", null, null, 0f, true);
-            foreach (float x in new[] { 1.82f, 3.38f }) foreach (float dz in new[] { -0.18f, 0.18f }) Cyl(kit, S(x, 0f, z + dz), 0.015f, 1.6f, "stainless", null, null, 6);
-            for (int k = 0; k < 4; k++) Cyl(kit, S(2.0f + k * 0.38f, 1.02f, z), 0.13f, 0.1f + 0.04f * (k % 2), "white", "white", k % 2 == 0 ? B(226, 110, 50) : B(240, 238, 232), 14);
-            for (int k = 0; k < 3; k++) Lathe(kit, S(2.1f + k * 0.45f, 0.52f, z), new[] { 0.08f, 0.14f }, new[] { 0f, 0.09f }, "talavera", null, 12);
-            foreach (float x in new[] { 0.85f, 1.25f }) TBox(kit, x, 0f, z - 0.05f, 0.36f, 0.22f + (x - 0.85f) * 0.3f, 0.55f, "woven", B(214, 196, 160));
+            Box(kit, x, CKitCeil - 0.06f, 5.15f, 1.2f, 0.06f, 0.3f, B(230, 232, 236));
+            Glow(glow, x, CKitCeil - 0.07f, 5.15f, 1.1f, 0.02f, 0.24f, Cool, x);
+            Lamp(S(x, CKitCeil - 0.25f, 5.1f), "F0F6FF", 4.5f, 1.2f);
         }
-        Lamp(S(2.3f, CKitCeil - 0.2f, -10f), "F0F6FF", 5.0f, 1.3f);
-        Lamp(S(2.3f, CKitCeil - 0.2f, -12.4f), "F0F6FF", 4.5f, 1.1f);
-        foreach (float z in new[] { -10f, -12.4f }) { Box(kit, 2.3f, CKitCeil - 0.06f, z, 0.3f, 0.06f, 1.2f, B(230, 232, 236)); Glow(glow, 2.3f, CKitCeil - 0.07f, z, 0.24f, 0.02f, 1.1f, Cool, z); }
+        Pop();
+    }
+    // the hood over a bay's cook line (its front at z - 0.4): a steel box with its filters, a duct up through the ceiling
+    void CHood(float z)
+    {
+        TBox(kit, 0f, 2.0f, z - 0.02f, 2.2f, 0.45f, 0.9f, "stainless", null, null, 0f, true);
+        for (int k = 0; k < 3; k++) Pic(kit, S(-0.7f + k * 0.7f, 2.12f, z - 0.472f), rgt, up, 0.6f, 0.22f, "stainless_baffle");
+        TBox(kit, 0f, 2.45f, z + 0.1f, 0.5f, CKitCeil - 2.45f, 0.5f, "stainless");
     }
 
     // things players can carry off: two fajita skillets on the pass, a basket of chips on the bar
     void CItems()
     {
+        Hall(BackBearing);
         for (int k = 0; k < 2; k++)
         {
             var mb = new MeshBuilder();
@@ -1097,7 +1372,7 @@ public abstract partial class SummitRestaurant
                 float a = (float)random.NextDouble() * 6.28f, r = 0.11f * Mathf.Sqrt((float)random.NextDouble());
                 Kit.AddBox(mb, new Vector3(Mathf.Cos(a) * r, 0.04f + 0.004f * (p % 3), Mathf.Sin(a) * r), new Vector3(0.07f, 0.012f, 0.018f), strips[p % strips.Length], (float)random.NextDouble() * 180f);
             }
-            Vector3 at = S(CKitX - 0.02f, 1.1f, -11.3f - k * 0.6f);
+            Vector3 at = S(-2.35f - k * 0.55f, 1.1f, PartD - 0.03f);
             b.Item("Fajita Skillet " + (k + 1), mb.ToMesh(), bare, at.x, at.z, at.y, 1.5f, false);
         }
         {
@@ -1110,9 +1385,10 @@ public abstract partial class SummitRestaurant
                 float a = (float)random.NextDouble() * 6.28f, r = 0.09f * Mathf.Sqrt((float)random.NextDouble());
                 Kit.AddBox(mb, new Vector3(Mathf.Cos(a) * r, 0.075f + 0.006f * (p % 5), Mathf.Sin(a) * r), new Vector3(0.06f, 0.008f, 0.05f), B(236, 186, 86), (float)random.NextDouble() * 180f);
             }
-            Vector3 at = S(-1.7f, 1.16f, -10.75f);
+            Vector3 at = S(2.5f, 1.16f, 2.95f);
             b.Item("Chip Basket 1", mb.ToMesh(), bare, at.x, at.z, at.y, 0.6f, false);
         }
+        Pop();
     }
 }
 

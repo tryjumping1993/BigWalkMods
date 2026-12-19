@@ -4,6 +4,27 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-19: La Carreta rebuilt as a round hall, from the user's photographs
+
+CLAUDE.md: "La Carreta is a round hall since 2026-12-19". Checked alone, on the default build (both restaurants) and on
+La Carreta alone (`-Restaurant LaCarreta`, the south-west lot):
+- Shots by day and at midnight, outside and in (`shots\rc-r1-*.jpg`, `rc-r2-sheet.jpg`, `rc-m1-sheet.jpg`).
+- Walked with the game's input: in and out of the door on both lots (7.1 m each way), across the front of the island,
+  through the kitchen's doorway, behind the bar; stopped by the island (1.93 m from the middle), the partition under the
+  pass, a wall post and the outside wall.
+- Seats with the game's own click: a serape booth's from either side, an orange booth's, the waiting bench, a table's
+  chair, a bar stool: all six sat.
+- No snow indoors in either restaurant from the player's own view (`shots\rc-r2-selves.jpg`): the plugin now knows each
+  restaurant's room box. **In release f3ee2f8 it knew one of the two** (both were named "Indoors Pizzeria"), so it snowed
+  inside the other; not noticed then because the shots were taken with a camera of their own.
+- Cast Iron Pizza built from the changed shared code and looked at outside and in: as before.
+- `bwm.ps1 test game` (45 packs), `validate`, `test offline`: passed. `build-changed -DryRun`: packs up to date.
+
+Not checked: a second player; carrying the skillets and the chips; the frame rate inside the hall; Cast Iron Pizza
+alone (`-Restaurant CastIronPizza`) since the terrace's code changed; the build's warning counts 7,877 corners of drawn
+meshes with no normal in La Carreta's pack (4,101 before; the old building and other packs carry such counts too, and
+no glowing disc was seen in any shot).
+
 ## 2026-12-18 (evening): both restaurants on the summit by default
 
 Released and installed on this PC as 2026.12.18-f3ee2f8 (both restaurants). Packaged, not released:

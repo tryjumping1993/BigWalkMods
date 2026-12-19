@@ -3095,7 +3095,10 @@ we're shipping to."
   shared machinery (the terrace and its furniture, the drawing helpers, the atlas reader, the baked shading) and the pizzeria;
   `LaCarretaPuzzle.cs` holds La Carreta (every member's name starts with C). Two small sealed classes give them their names.
   The shop's own frame is the same on either lot (9 x 14 m, the door at x -2.9..-1.9, its front 28 m out), so nothing inside
-  knows where it stands. The room box is "Indoors Pizzeria" in both (Winter Walk's name for it).
+  knows where it stands. **Each has its own room box** ("Indoors Pizzeria", "Indoors Carreta": where it does not snow and
+  the room's baked light is all the light, `MineDriver.Indoors` and `Plugin.InPizzeria`): until 2026-12-19 both packs named
+  theirs "Indoors Pizzeria", the plugin found one object of that name, and with both standing (release f3ee2f8) one of the
+  two restaurants was outdoors to it.
 - **The east terrace** (`Terrace()` with a lot that starts further out; `lift`). Its forecourt is 3.5 m deep, so the front
   patio, its tables, the big tree and the snowman are left out (`forecourt`) and a clay chiminea with a fire stands at the
   side patio's corner. **Its deck stands over the ground** (0.59 m: the build samples the ground as drawn under the whole
@@ -3108,18 +3111,47 @@ we're shipping to."
   warehouse the south-east to south (its lobe is at compass bearing 150: `PropHuntSpot` is written with cos and sin of 300,
   a mathematical angle), the gondola's top station stands 12 m out at bearing 58 with the island's ski table at 22 m and its
   trail map 22.8 m out at bearing 100: at 22 m the terrace's head railing ran through that board.
-- **La Carreta** (`LaCarretaPuzzle.cs`, its head lists it all; textures `tools\carreta_art.py`, which imports
-  `pizzeria_art.py` for its helpers and plain materials, into `unity\Assets\Textures\Carreta\`, PNGs not committed). Nothing
-  in the pack is a photograph: the restaurant's public photos were looked at in the browser and everything drawn in code,
-  the wall painting of the cart included (the user's Cast Iron logo is theirs; La Carreta's own logo files are not used).
-  Outside: cream stucco over a salmon base, four arched windows (`ArchWindow`: any round-headed window through a 0.3 m wall;
-  `ArchInfill`), a hip roof of clay tiles under snow (`RoofPlane`: tiles in the outside mesh, a blanket of snow from a ragged
-  line up to the ridge in the snowy one), the cart mural over the side patio, the road sign on a 6 m pole at the terrace's
-  head, paper-bag lanterns up the path. Inside: host stand and specials board, four pine booths, two tables, a tiled half wall
-  with rope posts, papel picado (`PapelPicado`: white flags dyed by vertex colour, their cut-outs painted black, which reads
-  as holes against the black ceiling), tin stars, rattan lamps, a pinata; the raised corner (two steps with Talavera risers,
-  **drawn only, over a hidden ramp "Carreta Step Ramp"**, a corner booth under a Talavera wall); the bar; the kitchen behind
-  a pass. 22 lamps, 45 seats. Carried off: "Fajita Skillet 1/2", "Chip Basket 1".
+- **La Carreta is a round hall since 2026-12-19** (the user, with eight photographs of the real room: "Its a circular
+  building with a conical roof, update the design in the game to be more accurate to the photos"; `LaCarretaPuzzle.cs`, its
+  head lists it all; textures `tools\carreta_art.py`, which imports `pizzeria_art.py` for its helpers and plain materials,
+  into `unity\Assets\Textures\Carreta\`, PNGs not committed). Nothing in the pack is a photograph: the user's photos (and,
+  before them, the restaurant's public ones) were looked at and everything drawn in code. **The shape:** sixteen bays about
+  a middle 0.6 m right of and 7.3 m behind the door's line (`RX`, `RZ`), 12.6 m across inside, walls 0.3 m thick, under a
+  cone of clay tiles (27 degrees, eaves at 3.05 m, the stone chimney through its peak at 7.7 m). **The door has not
+  moved** (x -2.9..-1.9 at z 0, on the path): it is in a gabled porch 2 m wide whose passage runs square into the hall's
+  wall at bay 0 (`CPorch`, `CPlan`'s `ent...` numbers), so the path, the ramp, the teleporters and the terrace's furniture
+  serve as before; the side patio starts 1.9 m further out (`patioIn` in `Terrace()`), the bench and the bins stand against
+  the round wall (`CarretaFrame`). **Inside, as photographed:** a black padded ceiling rising from 3.05 m at the wall to
+  4.4 m at the middle, a rosette where each lamp hangs; pine posts between the bays, slatted blinds down over every window
+  (one in four part raised), a dark header beam with a line of green light on it (red by the bar); the column of stacked
+  fieldstone in the middle with its timber collar and iron bull, in a round island walled in stone under a bark-edged cap,
+  heaped with snow: a lit village, presents, a paper tree, the tall flocked Christmas tree against the stone; 24 lamps at
+  all heights (`CHung`: tin stars in gold with coloured glass, silver and amber, rattan globes, copper tassel lamps);
+  serape-backed booths with black seats in bays 2 to 6, two orange ones and a waiting bench on the left; five small
+  tables on black pedestals with ladder-back chairs; two rails of lashed logs wound with red tinsel; the host stand; the
+  bar on the left of the back wall (plank front, stools, taps, two slush machines, two televisions, a slatted screen at
+  its end); the kitchen in bays 8 to 11 behind a straight partition from corner to corner, with a doorway and a pass.
+  Both: 22 lamps, 51 seats; alone on the south-west lot: 21 lamps, 58 seats. Carried off: "Fajita Skillet 1/2",
+  "Chip Basket 1". The first building (2026-12-18, a 9 x 14 m box under a hip roof, with arched windows, papel picado and
+  a raised tiled corner) is in git at f3ee2f8.
+- **Drawing turned things: `Push(x, y, z, turn)` / `Pop()`** (LaCarretaPuzzle.cs) move the shop's frame (`o3`, `rgt`,
+  `fwd`, `shopYaw`), so every helper written for the shop's axes (`S`, `TBox`, `Box`, `Glow`, a seat's yaw, `CChair`)
+  draws turned; the baked shading still goes by the shop's own frame (`ToShop` uses `baseO/R/F` while `turned`).
+  `Hall(bearing)` is a bay's frame (origin the hall's middle, +z out through the bay, +x to the right looking out;
+  bearings run clockwise from straight out of the front; bay k is at `Bay0 + k * Bay`, the entrance is bay 0 at -28.3);
+  `Hall(BackBearing)` is the partition's (x along it, to the room's left; z out to it at `PartD`). A face seen from a
+  level normal n has its right along cross(n, up): inside faces of a bay `rgt`, outside `-rgt`. `TiledWhere` tiles a
+  level surface inside any outline (the round floor: cells cut finer along the edge, hidden under the wall's thickness),
+  `Cone` a cone or a level ring (the roof, the ceiling), `Drum` a round wall (the column, the island, the chimney).
+  **`H` is taken** (the pizzeria's height): a point of the hall is `HP(r, bearing, y)`.
+- **Tested alone on 2026-12-19** (the round hall; shots `shots\rc-*.jpg`; frames for tests `east.py` and `mainlot.py` in
+  `Z:\Temp\claude\BigWalkMods\carreta\`): by day and at midnight, outside and in, on both lots; walked in and out of the
+  door, round the island, into the kitchen and behind the bar; stopped by the island, the partition, a post and the
+  outside wall; sat with the game's own click on a serape booth's seat from either side, an orange one, the waiting
+  bench, a table's chair and a bar stool; the player's own view inside each restaurant shows no falling snow
+  (`SnowFall.State`: 0 flakes shown); the pizzeria looked at outside and in, as before; `test game` (45 packs), `validate`
+  and `test offline` passed. Not tried: a second player, carrying the skillets, the frame rate inside, the pizzeria
+  alone since the terrace's code changed (its numbers are the same when `carreta` is false).
 - **Found while building it:** a moulding run across the whole front at knee height also ran across the doorway and stopped
   every player at the door (walk in and out with `press?action=moveY` after any change to a front). **A picture that must be
   lit at night needs a mesh of its own** ("Carreta Mural", "Carreta Sign"): as part of the building's one outside mesh the
@@ -3128,7 +3160,7 @@ we're shipping to."
   `Camera.main.transform.eulerAngles` and aim to about 10 degrees down). `walk.ps1` counts a point reached from 4 m: useless
   for a room; stand the player with `teleport?...&yaw=`, press `moveY`, read `player`. Shop coordinates to the world and
   back: `Z:\Temp\claude\BigWalkMods\carreta\look.py` (`W(x, y, z)`; shop +x is world yaw 145, +z 55).
-- **Tested alone on 2026-12-18** (shots `shots\car*.png`): the building by day and at midnight, outside and in; walked in
+- **Tested alone on 2026-12-18** (the first, box-shaped building; shots `shots\car*.png`): by day and at midnight, outside and in; walked in
   and out of the door, up and down the tiled steps (+0.34 m and back), through the kitchen's doorway; sat with the game's own
   click on a bar stool, a table chair, a left and a right booth, the corner bench and the waiting bench; the plaza's pad
   took the player to the door, its board reading LA CARRETA. Not tried: a second player, carrying the skillets, the frame
