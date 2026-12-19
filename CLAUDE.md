@@ -2200,7 +2200,7 @@ the user and friends, who must all have the same packs and SDK version.
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
   Winter Walk also patches `GameRefs.Light.ExactPath` (`SdkSpeedups.cs`, Circle lamps' place) with Harmony.
 - **Game folder:** `Z:\SteamLibrary\steamapps\common\Big Walk` (moved from G:'s Steam library on 2026-11-23: G: is a
-  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.18-edfbed3-cip, the Cast Iron Pizza edition, updated in place by each release's own Install.cmd) is in it, so a plain
+  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.18-f3ee2f8, the default edition with both restaurants, updated in place by each release's own Install.cmd) is in it, so a plain
   Steam start runs that; `play`/`launch` still load the dev profile. Tools find the folder through Steam's library list
   (`Find-Game` in `tools\install\Install-Common.ps1`); `World.GameData` (the Unity side) names it.
 - **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
@@ -3140,6 +3140,15 @@ we're shipping to."
   from the snow up the ramp and in through La Carreta's door (601.26 to 601.89 m) and back down; its pad took the player to
   the plaza and the plaza's pad to the pizzeria's door; `bwm.ps1 test game` passed with 45 of 45 packs; `validate` and
   `test offline` passed. Not tried: a second player, the frame rate at the summit with both.
+- **Released that day, in order:** 2026.12.18-337c17f on GitHub while La Carreta alone was the default (no file or text in
+  that zip names the pizzeria) and 2026.12.18-edfbed3-cip installed here; then, with both the default,
+  **2026.12.18-f3ee2f8 on GitHub (both restaurants) and installed on this PC** over the -cip one (60 pack and plugin files
+  byte for byte the tested ones, `CpuAffinity` kept, the menu 11.3 s after a Steam start). Also packaged, not released:
+  `BigChristmasWalk-2026.12.18-f3ee2f8-lc.zip` in `Z:\Temp\claude\BigWalkMods\dist\`, La Carreta alone, for the wider
+  audience's repository when the user has made it (built with the flag, looked at in the game, walked into; no file or text
+  in it names the pizzeria; its manifest says "dirty" because `Land\Strings\LaCarreta.strings`, a build output, differs by
+  lot). The dev profile is left on Both. This repository itself, being public, still shows the pizzeria's code and the
+  user's logo (`tools\art\cast-iron-logo.png`) to anyone who reads it: a wider audience's repository made from it would too.
 
 ## Known open problems
 

@@ -4,6 +4,26 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-18 (evening): both restaurants on the summit by default
+
+Released and installed on this PC as 2026.12.18-f3ee2f8 (both restaurants). Packaged, not released:
+2026.12.18-f3ee2f8-lc (La Carreta alone, for the wider audience's repository to come).
+
+CLAUDE.md: "The summit's restaurants are a build flag". Checked alone:
+- Both: the summit from above and both buildings from the snow by day and at midnight (`shots\both-sheet2.jpg`); from the
+  snow up La Carreta's ramp and in through its door and back down; its pad to the plaza and the plaza's pad to the
+  pizzeria's door; `bwm.ps1 test game` with 45 of 45 packs; `validate`, `test offline`.
+- La Carreta alone (`-Restaurant LaCarreta`): built, seen on the south-west terrace, walked in through the door, 44 packs;
+  its zip holds no file or text naming the pizzeria. `bwm.ps1 release` refused that zip.
+- The island's pack rebuilt (it no longer bakes La Carreta's light strings): its data beside the plugin and the dressing
+  check's cache unchanged.
+
+### Not checked
+- Two players anywhere on the summit; players of different editions trying to join each other.
+- The frame rate at the summit with both restaurants; the pizzeria alone (`-Restaurant CastIronPizza`) since the lots
+  were made (its code path is the south-west terrace's, as in Both).
+- The gondola's cabins passing the east terrace's north corner (about 8 m aside by the plan; not watched).
+
 ## 2026-12-18: the summit's restaurant a build flag; La Carreta in the public build
 
 Released as 2026.12.18-337c17f (public, La Carreta; GitHub). The user's edition, 2026.12.18-edfbed3-cip (Cast Iron Pizza),
