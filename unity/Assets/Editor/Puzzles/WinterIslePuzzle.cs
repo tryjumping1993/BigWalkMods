@@ -1544,10 +1544,9 @@ public sealed class WinterIslePuzzle : PuzzleDef
         if (System.IO.Directory.Exists(Cli.StringsDir))
             foreach (string file in System.IO.Directory.GetFiles(Cli.StringsDir, "*.strings"))
             {
-                // (the summit has one restaurant or the other, SummitTerrace.cs: the island bakes La Carreta's strings for both
-                // builds, so its own pack is the same whichever is chosen; the terrace's strings are the same in both lists,
-                // and only the lights along the building's eaves differ)
-                if (System.IO.Path.GetFileNameWithoutExtension(file) == SummitTerrace.Pizzeria) continue;
+                // (not the summit's restaurants', whichever stand there, SummitTerrace.cs: their strings hang over their terraces'
+                // own decks, not over the island's ground, and the island's pack is to be the same for every choice)
+                if (System.IO.Path.GetFileNameWithoutExtension(file) == SummitTerrace.Pizzeria || System.IO.Path.GetFileNameWithoutExtension(file) == SummitTerrace.Carreta) continue;
                 if (System.IO.Path.GetFileNameWithoutExtension(file) == b.Root.name) continue;
                 stringFiles++;
                 foreach (string line in System.IO.File.ReadAllLines(file))

@@ -33,19 +33,24 @@ using UnityEngine;
 // itself; La Carreta's building is its other part, LaCarretaPuzzle.cs. Which of the two is built: SummitTerrace.cs.
 public abstract partial class SummitRestaurant : PuzzleDef
 {
-    public override bool InBuild => SummitTerrace.Restaurant == Name;
+    public override bool InBuild => SummitTerrace.Has(Name);
     public override int PuzzleType => 2;
     public override Vector2 Footprint => new Vector2(8f, 8f);
     public override Vector2? FixedSite => WinterIslePuzzle.Summit;
 
     // ---- the terrace's frame: u out from the summit along Bearing, v across (positive to the right looking out) ----
-    // (SummitTerrace.cs holds it, for the island and the disc golf, which must not depend on this file)
-    public const float Bearing = SummitTerrace.Bearing;
-    public const float TerraceFrom = SummitTerrace.TerraceFrom, TerraceTo = SummitTerrace.TerraceTo, TerraceHalf = SummitTerrace.TerraceHalf;
+    // (SummitTerrace.cs holds the lots: this restaurant's is the south-west terrace, or, for La Carreta when both stand, the
+    // east one, which starts further out, so its forecourt is short, and whose deck stands 'lift' over the summit's level)
+    SummitTerrace.Lot Lot => SummitTerrace.LotOf(Name);
+    float Bearing => Lot.Bearing;
+    float TerraceFrom => Lot.From;
+    float TerraceTo => Lot.To;
+    float TerraceHalf => Lot.Half;
     public const float ShopFront = SummitTerrace.ShopFront, ShopDepth = SummitTerrace.ShopDepth, ShopHalf = SummitTerrace.ShopHalf;
-    public static Vector2 Out => SummitTerrace.Out;
-    public static Vector2 Side => SummitTerrace.Side;
-    public static Vector2 At(float u, float v) => SummitTerrace.At(u, v);
+    Vector2 Out => Lot.Out;
+    Vector2 Side => Lot.Side;
+    Vector2 At(float u, float v) => Lot.At(u, v);
+    float lift;
     // In the shop's own frame (below) u = ShopFront - z and v = -x: the terrace runs z +17.5 (the summit's edge) to -16,
     // x -13..13. Its top is the summit's level, this pack's root.
 
@@ -1446,10 +1451,32 @@ public abstract partial class SummitRestaurant : PuzzleDef
         Kit.AddBox(shell, S(0f, -0.6f, zm), new Vector3(2f * xs, 0.6f, len), Granite, shopYaw);
         Tiled(deck, S(-2.4f, 0.006f, zA * 0.5f), rgt, fwd, 1.6f, zA, "paving");
         Tiled(deck, S(-8.75f, 0.006f, -6.5f), rgt, fwd, 7.5f, 13f, "paving");
-        Tiled(deck, S(-8.0f, 0.006f, 8.25f), rgt, fwd, 6.0f, 9.5f, "paving");
+        bool forecourt = zA > 13.2f;      // (the front patio and what stands on it: not on a terrace with a short forecourt)
+        if (forecourt) Tiled(deck, S(-8.0f, 0.006f, 8.25f), rgt, fwd, 6.0f, 9.5f, "paving");
         Foundation(zA, zB, xs);
-        // railings round the three open sides, with lights along them
-        var rails = new[] { (zA, -xs, zB, -xs), (zA, xs, zB, xs), (zB, -xs, zB, xs) };
+        // railings round the three open sides, with lights along them; where the deck stands over the ground, along its
+        // head too, but for the ramp up to the path
+        var rails = new List<(float, float, float, float)> { (zA, -xs, zB, -xs), (zA, xs, zB, xs), (zB, -xs, zB, xs) };
+        if (lift > 0.2f)
+        {
+            rails.Add((zA, -xs, zA, -3.9f));
+            rails.Add((zA, -0.9f, zA, xs));
+            // the ramp: paving on a wedge of granite, one in five, with a low kerb either side
+            float run = Mathf.Max(2f, (lift + 0.1f) * 5f), drop = lift + 0.1f;
+            Vector3 a0 = S(-3.8f, 0f, zA), a1 = S(-1.0f, 0f, zA), b1 = S(-1.0f, -drop, zA + run), b0 = S(-3.8f, -drop, zA + run);
+            Vector4 pr = R("paving");
+            deck.QuadUV(a0, a1, b1, b0, new Vector2(pr.x, pr.y), new Vector2(pr.z, pr.y), new Vector2(pr.z, pr.w), new Vector2(pr.x, pr.w), White, White, White, White);
+            var wedge = new MeshBuilder();
+            QuadOut(wedge, a0, a1, b1, b0, up, Granite);
+            foreach (var (top, foot) in new[] { (a0, b0), (a1, b1) })
+            {
+                Vector3 under = new Vector3(top.x, foot.y, top.z);
+                QuadOut(shell, top, foot, under, under, top == a0 ? -rgt : rgt, Granite);
+                Strut(shell, top + up * 0.06f, foot + up * 0.06f, 0.14f, 0.12f, Scale(Granite, 0.9f));
+            }
+            Piece ramp = b.MeshPiece((carreta ? "Carreta" : "Pizzeria") + " Terrace Ramp", wedge.ToMesh(), snowy, true);
+            ramp.Go.GetComponent<MeshRenderer>().enabled = false;      // (walked on; the paving over it is what is seen)
+        }
         int railLights = 0;
         foreach (var (za, xa, zb, xb) in rails)
         {
@@ -1477,6 +1504,7 @@ public abstract partial class SummitRestaurant : PuzzleDef
         // timber planters of small firs along the patio's railing
         foreach (float z in new[] { 13.5f, 9.5f, 3.5f, -9.75f })
         {
+            if (z > zA - 0.8f) continue;
             float x = -(xs - 0.45f);
             Kit.AddBox(shell, S(x, 0f, z), new Vector3(0.45f, 0.5f, 1.2f), Timber, shopYaw);
             var pines = new MeshBuilder();
@@ -1488,6 +1516,7 @@ public abstract partial class SummitRestaurant : PuzzleDef
         foreach (var (x, z) in new[] { (-6.5f, 5.5f), (-9.5f, 8f), (-6.5f, 11f), (-7f, -3f), (-10f, -6f), (-7f, -9f) })
         {
             bool open = (t2++ % 2) == 0;
+            if (z > 0f && !forecourt) continue;
             Vector3 c = S(x, 0f, z);
             Kit.AddDisc(shell, c, 0.225f, 0.03f, Iron, 14);
             Kit.AddBox(shell, c, new Vector3(0.06f, 0.71f, 0.06f), Iron, shopYaw);
@@ -1595,7 +1624,20 @@ public abstract partial class SummitRestaurant : PuzzleDef
             if (carreta) { TBox(face, -3.7f, 0.19f, 1.6f, 0.44f, 0.3f, 0.7f, "timber", B(170, 130, 90)); for (int k = 0; k < 3; k++) Poinsettia(S(-3.7f, 0.49f, 1.36f + k * 0.24f), 1.1f); }      // a crate of poinsettias on the sled
             else for (int k = 0; k < 5; k++) TBox(face, -3.7f + (k % 2) * 0.02f, 0.19f + k * 0.045f, 1.6f, 0.41f, 0.044f, 0.41f, "box_side", null, "logo_box", 0.41f);
         }
-        // the Christmas tree with its star, spiral lights and presents, and a snowman beside it
+        // the Christmas tree with its star, spiral lights and presents, and a snowman beside it (on a terrace with a
+        // forecourt: the other has a clay chiminea with a fire in it at the patio's corner instead)
+        if (!forecourt)
+        {
+            float cz = Mathf.Min(2.6f, zA - 1.9f);
+            Vector3 foot = S(-11.3f, 0f, cz);
+            Color clay = B(184, 96, 58);
+            Lathe(face, foot, new[] { 0.3f, 0.36f, 0.5f, 0.56f, 0.42f, 0.2f, 0.16f, 0.2f }, new[] { 0f, 0.3f, 0.5f, 0.9f, 1.3f, 1.6f, 2.3f, 2.34f }, "white", clay, 14);
+            Disc(face, foot + up * 0.86f + Dir(0.5f, 0f, 0f), rgt, up, 0.24f, "white", B(24, 14, 10), 12);
+            Glow(glow, -11.3f + 0.36f, 0.78f, cz, 0.2f, 0.26f, 0.3f, new Color(1f, 0.5f, 0.16f), 0.3f);
+            for (int k = 0; k < 5; k++) CylAlong(face, S(-12.2f + (k % 2) * 0.1f, 0.08f + (k / 2) * 0.14f, cz + 0.9f - (k % 2) * 0.16f), S(-11.6f + (k % 2) * 0.1f, 0.08f + (k / 2) * 0.14f, cz + 0.9f - (k % 2) * 0.16f), 0.07f, "timber", Timber, 7);
+            Lamp(S(-10.6f, 0.9f, cz), "FF8A3C", 4.5f, 1.3f);
+        }
+        else
         {
             float tx = -10.5f, tz = 2.5f, th = 6f;
             var tree = new MeshBuilder();
@@ -1631,13 +1673,14 @@ public abstract partial class SummitRestaurant : PuzzleDef
             Strut(shell, sm + up * 1.2f - Dir(0.22f, 0f, 0f), sm + up * 1.24f + Dir(0.22f, 0f, 0f), 0.08f, 0.06f, Red);
         }
         // lamp posts flanking the path at the head of the terrace
+        float postZ = Mathf.Min(17.0f, zA - 0.5f);
         foreach (float x in new[] { -4.4f, -0.4f })
         {
-            Vector3 c = S(x, 0f, 17.0f);
+            Vector3 c = S(x, 0f, postZ);
             Kit.AddBox(shell, c, new Vector3(0.3f, 0.3f, 0.3f), Iron, shopYaw);
             Kit.AddBox(shell, c, new Vector3(0.1f, 3.0f, 0.1f), Iron, shopYaw);
             Kit.AddBox(shell, c + up * 3.0f, new Vector3(0.34f, 0.06f, 0.34f), Iron, shopYaw);
-            Glow(glow, x, 3.25f, 17.0f, 0.24f, 0.4f, 0.24f, Warm, x);
+            Glow(glow, x, 3.25f, postZ, 0.24f, 0.4f, 0.24f, Warm, x);
             foreach (var (dx, dz) in new[] { (-0.14f, -0.14f), (0.14f, -0.14f), (-0.14f, 0.14f), (0.14f, 0.14f) }) Kit.AddBox(shell, c + Dir(dx, 3.03f, dz), new Vector3(0.025f, 0.45f, 0.025f), Iron, shopYaw);
             Lathe(face, c + up * 3.48f, new[] { 0.22f, 0.04f }, new[] { 0f, 0.18f }, "white", Iron, 4);
         }
@@ -1650,7 +1693,7 @@ public abstract partial class SummitRestaurant : PuzzleDef
         float GroundAt(float x, float z)
         {
             Vector3 w = S(x, 0f, z) + rootPos;
-            return b.SurfaceAt(w.x, w.z, out float gy) ? gy - rootPos.y : -60f;
+            return b.SurfaceAt(w.x, w.z, out float gy) ? gy - o3.y : -60f;      // (below the deck, which may stand over the root's level)
         }
         float top = -0.6f;
         // the bastion: coursed blocks under every 3 m cell where the drop is under 14 m, buttresses on its outer faces

@@ -1,7 +1,7 @@
 """Pack only declared inputs. Verify a ZIP independently of the staging directory."""
 import hashlib, json, subprocess, sys, zipfile
 from pathlib import Path
-from pipeline import ROOT, WW, PACKS, DATA, definitions, TUTORIAL, sha, restaurant, RESTAURANTS
+from pipeline import ROOT, WW, PACKS, DATA, definitions, TUTORIAL, sha, restaurant, RESTAURANTS, EDITIONS, SUFFIX
 
 install=ROOT/'tools/install'
 manifest='manifest.json'
@@ -36,16 +36,17 @@ def stage(directory,version):
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(src,dest)
     for n in support: shutil.copyfile(install/n,directory/n)
-    # What's new is one file for both restaurants' zips: a paragraph between a line "[only LaCarreta]" (or
-    # "[only CastIronPizza]") and a line "[end]" is kept in that restaurant's zip alone, and the marks are taken out.
+    # What's new is one file for every edition's zip: a paragraph between a line "[only Both]" (or "[only LaCarreta]",
+    # "[only Both CastIronPizza]" ...) and a line "[end]" is kept in the zips of the editions named, and the marks are taken out.
     log=directory/'CHANGELOG.txt'
     crlf=b'\r\n' in log.read_bytes()
     kept,keep=[],True
     for line in log.read_text(encoding='utf-8').splitlines():
         mark=line.strip()
         if mark.startswith('[only ') and mark.endswith(']'):
-            if mark[6:-1] not in RESTAURANTS: raise ValueError('CHANGELOG.txt: unknown restaurant in '+mark)
-            keep=mark[6:-1]==restaurant()
+            named=mark[6:-1].split()
+            if not named or any(n not in EDITIONS for n in named): raise ValueError('CHANGELOG.txt: unknown edition in '+mark)
+            keep=restaurant() in named
         elif mark=='[end]': keep=True
         elif keep: kept.append(line)
     if not keep: raise ValueError('CHANGELOG.txt: an [only ...] block is not closed')
@@ -67,11 +68,13 @@ def verify(file):
         names={i.filename.replace('\\','/'):i for i in z.infolist() if not i.is_dir()}
         meta=json.loads(z.read(names[prefix+manifest]))
         which=meta.get('restaurant','CastIronPizza')      # (zips from before the flag had the pizzeria)
-        if which not in RESTAURANTS: raise ValueError('Unknown restaurant in the manifest')
+        if which not in EDITIONS: raise ValueError('Unknown restaurant in the manifest')
         if set(files)!={prefix+k for k in expected(which)|{manifest}}: raise ValueError('Missing or undeclared release file')
         if meta['schema']!=1 or meta['dependencies']!=dependencies or set(meta['files'])!=expected(which):
             raise ValueError('Unknown manifest schema, dependencies or file list')
-        if (which=='CastIronPizza')!=meta['version'].endswith('-cip') and 'restaurant' in meta: raise ValueError('The version does not name its edition')
+        # the version's ending names the edition (a La Carreta zip from before the endings, 2026.12.18-337c17f, has none)
+        ending=next((e for e in ('-cip','-lc') if meta['version'].endswith(e)),'')
+        if 'restaurant' in meta and ending!=SUFFIX[which] and not (which=='LaCarreta' and ending==''): raise ValueError('The version does not name its edition')
         if 'BigChristmasWalk-'+meta['version']!=file.stem: raise ValueError('ZIP version mismatch')
         for path,digest in meta['files'].items():
             with z.open(names[prefix+path]) as f:

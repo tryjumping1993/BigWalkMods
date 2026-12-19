@@ -14,18 +14,23 @@ GRAPHICS = ('BwmBounce','BwmBounceRT','BwmExtraFrame')      # (Winter Walk's own
 RECEIPT = ROOT/'logs/build-receipt.json'
 ISLE = 'WinterIsle'
 TUTORIAL = 'BwmTutorial'
-# The summit's restaurant is a build flag (unity/Assets/Editor/Puzzles/SummitTerrace.cs): the environment variable
-# BWM_RESTAURANT names the one this build has, La Carreta unless it says otherwise. The other is no puzzle of this build:
+# The summit's restaurants are a build flag (unity/Assets/Editor/Puzzles/SummitTerrace.cs): the environment variable
+# BWM_RESTAURANT is Both (the default: each on a terrace of its own), LaCarreta or CastIronPizza. One that is left out is no puzzle of the build:
 # it is not built, checked or shipped. Each has its own painted textures, which are its inputs alone.
 RESTAURANTS = {'LaCarreta': dict(art=['carreta_art.py','pizzeria_art.py'], textures='Carreta'),
                'CastIronPizza': dict(art=['pizzeria_art.py','pizzeria_logo.py','art/cast-iron-logo.png'], textures='Pizzeria')}
 
+BOTH = 'Both'
+EDITIONS = [BOTH, *RESTAURANTS]
+# what a players' zip's version ends in, by what stands on the summit (Package.ps1 adds it, release.py checks it)
+SUFFIX = {BOTH: '', 'LaCarreta': '-lc', 'CastIronPizza': '-cip'}
+
 def restaurant():
     import os
-    name = (os.environ.get('BWM_RESTAURANT') or 'LaCarreta').strip()
-    for n in RESTAURANTS:
+    name = (os.environ.get('BWM_RESTAURANT') or BOTH).strip()
+    for n in EDITIONS:
         if n.lower() == name.lower(): return n
-    raise ValueError('BWM_RESTAURANT must be one of '+', '.join(RESTAURANTS))
+    raise ValueError('BWM_RESTAURANT must be one of '+', '.join(EDITIONS))
 
 def definitions(which=None):
     out = {}
@@ -34,7 +39,7 @@ def definitions(which=None):
         for name in re.findall(r'override\s+string\s+Name\s*=>\s*"(\w+)"', f.read_text(encoding='utf-8-sig')):
             if name in out:
                 raise ValueError('Duplicate puzzle '+name)
-            if name in RESTAURANTS and name != which: continue
+            if name in RESTAURANTS and which != BOTH and name != which: continue
             out[name] = f
     if ISLE not in out or len(out) < 2:
         raise ValueError('Puzzle definitions unavailable')
@@ -90,7 +95,7 @@ def snapshot():
     both = {p for p in A.glob('Editor/Puzzles/*.cs') if re.search(r'override\s+string\s+Name\s*=>\s*"('+'|'.join(RESTAURANTS)+')"', p.read_text(encoding='utf-8-sig'))}
     common = [f for d in ('Editor','Shaders','PuzzleScripts','Audio','Textures','Settings','Resources')
               for f in (A/d).rglob('*') if f not in local and f not in both and f.name.split('.')[0] not in GRAPHICS and not any(t in f.parents for t in own_tex)]
-    common.extend([*(p for p in U.glob('Land/Strings/*.strings') if p.stem != 'CastIronPizza'),      # (the island bakes La Carreta's for both builds)
+    common.extend([*(p for p in U.glob('Land/Strings/*.strings') if p.stem not in RESTAURANTS),      # (the island bakes neither restaurant's)
                    *ROOT.glob('tools/*tex.py'),*(p for p in ROOT.glob('tools/*art.py') if p not in own_art),ROOT/'docs/puzzle-variety/howto.json',
                    *U.glob('Land/WinterIsle.*'), *(p for p in A.glob('Puzzles/*/site.json') if p.parent.name!=TUTORIAL),U/'ProjectSettings/BigWalkPuzzleIds.json',
                    *U.glob('Packages/*.json'), U/'ProjectSettings/ProjectVersion.txt'])
@@ -107,7 +112,7 @@ def snapshot():
         if n in RESTAURANTS:      # both restaurants are parts of one class (the terrace and the helpers are shared), and each has its own art
             mine += [*both, *(ROOT/'tools'/a for a in RESTAURANTS[n]['art']), *(A/'Textures'/RESTAURANTS[n]['textures']).rglob('*')]
         state[n] = dict(shared=shared, definition=fingerprint(mine), pack=sha(p) if p.exists() else None)
-        if re.search(r'\bSummitTerrace\s*\.\s*(BoothSign|IsCarreta|Restaurant)\b', text[f]): state[n]['restaurant'] = which      # (it names the restaurant: Island Gear's booths)
+        if re.search(r'\bSummitTerrace\s*\.\s*(BoothSign|IsCarreta|IsBoth|Restaurant|Has|LotOf)\b', text[f]): state[n]['restaurant'] = which      # (it goes by the flag: Island Gear's booths, the restaurants' lots)
     state[ISLE]['generated'] = fingerprint(island_files())
     state[ISLE]['scripts'] = fingerprint([PACKS/'WinterWalkScripts.dll'])
     return state
@@ -186,7 +191,7 @@ def main(cmd,args):
     for n,reason in diff.items(): print(n+' '+reason)
     if cmd=='release':
         validate()
-        other = [n for n in RESTAURANTS if n != restaurant() and (PACKS/(n+'.puzzlepack')).exists()]
+        other = [n for n in RESTAURANTS if restaurant() not in (BOTH, n) and (PACKS/(n+'.puzzlepack')).exists()]
         if other: raise ValueError('The other restaurant\'s pack is in the profile too: '+other[0]+'. Run build-changed.')
         if old.get('graphics')!=graphics_stamp():
             raise ValueError('Winter Walk\'s own shaders are newer than WinterWalk.graphics. Run bwm.ps1 graphics.')

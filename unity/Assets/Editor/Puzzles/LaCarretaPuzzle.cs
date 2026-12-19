@@ -301,7 +301,23 @@ public abstract partial class SummitRestaurant
         });
 
         Vector2 front = At(ShopFront, 0f);
-        o3 = new Vector3(front.x, rootPos.y, front.y);
+        // On the east terrace (both restaurants standing) the deck is raised over the ground: the island lowers its ground
+        // under the south-west terrace only, and here the plateau's edge runs under the building, where the ground as drawn
+        // swells a little above the summit's level before it falls away. A ramp at the terrace's head takes the path up.
+        lift = 0f;
+        if (SummitTerrace.IsBoth)
+        {
+            float high = rootPos.y;
+            for (float u = TerraceFrom - 0.5f; u <= TerraceTo + 0.5f; u += 1f)
+                for (float v = -TerraceHalf - 0.5f; v <= TerraceHalf + 0.5f; v += 1f)
+                {
+                    Vector2 w = At(u, v);
+                    if (b.SurfaceAt(w.x, w.y, out float gy) && gy > high) high = gy;
+                }
+            lift = Mathf.Max(0.3f, high - rootPos.y + 0.14f);
+            Debug.Log("[BWM] La Carreta: the east terrace (bearing " + Bearing + ", " + Sdk.F(TerraceFrom) + " to " + Sdk.F(TerraceTo) + " m out); the ground under it rises " + Sdk.F(high - rootPos.y) + " m over the summit's level, so its deck stands " + Sdk.F(lift) + " m up");
+        }
+        o3 = new Vector3(front.x, rootPos.y + lift, front.y);
         fwd = new Vector3(-Out.x, 0f, -Out.y);
         rgt = Vector3.Cross(Vector3.up, fwd).normalized;
         shopYaw = Bearing + 180f;
@@ -313,6 +329,12 @@ public abstract partial class SummitRestaurant
         CBar();
         CKitchen();
         Terrace();
+        if (SummitTerrace.IsBoth)
+        {
+            // its own pad back to the plaza, on the forecourt's open side (the south-west terrace's is the disc golf pack's)
+            Vector3 at = S(9.5f, 0f, Mathf.Min(2.6f, ShopFront - TerraceFrom - 1.6f));
+            IsleKit.TeleportBooth(b, "Carreta", "Plaza", "ToPlaza", at.x, at.z, Mathf.Atan2(Side.x, Side.y) * Mathf.Rad2Deg, false, lift);
+        }
 
         var indoors = new GameObject("Indoors Pizzeria");      // for Winter Walk: where it does not snow (the name both restaurants' rooms have)
         indoors.transform.SetParent(b.Root.transform, false);
@@ -583,7 +605,7 @@ public abstract partial class SummitRestaurant
         Lamp(S(-W - 1.3f, 2.7f, -7.7f), "FFD8A8", 5.5f, 1.6f);
         // the road sign: a tall pole at the head of the terrace, the name on both faces, lit from a bar above each
         {
-            float px = 1.7f, pz = 16.3f, top = 6.2f, sw = 3.0f, sh = 1.5f;
+            float px = 1.7f, pz = Mathf.Min(16.3f, ShopFront - TerraceFrom - 1.1f), top = 6.2f, sw = 3.0f, sh = 1.5f;
             Kit.AddBox(shell, S(px, 0f, pz), new Vector3(0.5f, 0.25f, 0.5f), Granite, shopYaw);
             CylAlong(face, S(px, 0.2f, pz), S(px, top, pz), 0.11f, "pipe_iron", Black, 10);
             TBox(face, px, top - sh - 0.2f, pz, sw + 0.12f, sh + 0.12f, 0.16f, "white", B(24, 24, 26), null, 0f, true);
@@ -599,14 +621,22 @@ public abstract partial class SummitRestaurant
             Lamp(S(px, top - 0.4f, pz - 1.1f), "FFE6C0", 5.0f, 1.8f);
         }
         // paper-bag lanterns up both sides of the path, a candle in each
-        for (float z = 3.0f; z < 15.6f; z += 1.4f)
+        float head = ShopFront - TerraceFrom;      // (the terrace's head: 17.5 m out from the door, 6 on the east terrace)
+        for (float z = 3.0f; z < head - 1.9f; z += 1.4f)
             foreach (float x in new[] { -3.42f, -1.38f })
             {
                 Glow(glow, x, 0.13f, z, 0.17f, 0.22f, 0.12f, new Color(1f, 0.66f, 0.3f), x * 3f + z);
                 Box(face, x, 0.24f, z, 0.175f, 0.012f, 0.125f, B(206, 170, 120));
             }
-        Lamp(S(-2.4f, 0.5f, 6f), "FFA850", 5.0f, 0.9f);
-        Lamp(S(-2.4f, 0.5f, 12f), "FFA850", 5.0f, 0.9f);
+        if (lift > 0.2f)      // (and on the snow either side of the ramp's foot)
+            foreach (float z in new[] { head + 1.6f, head + 3.2f, head + 4.8f })
+                foreach (float x in new[] { -4.3f, -0.5f })
+                {
+                    Glow(glow, x, 0.13f - lift - 0.05f, z, 0.17f, 0.22f, 0.12f, new Color(1f, 0.66f, 0.3f), x * 3f + z);
+                    Box(face, x, 0.24f - lift - 0.05f, z, 0.175f, 0.012f, 0.125f, B(206, 170, 120));
+                }
+        Lamp(S(-2.4f, 0.5f, Mathf.Min(6f, head - 2.5f)), "FFA850", 5.0f, 0.9f);
+        Lamp(S(-2.4f, 0.5f, head > 13f ? 12f : head + 3f), "FFA850", 5.0f, 0.9f);
         // snow drifted against the right side and the back
         int drift = 0;
         foreach (var (x, z, along) in new[] { (W + 0.5f, -7.5f, true), (W + 0.5f, -12.0f, true), (-2.4f, -D - 0.5f, false), (1.6f, -D - 0.5f, false), (-W - 0.5f, -12.6f, true) })
