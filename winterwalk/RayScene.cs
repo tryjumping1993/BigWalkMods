@@ -73,6 +73,7 @@ namespace WinterWalk
             if (s == "BWM/Fir") return C(0.36, 0.42, 0.4);
             if (s == "BWM/Snowy") return C(0.5, 0.42, 0.36);
             if (s == "BWM/Mine") return C(0.2, 0.2, 0.22);
+            if (s == "BWM/Belt") return C(0.1, 0.12, 0.1);
             if (s == "BWM/Warehouse" || s == "BWM/Picture") return C(0.42, 0.38, 0.34);
             if (s.StartsWith("Better Lit", StringComparison.Ordinal) || s.StartsWith("househouse", StringComparison.Ordinal))
             {

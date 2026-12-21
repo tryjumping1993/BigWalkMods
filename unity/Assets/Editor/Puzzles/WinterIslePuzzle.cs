@@ -5273,6 +5273,159 @@ public sealed class WinterIslePuzzle : PuzzleDef
             Quaternion bq = Quaternion.Euler(0f, bridgeYaw, 0f);
             Color dryRed = Kit.Dry(red), dryWhite = Kit.Dry(white), dryDark = Kit.Dry(dark);
             void Both(MeshBuilder mb, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Color col) { mb.Quad(p0, p1, p2, p3, col); mb.Quad(p0, p3, p2, p1, col); }
+
+            // ---- (2026-12-21) the bridge is a moving walkway, and dressed for Christmas ----
+            // The user: "the bridge to the island is far too long by foot. Have the bridge function as a two-way conveyer
+            // belt (like an Airport's accelerators for folks walking around) so players can get on the island quicker, and
+            // decorate the bridge beautifully for Christmas." (It is 83.7 m: 46 s at the game's walk.)
+            // Two belts, each on the right of whoever rides it, a railing between them. Nothing here moves, and nothing is
+            // newly solid but that railing and the portals' columns: a belt is a strip drawn on the deck (BWM/Belt runs its
+            // tread and its chasing lights) under an empty box "Moving Walkway <name> <m/s>" over its lane, by which Winter
+            // Walk (Walkway.cs) carries whoever stands on the deck there. A belt creeps at its ends and takes BeltRamp
+            // metres to reach its speed, as an airport's accelerating walkways do: BeltRamp and BeltSlow are Walkway.cs's
+            // Ramp and Slow, and the tread is drawn from the same numbers (BeltTime): change them in both places.
+            const float BeltSpeed = 7f, BeltRamp = 8f, BeltSlow = 1f;
+            const float BeltIn = 2.6f;                          // plain deck inside each portal before a belt begins
+            const float LaneNear = 0.19f, LaneFar = 1.69f;      // a belt's two edges, from the bridge's middle line
+            float beltLength = bridgeLength - 2f * BeltIn;
+            float BeltSpeedAt(float metresIn)
+            {
+                float fromEnd = Mathf.Min(metresIn, beltLength - metresIn);
+                if (fromEnd <= 0f) return BeltSlow;
+                float ramp = Mathf.Min(BeltRamp, beltLength / 2f);
+                if (fromEnd >= ramp) return BeltSpeed;
+                float ease = fromEnd / ramp;
+                ease = ease * ease * (3f - 2f * ease);
+                return BeltSlow + (BeltSpeed - BeltSlow) * ease;
+            }
+            // the seconds a point of a belt takes from the belt's start to 'metresIn' along it: BWM/Belt draws its tread in
+            // that time less the clock, so every rib moves at the belt's own speed where it is
+            const float BeltStep = 0.05f;
+            int beltSteps = Mathf.CeilToInt(beltLength / BeltStep);
+            var beltTimes = new float[beltSteps + 1];
+            for (int beltStep = 1; beltStep <= beltSteps; beltStep++) beltTimes[beltStep] = beltTimes[beltStep - 1] + BeltStep / BeltSpeedAt((beltStep - 0.5f) * BeltStep);
+            float BeltTime(float metresIn)
+            {
+                float cellAt = Mathf.Clamp(metresIn / BeltStep, 0f, beltSteps);
+                int cell = Mathf.Min((int)cellAt, beltSteps - 1);
+                return Mathf.Lerp(beltTimes[cell], beltTimes[cell + 1], cellAt - cell);
+            }
+            var beltMesh = new MeshBuilder();       // the belts' treads, their moving handrails and chasing lights (BWM/Belt)
+            var ornaments = new MeshBuilder();      // bulbs, stars and lanterns' panes: what glows (BWM/FairyLight: uv.x 1 lit, uv.y its own phase)
+            var ornamentRandom = new System.Random(8129);      // (its own run of numbers: the shingles' stay as they were)
+            float Ro(float lo, float hi) => lo + (hi - lo) * (float)ornamentRandom.NextDouble();
+            Color warm = new Color(1f, 0.82f, 0.52f), frost = new Color(0.8f, 0.92f, 1f), silver = new Color(0.75f, 0.78f, 0.82f), brass = new Color(0.72f, 0.56f, 0.24f);
+            Color[] festive = { new Color(1f, 0.14f, 0.1f), new Color(0.12f, 0.85f, 0.22f), new Color(1f, 0.72f, 0.16f), new Color(0.22f, 0.45f, 1f), warm };
+            int bridgeBulbs = 0;
+            // a small faceted drop (a bulb): eight faces
+            void Drop(MeshBuilder into, Vector3 where, float size, Vector2 mark, Color colour)
+            {
+                Vector3[] corner = { where + Vector3.up * size * 1.25f, where + Vector3.down * size * 1.25f, where + Vector3.right * size, where + Vector3.left * size, where + Vector3.forward * size, where + Vector3.back * size };
+                int[] faces = { 0, 4, 2, 0, 3, 4, 0, 5, 3, 0, 2, 5, 1, 2, 4, 1, 4, 3, 1, 3, 5, 1, 5, 2 };
+                for (int face = 0; face < faces.Length; face += 3) into.TriUV(corner[faces[face]], corner[faces[face + 1]], corner[faces[face + 2]], mark, mark, mark, colour);
+            }
+            void Bulb(Vector3 where, Color colour, float size = 0.032f) { Drop(ornaments, where, size, new Vector2(1f, Ro(0f, 1f)), colour); bridgeBulbs++; }
+            // a five-pointed star that glows, facing 'facing' and the other way
+            void GlowStar(Vector3 centre, Vector3 facing, Vector3 upward, float radius, float thick, Color colour)
+            {
+                facing.Normalize();
+                Vector3 sideways = Vector3.Cross(upward, facing).normalized; upward = Vector3.Cross(facing, sideways);
+                var mark = new Vector2(1f, Ro(0f, 1f));
+                var rim = new Vector3[10];
+                for (int point = 0; point < 10; point++)
+                {
+                    float angle = point * Mathf.PI / 5f, reach = point % 2 == 0 ? radius : radius * 0.42f;
+                    rim[point] = centre + (sideways * Mathf.Sin(angle) + upward * Mathf.Cos(angle)) * reach;
+                }
+                for (int point = 0; point < 10; point++)
+                {
+                    ornaments.TriUV(centre + facing * thick, rim[point], rim[(point + 1) % 10], mark, mark, mark, colour);
+                    ornaments.TriUV(centre - facing * thick, rim[(point + 1) % 10], rim[point], mark, mark, mark, Shapes.Shade(colour, 0.85f));
+                }
+            }
+            // a round post in slanting red and white bands, as a candy cane's
+            void CandyPole(MeshBuilder into, Vector3 foot, float tall, float radius)
+            {
+                const int Sides = 8;
+                int rings = Mathf.Max(4, Mathf.RoundToInt(tall / (2f * Mathf.PI * radius / Sides)));
+                Color stripeRed = Kit.Dry(new Color(0.74f, 0.07f, 0.07f)), stripeWhite = Kit.Dry(new Color(0.93f, 0.92f, 0.88f));
+                for (int ring = 0; ring < rings; ring++)
+                    for (int face = 0; face < Sides; face++)
+                    {
+                        float angle0 = 2f * Mathf.PI * face / Sides, angle1 = 2f * Mathf.PI * (face + 1) / Sides;
+                        Vector3 out0 = new Vector3(Mathf.Cos(angle0), 0f, Mathf.Sin(angle0)), out1 = new Vector3(Mathf.Cos(angle1), 0f, Mathf.Sin(angle1));
+                        Vector3 low = foot + Vector3.up * (tall * ring / rings), high = foot + Vector3.up * (tall * (ring + 1) / rings);
+                        Color band = (face + ring) % 4 < 2 ? stripeRed : stripeWhite;
+                        Creature.SQuad(into, low + out0 * radius, low + out1 * radius, high + out1 * radius, high + out0 * radius, out0, out1, out1, out0, band, band, band, band);
+                    }
+            }
+            // a little iron lantern with glowing panes, hung 'drop' under a hook
+            void HangLantern(Vector3 hook, float drop, float size)
+            {
+                Vector3 body = hook + Vector3.down * (drop + size * 0.8f);
+                Shapes.Cyl(look, hook, body + Vector3.up * (size * 0.86f), 0.008f, 0.008f, dryDark, 4, false, false);
+                Shapes.Bevel(look, body + Vector3.up * (size * 0.8f), new Vector3(size * 1.25f, size * 0.12f, size * 1.25f), 0.01f, dryDark, bq);
+                Shapes.Bevel(look, body - Vector3.up * (size * 0.8f), new Vector3(size * 1.15f, size * 0.1f, size * 1.15f), 0.01f, dryDark, bq);
+                foreach (int cornerX in new[] { -1, 1 })
+                    foreach (int cornerZ in new[] { -1, 1 })
+                        Shapes.Bevel(look, body + bq * new Vector3(cornerX * size * 0.5f, 0f, cornerZ * size * 0.5f), new Vector3(0.018f, size * 1.5f, 0.018f), 0f, dryDark, bq);
+                Kit.AddGlow(ornaments, body, new Vector3(size * 0.86f, size * 1.4f, size * 0.86f), bridgeYaw, new Color(1f, 0.76f, 0.4f), Ro(0f, 1f));
+            }
+            // a level quad that faces up whichever way its corners run round
+            void UpQuad(MeshBuilder into, Vector3 qa, Vector3 qb, Vector3 qc, Vector3 qd, Vector2 ta, Vector2 tb, Vector2 tc, Vector2 td, Color colour)
+            {
+                if (Vector3.Cross(qb - qa, qc - qa).y < 0f) into.QuadUV(qa, qb, qc, qd, ta, tb, tc, td, colour, colour, colour, colour);
+                else into.QuadUV(qa, qd, qc, qb, ta, td, tc, tb, colour, colour, colour, colour);
+            }
+            // where a thing beside a portal stands: on the ground there, or, over the water or a drop, on a stone footing
+            // built up to the deck (until 2026-12-21 the lantern north of the landing's portal stood on the sea's floor,
+            // 6.8 m down, its lamp under the water)
+            float Footing(Vector2 where, float deck, float wide)
+            {
+                float groundHere = Ground(where);
+                if (groundHere >= deck - 0.9f) return groundHere;
+                float low = groundHere - 0.6f, high = deck - 0.2f;
+                Kit.AddBox(frame, L3(where, low), new Vector3(wide, high - low, wide), stone, bridgeYaw);
+                Shapes.Bevel(look, L3(where, (low + high) / 2f), new Vector3(wide, high - low, wide), 0.04f, Shapes.Shade(stone, 0.85f), bq);
+                return high;
+            }
+            Vector3 along3 = new Vector3(u.x, 0f, u.y), across3 = new Vector3(sd.x, 0f, sd.y);
+            // a garland of fir along a line of points: a tube made bushy (its girth changing every hand's breadth), light
+            // and dark by turns
+            void Fir(MeshBuilder into, Vector3[] line, float thick)
+            {
+                float length = 0f;
+                for (int at = 1; at < line.Length; at++) length += (line[at] - line[at - 1]).magnitude;
+                int points = Mathf.Max(line.Length, Mathf.RoundToInt(length / 0.085f) + 1);
+                var path = new Vector3[points]; var girth = new float[points];
+                for (int at = 0; at < points; at++)
+                {
+                    float along = (float)at / (points - 1) * (line.Length - 1);
+                    int piece = Mathf.Min((int)along, line.Length - 2);
+                    path[at] = Vector3.Lerp(line[piece], line[piece + 1], along - piece);
+                    girth[at] = thick * (at % 2 == 0 ? Ro(0.95f, 1.25f) : Ro(0.6f, 0.8f)) * (at == 0 || at == points - 1 ? 0.6f : 1f);
+                }
+                Creature.Tube(into, path, girth, tt => Shapes.Shade(green, 0.72f + 0.5f * Mathf.Abs(Mathf.Sin(tt * points * 1.57f))), 6);
+            }
+            // a festoon: bulbs on a wire that sags from point to point. Drawn bright only: it throws no light of its own
+            // (the bridge's strings that do are few, so that the light they throw reaches far down it: see IsleGlow's 24)
+            void Festoon(Vector3[] posts, float sag, float spacing, Color[] colours, float size)
+            {
+                int bulbAt = 0;
+                for (int span = 0; span + 1 < posts.Length; span++)
+                {
+                    Vector3 hangA = posts[span], hangB = posts[span + 1];
+                    float length = (hangB - hangA).magnitude;
+                    Vector3 Hang(float along) => Vector3.Lerp(hangA, hangB, along) + Vector3.down * (sag * length * along * (1f - along));
+                    int wires = Mathf.Max(4, Mathf.RoundToInt(length / 0.45f));
+                    for (int wire = 0; wire < wires; wire++)
+                        Shapes.Cyl(deco, Hang((float)wire / wires), Hang((wire + 1f) / wires), 0.006f, 0.006f, new Color(0.05f, 0.09f, 0.06f), 3, false, false);
+                    int count = Mathf.Max(2, Mathf.RoundToInt(length / spacing));
+                    for (int bulb = 0; bulb < count; bulb++)
+                        Bulb(Hang((bulb + 0.5f) / count) + Vector3.down * (size * 1.5f), colours[bulbAt++ % colours.Length], size);
+                }
+            }
+
             const float Bay = 2.5f;
             int bays = Mathf.CeilToInt(bridgeLength / Bay);
             for (int k = 0; k < bays; k++)
@@ -5337,10 +5490,11 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     for (int g = 0; g < 7; g++)
                     {
                         float gt = Mathf.Lerp(t0, t1, g / 6f);
-                        swag[g] = L3(AtB(gt, side * (Eave + 0.12f)), DeckAt(gt) + WallTop - 0.38f - 0.2f * Mathf.Sin(Mathf.PI * g / 6f));
+                        // (0.2 m out from the eave since 2026-12-21: at 0.12 the icicles hung through it)
+                        swag[g] = L3(AtB(gt, side * (Eave + 0.2f)), DeckAt(gt) + WallTop - 0.38f - 0.2f * Mathf.Sin(Mathf.PI * g / 6f));
                         swagR[g] = Rb(0.07f, 0.09f);
                     }
-                    Creature.Tube(deco, swag, swagR, tt => Shapes.Shade(green, 0.85f + 0.3f * Mathf.Abs(Mathf.Sin(tt * 23f))), 6);
+                    Fir(deco, swag, 0.075f);
                     Shapes.Ball(deco, swag[0] + Vector3.up * 0.05f, 0.08f, red, 6, 3);
                 }
                 foreach (int side in new[] { -1, 1 })
@@ -5358,6 +5512,84 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     // a fascia board along the eave, and the garland on it: fir balls, a bauble now and then
                     Kit.AddBox(frame, L3(AtB(tm, side * Eave), ym + WallTop - 0.3f), new Vector3(0.08f, 0.28f, len), white, bridgeYaw);
                     if (k % 2 == 0) Shapes.Ball(deco, L3(AtB(t0, side * (Eave + 0.12f)), y0 + WallTop - 0.62f), 0.11f, (k / 2 + side) % 3 == 0 ? gold : red, 8, 5);
+                }
+                // ---- for Christmas (2026-12-21), bay by bay ----
+                foreach (int side in new[] { -1, 1 })
+                {
+                    // inside, along each wall under its sill: a swag of fir from post to post, a bow where it hangs,
+                    // coloured lights wound through it
+                    var wallSwag = new Vector3[7];
+                    for (int g = 0; g < 7; g++)
+                    {
+                        float gt = Mathf.Lerp(t0, t1, g / 6f);
+                        wallSwag[g] = L3(AtB(gt, side * (HalfIn - 0.09f)), DeckAt(gt) + 0.97f - 0.17f * Mathf.Sin(Mathf.PI * g / 6f));
+                    }
+                    Fir(deco, wallSwag, 0.055f);
+                    Shapes.Ball(deco, wallSwag[0] + Vector3.up * 0.03f, 0.07f, red, 6, 3);
+                    for (int g = 0; g < 5; g++)
+                    {
+                        float gt = Mathf.Lerp(t0, t1, (g + 0.5f) / 5f);
+                        Bulb(L3(AtB(gt, side * (HalfIn - 0.17f)), DeckAt(gt) + 0.99f - 0.17f * Mathf.Sin(Mathf.PI * (g + 0.5f) / 5f)), festive[(g + k * 2 + side + 1) % festive.Length], 0.028f);
+                    }
+                    // the bracket the moving handrail rides on, just inside the wall
+                    Shapes.Bevel(look, L3(AtB(tm, side * (HalfIn - 0.11f)), ym + 1.105f), new Vector3(0.08f, 0.05f, len), 0.006f, dryDark, bq);
+                    // on the posts by turns: a wreath, a little hanging lantern
+                    if (k % 2 == 0) Buildings.Wreath(deco, L3(AtB(t0, side * (HalfIn - 0.07f)), y0 + 2.02f), across3 * -side, Vector3.up, 0.23f, 0.065f, 5300 + k * 2 + side);
+                    else HangLantern(L3(AtB(t0, side * (HalfIn - 0.2f)), y0 + WallTop - 0.24f), 0.16f, 0.13f);
+                    // outside, icicle lights along the eave: drops of cold white bulbs, each its own length
+                    for (int drop = 0; drop < 6; drop++)
+                    {
+                        float dropAt = t0 + (drop + Ro(0.2f, 0.8f)) * len / 6f;
+                        int beads = 2 + (int)(Ro(0f, 1f) * Ro(0f, 1f) * 5f);
+                        for (int bead = 0; bead < beads; bead++)
+                            Bulb(L3(AtB(dropAt, side * (Eave + 0.1f)), DeckAt(dropAt) + WallTop - 0.47f - bead * 0.085f), frost, 0.022f);
+                    }
+                }
+                if (k % 2 == 0)
+                {
+                    // the tie beam: a garland looped under it in two swags, a bauble hanging from each, bows at its ends
+                    // and its middle, lights along it
+                    var beamSwag = new Vector3[13];
+                    for (int g = 0; g < 13; g++)
+                    {
+                        float beamX = Mathf.Lerp(-HalfIn + 0.12f, HalfIn - 0.12f, g / 12f);
+                        beamSwag[g] = L3(AtB(t0, beamX), y0 + WallTop - 0.3f - 0.2f * Mathf.Abs(Mathf.Sin(2f * Mathf.PI * g / 12f)));
+                    }
+                    Fir(deco, beamSwag, 0.06f);
+                    foreach (int g in new[] { 0, 6, 12 }) Shapes.Ball(deco, beamSwag[g] + Vector3.up * 0.02f, 0.075f, red, 6, 3);
+                    foreach (int g in new[] { 3, 9 })
+                    {
+                        Color bauble = (k / 2 + g) % 3 == 0 ? gold : (k / 2 + g) % 3 == 1 ? red : silver;
+                        Shapes.Cyl(deco, beamSwag[g], beamSwag[g] + Vector3.down * 0.17f, 0.004f, 0.004f, dark, 3, false, false);
+                        Shapes.Ball(deco, beamSwag[g] + Vector3.down * 0.26f, 0.09f, bauble, 10, 6);
+                    }
+                    for (int g = 0; g < 12; g++) Bulb((beamSwag[g] + beamSwag[g + 1]) / 2f + Vector3.down * 0.07f, festive[(g + k) % festive.Length], 0.028f);
+                    // ...and warm lights up the rafters from both walls to the ridge: an arch of them every second bay,
+                    // so the bridge is a tunnel of light from end to end
+                    foreach (int side in new[] { -1, 1 })
+                        for (int g = 0; g < 11; g++)
+                        {
+                            float rafterX = Mathf.Lerp(HalfIn - 0.12f, 0.08f, (g + 0.5f) / 11f);
+                            Bulb(L3(AtB(t0 + 0.14f, side * rafterX), y0 + WallTop - 0.05f + Ridge * (1f - rafterX / Eave) - 0.2f), warm, 0.028f);
+                        }
+                }
+                else
+                {
+                    // from the ridge, by turns down the bridge: a glowing star, a lantern
+                    Vector3 ridgeHook = L3(AtB(t0, 0f), y0 + WallTop + Ridge - 0.3f);
+                    if (k % 4 == 1)
+                    {
+                        Shapes.Cyl(look, ridgeHook, ridgeHook + Vector3.down * 0.5f, 0.006f, 0.006f, dryDark, 3, false, false);
+                        GlowStar(ridgeHook + Vector3.down * 0.76f, along3, Vector3.up, 0.26f, 0.05f, k % 8 == 1 ? new Color(1f, 0.8f, 0.36f) : new Color(1f, 0.93f, 0.8f));
+                    }
+                    else HangLantern(ridgeHook, 0.42f, 0.2f);
+                }
+                if (k % 5 == 2)
+                {
+                    // a star on the roof over every pier, facing both shores
+                    Vector3 roofTop = L3(AtB(tm, 0f), ym + WallTop + Ridge);
+                    Shapes.Cyl(look, roofTop - Vector3.up * 0.1f, roofTop + Vector3.up * 0.5f, 0.03f, 0.022f, dark, 6);
+                    GlowStar(roofTop + Vector3.up * 0.95f, across3, Vector3.up, 0.5f, 0.07f, new Color(1f, 0.82f, 0.4f));
                 }
                 // a tie beam across every other bay
                 if (k % 2 == 0) Kit.AddBox(frame, L3(AtB(t0, 0f), y0 + WallTop - 0.22f), new Vector3(HalfIn * 2f + 0.3f, 0.2f, 0.2f), dark, bridgeYaw);
@@ -5390,16 +5622,104 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     }
                 }
             }
+            // the railing between the two belts: candy-striped posts with gold balls, two rails, a garland along the top one
+            // with lights wound through it; solid to its top (a jump clears it), from the belts' one end to the other
+            {
+                int spans = Mathf.Max(2, Mathf.RoundToInt(beltLength / 2.4f));
+                for (int post = 0; post <= spans; post++)
+                {
+                    float postT = BeltIn + beltLength * post / spans, postY = DeckAt(postT);
+                    CandyPole(look, L3(AtB(postT, 0f), postY), 0.96f, 0.046f);
+                    Shapes.Ball(deco, L3(AtB(postT, 0f), postY + 1.01f), 0.062f, gold, 8, 5);
+                    if (post == spans) break;
+                    float nextT = BeltIn + beltLength * (post + 1) / spans, midT = (postT + nextT) / 2f;
+                    Shapes.Beam(look, L3(AtB(postT, 0f), postY + 0.9f), L3(AtB(nextT, 0f), DeckAt(nextT) + 0.9f), Vector3.up, 0.06f, 0.05f, dryDark, 0.008f);
+                    Shapes.Beam(look, L3(AtB(postT, 0f), postY + 0.48f), L3(AtB(nextT, 0f), DeckAt(nextT) + 0.48f), Vector3.up, 0.04f, 0.04f, dryWhite, 0.006f);
+                    Shapes.Beam(look, L3(AtB(postT, 0f), postY + 0.08f), L3(AtB(nextT, 0f), DeckAt(nextT) + 0.08f), Vector3.up, 0.14f, 0.13f, dryDark, 0.01f);      // its foot, between the belts
+                    var railSwag = new Vector3[9];
+                    for (int g = 0; g < 9; g++)
+                    {
+                        float gt = Mathf.Lerp(postT, nextT, g / 8f);
+                        railSwag[g] = L3(AtB(gt, 0f), DeckAt(gt) + 0.99f - 0.09f * Mathf.Sin(Mathf.PI * g / 8f));
+                    }
+                    Fir(deco, railSwag, 0.052f);
+                    for (int g = 0; g < 8; g++)
+                        Bulb((railSwag[g] + railSwag[g + 1]) / 2f + across3 * (g % 2 == 0 ? 0.075f : -0.075f) + Vector3.up * 0.03f, festive[(g + post) % festive.Length], 0.026f);
+                    Kit.AddBox(frame, L3(AtB(midT, 0f), DeckAt(midT)), new Vector3(0.1f, 0.93f, nextT - postT), dark, bridgeYaw);
+                }
+            }
+            // the two belts, their moving handrails on brackets inside the walls, the kerbs with their chasing lights, the
+            // comb plates at each end, and the boxes Winter Walk carries riders by
+            foreach (int lane in new[] { 1, -1 })      // 1: to the island (on the right, going over); -1: back to the mainland
+            {
+                float LaneT(float metresIn) => lane > 0 ? BeltIn + metresIn : bridgeLength - BeltIn - metresIn;      // along the bridge, of a point of this belt
+                Color rubber = new Color(0.07f, 0.095f, 0.08f), handrail = new Color(0.085f, 0.085f, 0.095f);
+                int strips = Mathf.CeilToInt(beltLength / 0.5f);
+                beltMesh.Tag = 0;
+                for (int strip = 0; strip < strips; strip++)
+                {
+                    float in0 = strip * beltLength / strips, in1 = (strip + 1) * beltLength / strips, tA = LaneT(in0), tB = LaneT(in1);
+                    float yA = DeckAt(tA) + 0.014f, yB = DeckAt(tB) + 0.014f, secA = BeltTime(in0), secB = BeltTime(in1);
+                    UpQuad(beltMesh, L3(AtB(tA, lane * LaneNear), yA), L3(AtB(tA, lane * LaneFar), yA), L3(AtB(tB, lane * LaneFar), yB), L3(AtB(tB, lane * LaneNear), yB),
+                        new Vector2(0f, secA), new Vector2(1f, secA), new Vector2(1f, secB), new Vector2(0f, secB), rubber);
+                    // the handrail: its top, and its face towards the walkers (drawn both ways round: one is culled). Its place
+                    // across the tread's pattern (uv.x 0.11 to 0.19) is clear of the chevrons and the candy stripes: grooves
+                    // and the seams between pallets ride along it
+                    float railIn = HalfIn - 0.165f, railOut = HalfIn - 0.055f, railTop = 1.142f, railFoot = 1.1f;
+                    UpQuad(beltMesh, L3(AtB(tA, lane * railIn), DeckAt(tA) + railTop), L3(AtB(tA, lane * railOut), DeckAt(tA) + railTop), L3(AtB(tB, lane * railOut), DeckAt(tB) + railTop), L3(AtB(tB, lane * railIn), DeckAt(tB) + railTop),
+                        new Vector2(0.11f, secA), new Vector2(0.19f, secA), new Vector2(0.19f, secB), new Vector2(0.11f, secB), handrail);
+                    Vector3 faceA0 = L3(AtB(tA, lane * railIn), DeckAt(tA) + railFoot), faceA1 = L3(AtB(tA, lane * railIn), DeckAt(tA) + railTop);
+                    Vector3 faceB0 = L3(AtB(tB, lane * railIn), DeckAt(tB) + railFoot), faceB1 = L3(AtB(tB, lane * railIn), DeckAt(tB) + railTop);
+                    Vector2 markA0 = new Vector2(0.12f, secA), markA1 = new Vector2(0.15f, secA), markB0 = new Vector2(0.12f, secB), markB1 = new Vector2(0.15f, secB);
+                    beltMesh.QuadUV(faceA0, faceB0, faceB1, faceA1, markA0, markB0, markB1, markA1, handrail, handrail, handrail, handrail);
+                    beltMesh.QuadUV(faceA0, faceA1, faceB1, faceB0, markA0, markA1, markB1, markB0, handrail, handrail, handrail, handrail);
+                }
+                // the kerb between the belt and the wall, brass along its top, and its lights: a pulse runs down them the
+                // way the belt goes, every third one in the lane's own colour (green to the island, red back)
+                float kerbAt = lane * (LaneFar + 0.125f);
+                Vector3 kerbA = L3(AtB(LaneT(0f), kerbAt), DeckAt(LaneT(0f)) + 0.028f), kerbB = L3(AtB(LaneT(beltLength), kerbAt), DeckAt(LaneT(beltLength)) + 0.028f);
+                Shapes.Beam(look, kerbA, kerbB, Vector3.up, 0.24f, 0.056f, Kit.Dry(Shapes.Shade(green, 0.55f)), 0.01f);
+                Shapes.Beam(look, kerbA + Vector3.up * 0.03f, kerbB + Vector3.up * 0.03f, Vector3.up, 0.05f, 0.008f, Kit.Dry(brass));
+                beltMesh.Tag = 1;
+                int chasers = Mathf.RoundToInt(beltLength / 0.55f);
+                for (int chaser = 0; chaser <= chasers; chaser++)
+                {
+                    float metresIn = beltLength * chaser / chasers, chaserT = LaneT(metresIn);
+                    Color glass = chaser % 3 == 0 ? (lane > 0 ? new Color(0.2f, 1f, 0.3f) : new Color(1f, 0.2f, 0.15f)) : new Color(1f, 0.8f, 0.45f);
+                    Drop(beltMesh, L3(AtB(chaserT, kerbAt + lane * 0.06f), DeckAt(chaserT) + 0.085f), 0.026f, new Vector2(0.5f, BeltTime(metresIn)), glass);
+                }
+                beltMesh.Tag = 0;
+                // comb plates: brass, with dark slots, over the belt's two ends
+                foreach (int beltEnd in new[] { 0, 1 })
+                {
+                    float plateT = LaneT(beltEnd == 0 ? -0.2f : beltLength + 0.2f), slotT = LaneT(beltEnd == 0 ? -0.03f : beltLength + 0.03f);
+                    Shapes.Bevel(look, L3(AtB(plateT, lane * (LaneNear + LaneFar) / 2f), DeckAt(plateT) + 0.012f), new Vector3(LaneFar - LaneNear + 0.06f, 0.024f, 0.5f), 0.006f, Kit.Dry(brass), bq);
+                    for (int slot = 0; slot < 14; slot++)
+                        Shapes.Bevel(look, L3(AtB(slotT, lane * (LaneNear + (slot + 0.5f) * (LaneFar - LaneNear) / 14f)), DeckAt(slotT) + 0.0245f), new Vector3(0.035f, 0.004f, 0.16f), 0f, Kit.Dry(Shapes.Shade(brass, 0.35f)), bq);
+                }
+                // the box over the lane (Walkway.cs): its middle, +z the way the belt runs, its scale the lane's width, a
+                // rider's height and the belt's length; its foot is 0.1 m under the deck (the driver tells the deck from a
+                // sill or a rail by that); its name ends in the belt's speed, its ramp and its slow speed
+                var plainNumbers = System.Globalization.CultureInfo.InvariantCulture;
+                var beltMark = new GameObject("Moving Walkway " + (lane > 0 ? "To Isle" : "To Mainland") + " " + BeltSpeed.ToString("0.0", plainNumbers) + " " + BeltRamp.ToString("0.0", plainNumbers) + " " + BeltSlow.ToString("0.0", plainNumbers));
+                beltMark.transform.SetParent(b.Root.transform, false);
+                Vector2 beltFromAt = AtB(LaneT(0f), 0f), beltToAt = AtB(LaneT(beltLength), 0f), beltMidAt = AtB(bridgeLength / 2f, lane * 1.03f);
+                Vector3 beltFrom = new Vector3(beltFromAt.x, DeckAt(LaneT(0f)), beltFromAt.y), beltTo = new Vector3(beltToAt.x, DeckAt(LaneT(beltLength)), beltToAt.y);
+                beltMark.transform.position = new Vector3(beltMidAt.x, DeckAt(bridgeLength / 2f) + 1.2f, beltMidAt.y);
+                beltMark.transform.rotation = Quaternion.LookRotation((beltTo - beltFrom).normalized, Vector3.up);
+                beltMark.transform.localScale = new Vector3(1.86f, 2.6f, beltLength);
+            }
+
             // the portals: a gable closing the roof's end over each mouth, a wreath with a bow and a star on it, a lantern
             // each side, and the deck run out a little onto the ground
+            var lanternMesh = new MeshBuilder(); var lanternGlow = new MeshBuilder();
             foreach (int end in new[] { 0, 1 })
             {
                 float t = end == 0 ? 0f : bridgeLength, y = DeckAt(t), outward = end == 0 ? -1f : 1f;
                 Vector3 gl = L3(AtB(t, -Eave), y + WallTop - 0.05f), gr = L3(AtB(t, Eave), y + WallTop - 0.05f), gtop = L3(AtB(t, 0f), y + WallTop + Ridge);
                 frame.Tri(gl, gtop, gr, red); frame.Tri(gl, gr, gtop, red);
                 Kit.AddBox(frame, L3(AtB(t, 0f), y + WallTop - 0.25f), new Vector3(Eave * 2f, 0.25f, 0.3f), white, bridgeYaw);
-                Vector3 face = L3(AtB(t + outward * 0.25f, 0f), y + WallTop + 0.75f);
-                var across3 = new Vector3(sd.x, 0f, sd.y);
+                Vector3 face = L3(AtB(t + outward * 0.18f, 0f), y + WallTop + 0.75f);      // (0.25 until 2026-12-21: the wreath hung 10 cm clear of the gable)
                 {
                     Vector3 on = new Vector3(u.x, 0f, u.y) * outward;
                     Creature.SQuad(look, gl, gr, gtop, gtop, on, on, on, on, dryRed, dryRed, dryRed, dryRed);
@@ -5423,10 +5743,126 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     }
                 }
                 Buildings.Wreath(deco, face, new Vector3(u.x, 0f, u.y) * outward, Vector3.up, 0.5f, 0.15f, 4500 + end);
-                Kit.AddStar(deco, gtop + Vector3.up * 0.45f + new Vector3(u.x, 0f, u.y) * (outward * 0.2f), 0.42f, 0.09f, gold);
+                Vector3 out3 = along3 * outward;
+                GlowStar(gtop + Vector3.up * 0.5f + out3 * 0.2f, out3, Vector3.up, 0.46f, 0.07f, new Color(1f, 0.82f, 0.4f));      // (a painted star until 2026-12-21; it glows now)
                 Kit.AddBox(frame, L3(AtB(t + outward * 1.6f, 0f), y - 0.2f), new Vector3(HalfIn * 2f + 0.5f, 0.2f, 3.2f), wood * 0.9f, bridgeYaw);      // the approach
                 for (int pl = 0; pl < 8; pl++)
                     Shapes.Bevel(look, L3(AtB(t + outward * (0.2f + pl * 0.4f), 0f), y - 0.1f), new Vector3(HalfIn * 2f + 0.5f, 0.2f, 0.37f), 0.01f, Shapes.Shade(wood, Rb(0.8f, 1.0f)), bq);
+
+                // (2026-12-21) each mouth dressed for Christmas: warm lights round its arch, a candy-striped column each
+                // side of the opening, and beside the approach a snowy fir each side wound with coloured lights, hung with
+                // baubles, a star on its top, presents at its foot
+                for (int archBulb = 0; archBulb < 21; archBulb++)
+                {
+                    float archAngle = Mathf.PI * (archBulb + 0.5f) / 21f;
+                    Bulb(L3(AtB(t + outward * 0.11f, Mathf.Cos(archAngle) * (HalfIn - 0.03f)), y + WallTop - 0.6f + Mathf.Sin(archAngle) * 0.45f), warm, 0.03f);
+                }
+                foreach (int flank in new[] { -1, 1 })
+                {
+                    Vector2 columnAt = AtB(t + outward * 0.45f, flank * (HalfIn + 0.14f));
+                    CandyPole(look, L3(columnAt, y), WallTop - 0.55f, 0.1f);
+                    Shapes.Ball(deco, L3(columnAt, y + WallTop - 0.42f), 0.14f, gold, 10, 6);
+                    Kit.AddBox(frame, L3(columnAt, y), new Vector3(0.2f, WallTop - 0.5f, 0.2f), red, bridgeYaw);
+                    // the lantern that stood there before, on real ground or on a footing (see Footing)
+                    {
+                        Vector2 lanternAt = AtB(t + outward * 1.2f, flank * (Eave + 0.4f));
+                        float lanternFoot = Footing(lanternAt, y, 0.7f);
+                        Kit.AddLantern(lanternMesh, lanternGlow, L3(lanternAt, lanternFoot), 40 + end * 2 + (flank + 1) / 2);
+                        Lamp(new Vector3(lanternAt.x, lanternFoot + 2.18f, lanternAt.y));
+                    }
+                    Vector2 firAt = AtB(t + outward * 2.3f, flank * (Eave + 1.45f));
+                    bool firOnGround = Ground(firAt) >= y - 0.9f;
+                    float firFoot = Footing(firAt, y, 1.5f), firTall = 3.3f + 0.3f * flank * outward;
+                    int firSeed = 6100 + end * 2 + (flank + 1) / 2;
+                    Vector3 firBase = L3(firAt, firFoot);
+                    Kit.AddPine(look, firBase, firTall, firSeed);
+                    // (the pine's boughs: a cone some 0.27 of its height in radius at its foot, to a point)
+                    for (int twinkle = 0; twinkle < 46; twinkle++)
+                    {
+                        float upTree = 0.14f + 0.8f * twinkle / 45f, turnTree = twinkle * 0.72f + firSeed, coneR = firTall * 0.27f * (1.08f - upTree) * 0.92f;
+                        Bulb(firBase + new Vector3(Mathf.Cos(turnTree) * coneR, firTall * upTree, Mathf.Sin(turnTree) * coneR), festive[twinkle % festive.Length], 0.036f);
+                    }
+                    for (int bauble = 0; bauble < 9; bauble++)
+                    {
+                        float upTree = 0.2f + 0.62f * bauble / 8f, turnTree = bauble * 2.4f + firSeed * 1.7f, coneR = firTall * 0.27f * (1.08f - upTree) * 0.97f;
+                        Shapes.Ball(deco, firBase + new Vector3(Mathf.Cos(turnTree) * coneR, firTall * upTree - 0.06f, Mathf.Sin(turnTree) * coneR), 0.075f, bauble % 3 == 0 ? gold : bauble % 3 == 1 ? red : silver, 8, 5);
+                    }
+                    GlowStar(firBase + Vector3.up * (firTall + 0.2f), out3, Vector3.up, 0.24f, 0.05f, new Color(1f, 0.82f, 0.4f));
+                    Color[] paper = { red, green, new Color(0.2f, 0.34f, 0.7f), gold };
+                    for (int present = 0; present < 3 && firOnGround; present++)
+                    {
+                        float presentTurn = firSeed + present * 2.2f, presentWide = 0.34f + 0.1f * ((present + end) % 3), presentTall = 0.26f + 0.09f * ((present + flank + 2) % 3);
+                        Vector2 presentAt = firAt + new Vector2(Mathf.Cos(presentTurn), Mathf.Sin(presentTurn)) * (0.78f + 0.22f * present);
+                        if (Mathf.Abs(Ground(presentAt) - firFoot) > 0.5f) continue;
+                        TheTreePuzzle.Present(look, L3(presentAt, Ground(presentAt)), new Vector3(presentWide, presentTall, presentWide * 0.85f), paper[(present + end + flank + 2) % 4], present % 2 == 0 ? gold : white, presentTurn * 57f, true);
+                    }
+                }
+                // (2026-12-21) Where the approach's deck ends above the ground, a boarded ramp down to it, one in three and
+                // a half. The island's end stood 0.6 to 1.0 m over the sand (measured in the game: 0.55, 0.35 and 0.15 m
+                // of ground under a deck at 1.15): arriving, players dropped off it; going back they had to jump onto the
+                // bridge, at the wall's side from as high as a jump reaches. The mainland's end is level with its beach.
+                {
+                    float edgeT = t + outward * 3.2f, rampHalf = HalfIn + 0.25f;
+                    float groundOut = Mathf.Min(Ground(AtB(edgeT + outward * 0.6f, -2f)), Mathf.Min(Ground(AtB(edgeT + outward * 0.6f, 0f)), Ground(AtB(edgeT + outward * 0.6f, 2f))));
+                    if (y - groundOut > 0.12f)
+                    {
+                        float run = 0.5f, footY = y;
+                        for (; run < 9f; run += 0.25f)
+                        {
+                            footY = y - run / 3.5f;
+                            if (footY <= Ground(AtB(edgeT + outward * run, 0f)) - 0.12f) break;      // its foot is buried a hand deep in the middle
+                        }
+                        Vector3 rampA = L3(AtB(edgeT, -rampHalf), y), rampB = L3(AtB(edgeT, rampHalf), y);
+                        Vector3 rampC = L3(AtB(edgeT + outward * run, rampHalf), footY), rampD = L3(AtB(edgeT + outward * run, -rampHalf), footY);
+                        Both(frame, rampA, rampB, rampC, rampD, wood);      // walked on
+                        Vector3 rampDown = Vector3.down * (y - footY + 0.5f);
+                        Both(frame, rampA, rampD, rampD + Vector3.down * 0.5f, rampA + rampDown, wood);
+                        Both(frame, rampB, rampC, rampC + Vector3.down * 0.5f, rampB + rampDown, wood);
+                        Vector3 slopeUp = Vector3.Cross(rampB - rampA, rampD - rampA).normalized;
+                        if (slopeUp.y < 0f) slopeUp = -slopeUp;
+                        float slopeLength = (rampD - rampA).magnitude;
+                        int boards = Mathf.Max(2, Mathf.RoundToInt(slopeLength / 0.4f));
+                        for (int board = 0; board < boards; board++)
+                        {
+                            float boardAt = (board + 0.5f) / boards;
+                            Shapes.Beam(look, Vector3.Lerp(rampA, rampD, boardAt) - slopeUp * 0.04f, Vector3.Lerp(rampB, rampC, boardAt) - slopeUp * 0.04f, slopeUp, slopeLength / boards - 0.03f, 0.08f, Shapes.Shade(wood, Rb(0.8f, 1.0f)), 0.01f);
+                        }
+                        foreach (Vector3[] stringer in new[] { new[] { rampA, rampD }, new[] { rampB, rampC } })
+                            Shapes.Beam(look, stringer[0] - slopeUp * 0.2f, stringer[1] - slopeUp * 0.2f, slopeUp, 0.16f, 0.26f, Shapes.Shade(wood, 0.6f));
+                        Debug.Log("[BWM] Winter Isle: the bridge's " + (end == 0 ? "mainland" : "island") + " approach stood " + Sdk.F(y - groundOut) + " m over the ground: a ramp of " + Sdk.F(run) + " m down to " + Sdk.F(footY) + " m");
+                    }
+                }
+            }
+            // festoons that only glow: coloured, scalloped from post to post along the inside of both walls under the plate,
+            // and warm and cold white by turns along the roof's ridge outside
+            foreach (int side in new[] { -1, 1 })
+            {
+                var wallPosts = new Vector3[bays + 1];
+                for (int bay = 0; bay <= bays; bay++)
+                {
+                    float bayT = bay * bridgeLength / bays;
+                    wallPosts[bay] = L3(AtB(bayT, side * (HalfIn - 0.12f)), DeckAt(bayT) + WallTop - 0.3f);
+                }
+                Festoon(wallPosts, 0.55f, 0.36f, festive, 0.034f);
+            }
+            {
+                int ridgeSpans = Mathf.CeilToInt(bridgeLength / 6f);
+                var ridgePosts = new Vector3[ridgeSpans + 1];
+                for (int span = 0; span <= ridgeSpans; span++)
+                {
+                    float spanT = span * bridgeLength / ridgeSpans;
+                    ridgePosts[span] = L3(AtB(spanT, 0f), DeckAt(spanT) + WallTop + Ridge + 0.12f);
+                }
+                Festoon(ridgePosts, 0.01f, 0.5f, new[] { warm, frost }, 0.04f);
+            }
+            // the six inside lamps' lanterns, hung from the ridge to 3 m over the deck (the lamps themselves: Lamp(), below)
+            {
+                int hungLamps = Mathf.Max(1, Mathf.RoundToInt(bridgeLength / 15f));
+                for (int hung = 0; hung < hungLamps; hung++)
+                {
+                    float hungT = bridgeLength * (hung + 0.5f) / hungLamps;
+                    HangLantern(L3(AtB(hungT, 0f), DeckAt(hungT) + WallTop + Ridge - 0.3f), WallTop + Ridge - 0.3f - 3.0f - 0.3f * 0.8f, 0.3f);
+                }
             }
             // (2026-12-11: the frame and the roof are the colliders; 'look' is drawn)
             Piece bridge = b.MeshPiece("Covered Bridge", look.ToMesh(), snowy, false);
@@ -5438,37 +5874,39 @@ public sealed class WinterIslePuzzle : PuzzleDef
             }
             Piece bridgeDeco = b.MeshPiece("Covered Bridge Garlands", deco.ToMesh(), bare, false);
             bridgeDeco.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            // lights: along both eaves outside, and warm white under the ridge inside
+            // (2026-12-21) the belts, and everything on the bridge that glows without throwing light of its own
+            Piece bridgeBelts = b.MeshPiece("Covered Bridge Belts", beltMesh.ToMesh(), b.ShaderMaterial("BWM/Belt", "Belt"), false);
+            bridgeBelts.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Piece bridgeOrnaments = b.MeshPiece("Covered Bridge Ornaments", ornaments.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Bridge Ornaments", m => { m.SetFloat("_Twinkle", 0.32f); m.SetFloat("_Glow", 2.7f); m.SetFloat("_Speed", 1.3f); }), false);
+            bridgeOrnaments.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Debug.Log("[BWM] Winter Isle: the bridge's moving walkways: two belts of " + Sdk.F(beltLength) + " m at " + Sdk.F(BeltSpeed) + " m/s (" + Sdk.F(BeltTime(beltLength)) + " s standing from end to end); " + bridgeBulbs + " bulbs on the bridge");
+            // lights: along both eaves outside, and warm white under the ridge inside. These three are the bridge's strings
+            // that throw light (Kit.LightString: IsleGlow lights the 24 stretches nearest the camera): since 2026-12-21 the
+            // eaves' posts are 4 m apart, not 5, so two spans make one stretch of light and the bridge has 33 stretches, not
+            // 45 (the light then reaches some 30 m down the bridge each way, not 22), and the ridge's bulbs are twice as many
             foreach (int side in new[] { -1, 1 })
             {
                 var eaveLights = new List<Vector3>();
-                for (float t = 0f; t <= bridgeLength + 0.01f; t += bridgeLength / Mathf.Ceil(bridgeLength / 5f))
+                for (float t = 0f; t <= bridgeLength + 0.01f; t += bridgeLength / Mathf.Ceil(bridgeLength / 4f))
                     eaveLights.Add(L3(AtB(t, side * (Eave + 0.18f)), DeckAt(t) + WallTop - 0.2f));
                 Kit.LightString(b, side < 0 ? "Bridge Lights Left" : "Bridge Lights Right", eaveLights, 0.25f, 0.45f, false, false, 21 + side);
             }
             var ridgeLights = new List<Vector3>();
             for (float t = 0f; t <= bridgeLength + 0.01f; t += bridgeLength / Mathf.Ceil(bridgeLength / 4f))
                 ridgeLights.Add(L3(AtB(t, 0f), DeckAt(t) + WallTop + Ridge - 0.35f));
-            Kit.LightString(b, "Bridge Lights Inside", ridgeLights, 0.3f, 0.55f, false, false, 24, new[] { new Color(1f, 0.86f, 0.62f) });
-            // real light inside from the ridge's string: a lamp every 15 m or so (it has no pool on the ground below)
+            Kit.LightString(b, "Bridge Lights Inside", ridgeLights, 0.3f, 0.3f, false, false, 24, new[] { new Color(1f, 0.86f, 0.62f) });
+            // real light inside: six lamps (IsleLamps lights the eight nearest), each since 2026-12-21 in a lantern hung
+            // 3 m over the deck (they were bare points 3.5 m up, at 0.9: half as bright on the deck under them)
             {
                 int ridgeLamps = Mathf.Max(1, Mathf.RoundToInt(bridgeLength / 15f));
                 for (int k = 0; k < ridgeLamps; k++)
                 {
                     float t = bridgeLength * (k + 0.5f) / ridgeLamps;
                     Vector2 q = AtB(t, 0f);
-                    Lamp(new Vector3(q.x, DeckAt(t) + WallTop + Ridge - 1.2f, q.y), 0.9f, false);
+                    Lamp(new Vector3(q.x, DeckAt(t) + 3.0f, q.y), 1.25f, false);
                 }
             }
-            var lanternMesh = new MeshBuilder(); var lanternGlow = new MeshBuilder();
-            foreach (int end in new[] { 0, 1 })
-                foreach (int side in new[] { -1, 1 })
-                {
-                    float t = end == 0 ? -1.2f : bridgeLength + 1.2f;
-                    Vector2 q = AtB(t, side * (Eave + 0.4f));
-                    Kit.AddLantern(lanternMesh, lanternGlow, L3(q, Ground(q)), 40 + end * 2 + (side + 1) / 2);
-                    Lamp(new Vector3(q.x, Ground(q) + 2.18f, q.y));
-                }
+            // (the lanterns at the portals are placed with the portals, above, since 2026-12-21)
             b.MeshPiece("Bridge Lanterns", lanternMesh.ToMesh(), snowy, false);
             b.MeshPiece("Bridge Lantern Glow", lanternGlow.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.12f); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Speed", 3.1f); }), false);
 

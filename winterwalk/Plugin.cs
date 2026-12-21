@@ -29,7 +29,7 @@ namespace WinterWalk
         internal static ConfigEntry<float> HookRange, HookSpeed, HookBoost, HookVolume;
         internal static ConfigEntry<float> BlizzardMean, SantaMean;
         internal static ConfigEntry<bool> MonsterOn;
-        internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn, FootprintsOn, SnowOnPlayers, SnowFootsteps;
+        internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn, FootprintsOn, SnowOnPlayers, SnowFootsteps, WalkwayOn;
         internal static ConfigEntry<int> SnowStepsVolume, ScreenSpaceIllumination;
         internal static ConfigEntry<bool> FrameGeneration, HardwareRayTracing, OldRiding;
         internal static ConfigEntry<int> OpenGates;
@@ -59,6 +59,7 @@ namespace WinterWalk
             SharedIdsOn = Config.Bind("General", "SharedIds", true, "In a friend's walk, check every puzzle part's network id against the host's and take the host's where they differ (so lamps, doors and the like stay in step). Switch off only if it is suspected of breaking a puzzle.");
             StartFadeOn = Config.Bind("General", "StartFade", true, "Show loading progress until the puzzles and scenery are ready, for at most 25 seconds.");
             FootprintsOn = Config.Bind("General", "Footprints", true, "Footprints pressed into the snow where each foot lands, and feet drawn sunk into it (this follows the game's own placing of the feet). Switch off if the game crashes a few seconds into a walk.");
+            WalkwayOn = Config.Bind("General", "MovingWalkway", true, "The covered bridge's two moving walkways carry whoever stands on them (each PC moves its own player). Switch off if being carried misbehaves: the bridge is then walked as before.");
             SnowOnPlayers = Config.Bind("General", "SnowOnPlayers", true, "Snow settles on the players in the Winter Isle's snowfall, cakes their feet in deep powder and comes off as they move; a player sitting or falling in the snow leaves a hollow in it. Every PC works this out for itself; nothing is sent.");
             SnowFootsteps = Config.Bind("General", "SnowFootsteps", true, "Footsteps on the Winter Isle's snow sound like soft powder (the game's own footstep set made from the island's sounds, on a material given to the snow's ground; without it the game plays concrete there).");
             ScreenSpaceIllumination = Config.Bind("Graphics", "ScreenSpaceIllumination", 0, "Global illumination worked out from what is on the screen: light that has fallen on one thing shines on the things round it (snow lights the trees from below, lamps their walls). 0 off, 1 low, 2 medium, 3 high. Costs the graphics card, the more the higher.");
@@ -112,6 +113,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<MapDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<SwimDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<Riders>();
+            ClassInjector.RegisterTypeInIl2Cpp<Walkway>();
             ClassInjector.RegisterTypeInIl2Cpp<NightVision>();
             ClassInjector.RegisterTypeInIl2Cpp<IsleLamps>();
             ClassInjector.RegisterTypeInIl2Cpp<IsleGlow>();
@@ -166,6 +168,7 @@ namespace WinterWalk
             go.AddComponent<MapDriver>();
             go.AddComponent<SwimDriver>();
             go.AddComponent<Riders>();      // (LateUpdate: after every driver has set its vehicles down for the frame)
+            go.AddComponent<Walkway>();     // the covered bridge's moving walkways: whoever stands on a belt is carried along it
             go.AddComponent<NightVision>();
             go.AddComponent<IsleLamps>();
             go.AddComponent<IsleGlow>();
