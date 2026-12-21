@@ -78,7 +78,9 @@ def verify(file):
         if 'BigChristmasWalk-'+meta['version']!=file.stem: raise ValueError('ZIP version mismatch')
         for path,digest in meta['files'].items():
             with z.open(names[prefix+path]) as f:
-                if hashlib.file_digest(f,'sha256').hexdigest()!=digest: raise ValueError('Bad hash '+path)
+                h=hashlib.sha256()      # (in blocks, not hashlib.file_digest: Python 3.10 lacks it)
+                for block in iter(lambda: f.read(1<<20), b''): h.update(block)
+                if h.hexdigest()!=digest: raise ValueError('Bad hash '+path)
             if path.endswith('/version.txt') or path=='version.txt':
                 if z.read(names[prefix+path]).decode().strip()!=meta['version']: raise ValueError('Version mismatch')
         for name,digest in runtime().items():

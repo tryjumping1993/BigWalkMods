@@ -13,7 +13,10 @@ namespace Bwm
     public static class World
     {
         // (the game moved from G:'s Steam library to Z:'s on 2026-11-23: G: is a USB hard disk and a cold start waited a minute on it)
-        public const string GameData = @"Z:\SteamLibrary\steamapps\common\Big Walk\Big Walk_Data\data.unity3d";
+        // (BWM_GAME_DATA names it on a machine where the game is elsewhere: tools\bwm.ps1 sets it from Steam's library list)
+        public static readonly string GameData = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BWM_GAME_DATA"))
+            ? @"Z:\SteamLibrary\steamapps\common\Big Walk\Big Walk_Data\data.unity3d"
+            : Environment.GetEnvironmentVariable("BWM_GAME_DATA");
 
         // Where the game's four spawn rooms are (x, z); the default place to look for a site near
         public static readonly Vector2 Spawn = new Vector2(-230.2f, -481.2f);

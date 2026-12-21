@@ -49,8 +49,11 @@ def ordered(names):
     return list(TopologicalSorter({n: () if n in (ISLE,TUTORIAL) else (ISLE,) for n in sorted(names)}).static_order())
 
 def sha(f):
+    # (read in blocks rather than hashlib.file_digest, which Python 3.10 lacks: the laptop's numpy pins want 3.10)
+    h = hashlib.sha256()
     with f.open('rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
+        for block in iter(lambda: stream.read(1 << 20), b''): h.update(block)
+    return h.hexdigest()
 
 # Git rewrites the line endings of text files as branches are switched: the same text is the same input.
 TEXT = {'.cs','.shader','.hlsl','.json','.py','.ps1','.meta','.strings','.txt','.csproj','.asmdef','.mat','.asset','.unity'}

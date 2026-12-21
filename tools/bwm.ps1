@@ -37,8 +37,18 @@ $Unity = 'Z:\Unity\6000.3.17f1\Editor\Unity.exe'
 $HubApp = 'shell:AppsFolder\UnityTechnologies.UnityHub_2vrhnee42bhxm!UnityHub'
 
 # Settings for this machine only (not committed), e.g.  $env:BWM_AFFINITY = 'FFFFFFCF'
+# A machine without the first PC's Z: drive sets there: $Unity (the editor's exe), $HubApp (the Hub's exe),
+# $env:BWM_SCRATCH (scratch files: Unity's temp folder, the players' zips) and, if the game is not found through
+# Steam's library list, $env:BWM_GAME_DATA (the game's Big Walk_Data\data.unity3d, which the map importer reads).
 $local = Join-Path $Repo 'bwm.local.ps1'
 if (Test-Path $local) { . $local }
+$Scratch = if ($env:BWM_SCRATCH) { $env:BWM_SCRATCH } else { 'Z:\Temp\claude\BigWalkMods' }
+if (-not $env:BWM_DIST) { $env:BWM_DIST = Join-Path $Scratch 'dist' }
+if (-not $env:BWM_GAME_DATA -and -not (Test-Path 'Z:\SteamLibrary\steamapps\common\Big Walk\Big Walk_Data\data.unity3d')) {
+    . (Join-Path $PSScriptRoot 'install\Install-Common.ps1')
+    $found = Find-Game
+    if ($found) { $env:BWM_GAME_DATA = Join-Path $found 'Big Walk_Data\data.unity3d' }
+}
 
 # The summit's restaurants (the build flag): the argument, else the environment, else both. Everything this script
 # starts (Unity, tools\pipeline.py) reads it from the environment.
@@ -202,10 +212,10 @@ function Invoke-BwmUnity([string]$Method, [string[]]$Extra) {
         while ((Get-Date) -lt $deadline -and -not (Get-Process 'Unity.Licensing.Client' -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 500 }
         Start-Sleep -Seconds 3
     }
-    $env:UPM_CACHE_ROOT = 'Z:\Unity\cache\upm'      # keep Unity's package cache off C:
-    # Unity's temporary files (the SDK exports each pack through %TEMP%\DefaultCompany\unity\PuzzleExportTemp): on Z:,
-    # one folder per build lane, or lanes exporting at the same moment overwrite each other's bundle
-    $tmp = Join-Path 'Z:\Temp\claude\BigWalkMods\unity-temp' $(if ($env:BWM_LANE) { 'lane' + $env:BWM_LANE } else { 'main' })
+    if (Test-Path 'Z:\Unity') { $env:UPM_CACHE_ROOT = 'Z:\Unity\cache\upm' }      # keep Unity's package cache off the first PC's C:
+    # Unity's temporary files (the SDK exports each pack through %TEMP%\DefaultCompany\unity\PuzzleExportTemp): in the
+    # scratch folder, one folder per build lane, or lanes exporting at the same moment overwrite each other's bundle
+    $tmp = Join-Path (Join-Path $Scratch 'unity-temp') $(if ($env:BWM_LANE) { 'lane' + $env:BWM_LANE } else { 'main' })
     New-Item -ItemType Directory -Force $tmp | Out-Null
     $env:TEMP = $tmp; $env:TMP = $tmp
     New-Item -ItemType Directory -Force (Join-Path $Repo 'logs') | Out-Null
@@ -308,7 +318,9 @@ switch ($Command) {
         exit $LASTEXITCODE
     }
     'play' {
-        if (Get-Process 'Unity' -ErrorAction SilentlyContinue) { throw 'Wait for Unity to exit before playing.' }
+        # (the first PC's faulty CPU core froze it under a build and the game together; a machine without that fault may
+        # say so in bwm.local.ps1 with $env:BWM_GAME_WITH_UNITY = '1' and test in the game while a build lane runs)
+        if ((Get-Process 'Unity' -ErrorAction SilentlyContinue) -and -not $env:BWM_GAME_WITH_UNITY) { throw 'Wait for Unity to exit before playing.' }
         # Starts the game with mods (if it is not running) and hosts a walk on the dedicated 'BWM Test' save
         if (-not (Get-Process 'Big Walk' -ErrorAction SilentlyContinue)) {
             Start-Process -FilePath 'C:\Program Files (x86)\Steam\steam.exe' -ArgumentList $SteamGameArgs
@@ -316,10 +328,12 @@ switch ($Command) {
         $deadline = (Get-Date).AddSeconds(180); $state = ''; $pinned = $false
         while ((Get-Date) -lt $deadline) {
             if (-not $pinned) { $game = Get-Process 'Big Walk' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($game) { Set-BwmAffinity $game; $pinned = $true } }
-            try { $state = (Invoke-WebRequest -Uri 'http://127.0.0.1:17361/menu' -UseBasicParsing -TimeoutSec 5).Content; if ($state -match 'title|in a walk') { break } } catch { }
+            # (micCheck: the game's welcome and microphone check, which a profile without the intro-skipping helper stops at;
+            # the companion's host presses its Continue)
+            try { $state = (Invoke-WebRequest -Uri 'http://127.0.0.1:17361/menu' -UseBasicParsing -TimeoutSec 5).Content; if ($state -match 'title|micCheck|in a walk') { break } } catch { }
             Start-Sleep -Seconds 2
         }
-        if ($state -notmatch 'title|in a walk') { Write-Output 'The game did not reach its menu (is Steam signed in? is the companion built?).'; exit 1 }
+        if ($state -notmatch 'title|micCheck|in a walk') { Write-Output 'The game did not reach its menu (is Steam signed in? is the companion built?).'; exit 1 }
         # Limit the menu before hosting as well. Host waits for 120 game frames.
         function Set-BwmPlayCap {
             # Test runs are capped at 30 fps (BWM_FPS overrides; 0 leaves the game's own limit): less heat and power
@@ -345,7 +359,7 @@ switch ($Command) {
     'release' {
         # A players' zip as a release on the private GitHub repo, for the user's own versioning (they copy it to Google
         # Drive themselves): bwm.ps1 release [<version>] [-Notes <file>]; without a version, the newest zip
-        $dist = 'Z:\Temp\claude\BigWalkMods\dist'
+        $dist = $env:BWM_DIST
         # (this repository's releases are the default edition, both restaurants on the summit: never a zip with one alone,
         # whose version ends in -lc or -cip; La Carreta alone is for the wider audience's repository)
         $zip = if ($Puzzle) { Join-Path $dist ("BigChristmasWalk-" + $Puzzle + ".zip") } else { (Get-ChildItem -Path $dist -Filter 'BigChristmasWalk-*.zip' | Where-Object { $_.BaseName -notmatch '-(cip|lc)$' } | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }

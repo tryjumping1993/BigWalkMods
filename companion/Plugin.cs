@@ -2143,6 +2143,7 @@ namespace BwmCompanion
                 }
             }
             string file = Path.Combine(Plugin.RepoDir, "world", "catalog.tsv");
+            Directory.CreateDirectory(Path.GetDirectoryName(file));      // (world\ is not in the repo: a fresh checkout has none)
             File.WriteAllText(file, sb.ToString());
             return "wrote " + file + " (" + rocks.Count + " rock kinds, " + seen.Count + " tree kinds)";
         }
@@ -2251,6 +2252,13 @@ namespace BwmCompanion
 
             bool atCount = Active(m.playerCountMenu);
             if (atCount) { yield return "ERROR cannot verify an already selected save"; yield break; }
+            // (without the dev helper that skips the intro, as on a machine set up from the players' files, each start stops
+            // at the game's welcome and microphone check: its Continue button goes on to the title)
+            if (!atCount && Active(m.micCheckMenu))
+            {
+                m.micCheckMenu.ActionContinue(); log.AppendLine("mic check -> continue");
+                foreach (string s in Wait(() => Active(m.titleMenu) || Active(m.hostMenuSelect), 30f)) yield return s;
+            }
             if (!atCount) foreach (string s in Wait(() => Active(m.titleMenu) || Active(m.hostMenuSelect), 30f)) yield return s;
             if (Active(m.titleMenu)) { m.titleMenu.GoToHostMenu(); log.AppendLine("title -> host menu"); }
             if (atCount) { yield return "ERROR cannot verify an already selected save"; yield break; }
