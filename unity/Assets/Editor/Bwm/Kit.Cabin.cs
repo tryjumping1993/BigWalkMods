@@ -12,6 +12,14 @@
 // a garland of lights, a woodpile; inside, plank floors, a stone fireplace with a fire, stockings and candles, a braided
 // rug, an upholstered armchair, a log bed with a patchwork quilt, a turned table with stools, a shelf of books, a tiered
 // tree with tinsel, baubles and presents, a garland, a picture, snowshoes, and lanterns where the lamps are.
+//
+// The fire burns (2026-12-21; the user: "the snow and fire effects can be made much more striking and believable"). Every
+// hearth was three glowing boxes and every candle one, with a steady lamp: the fires players stand a metre from in twelve
+// houses. Now flames stand along the hearth's top log and on each candle's wick (AddFlame: thin shells one in another, as
+// the jetpack's exhaust is built, drawn with BWM/JetFlame), over a bed of small coals that breathe out of step; the
+// hearth's lamp flickers (Winter Walk's RoomLights and FireDriver know it by "Hearth" in its name); and an empty on the
+// chimney's pot tells Winter Walk where its smoke rises. FitCabinFire makes the pieces (Kit.FitCabin calls it). None of it
+// is solid, and the cabin's own run of random numbers is not touched: every stone and plank is where it was.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -28,6 +36,68 @@ namespace Bwm
             public CabinWindow(float x, float width, float y0, float y1) { this.x = x; this.width = width; this.y0 = y0; this.y1 = y1; }
         }
 
+        // ---- the fire in a house (2026-12-21) ----
+        // What burns in a cabin, kept beside its CabinInside from AddCabin to FitCabinFire: the hearth's flames, the candles',
+        // the coals, and where its chimney's pot is (all in AddCabin's own coordinates)
+        sealed class CabinFire
+        {
+            public readonly MeshBuilder flames = new MeshBuilder(), candles = new MeshBuilder(), coals = new MeshBuilder();
+            public Vector3 chimney; public bool smokes;
+        }
+        static readonly Dictionary<CabinInside, CabinFire> cabinFires = new Dictionary<CabinInside, CabinFire>();
+
+        // A small flame for BWM/JetFlame (a hearth, a candle, a chiminea): thin skins one in another round the line up from
+        // 'foot', 'height' tall and 'radius' at its belly, its tip carried 'lean' aside. The shader reads the colours as it does
+        // the jetpack's (ItemModels.JetpackFlame): r how far along the flame, g which skin from the hottest out, b round it, a
+        // a number of its own ('own', 0..1: flames beside each other should differ)
+        public static void AddFlame(MeshBuilder mb, Vector3 foot, float height, float radius, Vector3 lean, float own, int shells = 3)
+        {
+            for (int k = 0; k < shells; k++)
+            {
+                float g = shells > 1 ? k / (float)(shells - 1) : 0f, r = radius * Mathf.Lerp(0.42f, 1f, g), len = height * Mathf.Lerp(0.6f, 1f, g), o = (own + g * 0.23f) % 1f;
+                Shapes.Surface(mb, (u, v) =>
+                {
+                    // narrow where it leaves the fuel, a belly a quarter up, drawn out to a point
+                    float a = v * 2f * Mathf.PI;
+                    float w = r * (u < 0.25f ? Mathf.Lerp(0.55f, 1f, Mathf.Sin(u / 0.25f * Mathf.PI * 0.5f)) : Mathf.Pow(Mathf.Max(0f, 1f - (u - 0.25f) / 0.75f), 0.8f));
+                    return foot + Vector3.up * (len * u) + lean * (u * u) + new Vector3(Mathf.Cos(a) * w, 0f, Mathf.Sin(a) * w);
+                }, 10, 10, (u, v) => new Color(u, g, v, o), (u, v) => foot + Vector3.up * (len * u) + lean * (u * u));
+            }
+        }
+
+        // The materials of a wood fire's flames and of a candle's (BWM/JetFlame; its defaults are the jetpack's exhaust): slower,
+        // cooler, with no jet's beads, the tip swaying rather than whipping; a candle steadier still, blue at the wick
+        public static Material HearthFlame(PuzzleBuilder b) => b.ShaderMaterial("BWM/JetFlame", "Hearth Flame", m =>
+        {
+            m.SetFloat("_Bright", 2.0f); m.SetFloat("_Cover", 0.5f); m.SetFloat("_Stream", 2.6f); m.SetFloat("_Flutter", 0.035f);
+            m.SetFloat("_Cells", 2.5f); m.SetFloat("_Beads", 0f); m.SetFloat("_Cool", 0.22f); m.SetFloat("_TearFrom", 0.45f); m.SetFloat("_Whip", 0.2f);
+        });
+        public static Material CandleFlame(PuzzleBuilder b) => b.ShaderMaterial("BWM/JetFlame", "Candle Flame", m =>
+        {
+            m.SetFloat("_Bright", 2.6f); m.SetFloat("_Cover", 0.25f); m.SetFloat("_Stream", 1.6f); m.SetFloat("_Flutter", 0.004f);
+            m.SetFloat("_Cells", 1.2f); m.SetFloat("_Beads", 0f); m.SetFloat("_Cool", 0.05f); m.SetFloat("_TearFrom", 0.6f); m.SetFloat("_Whip", 0.25f); m.SetFloat("_Base", 0.5f);
+        });
+
+        // The fire in a cabin, for whoever builds it (Kit.FitCabin calls this): the hearth's flames and the candles' as pieces
+        // of their own, the coals with a slow, deep-breathing BWM/FairyLight, and an empty "Chimney Smoke <name>" on the
+        // chimney's pot, from which Winter Walk lets a wisp of smoke rise (FireLights.cs's FireDriver). Named "Hearth ...", not
+        // "Cabin ...": Winter Walk's BuildingFire takes every "Cabin ..." with a renderer for a building. Drawn only: no colliders.
+        public static void FitCabinFire(PuzzleBuilder b, CabinInside inside, string name, Vector3 rootPos)
+        {
+            if (!cabinFires.TryGetValue(inside, out CabinFire blaze)) return;
+            cabinFires.Remove(inside);
+            if (blaze.flames.VertexCount > 0) b.MeshPiece("Hearth Fire " + name, blaze.flames.ToMesh(), HearthFlame(b), false);
+            if (blaze.candles.VertexCount > 0) b.MeshPiece("Hearth Candles " + name, blaze.candles.ToMesh(), CandleFlame(b), false);
+            if (blaze.coals.VertexCount > 0)
+                b.MeshPiece("Hearth Coals " + name, blaze.coals.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Hearth Coals", m => { m.SetFloat("_Twinkle", 0.7f); m.SetFloat("_Glow", 2.4f); m.SetFloat("_Speed", 0.9f); }), false);
+            if (blaze.smokes)
+            {
+                var smoke = new GameObject("Chimney Smoke " + name);
+                smoke.transform.SetParent(b.Root.transform, false);
+                smoke.transform.position = rootPos + blaze.chimney;
+            }
+        }
+
         // A log cabin that can be walked into (the user, 2026-11-28: "all of the houses around the winter isle can be
         // entered and they feature cozy christmas decorations and a few pieces of furniture one might expect to find in a
         // cabin"). 'foot' is the middle of its floor at ground level (the floor is 0.3 m above it); size is width (x) by
@@ -40,6 +110,10 @@ namespace Bwm
             var inside = new CabinInside();
             var random = new System.Random(seed * 131 + 7);
             float R(float a, float b) => a + (b - a) * (float)random.NextDouble();
+            // what burns in it (FitCabinFire), with numbers of its own: the cabin's own run above is not touched by the fire
+            var blaze = new CabinFire(); cabinFires[inside] = blaze;
+            var fireRandom = new System.Random(seed * 977 + 5);
+            float FR(float a, float b) => a + (b - a) * (float)fireRandom.NextDouble();
             Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
             Vector3 P(float x, float y, float z) => foot + turn * new Vector3(x, y, z);
             Vector3 X = turn * Vector3.right, Z = turn * Vector3.forward, U = Vector3.up;
@@ -464,6 +538,7 @@ namespace Bwm
                 Bev(cx0, top - 0.02f, fz, 0.84f, 0.1f, 0.84f, Shapes.Shade(stone, 0.95f), 0.02f);
                 Shapes.Cyl(mb, P(cx0, top + 0.06f, fz), P(cx0, top + 0.38f, fz), 0.13f, 0.11f, Dry(new Color(0.55f, 0.3f, 0.2f)), 10, false, true, Dry(new Color(0.04f, 0.04f, 0.04f)));
                 Shapes.Torus(mb, P(cx0, top + 0.38f, fz), U, 0.11f, 0.018f, Dry(new Color(0.5f, 0.28f, 0.18f)), 10, 4);
+                blaze.chimney = P(cx0, top + 0.42f, fz); blaze.smokes = true;      // (its smoke rises from the pot: FitCabinFire)
             }
             // ---- the hood over the door: a little gabled roof on brackets, icicles along it ----
             {
@@ -620,9 +695,20 @@ namespace Bwm
                     Shapes.Ball(mb, P(fx - 0.22f, FloorY + 0.32f, fz + sg * 0.3f), 0.03f, brass, 6, 3);
                     Shapes.Cyl(mb, P(fx - 0.22f, FloorY + 0.07f, fz + sg * 0.3f), P(fx + 0.12f, FloorY + 0.07f, fz + sg * 0.3f), 0.015f, 0.015f, iron, 4);
                 }
-                AddGlow(glow, P(fx - 0.02f, FloorY + 0.3f, fz), new Vector3(0.2f, 0.34f, 0.5f), yaw, new Color(1f, 0.5f, 0.12f), 0.1f);
-                AddGlow(glow, P(fx - 0.02f, FloorY + 0.22f, fz + 0.1f), new Vector3(0.24f, 0.2f, 0.3f), yaw, new Color(1f, 0.8f, 0.3f), 0.55f);
-                AddGlow(glow, P(fx - 0.05f, FloorY + 0.08f, fz), new Vector3(0.3f, 0.03f, 0.6f), yaw, new Color(1f, 0.35f, 0.08f), 0.8f);
+                // The fire itself (2026-12-21; it was three glowing boxes: an orange one, a yellow one and a slab of "embers",
+                // each twinkling as one bulb): flames standing along the top log, the tallest in the middle, their tips drawn
+                // a little up the flue, over a bed of small coals that breathe out of step (pieces of their own: FitCabinFire)
+                for (int fk = 0; fk < 7; fk++)
+                {
+                    float fAlong = fz - 0.27f + 0.09f * fk + FR(-0.02f, 0.02f), fTall = FR(0.24f, 0.4f) * (1f - 0.4f * Mathf.Abs(fk - 3) / 3f);
+                    AddFlame(blaze.flames, P(fx - 0.05f + FR(-0.04f, 0.03f), FloorY + 0.19f + FR(0f, 0.04f), fAlong), fTall, FR(0.045f, 0.07f), turn * new Vector3(FR(0f, 0.03f), 0f, FR(-0.025f, 0.025f)), FR(0f, 1f));
+                }
+                for (int ck = 0; ck < 16; ck++)
+                {
+                    float fHeat = FR(0f, 1f);
+                    AddGlow(blaze.coals, P(fx - 0.06f + FR(-0.13f, 0.1f), FloorY + 0.075f + FR(0f, 0.03f), fz + FR(-0.28f, 0.28f)), new Vector3(FR(0.03f, 0.06f), FR(0.02f, 0.035f), FR(0.03f, 0.07f)), yaw + FR(0f, 90f),
+                        Color.Lerp(new Color(0.9f, 0.16f, 0.03f), new Color(1f, 0.55f, 0.14f), fHeat), FR(0f, 1f));
+                }
             }
             for (int k = 0; k < 3; k++)      // stockings on the mantel, each with a cuff, a stripe and a foot
             {
@@ -649,7 +735,7 @@ namespace Bwm
                 {
                     Shapes.Cyl(mb, P(fx - 0.2f, FloorY + 1.35f, zc), P(fx - 0.2f, FloorY + 1.38f, zc), 0.05f, 0.04f, brass, 10);
                     Shapes.Cyl(mb, P(fx - 0.2f, FloorY + 1.38f, zc), P(fx - 0.2f, FloorY + 1.6f, zc), 0.025f, 0.025f, Dry(white), 8);
-                    AddGlow(glow, P(fx - 0.2f, FloorY + 1.64f, zc), new Vector3(0.04f, 0.08f, 0.04f), yaw, new Color(1f, 0.8f, 0.4f), zc > fz ? 0.3f : 0.8f);
+                    AddFlame(blaze.candles, P(fx - 0.2f, FloorY + 1.605f, zc), 0.065f, 0.013f, Vector3.zero, zc > fz ? 0.3f : 0.8f, 2);      // (a flame on its wick: it was a glowing box)
                 }
                 // a wreath on the chimney breast, a set of fire irons and a basket of logs
                 if (flueTop - FloorY > 2.3f)
@@ -789,7 +875,7 @@ namespace Bwm
             Creature.Ellipsoid(mb, P(tx + 0.3f, FloorY + 0.82f, tz - 0.2f), new Vector3(0.1f, 0.05f, 0.06f), turn, q => Dry(new Color(0.72f, 0.48f, 0.22f)), 10, 6);
             Shapes.Cyl(mb, P(tx + 0.05f, FloorY + 0.766f, tz - 0.2f), P(tx + 0.05f, FloorY + 0.786f, tz - 0.2f), 0.055f, 0.045f, brass, 10);
             Shapes.Cyl(mb, P(tx + 0.05f, FloorY + 0.786f, tz - 0.2f), P(tx + 0.05f, FloorY + 0.99f, tz - 0.2f), 0.027f, 0.027f, Dry(white), 8);
-            AddGlow(glow, P(tx + 0.05f, FloorY + 1.02f, tz - 0.2f), new Vector3(0.04f, 0.08f, 0.04f), yaw, new Color(1f, 0.8f, 0.4f), 0.4f);
+            AddFlame(blaze.candles, P(tx + 0.05f, FloorY + 0.985f, tz - 0.2f), 0.065f, 0.013f, Vector3.zero, 0.4f, 2);      // (the table candle's flame: it was a glowing box)
             foreach (int sg in new[] { -1, 1 })
             {
                 float sx = tx + sg * 0.95f;

@@ -332,10 +332,11 @@ public abstract partial class SummitRestaurant : PuzzleDef
         Kit.SeatClick(seat, 0.6f, 0.6f);
     }
     // a marker for Winter Walk's RoomLights: colour (sRGB hex), range, intensity
-    void Lamp(Vector3 at, string hex, float range, float intensity)
+    // ('kind': a word for Winter Walk in the marker's name; "Hearth" is a fire's lamp, which flickers)
+    void Lamp(Vector3 at, string hex, float range, float intensity, string kind = "")
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        var go = new GameObject("Room Light " + (++lightMarkers) + " " + hex + " " + range.ToString("0.0#", inv) + " " + intensity.ToString("0.0#", inv));
+        var go = new GameObject("Room Light " + (++lightMarkers) + (kind.Length > 0 ? " " + kind : "") + " " + hex + " " + range.ToString("0.0#", inv) + " " + intensity.ToString("0.0#", inv));
         go.transform.SetParent(b.Root.transform, false);
         go.transform.position = at + rootPos;
     }
@@ -1646,8 +1647,17 @@ public abstract partial class SummitRestaurant : PuzzleDef
             Lathe(face, foot, new[] { 0.3f, 0.36f, 0.5f, 0.56f, 0.42f, 0.2f, 0.16f, 0.2f }, new[] { 0f, 0.3f, 0.5f, 0.9f, 1.3f, 1.6f, 2.3f, 2.34f }, "white", clay, 14);
             Disc(face, foot + up * 0.86f + Dir(0.5f, 0f, 0f), rgt, up, 0.24f, "white", B(24, 14, 10), 12);
             Glow(glow, -11.3f + 0.36f, 0.78f, cz, 0.2f, 0.26f, 0.3f, new Color(1f, 0.5f, 0.16f), 0.3f);
+            // (2026-12-21) the fire in its mouth burns: three small flames licking out of it (Kit.AddFlame, drawn with
+            // BWM/JetFlame as the cabins' hearths are; it was the glowing box alone), its lamp flickers ("Hearth" in the
+            // marker's name) and smoke rises from its neck ("Chimney Smoke ...": Winter Walk's FireDriver)
+            var chimFlames = new MeshBuilder();
+            for (int fk = 0; fk < 3; fk++) Kit.AddFlame(chimFlames, S(-11.3f + 0.57f, 0.68f, cz + (fk - 1) * 0.09f), 0.3f - 0.07f * Mathf.Abs(fk - 1), 0.055f, Dir(0.05f, 0f, 0f), 0.17f + 0.31f * fk);
+            b.MeshPiece("Hearth Fire Chiminea", chimFlames.ToMesh(), Kit.HearthFlame(b), false);
+            var chimSmoke = new GameObject("Chimney Smoke Chiminea");
+            chimSmoke.transform.SetParent(b.Root.transform, false);
+            chimSmoke.transform.position = S(-11.3f, 2.42f, cz) + rootPos;
             for (int k = 0; k < 5; k++) CylAlong(face, S(-12.2f + (k % 2) * 0.1f, 0.08f + (k / 2) * 0.14f, cz + 0.9f - (k % 2) * 0.16f), S(-11.6f + (k % 2) * 0.1f, 0.08f + (k / 2) * 0.14f, cz + 0.9f - (k % 2) * 0.16f), 0.07f, "timber", Timber, 7);
-            Lamp(S(-10.6f, 0.9f, cz), "FF8A3C", 4.5f, 1.3f);
+            Lamp(S(-10.6f, 0.9f, cz), "FF8A3C", 4.5f, 1.3f, "Hearth");
         }
         else
         {

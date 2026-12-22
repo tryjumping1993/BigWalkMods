@@ -211,6 +211,7 @@ Shader "BWM/Snow"
             #include "BwmGlow.hlsl"
             #include "BwmCover.hlsl"
             #include "BwmPrints.hlsl"      // footprints (Winter Walk's SnowSteps): a finer window than the tracks'
+            #include "BwmBurn.hlsl"      // (fire) ground a fire has scorched: char, a melt that runs outward, a bed of coals
 
             struct Attributes
             {
@@ -485,6 +486,7 @@ Shader "BWM/Snow"
                 sandColor = lerp(sandColor, float3(0.84, 0.93, 0.98), iceRim * 0.9);
                 float3 earth = lerp(bareColor, sandColor, sand);
                 float earthy = saturate(max(bare, sand));
+                float3 scorch = BwmScorchGround(positionWS, patchy, viewDistance, _Loose, cov, earth, earthy);      // (fire) char and a fire's melt on the ground (BwmBurn.hlsl)
                 float snowy = (1.0 - rock) * (1.0 - earthy * 0.8);
                 // Ice: here and there in the hollows of level ground the wind has swept the snow off a sheet of blue ice
                 float icy = Crisp(ValueNoise(positionWS.xz * 0.045 + 61.0) * 0.55 + ValueNoise(positionWS.xz * 0.19 + 7.0) * 0.3 + (0.5 - i.form) * 0.9, grainN.x * 0.03, 0.74)
@@ -604,6 +606,7 @@ Shader "BWM/Snow"
                 }
                 #endif
                 color += snowColor * (BwmLampLight(positionWS, n, 0.3) + BwmGlowLight(positionWS, n, 0.3));
+                color += BwmScorchGlow(positionWS, scorch, viewDistance);      // (fire) the coals in the char: light of their own
 
                 float snowOnly = (1.0 - path * 0.5) * (1.0 - rock) * (1.0 - earthy);
                 color += BwmSnowSheen(n, v, sun.direction, saturate(windH.b + icy * 3.0)) * snowOnly * sun.color * sun.shadowAttenuation;

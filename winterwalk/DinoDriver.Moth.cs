@@ -543,7 +543,7 @@ namespace WinterWalk
             }
             if (now < m.burnUntil || (m.phase == 2 && since < 5f))
             {
-                MonsterFire.Kindle(wingL, dt, 0.8f); MonsterFire.Kindle(wingR, dt, 0.8f); MonsterFire.Kindle(m.root.position, dt, 0.6f);
+                MonsterFire.Kindle(wingL, dt, 0.8f, 200); MonsterFire.Kindle(wingR, dt, 0.8f, 201); MonsterFire.Kindle(m.root.position, dt, 0.6f, 202);      // (each fire's light moves with her: FireLights)
             }
             // a dive striking home: a thump at its end
             if (m.dive == 1 && now >= m.t0 + m.dur && m.boomed != m.t0) { m.boomed = m.t0; FireSound.Hit(new Vector3(m.b.x, m.y, m.b.y)); }

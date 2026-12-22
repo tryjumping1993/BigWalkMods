@@ -12,6 +12,13 @@
 // its life, and the fires of the last minutes), and every PC places and moves the monster from that and the network
 // clock, burns the same trees (Dresser.Fire.cs), melts the same snow (SnowClimate.Scorch) and draws the fire itself
 // (MonsterFire.cs).
+//
+// 2026-12-21 (the fire's review; the user: "the snow and fire effects can be made much more striking and believable"): the
+// fire's lights are FireLights' (the jaws' and the strike's were two real lights of their own, as strong by day as by
+// night; every fire is lit now, a quarter as strong by day); its tick is FireDriver's, so fire no longer stops with the
+// monster; each burn is told to FireDriver as a scorch mark (the ground shader chars it and melts the snow outward; the
+// snowpack's own map follows four seconds on); a fire on snow steams while it is young and its ground for a while after;
+// the back plates light in turn from the tail to the neck as he draws breath, and go out the same way.
 //  - Trees in a fire burn, char and grow back in about twelve minutes; trees it walks through are trodden down.
 //  - The snow where a fire struck is gone (the ground bare and wet, roofs and drifts too) and comes back in minutes.
 //  - Its feet leave pits in the snow (SnowTrails.Pit).
@@ -60,6 +67,7 @@ namespace WinterWalk
         const float KBurnRadius = 13f, KScorchSeconds = 540f, KLowland = 50f, KTooHigh = 75f, KDying = 42f;
         const float KFlySpeed = 22f;
         const float KLinger = 26f;      // each place the breath struck burns on as a bonfire this long, dying down (as long as a tree burns)
+        const float KSteamAfter = 50f;  // ...and where it burnt on snow, the ground steams thinly this long after
         // out of the sea west of the mountain, round the north-west coast, ashore on the north lowland's west end
         static readonly Vector2[] Approach =
         {
@@ -91,6 +99,9 @@ namespace WinterWalk
             public float nextGround, nextTread, nextCatch; public int steps;
             public readonly HashSet<long> applied = new HashSet<long>();
             public readonly Dictionary<long, float> burnGround = new Dictionary<long, float>();      // (the ground's height at each fire)
+            public readonly Dictionary<long, bool> burnSnow = new Dictionary<long, bool>();          // (whether each fire found snow to boil off: asked before anything of it was scorched)
+            public Transform[] plates = new Transform[0]; public bool[] plateOn = new bool[0];      // "Plates Glow"'s pieces, tail to neck (packs since 2026-12-21; none: the whole of it at once)
+            public double glowEnd = -1e9;
         }
         Kaiju kaiju;
         // the host's plan
@@ -100,7 +111,12 @@ namespace WinterWalk
         double kLeaveAt, kNextFlight, kNoiseFade; int kLegs; float kAgl; bool kLeaving, kSeaKnown; Vector2 kSea;
         float kNextPublish, kNextHost; string kPublished = ""; int kSeenVersion = -1;
         float kNextState; bool kWarned;
-        Light kLightStrike, kLightMouth; LineRenderer kBarBack, kBarFill;
+        LineRenderer kBarBack, kBarFill;
+        // The breath's core (2026-12-21; packs since then have "Monster Breath" in the store): a faint streaming cone inside the
+        // ragged sheath of particles, from the jaws as far as the jet has flown, so the breath reads as one focused thing with
+        // a direction. BreathCore scales its width live (0: none)
+        public static float BreathCore = 1f;
+        GameObject kCore; bool kCoreOn;
         static FieldInfo ctlMonster, ctlMonsterVersion; static MethodInfo ctlPublishMonster;
 
         float KR(float a, float b) => a + (b - a) * (float)kRandom.NextDouble();
@@ -134,11 +150,29 @@ namespace WinterWalk
             if (k.targets.Count == 0) Plugin.L.LogWarning("Winter Walk: the monster has no hit boxes (\"Hit ...\"): nothing will hurt it");
             MeshRenderer eyes = k.eyes != null ? k.eyes.GetComponent<MeshRenderer>() : null;
             k.glowMaterial = eyes != null ? eyes.sharedMaterial : null;
-            Transform store = packRoot.transform.Find("Monster Store");
-            Transform fire = store != null ? store.Find("Monster Fire") : null, snag = store != null ? store.Find("Burnt Tree") : null;
-            if (fire != null) MonsterFire.Use(fire.GetComponent<MeshFilter>().sharedMesh, fire.GetComponent<MeshRenderer>().sharedMaterial);
-            FireSound.Use(store, packRoot.transform);
-            Dresser.SnagProto = snag != null ? snag.gameObject : null;
+            // (what the fire is drawn and heard with, the pack's "Monster Store", is FireDriver's to find since 2026-12-21: fire
+            // does not wait on the monster's parts)
+            try
+            {
+                if (kCore != null) Destroy(kCore);
+                kCore = null; kCoreOn = false;
+                Transform storeT = packRoot.transform.Find("Monster Store"), breathT = storeT != null ? storeT.Find("Monster Breath") : null;
+                if (breathT != null)
+                {
+                    kCore = UnityEngine.Object.Instantiate((UnityEngine.Object)breathT.gameObject).Cast<GameObject>();
+                    kCore.name = "Winter Walk monster's breath";
+                    kCore.SetActive(false);
+                }
+            }
+            catch (Exception e) { kCore = null; WalkRuntime.Warn("the breath's core", e); }
+            if (k.glow != null && k.glow.childCount > 0)
+            {
+                // the plates in pieces, to light in turn: "Plates Glow 0" at the tail .. the last at the neck
+                var pieces = new List<Transform>();
+                for (int i = 0; i < 16; i++) { Transform piece = k.glow.Find("Plates Glow " + i); if (piece == null) break; pieces.Add(piece); }
+                k.plates = pieces.ToArray(); k.plateOn = new bool[k.plates.Length];
+                for (int i = 0; i < k.plates.Length; i++) k.plateOn[i] = k.plates[i].gameObject.activeSelf;
+            }
             k.shown = Approach[0]; k.y = -70f;
             root.gameObject.SetActive(false);
             kaiju = k;
@@ -654,15 +688,6 @@ namespace WinterWalk
             Report("caught " + NetId(pc) + " -1");
         }
 
-        static Light KLight(string name)
-        {
-            var go = new GameObject(name);
-            Light light = go.AddComponent<Light>();
-            light.type = LightType.Point; light.shadows = LightShadows.None; light.color = new Color(1f, 0.52f, 0.18f);
-            light.enabled = false;
-            return light;
-        }
-
         void ApplyBurns(Kaiju k, double now)
         {
             for (int i = 0; i < k.burns.Count; i++)
@@ -673,7 +698,13 @@ namespace WinterWalk
                 double age = now - burnt.t;
                 if (age < Dresser.RegrowSeconds && Dresser.Fire(burnt.x, burnt.z, burnt.r, burnt.t, now, false) < 0) continue;      // (the dressing is not there yet: again later)
                 if (age < BuildingFire.RepairSeconds && !BuildingFire.Ignite(burnt.x, burnt.z, burnt.r, burnt.t, now)) continue;      // (the buildings are not found yet: again later; trees already alight are not set alight twice)
-                if (age < KScorchSeconds) SnowClimate.Scorch(burnt.x, burnt.z, burnt.r * 1.5f, KScorchSeconds - (float)age);
+                // What the fire finds there, asked before anything of it is scorched: snow to boil off, or ground an earlier
+                // fire burnt bare (no steam the second time). Then the mark itself: the ground shader chars it and melts the
+                // snow outward from its middle, and FireDriver hands it to the snowpack's map four seconds on
+                // (SnowClimate.Scorch, which was called here: 19 m of snow went in one step under the flames)
+                if (k.burnSnow.Count > 200) k.burnSnow.Clear();
+                k.burnSnow[key] = age < 60.0 && SnowClimate.PackAt(burnt.x, burnt.z) >= 4f && SnowClimate.ScorchAt(burnt.x, burnt.z) < 0.5f;
+                if (age < KScorchSeconds) FireDriver.Scorched(burnt.x, burnt.z, burnt.r, burnt.t, KScorchSeconds, KLinger);
                 if (k.applied.Count > 400) k.applied.Clear();
                 k.applied.Add(key);
             }
@@ -712,7 +743,7 @@ namespace WinterWalk
             if (k.root.gameObject.activeSelf != present) { k.root.gameObject.SetActive(present); k.placed = false; }
             if (!present)
             {
-                if (kLightStrike != null) { kLightStrike.enabled = false; kLightMouth.enabled = false; }
+                if (kCoreOn) { kCoreOn = false; if (kCore != null) kCore.SetActive(false); }
                 MonsterBar(k, now, cam, false);
                 return;
             }
@@ -847,31 +878,68 @@ namespace WinterWalk
             }
             k.neck.localRotation = Quaternion.Slerp(k.neck.localRotation, neckTo, Mathf.Clamp01(dt * 2.5f));
             if (k.jaw != null) k.jaw.localRotation = Quaternion.Slerp(k.jaw.localRotation, Quaternion.Euler(jawTo, 0f, 0f), Mathf.Clamp01(dt * 7f));
-            if (k.glow != null && k.glow.gameObject.activeSelf != (charging || firing)) k.glow.gameObject.SetActive(charging || firing);
+            // the back plates: alight while he draws breath and breathes. In pieces (packs since 2026-12-21) they light in turn
+            // from the tail to the neck over the charge, the monster's tell from across the island, and go out the same way
+            // over half a second after; whole, they switch as they did
+            if (k.glow != null)
+            {
+                bool lit = charging || firing;
+                if (lit) k.glowEnd = k.fireAt + KBurn;
+                if (k.plates.Length == 0) { if (k.glow.gameObject.activeSelf != lit) k.glow.gameObject.SetActive(lit); }
+                else
+                {
+                    float after = (float)(now - k.glowEnd), per = 1f / k.plates.Length;
+                    bool any = lit || (after >= 0f && after < 0.5f);
+                    if (k.glow.gameObject.activeSelf != any) k.glow.gameObject.SetActive(any);
+                    if (any)
+                    {
+                        float risen = firing ? 1f : Mathf.Clamp01((float)(now - (k.fireAt - KCharge)) / KCharge);
+                        for (int i = 0; i < k.plates.Length; i++)
+                        {
+                            bool on = lit ? risen >= i * per : after < 0.5f * (i + 1) * per;
+                            if (k.plateOn[i] != on) { k.plateOn[i] = on; k.plates[i].gameObject.SetActive(on); }
+                        }
+                    }
+                }
+            }
 
-            // the fire
+            // the fire (its light is FireLights': the jaws' moves with them, the strike's is the ground fire's own)
             Vector3 mouth = k.head.TransformPoint(new Vector3(0f, -0.5f, 7.2f));
-            if (kLightStrike == null) { kLightStrike = KLight("Winter Walk monster fire's light"); kLightMouth = KLight("Winter Walk monster's mouth light"); }
             if (charging)
             {
                 float rise = Mathf.Clamp01((float)(now - (k.fireAt - KCharge)) / KCharge);
-                MonsterFire.Kindle(mouth, dt, rise);
-                kLightMouth.transform.position = mouth; kLightMouth.range = 45f; kLightMouth.intensity = 5f * rise; kLightMouth.enabled = true;
-                kLightStrike.enabled = false;
+                MonsterFire.Kindle(mouth, dt, rise, 1);
             }
             else if (firing)
             {
                 Vector3 strike = KSweep(k, now);
-                MonsterFire.Breath(mouth, strike, dt);
+                MonsterFire.Breath(mouth, strike, dt, 1);
                 // (the flames land, and catch, only once the jet has flown there: 62 m/s over as much as 95 m. Until
                 // 2026-12-08 the ground burned and players were caught from the breath's first moment)
                 bool landed = now >= k.fireAt + KFlight(mouth, strike);
                 if (landed) MonsterFire.Ground(strike, 7f, dt);
-                float flicker = 1f + 0.12f * Mathf.Sin(t * 13f) * Mathf.Sin(t * 7f);      // (0.25 at 31 and 17: the snow for 60 m round flashed)
-                kLightMouth.transform.position = mouth; kLightMouth.range = 55f; kLightMouth.intensity = 7f * flicker; kLightMouth.enabled = true;
-                kLightStrike.transform.position = strike + Vector3.up * 4f; kLightStrike.range = 60f; kLightStrike.intensity = 9f * flicker; kLightStrike.enabled = landed;
             }
-            else if (kLightMouth.enabled || kLightStrike.enabled) { kLightMouth.enabled = false; kLightStrike.enabled = false; }
+            if (kCore != null)
+            {
+                bool coreShow = false;
+                if (firing && BreathCore > 0f)
+                {
+                    Vector3 strikeAt = KSweep(k, now), towards = strikeAt - mouth;
+                    float reachTo = towards.magnitude;
+                    // (its head flies out with the jet, 62 m/s; at the breath's end it draws in to nothing over a quarter of a second)
+                    float flown = Mathf.Min(reachTo, 62f * (float)(now - k.fireAt)), ending = Mathf.Clamp01((float)(k.fireAt + KBurn - now) / 0.25f);
+                    float wide = (0.9f + 0.05f * flown) * ending * BreathCore;
+                    if (reachTo > 1f && flown > 0.5f && wide > 0.01f)
+                    {
+                        Transform ct = kCore.transform;
+                        ct.position = mouth;
+                        ct.rotation = Quaternion.FromToRotation(Vector3.down, towards / reachTo);
+                        ct.localScale = new Vector3(wide, flown, wide);
+                        coreShow = true;
+                    }
+                }
+                if (kCoreOn != coreShow) { kCoreOn = coreShow; kCore.SetActive(coreShow); }
+            }
 
             ApplyBurns(k, now);
 
@@ -880,7 +948,7 @@ namespace WinterWalk
             {
                 KBurnt burnt = k.burns[i];
                 double since = now - burnt.t;
-                if (since < 0.0 || since > KLinger || !MonsterFire.Near(burnt.x, burnt.z, 420f)) continue;
+                if (since < 0.0 || since > KLinger + KSteamAfter || !MonsterFire.Near(burnt.x, burnt.z, 420f)) continue;
                 long key = (long)(burnt.t * 100.0) * 31 + (long)(burnt.x * 10f);
                 if (!k.burnGround.TryGetValue(key, out float ground))
                 {
@@ -889,8 +957,16 @@ namespace WinterWalk
                     k.burnGround[key] = ground;
                 }
                 if (ground < -1f) continue;      // (in the sea)
+                bool snow = k.burnSnow.TryGetValue(key, out bool had) && had;
+                if (since > KLinger)
+                {
+                    // (the fire is out: where it burnt on snow the ground steams thinly for a while)
+                    if (snow) MonsterFire.Steam(burnt.x, ground, burnt.z, 4f, 1.5f * (1f - (float)((since - KLinger) / KSteamAfter)), dt, 0.4f);
+                    continue;
+                }
                 float f = (float)(since / KLinger);
-                MonsterFire.Bonfire(burnt.x, ground, burnt.z, 3.6f - 1.8f * f, Mathf.Min(1f, (float)since / 0.6f) * (1f - f * f), dt, !firing);
+                // (each throws its own light now, the strike's beside them; a young one on snow boils it off round its rim)
+                MonsterFire.Bonfire(burnt.x, ground, burnt.z, 3.6f - 1.8f * f, Mathf.Min(1f, (float)since / 0.6f) * (1f - f * f), dt, true, snow ? Mathf.Clamp01(1f - (float)since / 8f) : 0f);
             }
 
             // what it treads on: trees go down, and each foot that lands leaves its pit in the snow
@@ -963,8 +1039,7 @@ namespace WinterWalk
                     }
                 }
                 MonsterShow(k, now, dt, me, host, cam);
-                MonsterFire.Tick(cam, now, dt);
-                MonsterHP = k.hp;
+                MonsterHP = k.hp;      // (the fire's own tick is FireDriver's, last in the frame, monster or none)
                 if (Time.unscaledTime < kNextState) return;
                 kNextState = Time.unscaledTime + 0.5f;
                 Vector2 p = k.shown;

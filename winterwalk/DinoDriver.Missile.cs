@@ -107,7 +107,7 @@ namespace WinterWalk
                 {
                     Vector3 at = m.from + m.dir * flown;
                     if (m.body != null) { m.body.transform.position = at; }
-                    MonsterFire.Kindle(at - m.dir * 1.2f, dt, 0.9f);
+                    MonsterFire.Kindle(at - m.dir * 1.2f, dt, 0.9f, 100 + (i & 15));      // (its light flies with it: FireLights)
                     continue;
                 }
                 Vector3 end = m.from + m.dir * m.length;

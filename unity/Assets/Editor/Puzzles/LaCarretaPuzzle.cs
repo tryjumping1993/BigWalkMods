@@ -698,6 +698,10 @@ public abstract partial class SummitRestaurant
         // the chimney: the room's stone column come through, a slab on it
         Drum(face, axis, 0.82f, yC - 0.4f, yC + 1.35f, "stone_stack", null, 16);
         Kit.AddDisc(shell, axis + up * (yC + 1.35f), 0.98f, 0.12f, Granite, 16);
+        // (2026-12-21) smoke rises from it: Winter Walk's FireDriver lets a grey wisp out of every "Chimney Smoke ..." mark
+        var smokeAt = new GameObject("Chimney Smoke Carreta");
+        smokeAt.transform.SetParent(b.Root.transform, false);
+        smokeAt.transform.position = axis + up * (yC + 1.6f) + rootPos;
         // icicles round the front of the eave
         var random = new System.Random(11);
         for (float deg = -95f; deg < 95f; deg += 1.6f + 2.6f * (float)random.NextDouble())

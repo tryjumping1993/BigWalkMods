@@ -13,6 +13,12 @@
 // 2.5 m tall or more count, so the bridge, the railway's platforms, the lifts' lines, posts and vehicles do not. Found
 // once a walk among the packs' objects (two levels down: the lobby groups' dressings too), in a set-up turn.
 //
+// It chars as it burns (2026-12-21; it turned charcoal in one frame at CharAfter, under unchanged flames, which read as a
+// texture swapped): the char creeps up its walls and over its roof in ragged patches over CharSeconds, with a glowing
+// edge, and fire shows in the cracks of what is charred while the flames last (BWM/Snowy's _Char, BwmBurn.hlsl's
+// BwmCharOn; set on the building's own renderers a few times a second while its numbers move); mended, it runs back over
+// MendSeconds. A pack built before that has no _Char: its buildings turn dark at CharAfter as they did.
+//
 // Tests: set ...BuildingFire.TestNearest=true (the building nearest this PC's player catches now, on this PC alone);
 // State, Burning, Charred, Known, Last; Off; the times above are live.
 using System;
@@ -24,6 +30,7 @@ namespace WinterWalk
     internal static class BuildingFire
     {
         public static float FlameSeconds = 60f, SmokeSeconds = 80f, CharAfter = 12f, RepairSeconds = 720f, Reach = 3f;      // (about a minute ablaze: the user, 2026-12-12)
+        public static float CharSeconds = 25f, MendSeconds = 3f;      // the char creeps over it this long; mended, it runs back this fast
         public static Color CharTint = new Color(0.24f, 0.21f, 0.19f, 1f);
         public static bool Off, TestNearest;
         public static string State = "no buildings found yet", Last = "";
@@ -36,7 +43,10 @@ namespace WinterWalk
             public readonly List<Renderer> looks = new List<Renderer>();
             public double from, flamesTo, smokeTo, charAt, until = double.MinValue;
             public bool charred;
+            public bool creeps;                    // its materials have _Char (a pack since 2026-12-21)
+            public float saidBurnt = -1f, saidFlames = -1f, nextSay;
         }
+        static int idChar;
         static readonly List<Building> buildings = new List<Building>();
         static int foundFor = -1;
         static MaterialPropertyBlock charBlock;
@@ -44,7 +54,7 @@ namespace WinterWalk
 
         static void Find()
         {
-            foreach (Building b in buildings) if (b.charred) Restore(b);
+            foreach (Building b in buildings) if (b.charred || b.saidBurnt >= 0f) Restore(b);
             buildings.Clear();
             foreach (var sdk in WalkRuntime.Roots())
             {
@@ -101,7 +111,20 @@ namespace WinterWalk
             float widest = dressing ? 25f : 40f;
             if (size.y < 2.5f || size.x < 3f || size.z < 3f || size.x > widest || size.z > widest) return;
             b.x0 = min.x; b.z0 = min.z; b.x1 = max.x; b.z1 = max.z; b.bottom = min.y; b.top = max.y;
+            try
+            {
+                foreach (Renderer look in b.looks) { Material m = look != null ? look.sharedMaterial : null; if (m != null && m.HasProperty("_Char")) { b.creeps = true; break; } }
+            }
+            catch (Exception) { }
             buildings.Add(b);
+        }
+
+        // Whether a point is in (or right by) a building that is alight, smouldering or charred (its chimney does not smoke)
+        internal static bool Burnt(float x, float z)
+        {
+            foreach (Building b in buildings)
+                if (b.until != double.MinValue && x > b.x0 - 1.5f && x < b.x1 + 1.5f && z > b.z0 - 1.5f && z < b.z1 + 1.5f) return true;
+            return false;
         }
 
         static uint Hash(string s, double at)
@@ -169,8 +192,9 @@ namespace WinterWalk
             foreach (Building b in buildings)
             {
                 if (b.until == double.MinValue) continue;
-                if (now >= b.until) { if (b.charred) Restore(b); b.until = double.MinValue; continue; }
-                if (!b.charred && now >= b.charAt) Char(b);
+                if (now >= b.until) { if (b.charred || b.saidBurnt >= 0f) Restore(b); b.until = double.MinValue; continue; }
+                if (!b.creeps) { if (!b.charred && now >= b.charAt) Char(b); }
+                else b.charred = now >= b.charAt;
                 if (b.charred) charred++;
                 if (now < b.from) continue;
                 float strength = 0f, smoke = 0f;
@@ -187,9 +211,37 @@ namespace WinterWalk
                 }
                 else if (now <= b.smokeTo) smoke = 0.05f + 0.4f * (float)(1.0 - (now - b.flamesTo) / Math.Max(1.0, b.smokeTo - b.flamesTo));
                 if (strength > 0f || smoke > 0f) MonsterFire.Building(b.x0, b.z0, b.x1, b.z1, b.bottom, b.top, strength, smoke, dt);
+                if (b.creeps)
+                {
+                    // how far the char has crept, and back again as it is mended; said only while it moves
+                    float burnt = (float)((now - b.from) / Math.Max(1f, CharSeconds));
+                    burnt = burnt < 0f ? 0f : burnt > 1f ? 1f : burnt;
+                    double left = b.until - now;
+                    if (left < MendSeconds) burnt *= (float)Math.Max(0.0, left / Math.Max(0.1f, MendSeconds));
+                    if ((Math.Abs(burnt - b.saidBurnt) > 0.003f || Math.Abs(strength - b.saidFlames) > 0.03f) && Time.unscaledTime >= b.nextSay)
+                    {
+                        b.nextSay = Time.unscaledTime + 0.1f;
+                        Say(b, burnt, strength);
+                    }
+                }
             }
             Burning = burning; Charred = charred;
             State = Known + " buildings that can burn; " + burning + " alight, " + charred + " charred";
+        }
+
+        static void Say(Building b, float burnt, float flames)
+        {
+            b.saidBurnt = burnt; b.saidFlames = flames;
+            if (charFailed) return;
+            try
+            {
+                if (charBlock == null) charBlock = new MaterialPropertyBlock();
+                if (idChar == 0) idChar = Shader.PropertyToID("_Char");
+                charBlock.Clear();
+                charBlock.SetVector(idChar, new Vector4(burnt, flames, b.bottom, 1f / Math.Max(1f, b.top - b.bottom)));
+                foreach (Renderer r in b.looks) if (r != null) r.SetPropertyBlock(charBlock);
+            }
+            catch (Exception e) { charFailed = true; WalkRuntime.Warn("charring a building", e); }
         }
 
         static void Char(Building b)
@@ -209,7 +261,7 @@ namespace WinterWalk
 
         static void Restore(Building b)
         {
-            b.charred = false;
+            b.charred = false; b.saidBurnt = -1f; b.saidFlames = -1f;
             if (charFailed) return;
             try
             {

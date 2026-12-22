@@ -9,6 +9,8 @@
 // plates alight, shown while it draws breath and breathes), "Tail 1" > "Tail 2" > "Tail 3", "Leg L/R" > "Shin L/R",
 // "Arm L/R". No colliders: a thing set down at a new place every frame shoves players. It waits far under the sea west
 // of the mountain until the host brings it in.
+// (Since 2026-12-21 "Plates Glow" is five pieces, lit in turn; the store also holds "Monster Breath", the core of his breath,
+// and the burnt tree has "Embers".)
 // "Monster Store" (switched off) holds what Winter Walk draws with: "Monster Fire", the quad and BWM/Fire material of
 // every flame, puff of smoke and ember (MonsterFire.cs, instanced), and "Burnt Tree", a charred trunk a metre tall that
 // stands where a tree burnt down (Dresser.Fire.cs).
@@ -180,7 +182,10 @@ public sealed partial class DinosaursPuzzle
         }
 
         // ---- plates: three rows down the back (alight in "Plates Glow"), along the neck, along the tail ----
-        var plates = new MeshBuilder(); var platesGlow = new MeshBuilder();
+        // (the glow in five pieces, 0 at the tail's end .. 4 at the neck: Winter Walk lights them in turn as he draws breath, his
+        // tell from across the island, and puts them out the same way. 2026-12-21; it was one piece, switched on in one frame)
+        var plates = new MeshBuilder(); var platesGlow = new MeshBuilder[5];
+        for (int pg = 0; pg < platesGlow.Length; pg++) platesGlow[pg] = new MeshBuilder();
         Vector3[] spine = { new Vector3(0f, 31.6f, -0.2f), new Vector3(0f, 29.6f, -3.4f), new Vector3(0f, 26.4f, -5.2f), new Vector3(0f, 23.2f, -8.0f), new Vector3(0f, 20f, -9.0f) };
         Vector3 heart = new Vector3(0f, 22f, -1f);
         for (int k = 0; k < 9; k++)
@@ -189,12 +194,13 @@ public sealed partial class DinosaursPuzzle
             int i = Mathf.Min((int)f, spine.Length - 2);
             Vector3 at = Vector3.Lerp(spine[i], spine[i + 1], f - i), along = (spine[i] - spine[i + 1]).normalized;
             float size = Mathf.Sin(Mathf.PI * (k + 1.2f) / 10.4f);
-            Plate(plates, platesGlow, at, at - heart, along, 2.2f + 3.6f * size, 1.1f + 0.9f * size);
+            MeshBuilder glowPiece = platesGlow[4 - k * 5 / 9];      // (k runs from the neck down to the tail)
+            Plate(plates, glowPiece, at, at - heart, along, 2.2f + 3.6f * size, 1.1f + 0.9f * size);
             if (k % 2 == 1)
                 foreach (int s in new[] { -1, 1 })
                 {
                     Vector3 off = at + new Vector3(2.6f * s, -0.9f, 0.4f);
-                    Plate(plates, platesGlow, off, off - heart, along, 1.2f + 1.8f * size, 0.7f + 0.5f * size);
+                    Plate(plates, glowPiece, off, off - heart, along, 1.2f + 1.8f * size, 0.7f + 0.5f * size);
                 }
         }
         c.Detail(plates, bodyB, false);
@@ -262,7 +268,10 @@ public sealed partial class DinosaursPuzzle
         Creature.Built built = c.Build(b, monster.transform, "Monster Skin", bare, 0.32f, 0.5f, 2.4f);
         Debug.Log("[BWM] Monster Skin: " + built.vertices + " vertices on " + built.bones.Length + " bones");
         // the glowing plates and eyes, as before: rigid, on the root and the head (the body is not turned)
-        GameObject glowGo = Put(monster, "Plates Glow", platesGlow, Vector3.zero, glowMat);
+        // (the parent switched off with its pieces on: a plugin from before the pieces switches the whole of it, as it did)
+        var glowGo = new GameObject("Plates Glow");
+        glowGo.transform.SetParent(monster.transform, false);
+        for (int pg = 0; pg < platesGlow.Length; pg++) Put(glowGo, "Plates Glow " + pg, platesGlow[pg], Vector3.zero, glowMat);
         glowGo.SetActive(false);
         var eyes = new MeshBuilder();
         foreach (int s in new[] { -1, 1 }) Kit.AddGlow(eyes, new Vector3(2.12f * s, 1.65f, 3.5f), new Vector3(0.5f, 0.6f, 1.0f), 0f, amber, 0.3f + 0.2f * s);
@@ -309,6 +318,44 @@ public sealed partial class DinosaursPuzzle
             Piece piece = b.MeshPiece("Burnt Tree", snag.ToMesh(), bare, false);
             piece.Transform.SetParent(store.transform, false);
             piece.Transform.localPosition = Vector3.zero;
+            // its embers (2026-12-21): specks that glow at the stubs' roots and at its foot for a while after the fire, breathing
+            // out of step (Winter Walk's Dresser switches "Embers" off a minute and a half after its flames)
+            var emberMb = new MeshBuilder();
+            for (int ek = 0; ek < 8; ek++)
+            {
+                float eh = ek == 7 ? 0.03f : 0.2f + 0.1f * ek, ea = ek * 2.4f, er = ek == 7 ? 0.035f : 0.03f - 0.002f * ek;
+                Kit.AddGlow(emberMb, new Vector3(Mathf.Cos(ea) * er, eh + 0.01f, Mathf.Sin(ea) * er), new Vector3(0.02f, 0.015f, 0.02f), ek * 40f, new Color(1f, 0.32f, 0.06f), (ek * 0.31f) % 1f);
+            }
+            Piece emberPiece = b.MeshPiece("Burnt Tree Embers", emberMb.ToMesh(), b.ShaderMaterial("BWM/FairyLight", "Snag Embers", m => { m.SetFloat("_Twinkle", 0.75f); m.SetFloat("_Glow", 3f); m.SetFloat("_Speed", 0.9f); }), false);
+            emberPiece.Go.name = "Embers";
+            emberPiece.Transform.SetParent(piece.Transform, false);
+            emberPiece.Transform.localPosition = Vector3.zero;
+        }
+        {
+            // The breath's core (2026-12-21; the user's own word for the fire was "focused", and the breath was a spray of
+            // separate tongues with nothing continuous in it): thin shells one in another, as the jetpack's exhaust is built, a
+            // unit cone down -y that widens from the jaws. Winter Walk stands a copy at the mouth along the breath, as long as
+            // the jet has flown, under the particles (render queue 3008), which stay as its ragged sheath. Faint on purpose: a
+            // solid bright bar 60 m long by day is the white cloud this fire began as. DinoDriver.BreathCore scales it live.
+            var cone = new MeshBuilder(); int shellAt = 0;
+            foreach (var (coneR, coneLen) in new[] { (0.45f, 0.86f), (0.65f, 0.93f), (0.85f, 0.97f), (1.0f, 1.0f) })
+            {
+                float hot = shellAt++ / 3f, ownNo = 0.11f + hot * 0.23f;
+                Shapes.Surface(cone, (cu, cv) =>
+                {
+                    float ang = cv * 2f * Mathf.PI, wid = coneR * (0.32f + 0.68f * Mathf.Sqrt(cu)) * (cu > 0.9f ? Mathf.Sqrt(Mathf.Max(0f, (1f - cu) / 0.1f)) : 1f);
+                    return new Vector3(Mathf.Cos(ang) * wid, -coneLen * cu, Mathf.Sin(ang) * wid);
+                }, 24, 16, (cu, cv) => new Color(cu, hot, cv, ownNo), (cu, cv) => Vector3.down * (coneLen * cu));
+            }
+            Piece breath = b.MeshPiece("Monster Breath", cone.ToMesh(), b.ShaderMaterial("BWM/JetFlame", "Monster Breath", m =>
+            {
+                m.SetFloat("_Bright", 2f); m.SetFloat("_Cover", 0.15f); m.SetFloat("_Stream", 9f); m.SetFloat("_Flutter", 0.05f);
+                m.SetFloat("_Cells", 14f); m.SetFloat("_Beads", 0f); m.SetFloat("_TearFrom", 0.75f); m.SetFloat("_Fall", 0.3f); m.SetFloat("_Cull", 0f);
+                m.renderQueue = 3008;
+            }), false);
+            breath.Transform.SetParent(store.transform, false);
+            breath.Transform.localPosition = Vector3.zero;
+            breath.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
         {
             // the fire's sounds (tools\firesound.py), each on a source Winter Walk copies and plays (FireSound.cs, which sets
