@@ -17,6 +17,14 @@
 // no rays, the screen-space level is what is seen: without Direct3D 12, and wherever the rays' scene holds nothing (the base game's own things are not
 // in it: the mainland, the menu, the first seconds of a walk).
 // Tests: Level, Tracing (live), Strength, Reach, Thick, Look (the light alone), AnyCamera (the companion's cameras too), State.
+//
+// 2026-12-21 (the review of every effect; the user: "the ray-tracing/global illumination didn't make much of a difference").
+// Why, read from the code: the isle's light has its bounce painted in already (a bright sky, shadows only 60 % dark, a
+// constant fill in every shader of ours); nine pixels in ten are snow, and open snow receives nothing; nothing on the isle
+// has a colour to bleed; and the screen-space kind worked out how much sky each point had lost and dropped it. That last is
+// put right (SkyShade: BWM/Bounce's head says how), the one cheap change that makes the option honest; what was really
+// missing, light and heat in the AIR and an hour in the picture's colours, is elsewhere (Atmosphere.cs). State is put
+// together twice a second, not every frame; the pass runs after any other pass of ours at its moment (Hook.order).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -39,6 +47,8 @@ namespace WinterWalk
         // how hard each level works (4: with the rays): lines through a pixel, steps along each side, frames remembered, goes of the blur
         static readonly int[] slices = { 0, 1, 2, 3, 3 }, steps = { 0, 6, 8, 12, 12 }, remembers = { 0, 24, 24, 32, 32 }, blurs = { 0, 2, 3, 3, 4 };
         public static float RayReach = 60f, SkyShare = 0.6f, Rays = 2f, RayStrength = 1.6f;      // (the rays find all the light there is: less to make up for than the screen's share)
+        public static float SkyShade = 0.4f;              // screen-space: how much of the sky's light is taken off where something stands before the sky (0: none, as it was)
+        static float nextState;
         static readonly int idRay = Shader.PropertyToID("_BgiRay"), idScene = Shader.PropertyToID("_BgiScene");
         internal static bool CanTrace => RayScene.Can;
         static bool RaysOn => Tracing && !raysFailed && RayScene.Can;
@@ -71,12 +81,14 @@ namespace WinterWalk
             }
             if (hook == null)
             {
-                hook = new RenderHooks.Hook { name = "Winter Walk bounced light", when = RenderPassEvent.AfterRenderingSkybox, gbuffer = true, wanted = Wanted, run = Run };
+                hook = new RenderHooks.Hook { name = "Winter Walk bounced light", when = RenderPassEvent.AfterRenderingSkybox, order = 10, gbuffer = true, wanted = Wanted, run = Run };
                 RenderHooks.Add(hook);
             }
             Camera eye = Camera.main;
             if (rays && eye != null) { using var diag = Diag.Time("ray scene"); try { RayScene.Tick(eye.transform.position); } catch (Exception e) { Plugin.L.LogWarning("Winter Walk: ray scene: " + e); raysFailed = true; } }
             else if (RayScene.Scene != null) RayScene.Drop();
+            if (Time.unscaledTime < nextState) return;
+            nextState = Time.unscaledTime + 0.5f;
             State = (Traced ? "ray traced, " + RayScene.State : "screen space, level " + Level + Why()) + ", drawn " + hook.ran + " times, " + eyes.Count + " cameras; " + RenderHooks.State;
         }
 
@@ -135,11 +147,11 @@ namespace WinterWalk
 
             cmd.SetRenderTarget(new RenderTargetIdentifier(e.small)); RenderHooks.Draw(cmd, m, 0);
             cmd.SetGlobalTexture(idSmall, new RenderTargetIdentifier(e.small));
+            cmd.SetGlobalVector(idRay, new Vector4(RayReach, rays != null ? SkyShare : SkyShade, Rays, 0f));
             if (rays != null)
             {
                 cmd.BuildRayTracingAccelerationStructure(RayScene.Scene);
                 cmd.SetGlobalRayTracingAccelerationStructure(idScene, RayScene.Scene);
-                cmd.SetGlobalVector(idRay, new Vector4(RayReach, SkyShare, Rays, 0f));
             }
             cmd.SetRenderTarget(new RenderTargetIdentifier(e.light)); RenderHooks.Draw(cmd, rays ?? m, rays != null ? 0 : 1);
             // with the frames before

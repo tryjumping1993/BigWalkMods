@@ -39,6 +39,7 @@ namespace WinterWalk
         {
             foreach (Light l in lights) if (l != null) Destroy(l.gameObject);
             lights.Clear(); places.Clear(); ranges.Clear(); powers.Clear(); byNight.Clear(); baked.Clear();
+            FireDriver.ForgetHearths();      // (fire)
             // the packs' objects only (the markers are in the puzzles), not every object in the world: that took 145 ms of
             // the frame after joining a walk, and with the island dressed the world holds half a million more
             var marks = new List<Transform>();
@@ -86,6 +87,7 @@ namespace WinterWalk
                 light.enabled = false;
                 lights.Add(light);
                 places.Add(t.position);
+                if (!night && !isBaked && (n.Contains("hearth") || n.Contains("flame") || n.Contains("candle"))) FireDriver.Hearth(light, power, t.position);      // (fire) a fire's lamp flickers (FireLights.cs)
             }
             setIntensity = Intensity; setRange = Range; setBaked = Baked;
             found = lights.Count > 0;

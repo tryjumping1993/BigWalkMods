@@ -57,9 +57,12 @@ namespace Bwm
         // One-off after creating the project: a URP pipeline asset (the game uses URP)
         public static void SetupProject() => Run(() => { EnsureUrp(); AssetDatabase.SaveAssets(); });
 
-        // Winter Walk's own pictures-making shaders (bounced light, extra frames), in a bundle beside the plugin rather than in a
-        // puzzle's pack: they work wherever the player is, and a change to one is tried in half a minute
-        static readonly string[] GraphicsShaders = { "Assets/Shaders/BwmBounce.shader", "Assets/Shaders/BwmExtraFrame.shader", "Assets/Shaders/BwmBounceRT.shader" };
+        // Winter Walk's own pictures-making shaders (bounced light, extra frames; since 2026-12-21 the heat over fires, their glow
+        // in the air, the sun's shafts and the frost: winterwalk/Atmosphere.cs), in a bundle beside the plugin rather than in a
+        // puzzle's pack: they work wherever the player is, and a change to one is tried in half a minute. A shader added here is
+        // added to GRAPHICS in tools/pipeline.py too (and an .hlsl of ours that one includes, to GRAPHICS_INCLUDES there).
+        static readonly string[] GraphicsShaders = { "Assets/Shaders/BwmBounce.shader", "Assets/Shaders/BwmExtraFrame.shader", "Assets/Shaders/BwmBounceRT.shader",
+            "Assets/Shaders/BwmHeat.shader", "Assets/Shaders/BwmFireGlow.shader", "Assets/Shaders/BwmSunShafts.shader", "Assets/Shaders/BwmFrost.shader" };
         public static void Graphics() => Run(() =>
         {
             EnsureUrp();

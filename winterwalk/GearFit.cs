@@ -13,6 +13,9 @@
 //   - a skier holds a pole in each hand, its tip on the snow when slow, swept back when fast;
 //   - as others see them, riders lean into their turns and bend their knees. Their own view is left alone.
 // And whoever rides a dinosaur has their feet against its flanks (Straddle; the pack marks the places).
+// Since 2026-12-21 a burning jetpack's exhaust throws light (FireLights: a warm pool under a flier at night) and, within
+// BlastReach of the island's snow, blows powder out from under them (Exhaust); and the fire's own tick (FireDriver.Late)
+// runs from GearLate, after this, so that it is last in the frame.
 //
 // SkiDriver and JetpackDriver say what this PC's player wears, OtherGear what everyone else does. Tests: OtherGear.TestSelf
 // (this PC's player as others see them: the skis go by movement alone), State, TestRest (prints the rest pose the constants
@@ -35,8 +38,15 @@ namespace WinterWalk
         void Awake() { me = this; }
         void LateUpdate()
         {
-            using var diag = Diag.Time("gear fit");
-            try { GearFit.Tick(); } catch (Exception e) { WalkRuntime.Warn("gear fit", e); }
+            using (var diag = Diag.Time("gear fit"))
+            {
+                try { GearFit.Tick(); } catch (Exception e) { WalkRuntime.Warn("gear fit", e); }
+            }
+            // The fire, after everything that burns has said so this frame (the jetpacks' exhausts just above, the monster,
+            // the missiles): its particles fly and are drawn, its lights are set (FireLights.cs's FireDriver, 2026-12-21: it
+            // was ticked by the monster's own update, and stopped with it)
+            using var fire = Diag.Time("fire");
+            try { FireDriver.Late(); } catch (Exception e) { WalkRuntime.Warn("fire", e); }
         }
         internal static void Last() { if (me != null) { me.enabled = false; me.enabled = true; } }
     }
@@ -390,7 +400,12 @@ namespace WinterWalk
         }
 
         // ---- jetpacks ----
-        sealed class Back { public IntPtr id; public PlayerCharacter pc; public Body body; public GameObject pack, loops, belt, flame; public float extra; public bool burning; }
+        sealed class Back { public IntPtr id; public PlayerCharacter pc; public Body body; public GameObject pack, loops, belt, flame; public float extra; public bool burning; public float nextBlast; }
+        // The exhaust's light and what it does to the snow under it (2026-12-21; it lit nothing and left the snow untouched):
+        // a warm pool under a flier at night, and within BlastReach of the island's snow, powder blown out from under them.
+        // Every PC works it out for every flier it draws, as it does their flames; no pit is left (tracks are saved and sent)
+        public static float JetLight = 1.6f, JetLightRange = 10f, BlastReach = 3.5f, BlastEvery = 0.2f;
+        public static int Blasts;
         static readonly List<Back> backs = new List<Back>();
 
         static void Drop(Back k) { foreach (GameObject go in new[] { k.pack, k.loops, k.belt }) if (go != null) UnityEngine.Object.Destroy(go); }
@@ -457,7 +472,30 @@ namespace WinterWalk
                 float s = 1.15f + 0.12f * (float)Math.Sin(f) + 0.09f * (float)Math.Sin(f * 1.73f + 1f);
                 k.flame.transform.localScale = new Vector3(1.05f, s, 1.05f);
                 k.flame.transform.localPosition = new Vector3(0f, -0.275f * (1f - s), 0.00425f);
+                Exhaust(k, t.position - up * (0.4f * PackScale));
             }
+        }
+
+        static void Exhaust(Back k, Vector3 nozzles)
+        {
+            if (JetLight > 0f) FireLights.Add(nozzles.x, nozzles.y - 0.25f, nozzles.z, 0.35f, JetLight, JetLightRange, 1000 + (int)(k.id.ToInt64() & 0xFFFF));
+            if (BlastReach <= 0f || Time.time < k.nextBlast) return;
+            k.nextBlast = Time.time + BlastEvery;
+            try
+            {
+                // (the first thing under the nozzles that is not a player or what they carry: only the island's snow is blown about)
+                RaycastHit best = default; float nearest = float.MaxValue; bool found = false;
+                foreach (RaycastHit hit in Physics.RaycastAll(nozzles, Vector3.down, BlastReach, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (hit.collider == null || hit.rigidbody != null || hit.distance >= nearest) continue;
+                    nearest = hit.distance; best = hit; found = true;
+                }
+                if (!found || !SnowTrails.IsSnowCollider(best.collider)) return;
+                float hard = 1f - nearest / BlastReach;
+                SnowSpray.Plop(best.point.x, best.point.y, best.point.z, 0.35f + 0.25f * hard, 30f, 0.5f + hard, 0f, 0f);
+                Blasts++;
+            }
+            catch (Exception e) { WalkRuntime.Warn("a jetpack's blast", e); }
         }
 
         // a player dressed as a thing (prop hunt): nothing they wear may give them away

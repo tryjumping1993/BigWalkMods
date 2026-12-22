@@ -24,6 +24,7 @@ Shader "BWM/Fir"
         _BarkTex ("Bark", 2D) = "white" {}
         [Normal] _BarkNormal ("Bark normals", 2D) = "bump" {}
         _NormalStrength ("Normal strength", Range(0, 2)) = 1
+        _Burn ("Alight (Winter Walk sets it on a fir on fire: when it caught, when charred, its foot, 1 / its height)", Vector) = (0, 0, 0, 0)      // (fire)
     }
 
     SubShader
@@ -44,6 +45,7 @@ Shader "BWM/Fir"
             float _Translucency;
             half4 _BarkColor;
             float _NormalStrength;
+            float4 _Burn;      // (fire) BwmBurn.hlsl's BwmFirBurn
         CBUFFER_END
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
         TEXTURE2D(_FrondNormal); SAMPLER(sampler_FrondNormal);
@@ -71,6 +73,7 @@ Shader "BWM/Fir"
         // The snow in the crown as the weather leaves it, and the boughs that hang and spring with it: every pass moves
         // the same vertices, so the shadow and the depth move too
         #include "BwmCanopy.hlsl"
+        #include "BwmBurn.hlsl"      // (fire) a fir alight: its needles char and shrivel behind a front that climbs it
 
         // uv.x < 0 marks bark (the trunk is not cut out)
         float Alpha(float2 uv)
@@ -150,6 +153,7 @@ Shader "BWM/Fir"
                 half4 tex = spray ? SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv) : half4(1, 1, 1, 1);
                 clip(tex.a - _Cutoff);
                 BwmFirEyeClip(i.positionWS);
+                BwmFirBurnClip(_Burn, i.positionWS, i.uv.x);      // (fire) burnt needles shrivel away (in every pass that draws to the screen)
                 float3 positionWS = i.positionWS;
                 float faceSign = frontFace ? 1.0 : -1.0;
                 float3 geometric = normalize(i.normalWS) * faceSign;
@@ -205,6 +209,7 @@ Shader "BWM/Fir"
                     snow *= smoothstep(-edge, edge, breakup + inner - (1.0 - i.canopy.x) * (1.0 + 2.0 * edge + 0.45) + edge);
                 }
 
+                float3 burning = BwmFirBurn(_Burn, positionWS, viewDistance, albedo, needles, snow);      // (fire) the snow goes ahead of the fire's front, the needles char behind it
                 Light sun = BwmSun(positionWS);
                 float ndl = dot(n, sun.direction);
                 float lit = saturate(ndl * 0.6 + 0.4) * sun.shadowAttenuation;
@@ -234,6 +239,7 @@ Shader "BWM/Fir"
                 }
                 #endif
                 color += albedo * (BwmLampLight(positionWS, n, 0.4) + BwmGlowLight(positionWS, n, 0.4));
+                color += burning;      // (fire) the glowing front, coals in the char
 
                 color = MixFog(color, i.fogFactor);
                 return half4(color, 1);
@@ -308,7 +314,7 @@ Shader "BWM/Fir"
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tangentOS : TANGENT; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; float4 frame : TEXCOORD2; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 positionWS : TEXCOORD1; float3 normalWS : TEXCOORD7; };
             Varyings Vert(Attributes v) { Varyings o; float3 p, from, to; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough, v.frame, v.tangentOS.xyz, p, holds, wet, from, to); o.positionCS = TransformWorldToHClip(p); o.positionWS = p; o.uv = v.uv; o.normalWS = BwmTurn(TransformObjectToWorldNormal(v.normalOS), from, to); return o; }
-            BwmGBufferOut Frag(Varyings i, bool front : SV_IsFrontFace) { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); return BwmGBuffer(i.normalWS, front, lerp(half3(0.07, 0.1, 0.07), half3(0.78, 0.83, 0.9), saturate((front ? i.normalWS.y : -i.normalWS.y) * 0.9) * 0.7)); }
+            BwmGBufferOut Frag(Varyings i, bool front : SV_IsFrontFace) { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); BwmFirBurnClip(_Burn, i.positionWS, i.uv.x); /* (fire) */ return BwmGBuffer(i.normalWS, front, lerp(half3(0.07, 0.1, 0.07), half3(0.78, 0.83, 0.9), saturate((front ? i.normalWS.y : -i.normalWS.y) * 0.9) * 0.7)); }
             ENDHLSL
         }
 
@@ -328,7 +334,7 @@ Shader "BWM/Fir"
             struct Attributes { float4 positionOS : POSITION; float4 tangentOS : TANGENT; float2 uv : TEXCOORD0; float2 bough : TEXCOORD1; float4 frame : TEXCOORD2; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 positionWS : TEXCOORD1; };
             Varyings Vert(Attributes v) { Varyings o; float3 p, from, to; float holds, wet; BwmFirPlace(v.positionOS.xyz, v.bough, v.frame, v.tangentOS.xyz, p, holds, wet, from, to); o.positionCS = TransformWorldToHClip(p); o.positionWS = p; o.uv = v.uv; return o; }
-            half4 Frag(Varyings i) : SV_Target { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); return i.positionCS.z; }
+            half4 Frag(Varyings i) : SV_Target { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); BwmFirBurnClip(_Burn, i.positionWS, i.uv.x); /* (fire) */ return i.positionCS.z; }
             ENDHLSL
         }
 
@@ -355,7 +361,7 @@ Shader "BWM/Fir"
                 o.uv = v.uv;
                 return o;
             }
-            half4 Frag(Varyings i) : SV_Target { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); return half4(normalize(i.normalWS), 0); }
+            half4 Frag(Varyings i) : SV_Target { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); BwmFirBurnClip(_Burn, i.positionWS, i.uv.x); /* (fire) */ return half4(normalize(i.normalWS), 0); }
             ENDHLSL
         }
     }

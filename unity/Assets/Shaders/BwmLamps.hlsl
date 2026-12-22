@@ -43,6 +43,59 @@ float3 BwmOneLamp(float4 at, float4 colour, float3 positionWS, float3 n, float w
     return colour.rgb * (window * window / max(d2, 0.5) * facing);
 }
 
+// ---- (fire) Fires (2026-12-21; Winter Walk's FireLights.cs): up to six bodies of flame near the camera, each one light. Until
+// then one real light glided to the nearest fire and every other fire was a bright picture standing on unlit snow (the user:
+// the fire "can be made much more striking and believable"). A fire is metres across: nothing counts as nearer than its
+// radius, and ground inside it is lit from all round. Colours are LINEAR. With no Winter Walk the count is 0: no light.
+#define BWM_FIRE_MOST 6
+float4 _BwmFireAt[BWM_FIRE_MOST];      // xyz: the middle of the flames (world); w: 1 / range squared
+float4 _BwmFireCol[BWM_FIRE_MOST];     // rgb: what it throws on a surface 1 m off that faces it; a: its radius squared
+float _BwmFireCount;                   // how many are set (0: no fire burns near)
+float4 _BwmFireReal;                   // x: 1 / range squared of the real lights on the same fires (0: none)
+
+float3 BwmFireLight(float3 positionWS, float3 n, float wrap)
+{
+    float3 sum = 0.0;
+    int count = (int)min(_BwmFireCount + 0.5, (float)BWM_FIRE_MOST);
+    for (int k = 0; k < count; k++)
+    {
+        float4 at = _BwmFireAt[k], c = _BwmFireCol[k];
+        float3 to = at.xyz - positionWS;
+        float d2 = dot(to, to), fade = d2 * at.w;
+        if (fade < 1.0)
+        {
+            float window = 1.0 - fade * fade;
+            float inside = saturate(c.a / max(d2, 1e-3));                       // 1 within the fire itself
+            float w = lerp(wrap, 0.8, inside * inside);
+            float facing = saturate(dot(n, to) * rsqrt(max(d2, 1e-4)) * (1.0 - w) + w);
+            sum += c.rgb * (window * window * facing / max(d2, max(c.a, 0.05)));
+        }
+    }
+    return sum;
+}
+
+// Whether the light a LIGHT_LOOP hands a surface as 'lightIndex' is the real light on one of those fires (they are for the
+// game's own surfaces, and all have one odd range, as the Christmas lights' have: BwmGlow.hlsl): not to be counted twice
+bool BwmIsFireLight(uint lightIndex)
+{
+    if (_BwmFireReal.x <= 0.0) return false;
+#if USE_CLUSTER_LIGHT_LOOP
+    int visible = lightIndex;
+#else
+    int visible = GetPerObjectLightIndex(lightIndex);
+#endif
+#if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
+    float4 at = _AdditionalLightsBuffer[visible].position;
+    float4 attenuation = _AdditionalLightsBuffer[visible].attenuation;
+#else
+    float4 at = _AdditionalLightsPosition[visible];
+    float4 attenuation = _AdditionalLightsAttenuation[visible];
+#endif
+    if (at.w < 0.5) return false;      // a directional light
+    return abs(attenuation.x - _BwmFireReal.x) < _BwmFireReal.x * 0.0005;
+}
+// ---- (fire) end ----
+
 // The light of the island's lamps on a surface at positionWS facing n; 'wrap' is how far round the light reaches
 // (0.3: a face turned square away still takes a little, as snow does)
 float3 BwmLampLight(float3 positionWS, float3 n, float wrap)
@@ -58,6 +111,7 @@ float3 BwmLampLight(float3 positionWS, float3 n, float wrap)
     if (_BwmLampCount > 7.5) sum += BwmOneLamp(_BwmLampPos7, _BwmLampCol7, positionWS, n, wrap);
     if (_BwmFlareAtA.w > 0.5) sum += BwmOneFlare(_BwmFlareAtA, _BwmFlareColA, positionWS, n, wrap);
     if (_BwmFlareAtB.w > 0.5) sum += BwmOneFlare(_BwmFlareAtB, _BwmFlareColB, positionWS, n, wrap);
+    if (_BwmFireCount > 0.5) sum += BwmFireLight(positionWS, n, wrap);      // (fire)
     return sum;
 }
 
@@ -66,6 +120,7 @@ bool BwmLampAt(float3 at, float4 lamp) { float3 d = at - lamp.xyz; return dot(d,
 // Whether the light a LIGHT_LOOP hands a surface as 'lightIndex' is the real light on one of those lamps
 bool BwmIsLampLight(uint lightIndex)
 {
+    if (BwmIsFireLight(lightIndex)) return true;      // (fire) the fires' real lights come from globals too (before the lamps' early return: fires burn by day)
     if (_BwmLampCount < 0.5) return false;
 #if USE_CLUSTER_LIGHT_LOOP
     int visible = lightIndex;

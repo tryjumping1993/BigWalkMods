@@ -277,6 +277,7 @@ namespace Bwm
             var fire = new GameObject("Room Light Cabin " + name + " Hearth FF8A3C 5.0 1.6");
             fire.transform.SetParent(b.Root.transform, false);
             fire.transform.position = rootPos + inside.fire;
+            FitCabinFire(b, inside, name, rootPos);      // (fire) the hearth's flames, candles and coals, and where its chimney smokes (Kit.Cabin.cs)
             for (int k = 0; k < inside.more.Count; k++)
             {
                 var also = new GameObject("Room Light Cabin " + name + " " + (char)('B' + k) + " FFC98A 7.5 1.6");

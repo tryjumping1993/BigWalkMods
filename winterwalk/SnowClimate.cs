@@ -301,6 +301,9 @@ namespace WinterWalk
         // The cover at a point (millimetres of snow over the ground: 0 is bare)
         public static float CoverAt(float x, float z) { if (!Loaded) return 300f; return Mathf.Max(0f, Sample(x, z, Base) + Sample(x, z, Fresh)) * (1f - ScorchAt(x, z)); }
         public static float FreshAt(float x, float z) => Sample(x, z, Fresh) * (1f - ScorchAt(x, z));
+        // (fire) The snowpack at a point whatever a fire has done to it (mm): what there is for a fire to boil off. CoverAt says
+        // "none" of scorched ground, which is the very ground that steams (MonsterFire.Steam's callers ask this, and ScorchAt)
+        public static float PackAt(float x, float z) { if (!Loaded) return 300f; return Mathf.Max(0f, Sample(x, z, Base) + Sample(x, z, Fresh)); }      // (fire)
 
         // ---- ground a fire has scorched (the monster: DinoDriver.Monster.cs) ----
         // A fire melts the snow where it burns, whatever the weather: each point of the map keeps the time until which it

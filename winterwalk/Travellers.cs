@@ -40,7 +40,8 @@ namespace WinterWalk
         static float nextLook;
         static readonly Dictionary<IntPtr, Bounds> sizes = new Dictionary<IntPtr, Bounds>();
         static readonly string[] Groups = { "Mine Trips", "Trains", "Planes", "Gondola Cabins", "Ski Lift Chairs", "Summit Lift Chairs" };
-        static readonly Vector4[] was = new Vector4[Most * 3], goes = new Vector4[Most * 3];
+        // (the game's own kind of array, made once: a Vector4[] handed to the game is copied into a new one of these at every call, twice a frame)
+        static Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector4> was, goes;
         static readonly int idWas = Shader.PropertyToID("_BefBox"), idGoes = Shader.PropertyToID("_BefGoes"), idCount = Shader.PropertyToID("_BefBoxes");
         static int generation = -1;
 
@@ -137,7 +138,7 @@ namespace WinterWalk
         // (Matrix4x4.determinant is not in the game)
         static float Size(Matrix4x4 m) => m.m00 * (m.m11 * m.m22 - m.m12 * m.m21) - m.m01 * (m.m10 * m.m22 - m.m12 * m.m20) + m.m02 * (m.m10 * m.m21 - m.m11 * m.m20);
 
-        static void Rows(Vector4[] into, int k, Matrix4x4 m)
+        static void Rows(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector4> into, int k, Matrix4x4 m)
         {
             into[k * 3] = new Vector4(m.m00, m.m01, m.m02, m.m03); into[k * 3 + 1] = new Vector4(m.m10, m.m11, m.m12, m.m13); into[k * 3 + 2] = new Vector4(m.m20, m.m21, m.m22, m.m23);
         }
@@ -150,6 +151,7 @@ namespace WinterWalk
             {
                 try
                 {
+                    if (was == null) { was = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector4>(Most * 3); goes = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector4>(Most * 3); }
                     if (Time.unscaledTime > nextLook) { nextLook = Time.unscaledTime + 0.5f; Look(eye); }
                     foreach (Box b in boxes)
                     {
@@ -169,7 +171,7 @@ namespace WinterWalk
         // a frame is being made from it: where each has gone since
         internal static int Go()
         {
-            if (kept == 0) return 0;
+            if (kept == 0 || goes == null) return 0;
             for (int i = 0; i < kept; i++)
             {
                 Box b = inPicture[i];

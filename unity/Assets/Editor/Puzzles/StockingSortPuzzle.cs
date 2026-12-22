@@ -301,7 +301,7 @@ public sealed class StockingSortPuzzle : PuzzleDef
         // Always on (Winter Walk's RoomLights), so the Parlour can be read at night: a ceiling light for the whole room,
         // and the fire's glow, kept to the hearth so that it does not colour the presents in the stockings
         b.Empty("Room Light 1 FFE2B8 8.0 1.2", 0f, 0f, Floor + 2.6f, false);
-        b.Empty("Room Light 2 FF8A3C 0.9 0.9", 0f, 2.15f, Floor + 0.2f, false);
+        b.Empty("Room Light 2 Hearth FF8A3C 0.9 0.9", 0f, 2.15f, Floor + 0.2f, false);      // ("Hearth": Winter Walk flickers a fire's lamp)
 
         // ================= the yard: start corner, tree, lights =================
         IsleKit.StartCorner(b, -6f, -8f, 0f, true, Floor, false);
@@ -365,6 +365,26 @@ public sealed class StockingSortPuzzle : PuzzleDef
             Block(inside, x1 - 0.04f, x1, ShelfTop, ShelfTop + 0.05f, -3.25f, ShelfFront - 0.04f, IsleKit.DarkWood);
         }
         OnPad("Parlour Fittings", inside, bare);
+
+        // ---- the fire in the grate (2026-12-21: the firebox was a soot-black panel with nothing burning in it): two charred
+        // logs on the hearth stone, flames along them (Kit.AddFlame, drawn with BWM/JetFlame as the cabins' hearths are) and a
+        // few coals that breathe. Drawn only: no collider, nothing a present rolls against. The lamp at its foot is a hearth's
+        // (Winter Walk flickers it), and smoke rises from the pot on the stack ("Chimney Smoke ...": FireDriver) ----
+        {
+            var grate = new MeshBuilder(); var flamesMb = new MeshBuilder(); var coalsMb = new MeshBuilder();
+            Color scorched = Kit.Dry(new Color(0.16f, 0.1f, 0.07f)), cutEnd = Kit.Dry(new Color(0.74f, 0.58f, 0.4f));
+            Shapes.Log(grate, new Vector3(-0.42f, 0.13f, 2.2f), new Vector3(0.42f, 0.13f, 2.2f), Vector3.up, 0.06f, 0.06f, scorched, cutEnd, true, true, 2f, 8);
+            Shapes.Log(grate, new Vector3(-0.3f, 0.21f, 2.29f), new Vector3(0.26f, 0.24f, 2.14f), Vector3.up, 0.055f, 0.055f, Kit.Dry(new Color(0.24f, 0.15f, 0.09f)), cutEnd, true, true, 2f, 8);
+            OnPad("Parlour Grate", grate, bare, false);
+            for (int gk = 0; gk < 5; gk++)
+                Kit.AddFlame(flamesMb, new Vector3(-0.3f + 0.15f * gk, 0.2f + 0.02f * (gk % 2), 2.21f + 0.02f * ((gk * 3) % 2)), 0.36f - 0.07f * Mathf.Abs(gk - 2), 0.05f + 0.008f * (gk % 3), new Vector3(0.01f * (gk - 2), 0f, 0.025f), 0.13f + 0.19f * gk);
+            OnPad("Hearth Fire Parlour", flamesMb, Kit.HearthFlame(b), false);
+            for (int gk = 0; gk < 10; gk++)
+                Kit.AddGlow(coalsMb, new Vector3(-0.36f + 0.08f * gk, 0.085f + 0.01f * (gk % 3), 2.16f + 0.05f * ((gk * 5) % 4)), new Vector3(0.05f, 0.03f, 0.05f), gk * 37f,
+                    Color.Lerp(new Color(0.9f, 0.16f, 0.03f), new Color(1f, 0.55f, 0.14f), (gk * 0.37f) % 1f), (gk * 0.27f) % 1f);
+            OnPad("Hearth Coals Parlour", coalsMb, b.ShaderMaterial("BWM/FairyLight", "Hearth Coals", m => { m.SetFloat("_Twinkle", 0.7f); m.SetFloat("_Glow", 2.4f); m.SetFloat("_Speed", 0.9f); }), false);
+            b.Empty("Chimney Smoke Parlour", 1.8f, 2.9f, Floor + D + 3.05f, false);
+        }
 
         // ---- the roof deck (on the slab) and its parapet, the chimney pot ----
         var deck = new MeshBuilder();

@@ -10,7 +10,8 @@ PLUGINS = ROOT/'profile/BepInEx/plugins'
 PACKS = PLUGINS/'BigPuzzleSDK'
 WW = PLUGINS/'WinterWalk'
 DATA = 'boughs coast dresscheck dressing drifts glow lamps mineline railline scatter snowclimate tickets'.split()
-GRAPHICS = ('BwmBounce','BwmBounceRT','BwmExtraFrame')      # (Winter Walk's own shaders, in no pack: bwm.ps1 graphics)
+GRAPHICS = ('BwmBounce','BwmBounceRT','BwmExtraFrame','BwmHeat','BwmFireGlow','BwmSunShafts','BwmFrost')      # (Winter Walk's own shaders, in no pack: bwm.ps1 graphics)
+GRAPHICS_INCLUDES = ('BwmSunShadowKeywords.hlsl',)      # (screen-passes) what those include of ours: a change there is a change to the bundle too (BwmSunShafts)
 RECEIPT = ROOT/'logs/build-receipt.json'
 ISLE = 'WinterIsle'
 TUTORIAL = 'BwmTutorial'
@@ -77,7 +78,7 @@ def plugin_stamp():
                                *ROOT.glob('winterwalk/WinterIsle.*'),ROOT/'winterwalk/WinterWalk.graphics']), 'dll':sha(WW/'WinterWalk.dll')}
 
 def graphics_stamp():
-    return {'src':fingerprint([A/'Shaders'/(n+'.shader') for n in GRAPHICS]), 'bundle':sha(ROOT/'winterwalk/WinterWalk.graphics')}
+    return {'src':fingerprint([A/'Shaders'/(n+'.shader') for n in GRAPHICS] + [A/'Shaders'/n for n in GRAPHICS_INCLUDES]), 'bundle':sha(ROOT/'winterwalk/WinterWalk.graphics')}      # (screen-passes) the includes too
 
 def read():
     return json.loads(RECEIPT.read_text()) if RECEIPT.exists() else {}

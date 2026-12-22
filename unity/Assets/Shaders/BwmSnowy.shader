@@ -26,6 +26,7 @@ Shader "BWM/Snowy"
         _Surface ("Its snow comes and goes with the weather (0: painted on)", Range(0, 1)) = 1
         _Drift ("A drift: sinks as it melts, grows in storms, parts under walkers (uv1: height, height here, middle x, z)", Range(0, 1)) = 0
         _Bury ("Buried by new snow and flattened in tracks (drawn instanced: its origin is its root)", Range(0, 1)) = 0
+        _Char ("Burnt (Winter Walk sets it on a building alight: how far, flames, its foot, 1 / its height)", Vector) = (0, 0, 0, 0)      // (fire)
     }
 
     SubShader
@@ -50,6 +51,7 @@ Shader "BWM/Snowy"
             float _Surface;
             float _Drift;
             float _Bury;
+            float4 _Char;      // (fire) BwmBurn.hlsl's BwmCharOn
         CBUFFER_END
         TEXTURE2D(_StoneTex); SAMPLER(sampler_StoneTex);
 
@@ -162,6 +164,7 @@ Shader "BWM/Snowy"
             #include "BwmSnowCommon.hlsl"
             #include "BwmLamps.hlsl"
             #include "BwmGlow.hlsl"
+            #include "BwmBurn.hlsl"      // (fire) a building alight chars as it burns
 
             struct Attributes
             {
@@ -223,6 +226,7 @@ Shader "BWM/Snowy"
                 float3 albedo = i.color.rgb * _Tint.rgb;
                 float3 shadeColor = _ShadeColor.rgb;
                 if (_StoneAmount > 0.001) { albedo *= StoneAt(positionWS, n); shadeColor = _StoneShade.rgb; }
+                float3 ember = BwmCharOn(_Char, positionWS, viewDistance, albedo, snow);      // (fire) char creeping over a building alight, the snow gone ahead of it
 
                 Light sun = BwmSun(positionWS);
                 float towards = dot(n, sun.direction);
@@ -268,6 +272,7 @@ Shader "BWM/Snowy"
                 }
                 #endif
                 color += albedo * (BwmLampLight(positionWS, n, 0.35) + BwmGlowLight(positionWS, n, 0.35));
+                color += ember;      // (fire) the char's glowing edge, fire in its cracks
 
                 color = MixFog(color, i.fogFactor);
                 return half4(color, 1);
