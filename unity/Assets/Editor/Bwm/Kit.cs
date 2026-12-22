@@ -313,6 +313,44 @@ namespace Bwm
             foreach (int[] f in faces) mb.QuadUV(p[f[0]], p[f[1]], p[f[2]], p[f[3]], uv, uv, uv, uv, color, color, color, color);
         }
 
+        // A bulb of a light set that is not on a string of Kit.LightString's (a garland's, a tree's): a small faceted drop
+        // about 'middle', into a mesh drawn with BWM/FairyLight, whose kind 2 it is: glass round a white-hot heart, steady
+        // or a twinkle bulb, dimmer by day, never under a pixel on screen (2026-12-21; until then such bulbs were AddGlow's
+        // boxes: flat squares of one colour that breathed). 'code': its place along its set (a whole number) plus the set's
+        // programme over four (0 steady with twinkle bulbs, 1 a swell along it, 2 odd and even by turns): BwmBulb.hlsl
+        public static void AddBulb(MeshBuilder glow, Vector3 middle, float radius, Color color, float phase, float code = 0f)
+        {
+            Vector3[] shape =
+            {
+                middle + Vector3.up * radius, middle + Vector3.down * (radius * 1.6f), middle + Vector3.right * radius,
+                middle + Vector3.left * radius, middle + Vector3.forward * radius, middle + Vector3.back * radius,
+            };
+            int[] faces = { 0, 4, 2, 0, 3, 4, 0, 5, 3, 0, 2, 5, 1, 2, 4, 1, 4, 3, 1, 3, 5, 1, 5, 2 };
+            float own = phase - Mathf.Floor(phase);
+            for (int f = 0; f < faces.Length; f += 3) glow.BulbTri(middle, shape[faces[f]], shape[faces[f + 1]], shape[faces[f + 2]], own, code, color);
+        }
+
+        // Glass that knows where it is (2026-12-21, the final review of the lights: "Lanterns, windows and flames are flat
+        // boxes", "Glass is lit the same at noon and at midnight, and comes on never"): the four upright faces of a box, each
+        // a pane of BWM/FairyLight's, which draws by 'kind': 3 a window seen from outside (the room's lamp behind it,
+        // brightest low and in the middle; it comes on at its own moment of the dusk and keeps a share by day), 4 a
+        // lantern's glass (frosted, with the flame where the real one at the box's middle would be seen through each pane;
+        // on at dusk, unlit by day; 'always': lit at any hour, for one under a roof), 5 a window seen from inside (daylight
+        // by day, dark by night). No lid and no floor: a lantern's are behind its cap and base, a window's inside its wall.
+        public static void AddPanes(MeshBuilder glow, Vector3 centre, Vector3 size, float yaw, Color color, float phase, float kind, bool always = false)
+        {
+            Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 h = size * 0.5f, X = turn * Vector3.right, Z = turn * Vector3.forward, U = Vector3.up;
+            float mark = phase - Mathf.Floor(phase) + (always ? 2f : 0f);
+            void Face(Vector3 n, float off, float halfWide)
+            {
+                // (the shader works the same 'across' out from the face's normal: cross(up, normal))
+                Vector3 across = Vector3.Cross(U, n), c = centre + n * off;
+                glow.QuadPane(c - across * halfWide - U * h.y, c + across * halfWide - U * h.y, c + across * halfWide + U * h.y, c - across * halfWide + U * h.y, kind, mark, color, halfWide, h.y);
+            }
+            Face(Z, h.z, h.x); Face(-Z, h.z, h.x); Face(X, h.x, h.z); Face(-X, h.x, h.z);
+        }
+
         // A solid part of a cabin, for whoever builds it to make a collider of: a box (middle, size, turn), as 'foot' is given
         public struct CabinBox { public Vector3 centre, size; public Quaternion turn; }
         // What a cabin has inside, for whoever builds it: its solid parts, where to sit (point on the seat's top, yaw)
@@ -368,14 +406,47 @@ namespace Bwm
             }
         }
 
-        // A lantern on a post beside a trail: a dark iron post with a warm glowing lamp under a little snow-capped hood
+        // A lantern on a post beside a trail: a dark iron post with a warm glowing lamp under a little snow-capped hood.
+        // Its iron is as it always was (four boxes: some puzzles' lantern meshes are their colliders); its glass is four
+        // panes with a flame in them, on at dusk (2026-12-21: it was one box that glowed the same at noon and at midnight)
         public static void AddLantern(MeshBuilder mb, MeshBuilder glow, Vector3 foot, int seed)
         {
             var iron = new Color(0.12f, 0.12f, 0.13f);
             AddBox(mb, foot + Vector3.down * 0.4f, new Vector3(0.11f, 2.4f, 0.11f), iron);
             AddBox(mb, foot + Vector3.up * 2.42f, new Vector3(0.42f, 0.08f, 0.42f), iron);       // hood, takes snow
             AddBox(mb, foot + Vector3.up * 1.92f, new Vector3(0.34f, 0.05f, 0.34f), iron);
-            AddGlow(glow, foot + Vector3.up * 2.18f, new Vector3(0.26f, 0.42f, 0.26f), 0f, new Color(1f, 0.78f, 0.42f), (seed * 0.618f) % 1f);
+            AddPanes(glow, foot + Vector3.up * 2.18f, new Vector3(0.26f, 0.42f, 0.26f), 0f, new Color(1f, 0.78f, 0.42f), (seed * 0.618f) % 1f, 4f);
+        }
+
+        // The same lantern drawn in detail, for meshes that are only drawn (the island's trail lanterns: the most-seen
+        // lamp on the island, at eye height beside every path): a turned iron post on a spreading foot, a collar, a framed
+        // head of four corner rods between a base and an eave, a hipped cap with a ball. The same foot, the same height and
+        // the light at the same 2.18 m as AddLantern's, so the lamp's place, its pool and its point do not move. It draws no
+        // random number. (2026-12-21, the final review of the lights: "four boxes with a uniformly glowing brick for glass".)
+        public static void AddFineLantern(MeshBuilder mb, MeshBuilder glow, Vector3 foot, int seed)
+        {
+            var iron = new Color(0.12f, 0.12f, 0.13f);
+            Vector3 U = Vector3.up;
+            float yaw = (seed * 47) % 90;
+            Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+            Shapes.Cyl(mb, foot - U * 0.4f, foot + U * 0.16f, 0.11f, 0.085f, iron, 8, false, false);      // the foot, into the snow
+            Shapes.Cyl(mb, foot + U * 0.16f, foot + U * 0.22f, 0.085f, 0.05f, iron, 8, false, false);
+            Shapes.Cyl(mb, foot + U * 0.22f, foot + U * 1.86f, 0.05f, 0.036f, iron, 8, false, false);     // the post, tapering
+            Shapes.Torus(mb, foot + U * 1.2f, U, 0.05f, 0.012f, iron, 8, 3);                               // a collar
+            Shapes.Cyl(mb, foot + U * 1.86f, foot + U * 1.93f, 0.036f, 0.13f, iron, 8, false, false);     // spreading to the lamp's base
+            Shapes.Bevel(mb, foot + U * 1.945f, new Vector3(0.31f, 0.03f, 0.31f), 0.006f, iron, turn);
+            foreach (int sx in new[] { -1, 1 })
+                foreach (int sz in new[] { -1, 1 })                                                        // four corner rods
+                    Shapes.Bevel(mb, foot + U * 2.18f + turn * new Vector3(sx * 0.128f, 0f, sz * 0.128f), new Vector3(0.016f, 0.44f, 0.016f), 0f, iron, turn);
+            Shapes.Bevel(mb, foot + U * 2.41f, new Vector3(0.36f, 0.025f, 0.36f), 0.006f, iron, turn);    // the eave, which takes the snow
+            // a hipped cap: four faces from the eave's corners to a point, each with corners of its own (wound to face out
+            // and up: MeshBuilder.Tri's normal is cross(b - a, c - a))
+            Vector3 apex = foot + U * 2.6f;
+            var eave = new Vector3[4];
+            for (int k = 0; k < 4; k++) eave[k] = foot + U * 2.42f + turn * new Vector3(k == 0 || k == 3 ? -0.17f : 0.17f, 0f, k < 2 ? -0.17f : 0.17f);
+            for (int k = 0; k < 4; k++) mb.Tri(eave[k], apex, eave[(k + 1) % 4], iron);
+            Shapes.Ball(mb, apex + U * 0.03f, 0.028f, iron, 6, 3);
+            AddPanes(glow, foot + U * 2.18f, new Vector3(0.24f, 0.42f, 0.24f), yaw, new Color(1f, 0.78f, 0.42f), (seed * 0.618f) % 1f, 4f);
         }
 
         // A trail marker: a thin wooden snow pole with a painted top, leaning a little, as set out along winter
@@ -591,8 +662,11 @@ namespace Bwm
             }
         }
 
-        // A five-pointed star standing upright, facing along z (a tree-topper)
-        public static void AddStar(MeshBuilder mb, Vector3 centre, float radius, float thickness, Color color)
+        // A five-pointed star standing upright, facing along z (a tree-topper). 'glow' 0..1: a star that shines, into a mesh
+        // of its own drawn with StarGlow's material (the number is its own phase); under 0, as ever: a painted star, lit
+        // only by what is near it (2026-12-21, the final review of the lights: "The stars do not shine": at night the top of
+        // the Christmas tree was dark, and the mountain that is strung like a Christmas tree had no star)
+        public static void AddStar(MeshBuilder mb, Vector3 centre, float radius, float thickness, Color color, float glow = -1f)
         {
             var rim = new Vector3[10];
             for (int i = 0; i < 10; i++)
@@ -601,12 +675,59 @@ namespace Bwm
                 rim[i] = centre + new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0f);
             }
             Vector3 front = centre + Vector3.back * thickness, back = centre + Vector3.forward * thickness;
+            var lit = new Vector2(1f, Mathf.Clamp01(glow));      // (BWM/FairyLight: uv.x 1 glows, uv.y its phase)
             for (int i = 0; i < 10; i++)
             {
                 Vector3 a = rim[i], c = rim[(i + 1) % 10];
-                mb.Tri(front, a, c, color);
-                mb.Tri(back, c, a, color * 0.85f);
+                if (glow >= 0f) { mb.TriUV(front, a, c, lit, lit, lit, color); mb.TriUV(back, c, a, lit, lit, lit, color * 0.85f); }
+                else { mb.Tri(front, a, c, color); mb.Tri(back, c, a, color * 0.85f); }
             }
+        }
+
+        // The material of a star that shines (AddStar with 'glow'): BWM/FairyLight's glow drawn as a bulb is, so its
+        // facets flash white as they turn to the eye, it is dimmer by day and it glints in the sun. No shadow is cast.
+        public static Material StarGlow(PuzzleBuilder b) => b.ShaderMaterial("BWM/FairyLight", "Star Glow", m =>
+        {
+            m.SetFloat("_Glow", 2.2f); m.SetFloat("_Twinkle", 0.05f); m.SetFloat("_Speed", 1.3f);
+            m.SetFloat("_Heart", 1f); m.SetFloat("_Core", 1.4f); m.SetFloat("_DayShare", 0.45f);
+        });
+
+        // A light's flare for BWM/TinyLight: one square that the shader turns to the camera. 'order' 0..1: when in the dusk it
+        // comes on (between the material's _OnFirst and _OnLast); 'code': how it behaves in time (0.75: as a flame, steady
+        // with a slight scintillation: BwmBulb.hlsl)
+        public static Mesh Flare(Vector3 at, Color color, float order = 1f, float phase = 0.37f, float code = 0.75f)
+        {
+            var c = new Color(color.r, color.g, color.b, order);
+            var own = new Vector2(phase, code);
+            var mesh = new Mesh();
+            mesh.SetVertices(new List<Vector3> { at, at, at, at });
+            mesh.SetUVs(0, new List<Vector2> { new Vector2(-1f, -1f), new Vector2(1f, -1f), new Vector2(1f, 1f), new Vector2(-1f, 1f) });
+            mesh.SetUVs(1, new List<Vector2> { own, own, own, own });
+            mesh.SetColors(new List<Color> { c, c, c, c });
+            mesh.SetTriangles(new List<int> { 0, 1, 2, 0, 2, 3 }, 0);
+            mesh.bounds = new Bounds(at, Vector3.one * 60f);      // (every point is at its middle: the shader draws it metres wide)
+            return mesh;
+        }
+
+        // The light of a star that shines: a flare at its middle ('local': in the pack's root's own frame, as the star's
+        // mesh is; 'starRadius': the star's own), a small hot point in a halo and rays that reach 'halo' m. Never under a
+        // pixel or two, so from across the island and from the mainland the star is a point with rays; it comes on after the
+        // last of the island's bulbs at dusk (the summit's is the last light of all) and is the first to go at dawn. Not
+        // shown by day.
+        public static Piece StarFlare(PuzzleBuilder b, string name, Vector3 local, float starRadius, float halo)
+        {
+            Piece flare = b.MeshPiece(name, Flare(local, new Color(1f, 0.86f, 0.5f)), b.ShaderMaterial("BWM/TinyLight", name, m =>
+            {
+                // (the hot point is small beside the star: from under it the star itself is what is seen, in its halo)
+                m.SetFloat("_Size", starRadius * 0.16f); m.SetFloat("_Halo", halo); m.SetFloat("_Glow", 2.2f); m.SetFloat("_Core", 2f); m.SetFloat("_HaloGlow", 0.5f);
+                m.SetFloat("_Rays", 0.9f); m.SetFloat("_Twinkle", 0f); m.SetFloat("_Day", 0f); m.SetFloat("_FarKeep", 0.8f);
+                m.SetFloat("_MinPx", Mathf.Lerp(1.6f, 2.2f, Mathf.InverseLerp(0.9f, 2.5f, starRadius)));      // (the larger star from further off)
+                // (a full blizzard by day lights the island's lights half way, 0.5: the star must be on by then too)
+                m.SetFloat("_OnFirst", 0.455f); m.SetFloat("_OnLast", 0.455f);
+                m.SetFloat("_Pull", starRadius * 1.25f);      // in front of the star's own points
+            }), false);
+            flare.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return flare;
         }
 
         // A snow-laden fir added to a mesh being built (use with the BWM/Fir shader and SetTreeMaps; build its mesh
@@ -1196,10 +1317,16 @@ namespace Bwm
         // A string of Christmas lights hung between posts. Each post is (local x, height of the wire there, local z);
         // the wire sags between them with a bulb about every 'spacing' metres. With 'onGround' the heights are above
         // the terrain at each post (use false on a pad). Decoration only: no collisions, except the posts.
+        // 'programme': what the set does (BwmBulb.hlsl): 0 steady with a few twinkle bulbs, 1 a swell that runs along the
+        // string from its first post to its last, 2 odd and even bulbs by turns; under 0, by the seed: three strings in
+        // five steady, one a swell, one by turns (a seed of 1, which most strings have, is steady).
         public static Piece LightString(PuzzleBuilder b, string name, IList<Vector3> posts, float sag = 0.4f, float spacing = 0.5f,
-            bool onGround = true, bool addPosts = true, int seed = 1, Color[] bulbs = null)
+            bool onGround = true, bool addPosts = true, int seed = 1, Color[] bulbs = null, int programme = -1)
         {
             if (posts.Count < 2) throw new Exception("A light string needs at least two posts");
+            // (no draw from 'random' below: the bulbs' phases stay as they were)
+            int[] bySeed = { 0, 0, 0, 1, 2 };
+            if (programme < 0) programme = bySeed[Mathf.Abs((seed * 7919 + 17) % 5)];
             Color[] palette = bulbs ?? BulbColors;      // 'bulbs': one colour (warm white festoons) or a set, instead of the Christmas colours
             Transform root = b.Root.transform;
             var tops = new List<Vector3>();      // in the root's local space
@@ -1216,6 +1343,7 @@ namespace Bwm
             var verts = new List<Vector3>();
             var colors = new List<Color>();
             var uvs = new List<Vector2>();
+            var own = new List<Vector4>();      // a bulb's vertex: the way to it from the bulb's middle, and the bulb's code (BWM/FairyLight's kind 2); the wire: nothing
             var tris = new List<int>();
             var random = new System.Random(seed * 7919 + 17);
             int bulb = 0;
@@ -1235,7 +1363,7 @@ namespace Bwm
                     foreach (Vector3 p in new[] { p0, p1 })
                     {
                         verts.Add(p + up); verts.Add(p - up * 0.5f + side); verts.Add(p - up * 0.5f - side);
-                        for (int k = 0; k < 3; k++) { colors.Add(WireColor); uvs.Add(Vector2.zero); }
+                        for (int k = 0; k < 3; k++) { colors.Add(WireColor); uvs.Add(Vector2.zero); own.Add(Vector4.zero); }
                     }
                     for (int k = 0; k < 3; k++)
                     {
@@ -1253,12 +1381,13 @@ namespace Bwm
                 for (int n = 0; n < count; n++)
                 {
                     Vector3 p = Point((n + 0.5f) / count) + Vector3.down * 0.06f;
+                    float code = bulb + 0.25f * programme;      // its place along the string, and the string's programme
                     Color color = palette[bulb++ % palette.Length];
                     float phase = (float)random.NextDouble();
                     int v = verts.Count;
                     const float r = 0.04f, h = 0.065f;
                     Vector3[] shape = { p + Vector3.up * h * 0.6f, p + Vector3.down * h, p + Vector3.right * r, p + Vector3.left * r, p + Vector3.forward * r, p + Vector3.back * r };
-                    foreach (Vector3 q in shape) { verts.Add(q); colors.Add(color); uvs.Add(new Vector2(1f, phase)); }
+                    foreach (Vector3 q in shape) { verts.Add(q); colors.Add(color); uvs.Add(new Vector2(2f, phase)); own.Add(new Vector4(q.x - p.x, q.y - p.y, q.z - p.z, code)); }
                     int[] faces = { 0, 4, 2, 0, 3, 4, 0, 5, 3, 0, 2, 5, 1, 2, 4, 1, 4, 3, 1, 3, 5, 1, 5, 2 };
                     foreach (int f in faces) tris.Add(v + f);
                 }
@@ -1267,6 +1396,7 @@ namespace Bwm
             mesh.SetVertices(verts);
             mesh.SetColors(colors);
             mesh.SetUVs(0, uvs);
+            mesh.SetUVs(2, own);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -1453,6 +1583,36 @@ namespace Bwm
                         tris.Add(start + a); tris.Add(start + d); tris.Add(start + e);
                     }
                 }
+        }
+
+        // A face of a bulb of a light set (BWM/FairyLight's kind 2): uv (2, its phase), and in the third UV channel the way
+        // from the bulb's middle to each corner with the bulb's code (Kit.AddBulb)
+        public void BulbTri(Vector3 middle, Vector3 a, Vector3 b, Vector3 c, float phase, float code, Color color)
+        {
+            int start = verts.Count;
+            var uv = new Vector2(2f, phase);
+            TriUV(a, b, c, uv, uv, uv, color);
+            Vector3 da = a - middle, db = b - middle, dc = c - middle;
+            frames[start] = new Vector4(da.x, da.y, da.z, code);
+            frames[start + 1] = new Vector4(db.x, db.y, db.z, code);
+            frames[start + 2] = new Vector4(dc.x, dc.y, dc.z, code);
+            anyFrames = true;
+        }
+
+        // A glowing pane (BWM/FairyLight's kinds 3 to 5; Kit.AddPanes): a..d round the face, a and b its lower corners, and
+        // in the third UV channel each corner's place on the pane (-1..1 across and up) with the pane's half width and half
+        // height in metres. (QuadUV winds a, c, b, so the face's own normal points the other way from where a..d run anti-
+        // clockwise; the shader draws both sides and turns the normal to the eye, so do not "mend" the order here.)
+        public void QuadPane(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float kind, float phase, Color color, float halfWide, float halfHigh)
+        {
+            int start = verts.Count;
+            var uv = new Vector2(kind, phase);
+            QuadUV(a, b, c, d, uv, uv, uv, uv, color, color, color, color);
+            frames[start] = new Vector4(-1f, -1f, halfWide, halfHigh);
+            frames[start + 1] = new Vector4(1f, -1f, halfWide, halfHigh);
+            frames[start + 2] = new Vector4(1f, 1f, halfWide, halfHigh);
+            frames[start + 3] = new Vector4(-1f, 1f, halfWide, halfHigh);
+            anyFrames = true;
         }
 
         // A textured triangle (flat-shaded, one colour)

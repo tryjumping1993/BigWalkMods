@@ -168,8 +168,11 @@ public sealed class TheTreePuzzle : PuzzleDef
         trunk.height = TreeHeight * 0.45f;
 
         var star = new MeshBuilder();
-        Kit.AddStar(star, Vector3.up * (0.6f + TreeHeight + 0.55f), 0.9f, 0.22f, Gold);
-        b.MeshPiece("Star", star.ToMesh(), bare, false);
+        // (2026-12-21: the star shines, with a flare of rays at its middle that comes on after the last of the island's
+        // bulbs at dusk. It was painted gold, lit only by what was near: at night the top of the Christmas tree was dark)
+        Kit.AddStar(star, Vector3.up * (0.6f + TreeHeight + 0.55f), 0.9f, 0.22f, Gold, 0.37f);      // (lights-atmosphere)
+        b.MeshPiece("Star", star.ToMesh(), Kit.StarGlow(b), false);      // (lights-atmosphere)
+        Kit.StarFlare(b, "Star Flare", Vector3.up * (0.6f + TreeHeight + 0.55f), 0.9f, 3.5f);      // (lights-atmosphere)
 
         // ---- presents piled under the boughs, between the plinths: wrapped boxes of every size, tied with ribbon ----
         {
@@ -280,7 +283,7 @@ public sealed class TheTreePuzzle : PuzzleDef
             float a = t * 5f * 2f * Mathf.PI;
             spiral.Add(new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r));
         }
-        Kit.LightString(b, "Tree Lights", spiral, 0.06f, 0.42f, false, false, 5);
+        Kit.LightString(b, "Tree Lights", spiral, 0.06f, 0.42f, false, false, 5, null, 1);      // (lights-atmosphere) programme 1: a swell that climbs the spiral to the star
 
         // ---- the first five: a ring of plinths round the tree, facing outwards, filled clockwise from the south ----
         var treePlinths = new List<UnityEngine.Object>();
@@ -558,12 +561,15 @@ public sealed class TheTreePuzzle : PuzzleDef
         Preview.CloseUpsAloft(pav.Go, "Tower-Pavilion");
         b.MeshPiece("Summit Pavilion Lights", Grown(pavilionLights.ToMesh(), Here(0f, 0f, 0f), SummitGrow), LanternGlow(b), false);
         var star = new MeshBuilder();
-        Kit.AddStar(star, Here(0f, 0f, (Apex + 2.1f) * SummitGrow), 2.0f * SummitGrow, 0.45f * SummitGrow, Gold);
-        b.MeshPiece("Summit Star", star.ToMesh(), bare, false);
+        // (2026-12-21: the summit's star shines: the mountain is strung like a Christmas tree, and this is its star, the
+        // highest thing on the island and the last of its lights to come on at dusk; seen from everywhere, the mainland too)
+        Kit.AddStar(star, Here(0f, 0f, (Apex + 2.1f) * SummitGrow), 2.0f * SummitGrow, 0.45f * SummitGrow, Gold, 0.61f);      // (lights-atmosphere)
+        b.MeshPiece("Summit Star", star.ToMesh(), Kit.StarGlow(b), false);      // (lights-atmosphere)
+        Kit.StarFlare(b, "Summit Star Flare", Here(0f, 0f, (Apex + 2.1f) * SummitGrow), 2.0f * SummitGrow, 11f);      // (lights-atmosphere)
         // a second star crossing the first, so it reads from every side
         var star2 = new MeshBuilder();
-        Kit.AddStar(star2, Vector3.zero, 2.0f * SummitGrow, 0.45f * SummitGrow, Gold);
-        Piece cross = b.MeshPiece("Summit Star Cross", star2.ToMesh(), bare, false);
+        Kit.AddStar(star2, Vector3.zero, 2.0f * SummitGrow, 0.45f * SummitGrow, Gold, 0.61f);      // (lights-atmosphere)
+        Piece cross = b.MeshPiece("Summit Star Cross", star2.ToMesh(), Kit.StarGlow(b), false);      // (lights-atmosphere)
         cross.Transform.position = b.Root.transform.position + Here(0f, 0f, (Apex + 2.1f) * SummitGrow);
         cross.Transform.rotation = Quaternion.Euler(0f, 90f, 0f);
 

@@ -107,8 +107,11 @@ Shader "BWM/FogBox"
                     ? max(SAMPLE_TEXTURECUBE_LOD(_BwmSkyCube, sampler_BwmSkyCube, horizon, 4).rgb, float3(0.008, 0.008, 0.012)) * _Color.rgb
                     : _Color.rgb * min(i.light, 1.1) * float3(0.88, 0.92, 0.98);
                 // at night a faint red and green from the island's lights, in broad patches round the coast
-                // (narrow bands, so red and green alternate across the view; the night's exposure makes even a little a lot)
-                float wave = sin(i.positionWS.x * 0.011 + i.positionWS.z * 0.008 + i.positionWS.y * 0.006);
+                // (narrow bands, so red and green alternate across the view; the night's exposure makes even a little a lot).
+                // The bands lie in the fog itself, where the eye's ray is half way through it (2026-12-21): until then they
+                // were a function of the box's own face, painted on its walls, and slid like wallpaper as the camera moved
+                float3 inFog = cam + dir * (tStart + inside * 0.5);
+                float wave = sin(inFog.x * 0.011 + inFog.z * 0.008 + inFog.y * 0.006);
                 color += (float3(1.0, 0.15, 0.1) * saturate(wave) + float3(0.1, 0.9, 0.3) * saturate(-wave)) * (_Festive * _BwmNight * fog);
                 return half4(color, saturate(fog * weight));
             }

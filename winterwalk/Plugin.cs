@@ -403,18 +403,24 @@ namespace WinterWalk
                 IsleFauna.Tick(weight, p, Time.unscaledTime);        // the game's animal calls on the isle
                 // the island's weather (WeatherDriver): mist and cloud by the hour, and blizzards
                 float mist = WeatherDriver.Mist, cloud = WeatherDriver.Cloud, gloom = WeatherDriver.Gloom, storm = WeatherDriver.Blizzard;
+                // A clear spell in the dead of night (NightSky.cs, 2026-12-21: the cloud parts and an aurora stands over the
+                // mountain). The sky's own copies of the cloud and the mist thin, here and nowhere else: the snow's weather
+                // reads WeatherDriver's (the ordinary snowfall goes by its Cloud at every hour) and is not to change with it
+                NightSky.Tick(weight);
+                float clear = NightSky.Clear;
+                mist *= 1f - NightSky.ClearMist * clear; cloud *= 1f - NightSky.ClearCloud * clear;
                 // In the Crystal Cavern (CrystalDriver.Cave, 0..1) there is no mist and little of the sky's light; in the prop hunt
                 // warehouse (PropHunt.Indoor) no mist
                 float cave = CrystalDriver.Cave, indoor = PropHunt.Indoor;
                 float inPizzeria = InPizzeria(p), step = Time.unscaledDeltaTime * 1.5f;
                 pizzeria = inPizzeria > pizzeria ? Math.Min(inPizzeria, pizzeria + step) : Math.Max(inPizzeria, pizzeria - step);
                 float baked = Math.Max(indoor, pizzeria);      // (inside a room lit by its own baked light)
-                float signature = weight + mist * 0.37f + cloud * 0.11f + storm * 1.7f + cave * 2.3f + indoor * 1.9f + pizzeria * 2.9f + IndoorSky * 0.13f;
+                float signature = weight + mist * 0.37f + cloud * 0.11f + storm * 1.7f + cave * 2.3f + indoor * 1.9f + pizzeria * 2.9f + IndoorSky * 0.13f + clear * 0.23f;
                 if (Mathf.Abs(signature - lastWeight) < 0.002f) return;      // nothing to change: leave the sky alone
                 lastWeight = signature;
                 float SunStrength = Mathf.Lerp(SunBright, 0.3f, gloom);
                 float FogDensity = FogBase * (1f + mist * 0.9f + storm * 3.2f);
-                float CloudDensity = Mathf.Lerp(CloudBase, CloudBase * 1.7f, Mathf.Max(cloud, storm));
+                float CloudDensity = Mathf.Lerp(CloudBase, CloudBase * 1.7f, Mathf.Max(cloud, storm)) * (1f - NightSky.ClearCloud * clear);      // (the layer itself: thinning 'cloud' alone leaves it at CloudBase)
                 Color SkyTint = Color.Lerp(SkyClear, new Color(0.62f, 0.66f, 0.72f, 1f), Mathf.Max(cloud * 0.6f, storm));
 
                 env.Sky.Settings.skyColorExponent = Mathf.Lerp(skyExponent0, SkyExponent, weight);

@@ -1289,48 +1289,14 @@ public sealed class WinterIslePuzzle : PuzzleDef
         holder.Go.SetActive(false);
     }
 
-    // The freezing fog round the island, and the glow of its lights through it. Three ribbons of mist ring the island's
-    // box, each further out and taller than the last (BWM/Veil: thick from afar, clear near the camera, so walking in
-    // is gradual); and over the lowland, the lodge and the summit hang big soft blooms of red and green light
-    // (BWM/VeilGlow) that show through the fog from the mainland and fade out as a player comes near.
+    // The freezing fog round the island, and the glow of its lights through it: a box of fog round the whole island for
+    // the view from outside (BWM/FogBox), and over the lowland, the lodge and the summit big soft blooms of red and green
+    // light (BWM/VeilGlow) that show through the fog from the mainland and fade out as a player comes near.
+    // (Until 2026-11-22 three ribbons of mist ringed the island's box too, BWM/Veil: seen from the island they stood over
+    // the mainland as flat red and green walls with hard edges where the rings crossed, "out of place and amateurish", the
+    // user. Their mesh was still worked out at every build, to count its panels, and thrown away: gone on 2026-12-21.)
     void Veil(PuzzleBuilder b, Vector3 root, System.Func<Vector2, float> heightAt)
     {
-        var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var tris = new List<int>();
-        foreach (var (outBy, tall) in new[] { (40f, 190f), (110f, 260f), (190f, 330f) })
-        {
-            // a rounded rectangle round the box, a point every 40 m
-            float x0 = X0 - outBy, x1 = X1 + outBy, z0 = Z0 - outBy, z1 = Z1 + outBy, r = 260f;
-            var ring = new List<Vector2>();
-            void Corner(Vector2 c, float from) { for (int k = 0; k <= 10; k++) { float a = from + Mathf.PI * 0.5f * k / 10f; ring.Add(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r); } }
-            Corner(new Vector2(x1 - r, z1 - r), 0f); Corner(new Vector2(x0 + r, z1 - r), Mathf.PI * 0.5f);
-            Corner(new Vector2(x0 + r, z0 + r), Mathf.PI); Corner(new Vector2(x1 - r, z0 + r), Mathf.PI * 1.5f);
-            ring.Add(ring[0]);
-            float along = outBy * 7f;
-            for (int i = 0; i + 1 < ring.Count; i++)
-            {
-                int steps = Mathf.Max(1, Mathf.CeilToInt((ring[i + 1] - ring[i]).magnitude / 40f));
-                for (int st = 0; st < steps; st++)
-                {
-                    Vector2 a = Vector2.Lerp(ring[i], ring[i + 1], (float)st / steps), c = Vector2.Lerp(ring[i], ring[i + 1], (float)(st + 1) / steps);
-                    float len = (c - a).magnitude;
-                    int v0 = verts.Count;
-                    verts.Add(new Vector3(a.x - root.x, -3f - root.y, a.y - root.z)); uvs.Add(new Vector2(along, 0f));
-                    verts.Add(new Vector3(c.x - root.x, -3f - root.y, c.y - root.z)); uvs.Add(new Vector2(along + len, 0f));
-                    verts.Add(new Vector3(c.x - root.x, tall - root.y, c.y - root.z)); uvs.Add(new Vector2(along + len, 1f));
-                    verts.Add(new Vector3(a.x - root.x, tall - root.y, a.y - root.z)); uvs.Add(new Vector2(along, 1f));
-                    tris.AddRange(new[] { v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3 });
-                    along += len;
-                }
-            }
-        }
-        var veil = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-        veil.SetVertices(verts); veil.SetUVs(0, uvs); veil.SetTriangles(tris, 0); veil.RecalculateBounds();
-        // (The ribbons are no longer built: seen from the island they stood over the mainland as flat red and green walls
-        // with hard edges where the rings crossed, "out of place and amateurish" (the user, 2026-11-22). The fog box
-        // below hides the island from outside; from inside, the sky system's own haze does. The mesh is still worked out
-        // above, for its panel count.)
-        Object.DestroyImmediate(veil);
-
         // the blooms: red and green by turns, over the places that are lit. Small (a third of the size they were first
         // made, at the user's word, 2026-11-22): the fog itself carries the red and green now (BWM/Veil). And faint
         // (BwmVeilGlow's _Strength, 0.2 from 0.55 on 2026-11-24): once the lights threw a natural amount of light, balls
@@ -1393,7 +1359,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         });
         Piece fogPiece = b.MeshPiece("Fog Box", fogBox.ToMesh(), fogMaterial, false);
         fogPiece.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        Debug.Log("[BWM] Winter Isle: no fog veil ribbons (" + (tris.Count / 6) + " panels left out), " + places.Count + " blooms of light, and a fog box " + (X1 - X0) + " x " + (Z1 - Z0) + " m to " + FogTop + " m up");
+        Debug.Log("[BWM] Winter Isle: " + places.Count + " blooms of light, and a fog box " + (X1 - X0) + " x " + (Z1 - Z0) + " m to " + FogTop + " m up");
     }
 
     // The island's tiny lights. The mountain is strung like a Christmas tree: one string winds down it from the summit
@@ -1409,6 +1375,16 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // bakes the same light on the ground into a map of the island that the ground's shader adds at night beyond that.
     // (Before, each bulb's colour was spread 4 m round it at a third of full light, which lit the hillsides in bands of
     // red and green ten metres wide, while the strings at the puzzles threw no light at all: black snow under them.)
+    //
+    // 2026-12-21 (the final review of the lights): the mesh also says when each light comes on at dusk and what it does in
+    // time (BWM/TinyLight; nothing of what the build writes for the plugin changes, and no random number moves):
+    //  - the colour's alpha is the order. The lamps come on first, within a few seconds of each other (as their glass
+    //    does, BWM/FairyLight's panes); then the strung bulbs from the shore up the mountain, by their height; the star on
+    //    the summit's pavilion (The Tree's pack) after the last of them. At dawn it runs the other way.
+    //  - the second uv's y is the code: the mountain's spiral is one set whose swell climbs it towards the star; the runs'
+    //    and the railway's bulbs are steady with a few twinkle bulbs; a lamp flickers as a flame does.
+    //  - every lamp has a second square, four and a half times the size: the air round it, which is not drawn in clear air
+    //    and is a soft ball of light round the lamp in mist and driving snow (the weather's haze, Winter Walk's).
     // The numbers are IsleGlow's too: a bulb's and a string bulb's light at 1 m (a lantern's is 1.6), and how far each
     // counts. (Chosen in the game at midnight: with a bulb counted to 5 m the pools of three red bulbs in a row ran
     // together into a red wash over the railway's bed; to 3.6 m each stake stands in its own pool with dark between.)
@@ -1416,18 +1392,18 @@ public sealed class WinterIslePuzzle : PuzzleDef
     const float GlowMapScale = 2f;      // the map holds the light times this (the ground's _GlowStrength is one over it)
     void Garlands(PuzzleBuilder b, Vector3 root, System.Func<Vector2, float> heightAt, Material ground)
     {
-        var bulbs = new List<(Vector3 at, Color color)>();
+        var bulbs = new List<(Vector3 at, Color color, float code)>();      // code: its place along its set and the set's programme over four (BwmBulb.hlsl)
         Color red = new Color(1f, 0.14f, 0.1f), green = new Color(0.12f, 0.95f, 0.28f), gold = new Color(1f, 0.74f, 0.22f);
         Color Pick(int n) { int run = n / 3 % 5; return run == 4 ? gold : run % 2 == 0 ? red : green; }      // runs of three: red, green, red, green, gold (so their light on the snow keeps its colour)
         var stakes = new MeshBuilder();
         var stakeColor = new Color(0.2f, 0.17f, 0.14f);
         int bulbsCut = 0;
-        void Bulb(Vector3 world, float stake)
+        void Bulb(Vector3 world, float stake, float code = 0f)
         {
             // (none where the ground is left out for the mine, nor in its bore: its stake would stand in a tunnel)
             if (WinterIsleMine.InCut(new Vector2(world.x, world.z)) || WinterIsleMine.InBore(world - Vector3.up * stake, 1.7f, 1.5f)) { bulbsCut++; return; }
             if (stake > 0.05f) Kit.AddBox(stakes, new Vector3(world.x - root.x, world.y - stake - root.y, world.z - root.z), new Vector3(0.035f, stake - 0.03f, 0.035f), stakeColor);
-            bulbs.Add((world, Pick(bulbs.Count)));
+            bulbs.Add((world, Pick(bulbs.Count), code));
         }
 
         // the mountain's spiral
@@ -1465,7 +1441,9 @@ public sealed class WinterIslePuzzle : PuzzleDef
                     if ((p - last).magnitude >= Spacing && SkiFace(p) < 0.2f && !WinterIsleMine.InCut(p) && !WinterIsleRail.InCut(p))
                     {
                         float g = heightAt(p);
-                        if (g > 2f) { Bulb(new Vector3(p.x, g + 0.8f, p.y), 0.8f); onMountain++; }
+                        // (one set, a swell running along it: its places count down from the summit, so the swell, which runs
+                        // towards higher numbers, climbs to the star)
+                        if (g > 2f) { Bulb(new Vector3(p.x, g + 0.8f, p.y), 0.8f, Mathf.Max(0, 8000 - onMountain) + 0.25f); onMountain++; }
                         last = p;
                     }
                 }
@@ -1548,25 +1526,46 @@ public sealed class WinterIslePuzzle : PuzzleDef
         // the island's lamps: a warm point each (in the lantern's glass, where its halo shows round it at night)
         int strung = bulbs.Count;
         var lampColor = new Color(1f, 0.78f, 0.5f);
-        foreach (var lamp in Lamps) if (lamp.seen) bulbs.Add((lamp.at, lampColor));
+        foreach (var lamp in Lamps) if (lamp.seen) bulbs.Add((lamp.at, lampColor, 0.75f));      // (a flame's flicker)
 
         // one mesh of squares, each vertex at its bulb's centre (the shader turns them to the camera)
         var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var uv2 = new List<Vector2>(); var colors = new List<Color>(); var tris = new List<int>();
         var random = new System.Random(1224);
-        foreach (var bulb in bulbs)
+        for (int bulbAt = 0; bulbAt < bulbs.Count; bulbAt++)
         {
-            int v0 = verts.Count;
+            var bulb = bulbs[bulbAt];
+            bool isLamp = bulbAt >= strung;
             float phase = (float)random.NextDouble();
             var centre = new Vector3(bulb.at.x - root.x, bulb.at.y - root.y, bulb.at.z - root.z);
-            foreach (var corner in new[] { new Vector2(-1f, -1f), new Vector2(1f, -1f), new Vector2(1f, 1f), new Vector2(-1f, 1f) })
-            { verts.Add(centre); uvs.Add(corner); uv2.Add(new Vector2(phase, 0f)); colors.Add(bulb.color); }
-            tris.AddRange(new[] { v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3 });
+            // when in the dusk it comes on: a lamp among the first, each at its own moment; a strung bulb by its height
+            float order = isLamp ? 0.15f * Mathf.Repeat((bulbAt - strung) * 0.618034f, 1f) : Mathf.Clamp01(bulb.at.y / 600f);
+            var lightColour = new Color(bulb.color.r, bulb.color.g, bulb.color.b, order);
+            // (a lamp twice: itself, and the air round it, a square four and a half times the size)
+            foreach (float size in isLamp ? new[] { 1f, 4.5f } : new[] { 1f })
+            {
+                int v0 = verts.Count;
+                foreach (var corner in new[] { new Vector2(-1f, -1f), new Vector2(1f, -1f), new Vector2(1f, 1f), new Vector2(-1f, 1f) })
+                { verts.Add(centre); uvs.Add(corner * size); uv2.Add(new Vector2(phase, bulb.code)); colors.Add(lightColour); }
+                tris.AddRange(new[] { v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3 });
+            }
         }
         var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
         mesh.SetVertices(verts); mesh.SetUVs(0, uvs); mesh.SetUVs(1, uv2); mesh.SetColors(colors); mesh.SetTriangles(tris, 0);
         mesh.bounds = new Bounds(new Vector3((X0 + X1) / 2f - root.x, 300f - root.y, (Z0 + Z1) / 2f - root.z), new Vector3(X1 - X0 + 200f, 1400f, Z1 - Z0 + 200f));
         Piece lights = b.MeshPiece("Tiny Lights", mesh, b.ShaderMaterial("BWM/TinyLight", "Tiny Lights"), false);
         lights.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        // The covered bridge's own bulbs and stars (its step's "Covered Bridge Ornaments": three thousand faceted drops and
+        // the stars, built by hand as BWM/FairyLight's plain glow) are drawn as the strings' bulbs are: a white heart on the
+        // facets that face the eye, which flash in turn as a walker passes under them, dimmer by day, the sun's glint.
+        // Set here on their material, so that the bridge's own step need not know of it (found by name: none, no harm)
+        Transform bridgeBulbs = b.Root.transform.Find("Covered Bridge Ornaments");
+        MeshRenderer bridgeBulbsDrawn = bridgeBulbs != null ? bridgeBulbs.GetComponent<MeshRenderer>() : null;
+        if (bridgeBulbsDrawn != null && bridgeBulbsDrawn.sharedMaterial != null)
+        {
+            bridgeBulbsDrawn.sharedMaterial.SetFloat("_Heart", 1f);
+            UnityEditor.EditorUtility.SetDirty(bridgeBulbsDrawn.sharedMaterial);
+        }
+        else Debug.LogWarning("[BWM] Winter Isle lights: no \"Covered Bridge Ornaments\" to draw as bulbs (the bridge's bulbs stay plain glow)");
         if (bulbsCut > 0) Debug.Log("[BWM] Winter Isle lights: " + bulbsCut + " bulbs left out in the mine's cuts and bore");
         Piece stakePiece = b.MeshPiece("Tiny Light Stakes", stakes.ToMesh(), b.ShaderMaterial("BWM/Snowy", "Bare", m => m.SetFloat("_SnowLine", 2f)), false);
         stakePiece.Go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -4352,7 +4351,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         void Lantern(Vector2 q)
         {
             float g = HeightAt(q);
-            Kit.AddLantern(cabinMesh, glowMesh, new Vector3(q.x - root.x, g - root.y, q.y - root.z), lanterns);
+            Kit.AddFineLantern(cabinMesh, glowMesh, new Vector3(q.x - root.x, g - root.y, q.y - root.z), lanterns);      // (lights-atmosphere) the trail lanterns drawn in detail; this mesh is only drawn (no collider)
             Lamp(new Vector3(q.x, g + 2.18f, q.y));
             lit.Add(q);
             lanterns++;
@@ -6013,6 +6012,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
         SnowEffects(b);
         Veil(b, root, HeightAt);
         Garlands(b, root, HeightAt, groundMaterial);
+        NightSkyDome.Build(b, new Vector3((X0 + X1) / 2f - root.x, 500f - root.y, (Z0 + Z1) / 2f - root.z), new Vector3(X1 - X0 + 1200f, 3000f, Z1 - Z0 + 1200f));      // the dome BWM/Aurora draws the clear nights' aurora and star on (NightSkyDome.cs)
 
 
         // Materials Winter Walk uses at runtime on copies of the game's own objects. A material only reaches the

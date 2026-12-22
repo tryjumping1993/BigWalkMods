@@ -881,6 +881,7 @@ Shader "BWM/Snow"
                     float3 realLamp = max(lampLight - BwmFlareLight(positionWS, n, 0.3), 0.0);      // (the lamps' own light, without the fireworks')
                     color += snowColor * (_BwmSnowSky.z > 0.5 ? mapGlow * farGlow + mapLamp * far : max(mapGlow - glowLight, 0.0) + max(mapLamp - realLamp, 0.0));
                 }
+                if (_Loose < 0.5) color = max(color - snowColor * BwmLampBodyShadow(positionWS, n, 0.3), 0.0);      // (lights-atmosphere) the players' own shadows in the lamps' and the fireworks' light: what their bodies keep off the ground (BwmLamps.hlsl; not on a thing made of snow, which a player carries)
                 color = BwmDriftOnSnow(color, positionWS, n, v, viewDistance);      // (snow-air) the spindrift's streams, where it blows
                 color = MixFog(color, i.fogFactor);
                 return half4(color, 1);
