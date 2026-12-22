@@ -26,7 +26,8 @@
 //
 // Tests: get?path=WinterWalk.FireLights.State / FireDriver.State ; live: FireLights.Power, DayShare, RealShare, Flicker,
 // Wander, Merge, Red/Green/Blue, NoReal, NoGlobals, Off ; FireDriver.TestScorch (a scorch mark TestAhead metres before
-// this player, now, on this PC alone), ChimneyRate, NoChimneys, HearthFlicker, Glow, MeltPace, Off.
+// this player, now, on this PC alone), TestBurn (the same, and the trees there set alight), ChimneyRate, NoChimneys,
+// HearthFlicker, Glow, MeltPace, Off.
 using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
@@ -278,7 +279,7 @@ namespace WinterWalk
     // The fire's own tick, last in the frame (GearLate): see the head of this file
     internal static class FireDriver
     {
-        public static bool Off, NoChimneys, TestScorch;
+        public static bool Off, NoChimneys, TestScorch, TestBurn;
         public static string State = "not started";
         public static float ChimneyRate = 2.2f, ChimneyReach = 180f;      // puffs a second a chimney; none drawn further off than this
         public static float HearthFlicker = 0.06f, HearthReach = 25f;     // how far a hearth's lamp moves (of 1), for those within this of the camera
@@ -508,14 +509,19 @@ namespace WinterWalk
                 try { Bind(); } catch (Exception e) { WalkRuntime.Warn("the fire's store", e); }
             }
 
-            if (TestScorch)
+            if (TestScorch || TestBurn)
             {
-                TestScorch = false;
+                // (tests, on this PC alone: a scorch mark TestAhead metres before the camera, as one burn of the breath leaves;
+                // TestBurn also sets the trees there alight, as the burn does. With MonsterFire.TestBonfire: the fire itself)
+                bool trees = TestBurn;
+                TestScorch = false; TestBurn = false;
                 if (cam != null)
                 {
                     Vector3 f = cam.transform.forward; float flat = (float)Math.Sqrt(f.x * f.x + f.z * f.z);
                     if (flat < 1e-3f) { f = new Vector3(0f, 0f, 1f); flat = 1f; }
-                    Scorched(camX + f.x / flat * MonsterFire.TestAhead, camZ + f.z / flat * MonsterFire.TestAhead, 13f, now, 540f, 26f);
+                    float tx = camX + f.x / flat * MonsterFire.TestAhead, tz = camZ + f.z / flat * MonsterFire.TestAhead;
+                    Scorched(tx, tz, 13f, now, 540f, 26f);
+                    if (trees) { int took = Dresser.Fire(tx, tz, 13f, now, now, false); Plugin.L.LogInfo("Winter Walk: test burn at " + tx.ToString("0") + ", " + tz.ToString("0") + ": " + took + " trees alight"); }
                 }
             }
             try { if (cam != null) { ChimneyTick(dt); HearthTick(); } } catch (Exception e) { WalkRuntime.Warn("chimneys and hearths", e); }
