@@ -76,8 +76,164 @@ public static class IceIsle
         return best;
     }
 
+    // (every ice material carries the map of what is in the ice: Flaws, below. The Winter Isle's frozen lake is made with this too)
     public static Material Ice(PuzzleBuilder b, string name, float snowLine = 0.62f, float scale = 1f, bool local = false, Action<Material> more = null)
-        => b.ShaderMaterial("BWM/Ice", name, m => { m.SetFloat("_SnowLine", snowLine); m.SetFloat("_Scale", scale); m.SetFloat("_Local", local ? 1f : 0f); more?.Invoke(m); });
+    {
+        Texture2D flaws = Flaws(b);      // (made or imported before the material is touched)
+        return b.ShaderMaterial("BWM/Ice", name, m => { m.SetFloat("_SnowLine", snowLine); m.SetFloat("_Scale", scale); m.SetFloat("_Local", local ? 1f : 0f); m.SetTexture("_IceMap", flaws); more?.Invoke(m); });
+    }
+
+    // ---- what is in the ice (2026-12-21) ----
+    // One tiling map for BWM/Ice, made here in code (no tool to run, nothing to commit: it is written once a pack into the
+    // pack's own Meshes folder, which git ignores, and made again only if the file is gone or FlawVersion changes). Until then the
+    // shader drew cracks as contour lines of noise, which widened into a pale mottling with distance and showed nothing of what a
+    // frozen lake shows. Linear data, 1024 px over the shader's _IceTile (6 m times the material's _Scale):
+    //   r: how far to the nearest fracture, 0 on it, 1 at 3 % of the tile (18 cm) or more. A distance, so the shader makes the line
+    //      itself and it stays sharp at a player's feet. The fractures are the walls of a net of cells about a metre across with
+    //      four walls in ten left out, so cracks end; bent a little, so none runs dead straight;
+    //   g: the same for hairlines, a finer net with more left out;
+    //   b: 1 outside bubbles, falling to 0 at a bubble's middle: clusters of ten to forty, 2 to 9 cm across;
+    //   a: clear ice 1 .. white, bubbly ice 0, in clouds. The shader reads it at a third of the size, where its three sizes of
+    //      cloud are about those of the noise it replaces (4.1, 1.2 and 0.34 m at _Scale 1, weighed 0.6, 0.28, 0.12): the ice island is
+    //      as white as it was (the user, 2026-12-17: it "should read as whiter"; keep it so if this changes).
+    public const int FlawVersion = 1;
+    static uint FlawHash(int a, int b, int seed) { unchecked { uint h = (uint)(a * 7919 + b * 104729 + seed * 31337); h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16; return h; } }
+    static float FlawRandom(int a, int b, int seed) => (FlawHash(a, b, seed) & 0xFFFFFF) / 16777216f;
+
+    // How far each pixel is (in tiles) from the nearest kept wall of a tiling net of cells: one point a square of a 'grid' x 'grid'
+    // lattice, jittered; a wall is the line midway between two points, kept or left out whole by the pair's own number
+    static float[] FlawNet(int size, int grid, float keep, float bend, int seed)
+    {
+        var random = new System.Random(seed);
+        var px = new float[grid * grid]; var py = new float[grid * grid];
+        for (int c = 0; c < grid * grid; c++) { px[c] = (c % grid + 0.12f + 0.76f * (float)random.NextDouble()) / grid; py[c] = (c / grid + 0.12f + 0.76f * (float)random.NextDouble()) / grid; }
+        float ph0 = (float)random.NextDouble() * 6.2832f, ph1 = (float)random.NextDouble() * 6.2832f, ph2 = (float)random.NextDouble() * 6.2832f, ph3 = (float)random.NextDouble() * 6.2832f;
+        var far = new float[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
+                // (whole waves a tile, so the bent net still tiles)
+                float uu = u + bend * (0.6f * Mathf.Sin(6.2832f * (v * 2f + u) + ph0) + 0.4f * Mathf.Sin(6.2832f * (v * 5f - u * 3f) + ph1));
+                float vv = v + bend * (0.6f * Mathf.Sin(6.2832f * (u * 2f - v) + ph2) + 0.4f * Mathf.Sin(6.2832f * (u * 5f + v * 4f) + ph3));
+                int ci = Mathf.FloorToInt(uu * grid), cj = Mathf.FloorToInt(vv * grid);
+                float best = 1e9f, bx = 0f, by = 0f; int bid = 0;
+                for (int dj = -2; dj <= 2; dj++)
+                    for (int di = -2; di <= 2; di++)
+                    {
+                        int i2 = ci + di, j2 = cj + dj, wi = ((i2 % grid) + grid) % grid, wj = ((j2 % grid) + grid) % grid, id = wj * grid + wi;
+                        float qx = px[id] + (i2 - wi) / (float)grid, qy = py[id] + (j2 - wj) / (float)grid;      // that square's point, in the copy of the tile it lies in
+                        float ex = qx - uu, ey = qy - vv, d2 = ex * ex + ey * ey;
+                        if (d2 < best) { best = d2; bx = qx; by = qy; bid = id; }
+                    }
+                float wall = 1f;
+                for (int dj = -2; dj <= 2; dj++)
+                    for (int di = -2; di <= 2; di++)
+                    {
+                        int i2 = ci + di, j2 = cj + dj, wi = ((i2 % grid) + grid) % grid, wj = ((j2 % grid) + grid) % grid, id = wj * grid + wi;
+                        if (id == bid) continue;
+                        float qx = px[id] + (i2 - wi) / (float)grid, qy = py[id] + (j2 - wj) / (float)grid;
+                        float ex = qx - bx, ey = qy - by, length = Mathf.Sqrt(ex * ex + ey * ey);
+                        if (length < 1e-6f || FlawRandom(Mathf.Min(bid, id), Mathf.Max(bid, id), seed) >= keep) continue;
+                        float d = (((bx + qx) * 0.5f - uu) * ex + ((by + qy) * 0.5f - vv) * ey) / length;      // to the line midway between the two
+                        if (d < wall) wall = d;
+                    }
+                far[y * size + x] = Mathf.Max(0f, wall);
+            }
+        return far;
+    }
+
+    // smooth noise that tiles: random values on a lattice of 'cells' a tile
+    static float FlawCloud(float u, float v, int cells, int seed)
+    {
+        float x = u * cells, y = v * cells;
+        int xi = Mathf.FloorToInt(x), yi = Mathf.FloorToInt(y);
+        float fx = x - xi, fy = y - yi;
+        fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
+        int x0 = ((xi % cells) + cells) % cells, y0 = ((yi % cells) + cells) % cells, x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
+        return Mathf.Lerp(Mathf.Lerp(FlawRandom(x0, y0, seed), FlawRandom(x1, y0, seed), fx), Mathf.Lerp(FlawRandom(x0, y1, seed), FlawRandom(x1, y1, seed), fx), fy);
+    }
+
+    public static Texture2D Flaws(PuzzleBuilder b)
+    {
+        string folder = "Assets/Puzzles/" + b.Name, dir = folder + "/Meshes", assetPath = dir + "/IceFlaws-v" + FlawVersion + ".png";
+        string full = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", assetPath));
+        if (!System.IO.File.Exists(full))
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            if (!UnityEditor.AssetDatabase.IsValidFolder(dir)) UnityEditor.AssetDatabase.CreateFolder(folder, "Meshes");
+            const int S = 1024;
+            float[] cracks = FlawNet(S, 6, 0.62f, 0.012f, 17122026), hairs = FlawNet(S, 14, 0.45f, 0.006f, 21122026);
+            // bubbles: each pixel's distance to the nearest, over that bubble's radius
+            var bubbles = new float[S * S];
+            for (int k = 0; k < bubbles.Length; k++) bubbles[k] = 1f;
+            var random = new System.Random(4217);
+            float R(float lo, float hi) => lo + (hi - lo) * (float)random.NextDouble();
+            int count = 0;
+            for (int cluster = 0; cluster < 14; cluster++)
+            {
+                float cx = R(0f, 1f), cy = R(0f, 1f), spread = R(0.025f, 0.06f);
+                int many = random.Next(10, 41);
+                for (int k = 0; k < many; k++)
+                {
+                    float a = R(0f, 6.2832f), away = spread * Mathf.Sqrt(R(0f, 1f)), radius = R(0.0033f, 0.015f) * (k % 5 == 0 ? 1f : 0.6f);
+                    float bx = cx + Mathf.Cos(a) * away, by = cy + Mathf.Sin(a) * away;
+                    int reach = Mathf.CeilToInt(radius * S) + 1, px0 = Mathf.RoundToInt(bx * S), py0 = Mathf.RoundToInt(by * S);
+                    for (int dy = -reach; dy <= reach; dy++)
+                        for (int dx = -reach; dx <= reach; dx++)
+                        {
+                            int x = px0 + dx, y = py0 + dy;
+                            float ex = (x + 0.5f) / S - bx, ey = (y + 0.5f) / S - by, d = Mathf.Sqrt(ex * ex + ey * ey) / radius;
+                            if (d >= 1f) continue;
+                            int at = (((y % S) + S) % S) * S + (((x % S) + S) % S);
+                            if (d < bubbles[at]) bubbles[at] = d;
+                        }
+                    count++;
+                }
+            }
+            var pixels = new Color32[S * S];
+            double white = 0.0;
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    int k = y * S + x;
+                    float u = (x + 0.5f) / S, v = (y + 0.5f) / S;
+                    float milk = 0.6f * FlawCloud(u, v, 4, 11) + 0.28f * FlawCloud(u, v, 13, 23) + 0.12f * FlawCloud(u, v, 47, 37);
+                    white += milk;
+                    pixels[k] = new Color32((byte)Mathf.RoundToInt(Mathf.Clamp01(cracks[k] / 0.03f) * 255f), (byte)Mathf.RoundToInt(Mathf.Clamp01(hairs[k] / 0.03f) * 255f),
+                        (byte)Mathf.RoundToInt(Mathf.Clamp01(bubbles[k]) * 255f), (byte)Mathf.RoundToInt(Mathf.Clamp01(1f - milk) * 255f));
+                }
+            var made = new Texture2D(S, S, TextureFormat.RGBA32, false, true);
+            made.SetPixels32(pixels);
+            made.Apply();
+            System.IO.File.WriteAllBytes(full, made.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(made);
+            UnityEditor.AssetDatabase.ImportAsset(assetPath, UnityEditor.ImportAssetOptions.ForceUpdate);
+            Debug.Log("[BWM] " + b.Name + ": the ice's flaws drawn into " + assetPath + " in " + watch.Elapsed.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s (" + count
+                + " bubbles; white ice " + (white / (S * S)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " on average, 0.50 is what the old noise gave)");
+        }
+        else UnityEditor.AssetDatabase.ImportAsset(assetPath);
+        // (every pack carries its own copy of its textures: the two packs that are mostly ice, the ice island and the Winter Isle
+        // with its lake, take it whole; a puzzle's pack at half the size, a third of a megabyte: the lines are made from
+        // distances, so they are as sharp)
+        int carried = b.Name == "IceIsland" || b.Name == "WinterIsle" ? 1024 : 512;
+        var importer = (UnityEditor.TextureImporter)UnityEditor.AssetImporter.GetAtPath(assetPath);
+        if (importer.textureType != UnityEditor.TextureImporterType.Default || importer.sRGBTexture || importer.alphaIsTransparency || !importer.mipmapEnabled || importer.wrapMode != TextureWrapMode.Repeat
+            || importer.filterMode != FilterMode.Trilinear || importer.anisoLevel != 8 || importer.maxTextureSize != carried || importer.textureCompression != UnityEditor.TextureImporterCompression.CompressedHQ)
+        {
+            importer.textureType = UnityEditor.TextureImporterType.Default;
+            importer.sRGBTexture = false;      // distances and shares, not colours
+            importer.alphaIsTransparency = false;
+            importer.mipmapEnabled = true;
+            importer.wrapMode = TextureWrapMode.Repeat;
+            importer.filterMode = FilterMode.Trilinear;
+            importer.anisoLevel = 8;           // (level ice is seen at a shallow angle)
+            importer.maxTextureSize = carried;
+            importer.textureCompression = UnityEditor.TextureImporterCompression.CompressedHQ;
+            importer.SaveAndReimport();
+        }
+        return UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+    }
 
     // a triangle whose front is the side 'out' points to, flat-shaded
     public static void Face(MeshBuilder mb, Vector3 a, Vector3 b, Vector3 c, Vector3 outward, Color colour)
@@ -188,8 +344,11 @@ public sealed partial class IceIslandPuzzle : PuzzleDef
     {
         b = builder;
         b.DebugTeleport(0f, -46f, 1.5f);
-        Material ground = IceIsle.Ice(b, "Ice Ground", 0.6f, 2.4f), keel = IceIsle.Ice(b, "Ice Keel", 2f, 5f, false, m => { m.SetFloat("_Light", 0.04f); m.SetFloat("_Cracks", 1.4f); });
-        Material spires = IceIsle.Ice(b, "Ice Spires", 0.5f, 1.4f, false, m => m.SetFloat("_Light", 0.05f)), crown = IceIsle.Ice(b, "Ice Crown", 0.5f, 1.7f, false, m => m.SetFloat("_Light", 0.16f)), bare = IsleKit.Bare(b);
+        // (2026-12-21: how deep the eye sees into each, BWM/Ice's _Depth: the keel is a great mass, a spire half a metre through; and the
+        // spires' thin edges glow against the sun, _Through over 1. The colours are as they were)
+        Material ground = IceIsle.Ice(b, "Ice Ground", 0.6f, 2.4f), keel = IceIsle.Ice(b, "Ice Keel", 2f, 5f, false, m => { m.SetFloat("_Light", 0.04f); m.SetFloat("_Cracks", 1.4f); m.SetFloat("_Depth", 2f); });
+        Material spires = IceIsle.Ice(b, "Ice Spires", 0.5f, 1.4f, false, m => { m.SetFloat("_Light", 0.05f); m.SetFloat("_Depth", 0.5f); m.SetFloat("_Through", 1.5f); });
+        Material crown = IceIsle.Ice(b, "Ice Crown", 0.5f, 1.7f, false, m => { m.SetFloat("_Light", 0.16f); m.SetFloat("_Depth", 0.6f); m.SetFloat("_Through", 1.5f); }), bare = IsleKit.Bare(b);
         Material glow = b.ShaderMaterial("BWM/FairyLight", "Ice Lights"), crystal = b.ShaderMaterial("BWM/Crystal", "Ice Heart", m => { m.SetFloat("_Glow", 1.9f); m.SetFloat("_Pulse", 0.25f); m.SetFloat("_Speed", 0.6f); });
 
         Top(ground);

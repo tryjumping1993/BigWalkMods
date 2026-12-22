@@ -23,6 +23,17 @@
 //
 // The island's build leaves the ground out where it would stand in the mouth (MarkCuts / InCut) and plants nothing
 // there; the puzzle is Underground, so the island does not level the mountainside over it or tread a path to it.
+//
+// 2026-12-21 (the final review of the edition's shaders): THE ROOM ANSWERS THE PUZZLE. Until now the light of the seven
+// great crystals and the heart was baked into the rock with every other crystal's, so "a great crystal that is shot out
+// goes dark while its glow stays on the rock". Their eight lamps are 'live' now: left out of the bake (Lit) and handed to
+// the rock's material instead (BWM/Mine: _Live, _CaveLamp k, _CaveCol k, in the world's frame: the cavern never moves),
+// which adds them a pixel at a time by the bake's own rule, each as lit as Winter Walk's CrystalDriver says it is. The
+// rock's own brightness rides in the vertex colour's alpha for that. The crystals carry two numbers in their texture
+// coordinates (how far along its shard a point is; a number of its cluster's own) for BWM/Crystal's light from within
+// and each cluster's own breath; the scenery's crystals take those, flaws inside and flashes off their faces, the great
+// crystals and the heart white flashes only (their colour is the puzzle), the key's gems and the lances nothing new.
+// No random number was added and no solid part moved.
 using System;
 using System.Collections.Generic;
 using Bwm;
@@ -457,7 +468,8 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
     }
 
     // ---- light ----
-    struct Lamp { public Vector3 at; public Color colour; public float power, range; }
+    // ('live': a great crystal's or the heart's: not baked into the rock but added by the rock's shader, so that it can go out)
+    struct Lamp { public Vector3 at; public Color colour; public float power, range; public bool live; }
     static readonly List<Lamp> lamps = new List<Lamp>();
     static Color Lit(Vector3 p, Vector3 n)
     {
@@ -468,6 +480,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         for (int i = 0; i < lamps.Count; i++)
         {
             Lamp l = lamps[i];
+            if (l.live) continue;
             Vector3 to = l.at - p;
             float d2 = to.sqrMagnitude;
             if (d2 > l.range * l.range) continue;
@@ -477,7 +490,8 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             float k = l.power * fall * facing;
             r += l.colour.r * k; g += l.colour.g * k; b += l.colour.b * k;
         }
-        return new Color(rock.r * r, rock.g * g, rock.b * b, 1f);
+        // (alpha: the rock's own brightness, which BWM/Mine lights with the live lamps: its colour is about g x (0.96, 1, 1.2))
+        return new Color(rock.r * r, rock.g * g, rock.b * b, rock.g);
     }
     // A triangle of rock, facing the air (towards 'air'), lit at each corner
     static void Rock(MeshBuilder mb, Vector3 a, Vector3 b, Vector3 c, Vector3 air)
@@ -491,9 +505,12 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
 
     // ---- crystals ----
     static Color Bright(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, 1f);
-    // One six-sided crystal from 'foot' along 'dir': a shaft and a point
-    static void Shard(MeshBuilder mb, Vector3 foot, Vector3 dir, float length, float radius, Color colour, System.Random random)
+    // One six-sided crystal from 'foot' along 'dir': a shaft and a point. Its texture coordinates are not a picture's: x is
+    // how far along the shard a corner is (0 at the foot, 0.72 at the shoulder, 1 at the tip), y a number of its cluster's own
+    // ('own', 0..1), for BWM/Crystal's light from within and each cluster's own breath
+    static void Shard(MeshBuilder mb, Vector3 foot, Vector3 dir, float length, float radius, Color colour, System.Random random, float own = 0f)
     {
+        Vector2 U(float along) => new Vector2(along, own);
         dir.Normalize();
         Vector3 side = Vector3.Cross(dir, Mathf.Abs(dir.y) < 0.9f ? Vector3.up : Vector3.right).normalized, other = Vector3.Cross(dir, side);
         float spin = (float)random.NextDouble() * 6.283f;
@@ -512,8 +529,16 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             Color face = Bright(colour, 0.78f + 0.44f * (float)random.NextDouble());
             Vector3 n = Vector3.Cross(low[j] - low[k], high[k] - low[k]);
             Vector3 outward = (low[k] + low[j]) * 0.5f - foot;
-            if (Vector3.Dot(n, outward) >= 0f) { mb.Tri(low[k], low[j], high[j], face); mb.Tri(low[k], high[j], high[k], face); mb.Tri(high[k], high[j], tip, Bright(face, 1.12f)); }
-            else { mb.Tri(low[k], high[j], low[j], face); mb.Tri(low[k], high[k], high[j], face); mb.Tri(high[k], tip, high[j], Bright(face, 1.12f)); }
+            if (Vector3.Dot(n, outward) >= 0f)
+            {
+                mb.TriUV(low[k], low[j], high[j], U(0f), U(0f), U(0.72f), face); mb.TriUV(low[k], high[j], high[k], U(0f), U(0.72f), U(0.72f), face);
+                mb.TriUV(high[k], high[j], tip, U(0.72f), U(0.72f), U(1f), Bright(face, 1.12f));
+            }
+            else
+            {
+                mb.TriUV(low[k], high[j], low[j], U(0f), U(0.72f), U(0f), face); mb.TriUV(low[k], high[k], high[j], U(0f), U(0.72f), U(0.72f), face);
+                mb.TriUV(high[k], tip, high[j], U(0.72f), U(1f), U(0.72f), Bright(face, 1.12f));
+            }
         }
     }
     // A cluster: one great shard along the rock's face and a ring of lesser ones leaning out round its foot
@@ -523,14 +548,16 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         normal.Normalize();
         Vector3 side = Vector3.Cross(normal, Mathf.Abs(normal.y) < 0.9f ? Vector3.up : Vector3.right).normalized, other = Vector3.Cross(normal, side);
         Vector3 lean = (normal + (side * R(-0.18f, 0.18f) + other * R(-0.18f, 0.18f))).normalized;
-        Shard(mb, at - normal * size * 0.12f, lean, size, size * 0.13f, colour, random);
+        // (the cluster's own number, from where it stands: drawn from 'random' it would have moved everything made after it)
+        float own = Hash(Mathf.RoundToInt(at.x * 10f), Mathf.RoundToInt(at.y * 10f), Mathf.RoundToInt(at.z * 10f), 977);
+        Shard(mb, at - normal * size * 0.12f, lean, size, size * 0.13f, colour, random, own);
         int n = lesser >= 0 ? lesser : random.Next(5, 9);
         for (int k = 0; k < n; k++)
         {
             float a = R(0f, 6.283f), tilt = R(0.35f, 0.95f), len = size * R(0.28f, 0.66f);
             Vector3 round = side * Mathf.Cos(a) + other * Mathf.Sin(a);
             Vector3 dir = (normal * Mathf.Cos(tilt) + round * Mathf.Sin(tilt)).normalized;
-            Shard(mb, at + round * size * R(0.04f, 0.2f) - normal * size * 0.1f, dir, len, len * R(0.11f, 0.17f), Bright(colour, R(0.8f, 1.1f)), random);
+            Shard(mb, at + round * size * R(0.04f, 0.2f) - normal * size * 0.1f, dir, len, len * R(0.11f, 0.17f), Bright(colour, R(0.8f, 1.1f)), random, own);
         }
     }
 
@@ -589,7 +616,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             targetLit[k] = new MeshBuilder(); targetOut[k] = new MeshBuilder();
             Cluster(targetLit[k], hit, normal, targetSize[k], Hues[k], new System.Random(900 + k), 7);
             Cluster(targetOut[k], hit, normal, targetSize[k], Bright(Color.Lerp(Hues[k], new Color(0.4f, 0.42f, 0.5f), 0.6f), 0.09f), new System.Random(900 + k), 7);
-            lamps.Add(new Lamp { at = hit + normal * targetSize[k] * 0.55f, colour = Hues[k], power = 2.3f, range = 26f });
+            lamps.Add(new Lamp { at = hit + normal * targetSize[k] * 0.55f, colour = Hues[k], power = 2.3f, range = 26f, live = true });
             Debug.Log("[BWM] Crystal Cavern: great crystal " + (k + 1) + " (" + HueNames[k] + ") at " + Sdk.F(hit.x) + ", " + Sdk.F(hit.y) + ", " + Sdk.F(hit.z) + ", " + Sdk.F((hit - eye).magnitude) + " m from the mound");
         }
         // the heart: a great cluster hanging from the roof over the mound
@@ -598,7 +625,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         Color heartColour = new Color(0.75f, 0.92f, 1f);
         Cluster(heartDim, heartAt, Vector3.down, 9.5f, Bright(heartColour, 0.5f), new System.Random(77), 11);
         Cluster(heartBright, heartAt, Vector3.down, 9.5f, Bright(heartColour, 2.2f), new System.Random(77), 11);
-        lamps.Add(new Lamp { at = heartAt + Vector3.down * 6f, colour = heartColour, power = 2.6f, range = 46f });
+        lamps.Add(new Lamp { at = heartAt + Vector3.down * 6f, colour = heartColour, power = 2.6f, range = 46f, live = true });
         // scenery: pale clusters wherever the rock is, more of them low down
         Color[] pale = { new Color(0.5f, 0.85f, 1f), new Color(0.35f, 1f, 0.85f), new Color(0.82f, 0.78f, 1f), new Color(0.6f, 0.95f, 1f) };
         int scenery = 0;
@@ -827,7 +854,23 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             Spike(at, Vector3.up, R(0.8f, 3.4f), R(0.35f, 0.8f));
             spikes++;
         }
-        Material rockMaterial = b.ShaderMaterial("BWM/Mine", "Cavern Rock", m => m.SetFloat("_Grain", 0.42f));
+        // (the rock is lit live by the great crystals and the heart, the first eight lamps made above: where each stands in the
+        // world, its range, and its colour times its power as plain numbers, which is what the bake multiplies by)
+        Material rockMaterial = b.ShaderMaterial("BWM/Mine", "Cavern Rock", m =>
+        {
+            m.SetFloat("_Grain", 0.42f); m.SetFloat("_Live", 1f); m.SetFloat("_Relief", 0.6f); m.SetFloat("_Sheen", 1f); m.SetFloat("_Fleck", 1f);
+            int liveLamps = 0;
+            foreach (Lamp lamp in lamps)
+            {
+                if (!lamp.live) continue;
+                if (liveLamps >= 8) throw new Exception("Crystal Cavern: BWM/Mine holds eight live lamps");
+                Vector3 world = b.Root.transform.TransformPoint(lamp.at);
+                m.SetVector("_CaveLamp" + liveLamps, new Vector4(world.x, world.y, world.z, lamp.range));
+                m.SetVector("_CaveCol" + liveLamps, new Vector4(lamp.colour.r * lamp.power, lamp.colour.g * lamp.power, lamp.colour.b * lamp.power, 0f));
+                liveLamps++;
+            }
+            if (liveLamps != Targets + 1) throw new Exception("Crystal Cavern: " + liveLamps + " live lamps, not the " + Targets + " great crystals and the heart (CrystalDriver counts on that order)");
+        });
         Piece rockPiece = b.MeshPiece("Cavern Rock", rock.ToMesh(), rockMaterial, true);
         var rockRenderer = rockPiece.Go.GetComponent<MeshRenderer>();
         if (rockRenderer != null) rockRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
@@ -856,7 +899,12 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         Debug.Log("[BWM] Crystal Cavern: " + descentNote + "; a walkway of " + walkQuads + " metres under it");
 
         // ---- 3. the crystals ----
-        Material crystal = b.ShaderMaterial("BWM/Crystal", "Cavern Crystal");
+        // (2026-12-21: the scenery's crystals breathe each in their own time, glow from their feet, hold flaws and flash as one
+        // walks past; the great crystals and the heart, whose colours are the puzzle, keep an even glow and flash white only;
+        // the key's gems and the lances are as they were. BwmCrystal.shader)
+        Material crystal = b.ShaderMaterial("BWM/Crystal", "Cavern Crystal", m => { m.SetFloat("_Own", 1f); m.SetFloat("_Inner", 1f); m.SetFloat("_Veil", 0.3f); m.SetFloat("_Sparkle", 1f); m.SetFloat("_Disperse", 0.4f); m.SetFloat("_Ping", 1f); });
+        Material great = b.ShaderMaterial("BWM/Crystal", "Cavern Great Crystal", m => { m.SetFloat("_Own", 1f); m.SetFloat("_Veil", 0.2f); m.SetFloat("_Sparkle", 0.6f); m.SetFloat("_Ping", 1f); });
+        Material keyCrystal = b.ShaderMaterial("BWM/Crystal", "Cavern Key Crystal");
         Material ice = b.ShaderMaterial("BWM/Crystal", "Cavern Ice", m => { m.SetFloat("_Glow", 0.55f); m.SetFloat("_Core", 0.9f); m.SetFloat("_Rim", 0.9f); m.SetFloat("_Pulse", 0.06f); });
         Material beamMaterial = b.ShaderMaterial("BWM/Crystal", "Cavern Beam", m => { m.SetFloat("_Glow", 4.5f); m.SetFloat("_Core", 1.2f); m.SetFloat("_Rim", 0.6f); m.SetFloat("_Pulse", 0f); });
         b.MeshPiece("Cavern Crystals", crystalMesh.ToMesh(), crystal, false);
@@ -865,8 +913,8 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         {
             var holder = new GameObject("Target " + (k + 1));
             holder.transform.SetParent(b.Root.transform, false);
-            Piece lit = b.MeshPiece("Target " + (k + 1) + " Lit", targetLit[k].ToMesh(), crystal, false);
-            Piece gone = b.MeshPiece("Target " + (k + 1) + " Out", targetOut[k].ToMesh(), crystal, false);
+            Piece lit = b.MeshPiece("Target " + (k + 1) + " Lit", targetLit[k].ToMesh(), great, false);
+            Piece gone = b.MeshPiece("Target " + (k + 1) + " Out", targetOut[k].ToMesh(), great, false);
             lit.Transform.SetParent(holder.transform, false); lit.Go.name = "Lit";
             gone.Transform.SetParent(holder.transform, false); gone.Go.name = "Out";
             gone.Go.SetActive(false);
@@ -878,8 +926,8 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             var capsule = solid.AddComponent<CapsuleCollider>();
             capsule.direction = 1; capsule.radius = 2.1f; capsule.height = targetSize[k] * 1.15f;
         }
-        Piece dim = b.MeshPiece("Heart Dim", heartDim.ToMesh(), crystal, false);
-        Piece bright = b.MeshPiece("Heart Bright", heartBright.ToMesh(), crystal, false);
+        Piece dim = b.MeshPiece("Heart Dim", heartDim.ToMesh(), great, false);
+        Piece bright = b.MeshPiece("Heart Bright", heartBright.ToMesh(), great, false);
         bright.Go.SetActive(false);
         // the ring of ice round the mound: a pale glowing sheet to walk on
         {
@@ -1030,8 +1078,8 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
         for (int s = 0; s < Need; s++)
         {
             Piece slot = b.Empty("Key " + (s + 1), -3.7f, -1.36f + s * 0.68f, top0 + 0.93f, false);
-            for (int c = 0; c < Targets; c++) Shown("Gem " + (c + 1), slot.Transform, gemMeshes[c], crystal, false);
-            Shown("Blank", slot.Transform, blankMesh, crystal, true);
+            for (int c = 0; c < Targets; c++) Shown("Gem " + (c + 1), slot.Transform, gemMeshes[c], keyCrystal, false);
+            Shown("Blank", slot.Transform, blankMesh, keyCrystal, true);
             Shown("Done", slot.Transform, doneMesh, beamMaterial, false).transform.localPosition = new Vector3(0f, 0.012f, 0f);
         }
         // a red flare over the altar for a wrong shot (the script shows it for a moment)
@@ -1052,7 +1100,7 @@ public sealed class CrystalCavernPuzzle : PuzzleDef
             Kit.AddBox(lance, new Vector3(0f, -0.02f, 0.07f), new Vector3(0.04f, 0.04f, 0.14f), new Color(0.05f, 0.05f, 0.06f));
             Kit.AddBox(lance, new Vector3(0f, -0.035f, 0.15f), new Vector3(0.09f, 0.07f, 0.025f), new Color(0.3f, 0.26f, 0.12f));
             Shard(lance, new Vector3(0f, 0f, 0.15f), Vector3.forward, 0.2f, 0.026f, Bright(new Color(0.7f, 0.95f, 1f), 1.3f), new System.Random(60 + n));
-            Piece item = b.Item("Crystal Lance " + (n + 1), lance.ToMesh(), crystal, 0.4f - 0.36f + n * 0.24f, -4.4f - 0.2f, top0 + 0.86f, 0.5f, false);
+            Piece item = b.Item("Crystal Lance " + (n + 1), lance.ToMesh(), keyCrystal, 0.4f - 0.36f + n * 0.24f, -4.4f - 0.2f, top0 + 0.86f, 0.5f, false);
             Component puzzleItem = item.Component("PuzzleItem");
             Sdk.Set(puzzleItem, "savesOnReload", false);
             Sdk.Set(puzzleItem, "canBelt", true);

@@ -286,6 +286,32 @@ public sealed class PropHuntPuzzle : PuzzleDef
         return m;
     }
 
+    // For the camper outline (BWM/HuntOutline, 2026-12-21): each corner's normal averaged over all the corners at its place,
+    // into the mesh's fourth texture coordinates. The kinds' meshes have hard edges (a box's corner is three corners with
+    // three normals), and a shell pushed out along those would tear open at every edge; along the averaged ones it stays
+    // whole. A normal counts once a place however many corners share it.
+    static void SmoothedNormals(Mesh m)
+    {
+        Vector3[] v = m.vertices, n = m.normals;
+        var sums = new Dictionary<(int, int, int), Vector3>();
+        var counted = new HashSet<(int, int, int, int, int, int)>();
+        (int, int, int) Spot(Vector3 p) => (Mathf.RoundToInt(p.x * 1000f), Mathf.RoundToInt(p.y * 1000f), Mathf.RoundToInt(p.z * 1000f));
+        for (int i = 0; i < v.Length; i++)
+        {
+            var at = Spot(v[i]);
+            if (!counted.Add((at.Item1, at.Item2, at.Item3, Mathf.RoundToInt(n[i].x * 100f), Mathf.RoundToInt(n[i].y * 100f), Mathf.RoundToInt(n[i].z * 100f)))) continue;
+            sums.TryGetValue(at, out Vector3 sum);
+            sums[at] = sum + n[i];
+        }
+        var smooth = new List<Vector3>(v.Length);
+        for (int i = 0; i < v.Length; i++)
+        {
+            Vector3 sum = sums[Spot(v[i])];
+            smooth.Add(sum.sqrMagnitude > 1e-6f ? sum.normalized : n[i]);
+        }
+        m.SetUVs(3, smooth);
+    }
+
     // an upright band round something round (its outside only: a hoop, a label)
     static void Band(MeshBuilder mb, Vector3 foot, float r, float h, Sf s, int seg = 12) => Frustum(mb, foot, r, r, h, s, seg, false, false);
 
@@ -2463,10 +2489,11 @@ public sealed class PropHuntPuzzle : PuzzleDef
         var clearCollider = cp.Go.GetComponent<Collider>();
         if (clearCollider != null) clearCollider.enabled = false;      // (see-through: casts no shadow)
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        BakeLight(out Texture3D lightA, out Texture3D lightB, out Vector3 vMin, out Vector3 vSize);
+        BakeLight(out Texture3D lightA, out Texture3D lightB, out Texture3D lightC, out Vector3 vMin, out Vector3 vSize);
         if (clearCollider != null) clearCollider.enabled = true;
         Transform rootT = b.Root.transform;
         matIn.SetTexture("_LightA", lightA); matIn.SetTexture("_LightB", lightB);
+        matIn.SetTexture("_LightC", lightC); matIn.SetFloat("_Floor0", Floor0);      // (the contact shade, and the faint light it never takes: 2026-12-21)
         matIn.SetVector("_VolOrigin", rootT.position); matIn.SetVector("_VolAxisX", rootT.right); matIn.SetVector("_VolAxisZ", rootT.forward);
         matIn.SetVector("_VolMin", vMin); matIn.SetVector("_VolSize", vSize);
         matIn.SetFloat("_LightMax", LightMax); matIn.SetFloat("_SkyMax", SkyMax); matIn.SetFloat("_SkyLevel", 0.6f);
@@ -2505,7 +2532,9 @@ public sealed class PropHuntPuzzle : PuzzleDef
         {
             var mb = new MeshBuilder();
             Place(mb, Geo(kind), Vector3.zero, 0f);
-            Mesh mesh = b.SaveMesh("Hunt Kind " + kind, Welded(mb));
+            Mesh kindMesh = Welded(mb);
+            SmoothedNormals(kindMesh);      // (for the camper outline: BWM/HuntOutline pushes each corner out along it)
+            Mesh mesh = b.SaveMesh("Hunt Kind " + kind, kindMesh);
             var proto = new GameObject(kind);
             proto.transform.SetParent(kindRoot.transform, false);
             proto.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -2561,10 +2590,15 @@ public sealed class PropHuntPuzzle : PuzzleDef
     // point, shared). Points inside something solid (rays from them meet a face from behind) take their neighbours' light.
     // Stored: A rgb the light (square-rooted, over LightMax), A a the daylight (square-rooted, over SkyMax); B rgb the way
     // most of it comes from (root space), B a how much of it comes from that way. BWM/Warehouse reads them.
+    // Since 2026-12-21: A is in half floats (in 8 bits the square root of the faint light everywhere was code 20 of 255, and
+    // the next code 9 % brighter: steps in the dark corners, which the game's auto-exposure lifts), and a third volume, C,
+    // holds how open each point is: 14 rays of 2 m all round it (the six axes and the eight diagonals), 1 where five or fewer
+    // meet something (a point by one flat surface: a floor, a wall), 0 where all do. The shader darkens the soft, bounced
+    // share of the light by it (contact shade: under racks and pallets, in corners), with a live strength.
     const float Vox = 0.5f, LightMax = 4f, SkyMax = 4f, FillShare = 0.16f, Floor0 = 0.025f;
     string bakeNote = "";
 
-    void BakeLight(out Texture3D texA, out Texture3D texB, out Vector3 vMin, out Vector3 vSize)
+    void BakeLight(out Texture3D texA, out Texture3D texB, out Texture3D texC, out Vector3 vMin, out Vector3 vSize)
     {
         vMin = new Vector3(-HW, F - 0.5f, -HD);
         int nx = Mathf.CeilToInt(2f * HW / Vox), ny = Mathf.CeilToInt((E + Ridge + 0.6f) / Vox), nz = Mathf.CeilToInt(2f * HD / Vox);
@@ -2691,6 +2725,48 @@ public sealed class PropHuntPuzzle : PuzzleDef
         // (and a faint light everywhere, so even the darkest corner shows shapes: a hider there is hard to see, not invisible)
         for (int id = 0; id < n; id++) fill[id] = (wsum[id] > 1e-4f ? fill[id] / wsum[id] * FillShare : Vector3.zero) + new Vector3(Floor0, Floor0, Floor0 * 1.08f);
 
+        // 3b. how open each point is (the contact shade's volume): rays of 2 m all round it
+        var open = new float[n];
+        {
+            const float Reach = 2f;
+            var dirs = new List<Vector3> { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+            foreach (int sx in new[] { -1, 1 }) foreach (int sy in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 }) dirs.Add(new Vector3(sx, sy, sz).normalized);
+            var worldDirs = new List<Vector3>();
+            foreach (Vector3 d in dirs) worldDirs.Add(root.TransformDirection(d));
+            var ids = new List<int>(); var from = new List<Vector3>(); var dir = new List<Vector3>(); var len = new List<float>();
+            for (int id = 0; id < n; id++)
+            {
+                if (!valid[id]) continue;
+                ids.Add(id);
+                foreach (Vector3 d in worldDirs) { from.Add(world[id]); dir.Add(d); len.Add(Reach); }
+            }
+            var hit = new bool[from.Count];
+            Cast(from, dir, len, false, hit, null, null);
+            var raw = new float[n];
+            for (int r = 0; r < ids.Count; r++)
+            {
+                int hits = 0;
+                for (int d = 0; d < worldDirs.Count; d++) if (hit[r * worldDirs.Count + d]) hits++;
+                raw[ids[r]] = Mathf.Clamp01((worldDirs.Count - hits) / 9f);      // (five of the fourteen meet a flat floor or wall beside the point: that is open)
+            }
+            // (softened over the six neighbours: a ray meets something or it does not, and the points are half a metre apart)
+            for (int id = 0; id < n; id++)
+            {
+                if (!valid[id]) continue;
+                int i = id % nx, j = (id / nx) % ny, k = id / (nx * ny);
+                float acc = raw[id] * 2f, wt = 2f;
+                foreach (var (di, dj, dk) in new[] { (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1) })
+                {
+                    int ii = i + di, jj = j + dj, kk = k + dk;
+                    if (ii < 0 || jj < 0 || kk < 0 || ii >= nx || jj >= ny || kk >= nz) continue;
+                    int o = ii + nx * (jj + ny * kk);
+                    if (!valid[o]) continue;
+                    acc += raw[o]; wt += 1f;
+                }
+                open[id] = acc / wt;
+            }
+        }
+
         // 4. daylight, every other point: from points on the roof lights, the light bands and the doorway
         var sky = new float[n];
         {
@@ -2752,25 +2828,26 @@ public sealed class PropHuntPuzzle : PuzzleDef
             {
                 if (known[id]) continue;
                 int i = id % nx, j = (id / nx) % ny, k = id / (nx * ny);
-                Vector3 L = Vector3.zero, Wv = Vector3.zero, Fl = Vector3.zero; float A = 0f, S2 = 0f; int c = 0;
+                Vector3 L = Vector3.zero, Wv = Vector3.zero, Fl = Vector3.zero; float A = 0f, S2 = 0f, O2 = 0f; int c = 0;
                 foreach (var (di, dj, dk) in new[] { (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1) })
                 {
                     int ii = i + di, jj = j + dj, kk = k + dk;
                     if (ii < 0 || jj < 0 || kk < 0 || ii >= nx || jj >= ny || kk >= nz) continue;
                     int o = ii + nx * (jj + ny * kk);
                     if (!known[o]) continue;
-                    L += light[o]; Wv += way[o]; Fl += fill[o]; A += amount[o]; S2 += sky[o]; c++;
+                    L += light[o]; Wv += way[o]; Fl += fill[o]; A += amount[o]; S2 += sky[o]; O2 += open[o]; c++;
                 }
                 if (c == 0) continue;
-                light[id] = L / c; way[id] = Wv / c; fill[id] = Fl / c; amount[id] = A / c; sky[id] = S2 / c;
+                light[id] = L / c; way[id] = Wv / c; fill[id] = Fl / c; amount[id] = A / c; sky[id] = S2 / c; open[id] = O2 / c;
                 add.Add(id);
             }
             if (add.Count == 0) break;
             foreach (int id in add) known[id] = true;
         }
 
-        // 6. into the two textures
-        var a8 = new Color32[n]; var b8 = new Color32[n];
+        // 6. into the three textures
+        var a16 = new ushort[n * 4]; var b8 = new Color32[n]; var c8 = new byte[n];
+        double openSum = 0.0;
         int insides = 0; float brightest = 0f, mean = 0f; int lit = 0;
         for (int id = 0; id < n; id++)
         {
@@ -2781,8 +2858,11 @@ public sealed class PropHuntPuzzle : PuzzleDef
             Vector3 w = way[id];
             float from = total > 1e-5f ? Mathf.Clamp01(w.magnitude / total) : 0f;
             Vector3 d = w.sqrMagnitude > 1e-10f ? w.normalized : Vector3.up;
-            byte E8(float v, float max) => (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Sqrt(Mathf.Clamp01(v / max)) * 255f), 0, 255);
-            a8[id] = new Color32(E8(L.x, LightMax), E8(L.y, LightMax), E8(L.z, LightMax), E8(sky[id], SkyMax));
+            // (square-rooted over its range as before, so the shader reads it as it did; as a half float, not a byte)
+            ushort E16(float v, float max) => Mathf.FloatToHalf(Mathf.Sqrt(Mathf.Clamp01(v / max)));
+            a16[id * 4] = E16(L.x, LightMax); a16[id * 4 + 1] = E16(L.y, LightMax); a16[id * 4 + 2] = E16(L.z, LightMax); a16[id * 4 + 3] = E16(sky[id], SkyMax);
+            c8[id] = (byte)Mathf.Clamp(Mathf.RoundToInt(open[id] * 255f), 0, 255);
+            if (valid[id]) openSum += open[id];
             b8[id] = new Color32((byte)Mathf.RoundToInt((d.x * 0.5f + 0.5f) * 255f), (byte)Mathf.RoundToInt((d.y * 0.5f + 0.5f) * 255f), (byte)Mathf.RoundToInt((d.z * 0.5f + 0.5f) * 255f), (byte)Mathf.RoundToInt(from * 255f));
             if (valid[id]) { float lum = (L.x + L.y + L.z) / 3f; brightest = Mathf.Max(brightest, lum); mean += lum; lit++; }
         }
@@ -2796,9 +2876,21 @@ public sealed class PropHuntPuzzle : PuzzleDef
             UnityEditor.AssetDatabase.CreateAsset(t, path);
             return t;
         }
-        texA = Make("Warehouse Light A", a8);
+        Texture3D MakeRaw<T>(string name, TextureFormat format, T[] data) where T : struct
+        {
+            var t = new Texture3D(nx, ny, nz, format, false) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            t.SetPixelData(data, 0);
+            t.Apply(false, false);
+            string path = "Assets/Puzzles/PropHunt/" + name + ".asset";
+            if (UnityEditor.AssetDatabase.LoadAssetAtPath<Object>(path) != null) UnityEditor.AssetDatabase.DeleteAsset(path);
+            UnityEditor.AssetDatabase.CreateAsset(t, path);
+            return t;
+        }
+        texA = MakeRaw("Warehouse Light A", TextureFormat.RGBAHalf, a16);
         texB = Make("Warehouse Light B", b8);
-        bakeNote = nx + " x " + ny + " x " + nz + " points (" + insides + " inside things), " + (rays / 1000000.0).ToString("0.0") + " M rays, light mean " + (mean / Mathf.Max(1, lit)).ToString("0.00") + ", brightest " + brightest.ToString("0.0");
+        texC = MakeRaw("Warehouse Light C", TextureFormat.R8, c8);
+        bakeNote = nx + " x " + ny + " x " + nz + " points (" + insides + " inside things), " + (rays / 1000000.0).ToString("0.0") + " M rays, light mean " + (mean / Mathf.Max(1, lit)).ToString("0.00") + ", brightest " + brightest.ToString("0.0")
+            + ", open " + (openSum / Mathf.Max(1, lit)).ToString("0.00") + " on average";
     }
 
     // ---------------------------------------------------------------- the kinds' models, each with its foot at the origin

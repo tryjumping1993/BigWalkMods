@@ -307,10 +307,11 @@ public abstract partial class SummitRestaurant
         var importer = UnityEditor.AssetImporter.GetAtPath(dir + "CarretaAtlas.png") as UnityEditor.TextureImporter;
         var nimporter = UnityEditor.AssetImporter.GetAtPath(dir + "CarretaNormals.png") as UnityEditor.TextureImporter;
         if (importer == null || nimporter == null || !File.Exists(dir + "CarretaAtlas.json")) throw new System.Exception("No La Carreta atlas in " + dir + ": run tools\\carreta_art.py");
-        if (importer.wrapMode != TextureWrapMode.Clamp || importer.maxTextureSize < 4096 || importer.alphaIsTransparency || !importer.mipmapEnabled)
-        { importer.wrapMode = TextureWrapMode.Clamp; importer.maxTextureSize = 4096; importer.alphaIsTransparency = false; importer.mipmapEnabled = true; importer.SaveAndReimport(); }
-        if (nimporter.textureType != UnityEditor.TextureImporterType.NormalMap || nimporter.maxTextureSize < 4096 || nimporter.wrapMode != TextureWrapMode.Clamp)
-        { nimporter.textureType = UnityEditor.TextureImporterType.NormalMap; nimporter.maxTextureSize = 4096; nimporter.wrapMode = TextureWrapMode.Clamp; nimporter.SaveAndReimport(); }
+        // (anisotropic filtering since 2026-12-21: floors and table tops are seen at a shallow angle and blurred there)
+        if (importer.wrapMode != TextureWrapMode.Clamp || importer.maxTextureSize < 4096 || importer.alphaIsTransparency || !importer.mipmapEnabled || importer.anisoLevel != 8)
+        { importer.wrapMode = TextureWrapMode.Clamp; importer.maxTextureSize = 4096; importer.alphaIsTransparency = false; importer.mipmapEnabled = true; importer.anisoLevel = 8; importer.SaveAndReimport(); }
+        if (nimporter.textureType != UnityEditor.TextureImporterType.NormalMap || nimporter.maxTextureSize < 4096 || nimporter.wrapMode != TextureWrapMode.Clamp || nimporter.anisoLevel != 8)
+        { nimporter.textureType = UnityEditor.TextureImporterType.NormalMap; nimporter.maxTextureSize = 4096; nimporter.wrapMode = TextureWrapMode.Clamp; nimporter.anisoLevel = 8; nimporter.SaveAndReimport(); }
         var colours = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "CarretaAtlas.png");
         var normals = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "CarretaNormals.png");
         LoadAtlas(dir + "CarretaAtlas.json");
@@ -320,17 +321,19 @@ public abstract partial class SummitRestaurant
         {
             m.SetTexture("_MainTex", colours); m.SetTexture("_NormalMap", normals); m.SetFloat("_Indoor", 1f);
             m.SetColor("_RoomColor", light); m.SetFloat("_RoomLevel", level); m.SetVector("_RoomDir", new Vector4(0.2f, 1f, 0.35f, 0f));
+            m.SetFloat("_Lamps", 1f);      // every lamp of the hall lights it, not four to a mesh (2026-12-21: BwmRooms.hlsl, Winter Walk's RoomLights)
         });
         Material dining = room("Carreta Dining", new Color(1f, 0.85f, 0.68f), 0.62f);
         Material kitchen = room("Carreta Kitchen", new Color(0.95f, 0.97f, 1f), 0.8f);
-        Material outside = b.ShaderMaterial("BWM/Picture", "Carreta Outside", m => { m.SetTexture("_MainTex", colours); m.SetTexture("_NormalMap", normals); m.SetFloat("_Indoor", 0f); });
+        Material outside = b.ShaderMaterial("BWM/Picture", "Carreta Outside", m => { m.SetTexture("_MainTex", colours); m.SetTexture("_NormalMap", normals); m.SetFloat("_Indoor", 0f); m.SetFloat("_Lamps", 1f); });
         Material glowMat = b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.1f); m.SetFloat("_Glow", 1.8f); m.SetFloat("_Speed", 3.1f); });
         Material bulbMat = b.ShaderMaterial("BWM/FairyLight", "Carreta Bulbs", m => { m.SetFloat("_Twinkle", 0.04f); m.SetFloat("_Glow", 1.2f); m.SetFloat("_Speed", 2f); });
         Material glassMat = b.ShaderMaterial("BWM/Picture", "Carreta Glass", m =>
         {
-            m.SetFloat("_AlphaMode", 1f); m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            // (premultiplied since 2026-12-21, BwmPicture.shader: a pane's highlights and the sky it mirrors are not thinned by its own faintness)
+            m.SetFloat("_AlphaMode", 1f); m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
             m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha); m.SetFloat("_ZWrite", 0f);
-            m.SetFloat("_Indoor", 0f); m.renderQueue = 3000;
+            m.SetFloat("_Indoor", 0f); m.renderQueue = 3000; m.SetFloat("_Lamps", 1f);
             m.SetFloat("_Cull", 0f); m.SetColor("_Tint", new Color(0.62f, 0.72f, 0.76f, 0.14f)); m.SetFloat("_Gloss", 0.95f); m.SetFloat("_Shine", 1.4f);
         });
 

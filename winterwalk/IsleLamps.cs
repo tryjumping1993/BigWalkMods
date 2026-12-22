@@ -83,6 +83,7 @@ namespace WinterWalk
             catch (Exception e) { State = "WinterIsle.lamps: " + e.GetType().Name + ": " + e.Message; Plugin.L.LogWarning("Winter Walk: " + State); }
         }
 
+        static float Gamma(float v) => v <= 0.0031308f ? 12.92f * v : 1.055f * (float)Math.Pow(v, 1.0 / 2.4) - 0.055f; // (materials)
         void MakeLights()
         {
             if (holder != null) Destroy(holder);
@@ -95,7 +96,8 @@ namespace WinterWalk
                 go.transform.SetParent(holder.transform, false);
                 Light light = go.AddComponent<Light>();
                 light.type = LightType.Point;
-                light.color = new Color(Red, Green, Blue);
+                // (a light's colour is asked for as sRGB and our shaders take Red, Green, Blue as they are: until 2026-12-21 the game's rocks and players got a more orange, 20 % dimmer lamp than the snow beside them; IsleGlow already converts) // (materials)
+                light.color = new Color(Gamma(Red), Gamma(Green), Gamma(Blue)); // (materials)
                 light.shadows = LightShadows.None;
                 light.range = Range;
                 light.intensity = 0f;

@@ -70,6 +70,16 @@ namespace WinterWalk
         // the warehouse's baked light, live (BWM/Warehouse: the lamps', the fill's and the daylight's strengths; 1 as built)
         public static float LightGain = 1f, FillGain = 1f, SkyGain = 1f;
         float shownGain = -1f, shownFill = -1f, shownSky = -1f;
+        // 2026-12-21, live as those: the contact shade under and between things (BWM/Warehouse's third volume) and how much its
+        // highlights grow at a shallow angle, each times the material's (1 as built; 0: none)
+        public static float ContactShade = 1f, FloorGlance = 1f;
+        // the camper outline's width in pixels (BWM/HuntOutline pushes the shell out on the screen by it: an even edge), and
+        // OutlineGrown true for the way it was until 2026-12-21: the copy grown about the middle of its box (thick at a long
+        // thing's ends, thin along its sides)
+        public static float OutlineWidth = 3f;
+        public static bool OutlineGrown;
+        float shownContact = -1f, shownGlance = -1f, shownWidth = -1f;
+        bool shownGrown;
         const uint DummyBase = 4000000000u;
 
         // (the pack's PropHuntPuzzle.Kinds, in the same order: the index goes over the network)
@@ -143,6 +153,7 @@ namespace WinterWalk
         readonly Dictionary<string, GameObject> setLamps = new Dictionary<string, GameObject>();
         readonly GameObject[,] clockSegs = new GameObject[4, 7];
         Material outlineMaterial;
+        bool outlineEven;
 
         bool Find()
         {
@@ -170,6 +181,8 @@ namespace WinterWalk
             Transform outline = packRoot.Find("Hunt Outline");
             MeshRenderer outlineRenderer = outline != null ? outline.GetComponent<MeshRenderer>() : null;
             outlineMaterial = outlineRenderer != null ? outlineRenderer.sharedMaterial : null;
+            // (a pack built before 2026-12-21 has the outline's old shader, which does not push the shell out itself: its copy is grown, as it was)
+            outlineEven = outlineMaterial != null && outlineMaterial.HasProperty("_Width");
             Plugin.L.LogInfo("Winter Walk: prop hunt: the warehouse is loaded (" + kindsRoot.childCount + " kinds)");
             return true;
         }
@@ -257,6 +270,13 @@ namespace WinterWalk
                 {
                     shownGain = LightGain; shownFill = FillGain; shownSky = SkyGain;
                     Shader.SetGlobalFloat("_BwmHuntGain", Math.Max(0.001f, LightGain)); Shader.SetGlobalFloat("_BwmHuntFill", Math.Max(0.001f, FillGain)); Shader.SetGlobalFloat("_BwmHuntSky", Math.Max(0.001f, SkyGain));
+                }
+                if (ContactShade != shownContact || FloorGlance != shownGlance || OutlineWidth != shownWidth || OutlineGrown != shownGrown)
+                {
+                    shownContact = ContactShade; shownGlance = FloorGlance; shownWidth = OutlineWidth; shownGrown = OutlineGrown;
+                    Shader.SetGlobalVector("_BwmHuntLook", new Vector4(Math.Max(0.001f, ContactShade), Math.Max(0.001f, FloorGlance), 0f, 0f));
+                    // (grown the old way, the shell is not pushed out on the screen as well)
+                    Shader.SetGlobalVector("_BwmHuntOutline", new Vector4(OutlineGrown ? 0.001f : Math.Max(0.001f, OutlineWidth), 0f, 0f, 0f));
                 }
                 State = Describe(clock);
             }
@@ -603,7 +623,7 @@ namespace WinterWalk
             public GameObject copy; public int kind; public PlayerCharacter pc;
             public List<Renderer> hidden = new List<Renderer>();
             public Vector3 lastPos; public float stillSince, yaw;
-            public GameObject outline; public Bounds bounds;
+            public GameObject outline; public Bounds bounds; public bool grown;
         }
         readonly Dictionary<uint, Dressed> dressed = new Dictionary<uint, Dressed>();
         internal static readonly HashSet<IntPtr> InDisguise = new HashSet<IntPtr>();      // the players dressed as things: their worn gear is not drawn either (GearFit)
@@ -723,8 +743,10 @@ namespace WinterWalk
             }
         }
 
-        // The outline round an outlined hider's disguise: a copy of its mesh a little larger, in the pack's outline material
-        // (BWM/HuntOutline: a faint rim glow that shows through walls), sized by its distance to stay a few pixels wide
+        // The outline round an outlined hider's disguise: a copy of its mesh in the pack's outline material (BWM/HuntOutline: a
+        // faint rim glow that shows through walls), which pushes it out on the screen by OutlineWidth pixels along each corner's
+        // smoothed normal (2026-12-21: an edge of even width; a pack built before then has no such normals and is pushed along
+        // its own). With OutlineGrown the copy is grown about the middle of its box instead, sized by its distance, as it was
         void Outline(Dressed d, bool want, Vector3 eye)
         {
             if (!want || outlineMaterial == null || d.copy == null)
@@ -744,7 +766,14 @@ namespace WinterWalk
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 mr.receiveShadows = false;
                 d.bounds = mf.sharedMesh.bounds;
+                d.grown = false;
             }
+            if (!OutlineGrown && outlineEven)
+            {
+                if (d.grown) { d.outline.transform.localScale = Vector3.one; d.outline.transform.localPosition = Vector3.zero; d.grown = false; }
+                return;
+            }
+            d.grown = true;
             Bounds b = d.bounds;
             float size = Math.Max(0.2f, Math.Max(b.size.x, Math.Max(b.size.y, b.size.z)));
             float dist = (d.copy.transform.position - eye).magnitude;

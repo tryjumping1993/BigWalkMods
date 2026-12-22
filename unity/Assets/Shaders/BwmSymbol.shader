@@ -50,7 +50,7 @@ Shader "BWM/Symbol"
                 float ink = _BwmPegAtlasOn > 0.5 ? SAMPLE_TEXTURE2D(_BwmPegAtlas, sampler_BwmPegAtlas, i.uv.xy).r : 0;
                 ink = smoothstep(0.2, 0.7, ink);
                 clip(ink - 0.004);
-                float3 n = normalize(i.normalWS);
+                float3 n = dot(i.normalWS, i.normalWS) > 1e-10 ? normalize(i.normalWS) : float3(0, 1, 0);      // (a zero-length normal: NaN, which the bloom spreads)
                 Light sun = BwmSun(i.positionWS);
                 float3 light = BwmShadeLight(SampleSH(n), 0.2) + sun.color * saturate(dot(n, sun.direction) * 0.6 + 0.4) * lerp(0.35, 1, sun.shadowAttenuation) + BwmLampLight(i.positionWS, n, 0.4) + BwmGlowLight(i.positionWS, n, 0.4);
                 return half4(MixFog(i.color.rgb * (light + _Light), i.uv.z), ink * _Cover);
