@@ -22,7 +22,7 @@ namespace WinterWalk
     public static class Breath
     {
         public static bool Off;
-        public static bool NoSelf;                 // this PC's own player's breath is not drawn before its own eyes
+        public static bool NoSelf = true;          // this PC's own player's breath is not drawn before its own eyes (as built: seen from the player's own view it was a white puff in the middle of the picture)
         public static float Amount = 1f;
         public static float TestEffort = -1f, TestVoice = -1f;
         public static string State = "not started";

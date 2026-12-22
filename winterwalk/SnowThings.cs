@@ -41,7 +41,7 @@ namespace WinterWalk
         public static float RockCrust = 1f;       // the caps' thickness near the eye: 1 is 5 cm (0: the flat decal there was)
         // ---- firs and birches (BWM/Fir) ----
         public static float NeedleLight = 1f;     // the light through the needles at the crown's fringe, against the sun
-        public static float Skirt = 1f;           // the skirt of snow at the foot of a trunk
+        public static float Skirt = 0f;           // the skirt of snow at the foot of a trunk
         public static float FarGlow = 1f;         // the far lamps' and Christmas lights' pools on the trees at night
         public static bool FirDepthOnce;          // for measuring: the firs' lit pass leaves depth to the GBuffer pass (see above)
         // ---- the players (BWM/SnowCoat) ----

@@ -30,6 +30,24 @@ Shader "BWM/SnowFall"
     Properties
     {
         _Tint ("Tint", Color) = (0.93, 0.96, 1, 1)
+        // What Winter Walk sets on each material every frame (SnowFall.cs). They are declared here and kept in the per-material
+        // block below because the pack has TWO materials of this shader (the near flakes' and the far snow's): left outside
+        // it, the game's batcher took them for values shared by both and drew every flake with the far set's (2026-12-21:
+        // no flake near the eye at all, and none in a lamp's light).
+        [HideInInspector] _FlakeInfo ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _FlakeCam ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _FlakeLook ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _FlakeBox ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _FlakeSize ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _FlakeLamp ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _FlakeTune ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _FlakeFar ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _FlakeFarBox ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _FlakeHalo ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _FlakeHaloAir ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _FlakeDrift ("", Vector) = (0, 0, 0, 0)
+        [HideInInspector] [NoScaleOffset] _FlakePos ("", 2D) = "black" {}
+        [HideInInspector] [NoScaleOffset] _FlakeVel ("", 2D) = "black" {}
     }
 
     SubShader
@@ -60,22 +78,22 @@ Shader "BWM/SnowFall"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Tint;
+                float4 _FlakeInfo;      // x: texels a row, y: how many flakes are shown, z: the box's half width (m), w: the "shutter" (s)
+                float4 _FlakeCam;       // xyz: the camera's speed (m/s), w: how much of the snow shows (0..1: under a roof none)
+                float4 _FlakeLook;      // x: the kind of snow (-1 crystals .. 1 clumps), y: opacity, z: the near fade (m), w: the blizzard (0..1)
+                float4 _FlakeBox;       // xyz: the box's middle, w: its half height (m)
+                float4 _FlakeSize;      // x: the size near the eye (scale), y: the size from z metres on, w: the out-of-focus blur's growth
+                float4 _FlakeLamp;      // x: the lamps' light on a flake (twice the snow's on the ground), y: the Christmas lights', z: the real lights', w: how far it is night (0..1)
+                float4 _FlakeTune;      // x: plates (0..1), y: the glitter towards the sun, z: how much thicker the snow is in a front (0..1), w: 1 the smallest flakes are a pixel's radius and a cone, 0 as before 2026-12-21 (0.6 px, a soft disc)
+                float4 _FlakeFar;       // x: 1 for the far set; y, z: the near box's half width and half height (m); w: how many flakes each far one stands for (its gain)
+                float4 _FlakeFarBox;    // xyz: the near box's middle (the far set)
+                float4 _FlakeHalo;      // x: how many flakes of each lamp's ball show, y: the ball's radius (m), z: how much they show (0..1), w: how many flakes each stands for from 25 m on (its gain)
+                float4 _FlakeHaloAir;   // xz: how far the wind has carried the air, brought within the ball's cube
+                float4 _FlakeDrift;     // x: how hard the spindrift blows (0..1), y: the first flake that is a grain of it, z: how many are
             CBUFFER_END
 
             TEXTURE2D(_FlakePos);
             TEXTURE2D(_FlakeVel);
-            float4 _FlakeInfo;      // x: texels a row, y: how many flakes are shown, z: the box's half width (m), w: the "shutter" (s)
-            float4 _FlakeCam;       // xyz: the camera's speed (m/s), w: how much of the snow shows (0..1: under a roof none)
-            float4 _FlakeLook;      // x: the kind of snow (-1 crystals .. 1 clumps), y: opacity, z: the near fade (m), w: the blizzard (0..1)
-            float4 _FlakeBox;       // xyz: the box's middle, w: its half height (m)
-            float4 _FlakeSize;      // x: the size near the eye (scale), y: the size from z metres on, w: the out-of-focus blur's growth
-            float4 _FlakeLamp;      // x: the lamps' light on a flake (twice the snow's on the ground), y: the Christmas lights', z: the real lights', w: how far it is night (0..1)
-            float4 _FlakeTune;      // x: plates (0..1), y: the glitter towards the sun, z: how much thicker the snow is in a front (0..1), w: 1 the smallest flakes are a pixel's radius and a cone, 0 as before 2026-12-21 (0.6 px, a soft disc)
-            float4 _FlakeFar;       // x: 1 for the far set; y, z: the near box's half width and half height (m); w: how many flakes each far one stands for (its gain)
-            float4 _FlakeFarBox;    // xyz: the near box's middle (the far set)
-            float4 _FlakeHalo;      // x: how many flakes of each lamp's ball show, y: the ball's radius (m), z: how much they show (0..1), w: how many flakes each stands for from 25 m on (its gain)
-            float4 _FlakeHaloAir;   // xz: how far the wind has carried the air, brought within the ball's cube
-            float4 _FlakeDrift;     // x: how hard the spindrift blows (0..1), y: the first flake that is a grain of it, z: how many are
 
             struct Attributes
             {

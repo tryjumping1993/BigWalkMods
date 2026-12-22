@@ -536,7 +536,7 @@ namespace WinterWalk
                 n = N((20f + size * 2f) * strength * room, dt);
                 for (int i = 0; i < n; i++)
                     Spark(x0 + wx * R(), bottom + h * R(0.4f, 1.1f), z0 + wz * R(), R(-3f, 3f), R(3f, 12f), R(-3f, 3f), R(1.5f, 3.2f), R(0.06f, 0.15f));
-                FireLights.Add(mx, bottom + h * 0.7f, mz, size * 0.5f, (3.2f + size * 0.1f) * strength, 26f + size * 1.4f);
+                FireLights.Add(mx, bottom + h * 0.7f, mz, size * 0.5f, Math.Max(3.2f + size * 0.1f, 0.7f * (size * 0.5f) * (size * 0.5f)) * strength, 45f + size * 1.4f);      // (a whole house ablaze is as bright at its walls as a bonfire at its edge: its power goes by its size squared. At 4 it lit the snow a few metres round and left the rest black, while the game's own rocks beside it blazed in the real light)
             }
             int s = N((4f + size * 0.5f) * Math.Min(1f, smoke) * room, dt);
             for (int i = 0; i < s; i++)

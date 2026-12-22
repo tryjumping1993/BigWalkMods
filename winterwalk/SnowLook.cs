@@ -25,8 +25,8 @@ namespace WinterWalk
         // ---- every snow of ours (BwmSnowCommon.hlsl) ----
         public static float Glints = 1f;          // the flakes' sparkle, under every light
         public static float LampGlints = 1f;      // ...under the lamps, the Christmas lights, the fireworks and torches alone
-        public static float GlintDensity = 1f;    // how many flakes flash at once (if the nearest ground looks bare of them, raise this rather than Glints)
-        public static float GlintSize = 1f;       // a glint's size on the screen (1: a point about a pixel across; larger if the game's own smoothing makes them crawl)
+        public static float GlintDensity = 3.5f;    // how many flakes flash at once (if the nearest ground looks bare of them, raise this rather than Glints)
+        public static float GlintSize = 1.6f;       // a glint's size on the screen (1: a point about a pixel across; larger if the game's own smoothing makes them crawl)
         public static float Blue = 1f;            // blue before dark at the terminator and across a shadow's edge (0: one grey curve, as before)
         public static float SkyReach = 1f;        // the relief kept in shade: troughs take less of the sky (0: the flat shade there was)
         public static float StormGrey = 1f;       // how far a full blizzard takes the shade's blue to grey (0: blue in any weather)

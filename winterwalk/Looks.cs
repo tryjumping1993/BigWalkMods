@@ -18,7 +18,7 @@ namespace WinterWalk
         public static float IceGlitter = 1f;       // the path of sparkles towards a low sun
         public static float IceShine = 1f;         // the island's lamps, the Christmas lights and the fireworks mirrored at night
         public static float IceFlaws = 1f;         // the fracture walls, hairlines and bubbles in the ice
-        public static float IceDust = 1f;          // the wind-laid snow on the lake (how much of it lies)
+        public static float IceDust = 0.35f;          // the wind-laid snow on the lake (how much of it lies)
         // BWM/Mine, the Crystal Cavern's rock
         public static float CaveRelief = 1f;       // the rock's relief
         public static float CaveSheen = 1f;        // its damp sheen and the flecks that catch the crystals' light

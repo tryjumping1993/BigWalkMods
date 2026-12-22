@@ -54,7 +54,7 @@ namespace WinterWalk
 
         // ---- live ----
         public static bool Off;                   // the particle snowfall instead
-        public static float Size = 1.8f, SizeFar = 7f, SizeFrom = 6f;      // the flakes' size against their real one, near the eye and from SizeFrom metres on
+        public static float Size = 1.8f, SizeFar = 5.5f, SizeFrom = 6f;      // the flakes' size against their real one, near the eye and from SizeFrom metres on
         public static float Blur = 1.5f;          // how much a flake right before the eye grows out of focus
         public static float Opacity = 0.9f;
         public static float Shutter = 1f / 60f;   // seconds a flake's streak is

@@ -59,6 +59,10 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _MacroMap:
+        m_Texture: {fileID: 2800000, guid: 917c173e7193e03448f781c39a7f6455, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _RockTex:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -83,6 +87,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: c975378300817a941aad955128c15afd, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _WindHorizon:
+        m_Texture: {fileID: 2800000, guid: 98541d24941ab774b98a2bf1cb0e280d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _WindNormal:
         m_Texture: {fileID: 2800000, guid: dc42783d3e8db754ca31cb37f4f309bd, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -90,8 +98,6 @@ Material:
     m_Ints: []
     m_Floats:
     - _BareTiling: 0.3
-    - _DriftScale: 0.11
-    - _DriftStrength: 0.3
     - _GameGround: 0
     - _GlowStrength: 0.5
     - _GrainStrength: 1
@@ -100,13 +106,12 @@ Material:
     - _GroundTiling: 0.18
     - _LitterTiling: 0.3
     - _Loose: 0
-    - _Rim: 0.18
+    - _MacroTile: 96
     - _RockLine: 0.6
     - _RockTiling: 0.3
     - _SandTiling: 0.3
     - _SparkleAmount: 2.4
-    - _SparkleDistance: 22
-    - _SparkleScale: 70
+    - _SparkleDistance: 28
     - _TrackTile: 6
     - _WindStrength: 1
     - _WindTile: 12
@@ -115,6 +120,7 @@ Material:
     - _Color: {r: 0.94, g: 0.96, b: 1, a: 1}
     - _GlowBox: {r: -2250, g: -2052, b: 0.00052910054, a: 0.0006447453}
     - _LampGlow: {r: 0.3, g: 0.24, b: 0.165, a: 1}
+    - _MapsOn: {r: 1, g: 1, b: 1, a: 1}
     - _PathColor: {r: 0.74, g: 0.79, b: 0.88, a: 1}
     - _PisteCentre: {r: -1800, g: 0, b: -1490, a: 0}
     - _RockColor: {r: 0.47, g: 0.43, b: 0.39, a: 1}

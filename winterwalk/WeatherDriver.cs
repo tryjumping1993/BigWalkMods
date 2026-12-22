@@ -187,8 +187,8 @@ namespace WinterWalk
                 {
                     float hour = Hour;
                     float evening = Bell(hour, 20.5f, 2.6f), small = Bell(hour, 2.5f, 3f), noon = Bell(hour, 12.5f, 2.2f);
-                    fall = 0.75f * evening + 0.35f * small;
-                    kind = 0.9f * evening + 0.4f * small - 0.8f * noon;
+                    fall = 0.14f + 0.5f * evening + 0.3f * small;      // (0.14: looked at on 2026-12-21, the snow in the air could hardly be seen from late morning to mid afternoon)
+                    kind = 0.55f * evening + 0.3f * small - 0.3f * noon;      // (0.9 for the evening made every flake a blob several pixels across; by a fire the air was full of orange confetti)
                     calm = 0.9f * evening + 0.5f * small;
                     double clock;
                     try { clock = Mirror.NetworkTime.time; } catch (Exception) { clock = Time.unscaledTimeAsDouble; }

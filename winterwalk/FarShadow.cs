@@ -26,7 +26,7 @@ namespace WinterWalk
 {
     public static class FarShadow
     {
-        public static float Strength = 1f;        // 0 none .. 1 the land's whole shadow (live)
+        public static float Strength = 0.5f;      // 0 none .. 1 the land's whole shadow (live). Half as built (2026-12-21): at 1 the east lowland lost every sunlit slope for the last hour and a half of each day, while the game's own rocks and players stayed sunlit
         public static float Soft = 0.025f;        // half the shadow edge's width, as a tangent (about a degree and a half: 25 m of edge a kilometre from the ridge)
         public static float From = 48f, To = 2600f;      // metres along a bearing that count (read once, when the map is worked out)
         public static string State = "not started";
