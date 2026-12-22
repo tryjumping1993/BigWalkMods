@@ -213,9 +213,13 @@ public static class IceIsle
                 + " bubbles; white ice " + (white / (S * S)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " on average, 0.50 is what the old noise gave)");
         }
         else UnityEditor.AssetDatabase.ImportAsset(assetPath);
+        // (every pack carries its own copy of its textures: the two packs that are mostly ice, the ice island and the Winter Isle
+        // with its lake, take it whole; a puzzle's pack at half the size, a third of a megabyte: the lines are made from
+        // distances, so they are as sharp)
+        int carried = b.Name == "IceIsland" || b.Name == "WinterIsle" ? 1024 : 512;
         var importer = (UnityEditor.TextureImporter)UnityEditor.AssetImporter.GetAtPath(assetPath);
         if (importer.textureType != UnityEditor.TextureImporterType.Default || importer.sRGBTexture || importer.alphaIsTransparency || !importer.mipmapEnabled || importer.wrapMode != TextureWrapMode.Repeat
-            || importer.filterMode != FilterMode.Trilinear || importer.anisoLevel != 8 || importer.maxTextureSize != 1024 || importer.textureCompression != UnityEditor.TextureImporterCompression.CompressedHQ)
+            || importer.filterMode != FilterMode.Trilinear || importer.anisoLevel != 8 || importer.maxTextureSize != carried || importer.textureCompression != UnityEditor.TextureImporterCompression.CompressedHQ)
         {
             importer.textureType = UnityEditor.TextureImporterType.Default;
             importer.sRGBTexture = false;      // distances and shares, not colours
@@ -224,7 +228,7 @@ public static class IceIsle
             importer.wrapMode = TextureWrapMode.Repeat;
             importer.filterMode = FilterMode.Trilinear;
             importer.anisoLevel = 8;           // (level ice is seen at a shallow angle)
-            importer.maxTextureSize = 1024;
+            importer.maxTextureSize = carried;
             importer.textureCompression = UnityEditor.TextureImporterCompression.CompressedHQ;
             importer.SaveAndReimport();
         }
