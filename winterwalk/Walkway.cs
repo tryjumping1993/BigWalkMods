@@ -38,7 +38,7 @@ namespace WinterWalk
         public static bool Off;
         public static float Scale = 1f;         // every belt's speed times this (live; the tread is drawn for 1)
         public static float Gain = 15f;         // m/s2: how fast what a belt adds to a player's movement may change
-        public static float Hold = 0.9f;        // seconds a rider stays with a belt after their feet leave the deck (a jump)
+        public static float Hold = 1.2f;        // seconds a rider stays with a belt after their feet leave the deck (a jump is 0.92 s in the air)
         public static float OffEnd = 0.4f;      // metres past a belt's end that it sets a standing rider down
         public static float DeckTo = 0.35f;     // a rider's feet are on the deck if no more than this over the belt (a sill, a rail's foot: not)
         public static string State = "not started";
@@ -248,7 +248,10 @@ namespace WinterWalk
                 if (on >= 0 && why == null)
                 {
                     Belt belt = belts[on];
+                    // (the speed half a step on, not here: stepped by the speed at the frame's start a rider fell behind
+                    // the tread under their feet all through a ramp, the more the lower the frame rate)
                     float v = SpeedAt(belt, along);
+                    v = SpeedAt(belt, along + v * dt * 0.5f);
                     wantX = belt.fx * v; wantY = belt.fy * v; wantZ = belt.fz * v;
                     if (riding != on) { riding = on; Diag.Event("walkway: on " + belt.name + " at " + at.x.ToString("0") + ", " + at.z.ToString("0")); }
                 }

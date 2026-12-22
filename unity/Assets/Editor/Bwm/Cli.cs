@@ -99,6 +99,50 @@ namespace Bwm
             foreach (PuzzleDef d in Defs()) Debug.Log("[BWM] Puzzle: " + d.Name + " (" + d.GetType().Name + ", " + d.Footprint.x + " x " + d.Footprint.y + " m)");
         });
 
+        // bwm.ps1 shaders (2026-12-21): compiles every shader of ours, every pass, in the sets of keywords the game asks
+        // for, and prints each error and warning once. A minute or two, against the four of an island's build, to find out
+        // whether a changed shader compiles; and a pack's build only compiles the variant its materials have switched on,
+        // so an error inside "#if defined(_ADDITIONAL_LIGHTS)" would otherwise first show as pink in the game.
+        public static void Shaders() => Run(() =>
+        {
+            EnsureUrp();
+            string[][] sets =
+            {
+                new string[0], new[] { "_ADDITIONAL_LIGHTS" }, new[] { "_ADDITIONAL_LIGHTS", "_CLUSTER_LIGHT_LOOP" }, new[] { "INSTANCING_ON" },
+                new[] { "_ADDITIONAL_LIGHTS", "_CLUSTER_LIGHT_LOOP", "INSTANCING_ON", "FOG_EXP2" },
+            };
+            string only = Arg("-bwmPuzzle");      // (bwm.ps1 shaders <Name>: only the shaders whose file name contains it)
+            int errors = 0, warnings = 0, count = 0;
+            foreach (string file in Directory.GetFiles(Path.Combine(Application.dataPath, "Shaders"), "*.shader").OrderBy(f => f))
+            {
+                if (!string.IsNullOrEmpty(only) && Path.GetFileName(file).IndexOf(only, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                string asset = "Assets/Shaders/" + Path.GetFileName(file);
+                AssetDatabase.ImportAsset(asset, ImportAssetOptions.ForceUpdate);
+                Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(asset);
+                if (shader == null) { Debug.Log("[BWM] Error " + asset + ": not a shader"); errors++; continue; }
+                count++;
+                var material = new Material(shader);
+                var said = new HashSet<string>();
+                foreach (string[] set in sets)
+                {
+                    foreach (string keyword in material.shaderKeywords) material.DisableKeyword(keyword);
+                    foreach (string keyword in set) material.EnableKeyword(keyword);
+                    for (int pass = 0; pass < material.passCount; pass++) ShaderUtil.CompilePass(material, pass, true);
+                    foreach (ShaderMessage m in ShaderUtil.GetShaderMessages(shader))
+                    {
+                        string line = m.severity + " " + Path.GetFileName(asset) + " (" + Path.GetFileName(m.file ?? "") + ":" + m.line + "): " + m.message
+                            + (string.IsNullOrEmpty(m.messageDetails) ? "" : " | " + m.messageDetails.Replace("\r", "").Replace("\n", " "));
+                        if (!said.Add(line)) continue;
+                        if (m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error) errors++; else warnings++;
+                        Debug.Log("[BWM] " + line);
+                    }
+                }
+                UnityEngine.Object.DestroyImmediate(material);
+            }
+            Debug.Log("[BWM] " + count + " shaders compiled: " + errors + " error(s), " + warnings + " warning(s)");
+            if (errors > 0) throw new Exception(errors + " shader error(s)");
+        });
+
         // -bwmPuzzle <Name>[,<Name>...] [-bwmResite] [-bwmNoPreview] [-bwmNoExport] [-bwmAllowIssues]: several names, comma
         // separated, are built one after another in one editor session, in the order given
         public static void Build() => Run(() =>
@@ -340,10 +384,18 @@ namespace Bwm
                     if (m == null || mf.GetComponent<Renderer>() == null) continue;
                     Vector3[] ns; try { ns = m.normals; } catch (Exception) { continue; }
                     int n = 0;
-                    foreach (Vector3 v in ns) if (!(v.sqrMagnitude > 0.25f)) n++;
-                    if (n > 0) { bad += n; if (named.Count < 12) named.Add(mf.name + " " + n); }
+                    for (int corner = 0; corner < ns.Length; corner++)
+                        if (!(ns[corner].sqrMagnitude > 0.25f)) { n++; ns[corner] = Vector3.up; }
+                    if (n > 0)
+                    {
+                        // (2026-12-21: pointed up here, in the mesh itself, rather than only reported: every island build
+                        // since the check was written had warned of 3,887 such corners in the firs' "Near" and "Far" meshes,
+                        // and Bauble Hunt's of 1,440, and not every shader of ours guards its normalize)
+                        bad += n; if (named.Count < 12) named.Add(mf.name + " " + n);
+                        try { m.normals = ns; EditorUtility.SetDirty(m); } catch (Exception e) { Debug.Log("[BWM] WARNING: could not give " + mf.name + " its missing normals: " + e.Message); }
+                    }
                 }
-                Debug.Log(bad == 0 ? "[BWM] every drawn mesh's corners have a normal" : "[BWM] WARNING: " + bad + " corners of drawn meshes have no normal (NaN in our shaders, a glowing disc in the game): " + string.Join(", ", named));
+                Debug.Log(bad == 0 ? "[BWM] every drawn mesh's corners have a normal" : "[BWM] " + bad + " corners of drawn meshes had no normal (NaN in our shaders, a glowing disc in the game) and were pointed up: " + string.Join(", ", named));
             }
             {
                 // the top of the puzzle's pad, if it is built on one, over its root (for the island: PuzzleBuilder.PadTops)

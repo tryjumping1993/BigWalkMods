@@ -1744,7 +1744,10 @@ namespace BwmCompanion
         {
             float best = float.MinValue;
             bool all = r.Has("all");
-            foreach (RaycastHit hit in Physics.RaycastAll(new Vector3(r.Num("x"), 3000f, r.Num("z")), Vector3.down, 6000f, ~0, QueryTriggerInteraction.Ignore))
+            // (&below=500: only what lies under that height. The ice island floats at 600 m over the plaza and the airfield,
+            // and without it the "ground" there is its top: a test set its camera down up there, 2026-12-21)
+            float top = r.Has("below") ? r.Num("below") : 3000f;
+            foreach (RaycastHit hit in Physics.RaycastAll(new Vector3(r.Num("x"), top, r.Num("z")), Vector3.down, top + 3000f, ~0, QueryTriggerInteraction.Ignore))
             {
                 Collider col = hit.collider;
                 if (col == null || col.TryCast<CapsuleCollider>() != null || col.TryCast<SphereCollider>() != null) continue;

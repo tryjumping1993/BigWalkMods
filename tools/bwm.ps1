@@ -1,4 +1,4 @@
-﻿# Big Walk Mods command line.
+# Big Walk Mods command line.
 #   tools\bwm.ps1 build <Puzzle> [-Resite] [-NoPreview] [-NoExport] [-AllowIssues]
 #   tools\bwm.ps1 build-all | list | dump-world | setup
 #   tools\bwm.ps1 launch        start the game with mods (a normal Steam launch stays vanilla)
@@ -10,7 +10,7 @@
 # is logs\unity-<command>.log. Exit code 0 means the command succeeded.
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('build', 'build-all', 'list', 'clipcheck', 'dump-world', 'part-metrics', 'survey', 'setup', 'launch', 'log', 'logs', 'companion', 'game', 'play', 'package', 'release', 'doctor', 'build-changed', 'validate', 'test', 'bench', 'compare', 'verify-package', 'report', 'graphics')]
+    [ValidateSet('build', 'build-all', 'list', 'clipcheck', 'dump-world', 'part-metrics', 'survey', 'setup', 'launch', 'log', 'logs', 'companion', 'game', 'play', 'package', 'release', 'doctor', 'build-changed', 'validate', 'test', 'bench', 'compare', 'verify-package', 'report', 'graphics', 'shaders')]
     [string]$Command,
     [Parameter(Position = 1)][string]$Puzzle,
     [switch]$DryRun,
@@ -285,6 +285,7 @@ switch ($Command) {
     }
     'build-all' { $extra = @(); if ($NoPreview) { $extra += '-bwmNoPreview' }; $out = Invoke-BwmUnity 'BuildAll' $extra }
     'list' { $out = Invoke-BwmUnity 'List' @() }
+    'shaders' { $extra = @(); if ($Puzzle) { $extra += '-bwmPuzzle'; $extra += $Puzzle }; $out = Invoke-BwmUnity 'Shaders' $extra }      # every shader of ours compiled, each error and warning once (shaders <Name>: only those whose file name contains it)
     'graphics' { $out = Invoke-BwmUnity 'Graphics' @() }      # Winter Walk's own shaders (bounced light, extra frames) into winterwalk\WinterWalk.graphics
     'clipcheck' { $out = Invoke-BwmUnity 'ClipCheckAll' @() }
     'dump-world' { $out = Invoke-BwmUnity 'DumpWorld' @() }

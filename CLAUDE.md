@@ -41,6 +41,35 @@ previews and pack back. Unity batch builds mostly use one core, so three lanes b
 Build output is only the framework's `[BWM]` lines; the full Unity log is `logs\unity-<command>.log`. Exit
 code 0 and a final `[BWM] OK` mean success. Other build flags: `-NoPreview`, `-NoExport`, `-AllowIssues`.
 
+## A second machine: the laptop (2026-12-21)
+
+Much of this file describes the first PC (the `Z:` drive, the faulty CPU core, `CpuAffinity`). Since 2026-12-21 the
+user's laptop (`C:\Users\jacob\...\BigWalkMods`; Intel Ultra 9 275HX, RTX 5070 Laptop, 2560x1600) builds and tests too;
+the user installed Unity Hub and editor 6000.3.17f1 there ("I can install the unity toolchain"). **Check which machine
+this is before trusting a path** (`Test-Path Z:\`). What a fresh checkout needed, in order:
+- `bwm.local.ps1` (not committed): `$Unity` (the editor's exe: `C:\Program Files\Unity\Hub\Editor\6000.3.17f1\Editor\
+  Unity.exe`), `$env:BWM_SCRATCH` (scratch files: Unity's temp folder, the players' zips, build lanes; `C:\BwmScratch`
+  there, the stand-in for `Z:\Temp\claude\BigWalkMods`), `$env:BWM_GAME_WITH_UNITY = '1'` (no faulty core: the game may
+  run while a build lane's editor is busy). `bwm.ps1` finds the game through Steam's library list (`BWM_GAME_DATA`,
+  which `World.GameData` reads). Test tools under `tools\record`, `tools\trailer` and others still name `Z:\Temp\...`.
+- `.venv` made with **Python 3.10 to 3.13** (`py -3.10 -m venv .venv`, `pip install -r tools\requirements.txt`): the
+  pinned numpy and scipy have no builds for 3.14. `bwm.ps1` puts it first on the path.
+- The dev `profile\` (ignored) copied from a players' install in the game folder: `BepInEx\core`, `interop`,
+  `unity-libs`, `cache`, `patchers`, `plugins\markviews-BigPuzzleSDK`, `config\BepInEx.cfg`, and `dotnet\`; then
+  `bwm.ps1 companion`. No intro-skipping helper there, so each start stops at the game's welcome and microphone check:
+  the companion's `host` presses its Continue (`play` waits for `title|micCheck`).
+- **Unity's first open of a fresh checkout deletes the `.meta` files of the generated textures** (Snow, Trees, Stone,
+  Pizzeria, Carreta, Warehouse: their PNGs are not committed, so the metas are orphans), and the first build then
+  imports the new PNGs with default settings (normal maps as colour, wrong sizes). After `bwm.ps1 setup` and before any
+  build: let one build's scripts paint the PNGs, stop it, `git checkout -- unity/Assets/Textures`, build again. (Seen
+  as 25 metas deleted, then "modified", in `git status`.)
+- `world\catalog.tsv` (ignored; the island's build needs it: "world\catalog.tsv is missing") comes from the running
+  game: `bwm.ps1 play` with no packs yet, then `bwm.ps1 game catalog`.
+- Then `build-all` (23 minutes there for all 46 packs, in a lane). The island's ground, `.land`, `.tops`, `.openings`, the
+  mine and the railway came out the same as the first PC's; `git status` showed dozens of generated files "modified"
+  that were line endings only (`git add` settles it).
+- The "BWM Test" save was there already (Steam's cloud).
+
 ## Layout
 
 - `unity\` — Unity project. `Assets\Editor\Bwm\` is the framework, `Assets\Editor\Puzzles\` holds one
@@ -764,6 +793,44 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   at -378.4, 1.2, -724.8, after its drawbridge) across the shallows to the island's landing: red timber on stone
   piers, a snowy roof, garlands, lights, wreaths and lanterns. `ShorePoint` still guards the coast and picks the
   landing. The world index (`world\world-index.tsv`) lists the walkway's pieces (`Walkway-IntroExit`).
+- **The bridge is a two-way moving walkway** (2026-12-21; the user: "the bridge to the island is far too long by foot.
+  Have the bridge function as a two-way conveyer belt (like an Airport's accelerators for folks walking around) so
+  players can get on the island quicker, and decorate the bridge beautifully for Christmas"). It is 83.7 m: 46 s at a
+  walk. Two belts of 78.5 m (`BeltIn` 2.6 m of plain deck inside each portal), each on the right of whoever rides it,
+  `BeltSpeed` 7 m/s between ramps of `BeltRamp` 8 m, `BeltSlow` 1 m/s at the combs: standing, 13 s end to end.
+  **Nothing moves and nothing new is solid** but the railing between the belts, the portals' columns and the ramp: a
+  belt is a strip drawn on the deck (`BWM/Belt`) under an empty box "Moving Walkway <name> <m/s> <ramp> <slow>" straight
+  under the island's root (its middle, +z the way it runs, its scale the lane's width, a rider's height and the belt's
+  length; its foot 0.1 m under the deck). `winterwalk\Walkway.cs` moves this PC's own player along the box each frame
+  on top of the game's own mover (so they walk, sprint and jump as anywhere), as Riders carries someone standing in a
+  coach; what it adds never changes faster than `Gain` 15 m/s2 (hopping the railing onto the other belt, or stepping
+  off a side, takes half a second, not a frame); feet must be on the deck ("Covered Bridge" underfoot and no more than
+  `DeckTo` 0.35 m over it: a sill is the same collider) or off it for less than `Hold` 0.9 s (a jump); a standing rider
+  is set down `OffEnd` 0.4 m past the belt's end. Walking into a belt's far end the wrong way, a player is held about a
+  metre in. Not carried: seated, on a vehicle, in a plane, pulled by the hookshot, a jetpack firing. Config `[General]
+  MovingWalkway`. Tests: `Walkway.State`, `Speed`, `Carried`, `Scale`, `TestBelt` k (sets the player down at belt k's
+  start), `Off`.
+  **The tread is drawn in time, not distance:** each vertex's uv.y is the seconds a point of the belt takes from the
+  belt's start to there (`BeltTime`, integrated from the same speed curve as Walkway.cs's `SpeedAt`: change both), and
+  the shader draws its pattern in that time less a clock (`_BwmBeltClock`, Walkway's, taken round each hour), so pallets
+  draw apart as the belt gathers speed. **What rides a belt must pass slower than a third of the frame rate**: the first
+  tread had ribs across it, twenty a second, which run backwards at 30 fps (found by review, not seen). So grooves run
+  along the belt, and seams, a chevron on every second pallet and the candy stripes pass seven a second (`_Period` 0.15).
+  **Decorations** (the same step): garlands (`Fir`: a tube made bushy) along both walls, under every tie beam and along
+  the railing, with bulbs wound through them; wreaths and little lanterns on the posts by turns; a star or a lantern from
+  the ridge every second bay; arches of warm bulbs up the rafters every second bay; scalloped festoons inside the walls
+  and along the roof's ridge; icicle lights on the eaves; a star over every pier; at each mouth lights round the arch, a
+  candy-striped column each side (solid) and a lit fir each side with baubles, a star and presents. Some 3,200 bulbs,
+  all one mesh on `BWM/FairyLight` ("Covered Bridge Ornaments") that **throws no light**: only the two eave strings and
+  the ridge string inside are `Kit.LightString`s (33 stretches; IsleGlow lights the nearest 24, so with more the lit part
+  of the bridge travelled with the walker), and the six inside lamps hang in lanterns 3 m over the deck at 1.25.
+  **The island end stood 0.6 to 1 m over the sand** (measured with the companion's `ground`: 0.55, 0.35, 0.15 m under a
+  deck at 1.15): arriving players dropped off it and going back had to jump on; a boarded ramp one in three and a half
+  now runs 3.5 m down to the sand (`Footing` likewise stands the portal's lantern, which stood on the sea's floor, on
+  stone). Tested alone that day with the game's input: ridden standing both ways (73 m in 12.5 s), a jump while riding
+  (lands still riding, no speed counted twice), walked down the ramp and back up it onto the belt, the wrong-way entry;
+  looked at by day and at midnight (`shots\br2-*.png`). Not tested: a second player (others see a rider through the
+  game's ordinary position updates), a rider's legs as others see them (the test player's stand still).
 - **Weather and the fog veil:** `winterwalk\WeatherDriver.cs` works out mist and cloud from the hour and blizzards
   from the network clock and the walk's seed (Poisson, mean `BlizzardMeanMinutes` of real play, default 90; a game day is only 15 real
   minutes); `SkyDriver` blends them into the sky, and a blizzard switches on the pack's "Blizzard Snowfall".
