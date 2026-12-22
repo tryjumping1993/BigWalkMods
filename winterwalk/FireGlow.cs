@@ -97,7 +97,7 @@ namespace WinterWalk
             {
                 float p = FiresSeen.Power[i] * scale;
                 if (p < Least) continue;
-                float radius = FiresSeen.Radius[i], reach = Math.Min(45f, 0.6f * FiresSeen.Range[i] + 2f * radius) * Reach;
+                float radius = FiresSeen.Radius[i], reach = Math.Min(32f, 0.6f * FiresSeen.Range[i] + 2f * radius) * Reach;      // (it tightens by Tight: 30 m out it is a fortieth of itself)
                 at[count] = new Vector4(FiresSeen.X[i], FiresSeen.Y[i], FiresSeen.Z[i], reach);
                 to[count] = Vector4.zero;
                 col[count] = new Vector4(r * p, g * p, b * p, radius * radius + Heart);

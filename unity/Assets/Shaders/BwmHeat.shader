@@ -129,10 +129,14 @@ Shader "BWM/Heat"
                 if (far > _HtHow2.x) push *= _HtHow2.x / far;
                 float2 duv = push * _HtSize.zw;
                 // what stands before the hot air is not dragged into it
+                float before = nearest * dot(D, _HtFwd.xyz) - 0.3;
                 float there = _HtDepth.SampleLevel(sampler_PointClamp, i.uv + duv, 0);
-                float eyeThere = there <= 1e-7 ? 1e5 : LinearEyeDepth(there, _ZBufferParams);
-                if (eyeThere < nearest * dot(D, _HtFwd.xyz) - 0.3) duv = 0;
-                float3 col = 0.5 * (_HtKept.SampleLevel(sampler_LinearClamp, i.uv + duv, 0).rgb + _HtKept.SampleLevel(sampler_LinearClamp, i.uv + duv * 0.55, 0).rgb);
+                if ((there <= 1e-7 ? 1e5 : LinearEyeDepth(there, _ZBufferParams)) < before) duv = 0;
+                // (taken at two places along the push, which softens it a little; the nearer one by the same rule)
+                float2 duv2 = duv * 0.55;
+                float there2 = _HtDepth.SampleLevel(sampler_PointClamp, i.uv + duv2, 0);
+                if ((there2 <= 1e-7 ? 1e5 : LinearEyeDepth(there2, _ZBufferParams)) < before) duv2 = duv;
+                float3 col = 0.5 * (_HtKept.SampleLevel(sampler_LinearClamp, i.uv + duv, 0).rgb + _HtKept.SampleLevel(sampler_LinearClamp, i.uv + duv2, 0).rgb);
                 return float4(col, _HtKept.SampleLevel(sampler_PointClamp, i.uv, 0).a);      // (the picture's fourth number stays as it was)
             }
             ENDHLSL
