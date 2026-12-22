@@ -210,6 +210,17 @@ namespace WinterWalk
             return true;
         }
 
+        // Breath: what it needs of a player the coat follows (the head's ball, the body's movement, a roof over it)      // (snow-air)
+        internal static bool Breather(IntPtr who, out Vector3 head, out float radius, out float vx, out float vy, out float vz, out float speed, out bool roofed, out bool local)      // (snow-air)
+        {      // (snow-air)
+            head = default; radius = 0f; vx = vy = vz = speed = 0f; roofed = false; local = false;      // (snow-air)
+            if (Off || !bodies.TryGetValue(who, out Body b)) return false;      // (snow-air)
+            Slot s = b.slots[Head];      // (snow-air)
+            if (s == null || s.real == null) return false;      // (snow-air)
+            head = s.real.position; radius = s.radius; vx = b.vx; vy = b.vy; vz = b.vz; speed = b.speed; roofed = b.roofed; local = b.local;      // (snow-air)
+            return true;      // (snow-air)
+        }      // (snow-air)
+
         // TreeSnow: a fir brushed past dropped this many clumps of snow (its crown's load 0..1) on the player standing at
         // dx, dz from its trunk
         internal static void Dumped(IntPtr who, int clumps, float load, float dx, float dz)

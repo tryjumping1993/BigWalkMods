@@ -987,6 +987,7 @@ namespace WinterWalk
                     {
                         if (hit.collider == null || !SnowTrails.IsSnowCollider(hit.collider)) continue;
                         SnowTrails.Pit(sole.x, sole.z, 2.3f, 3.5f, 230f, 70f, hit.collider);
+                        SnowSpray.Thump(sole.x, hit.point.y, sole.z, 2.3f, 1f);      // (snow-air) the wall of snow a footfall throws, seen from where he is watched
                         break;
                     }
                 }

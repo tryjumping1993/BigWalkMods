@@ -256,6 +256,7 @@ Shader "BWM/Snow"
             #include "BwmCover.hlsl"
             #include "BwmPrints.hlsl"      // footprints (Winter Walk's SnowSteps): a finer window than the tracks'
             #include "BwmBurn.hlsl"      // (fire) ground a fire has scorched: char, a melt that runs outward, a bed of coals
+            #include "BwmDriftSnow.hlsl"      // (snow-air) spindrift's streams painted on the snow, out to 90 m
 
             struct Attributes
             {
@@ -880,6 +881,7 @@ Shader "BWM/Snow"
                     float3 realLamp = max(lampLight - BwmFlareLight(positionWS, n, 0.3), 0.0);      // (the lamps' own light, without the fireworks')
                     color += snowColor * (_BwmSnowSky.z > 0.5 ? mapGlow * farGlow + mapLamp * far : max(mapGlow - glowLight, 0.0) + max(mapLamp - realLamp, 0.0));
                 }
+                color = BwmDriftOnSnow(color, positionWS, n, v, viewDistance);      // (snow-air) the spindrift's streams, where it blows
                 color = MixFog(color, i.fogFactor);
                 return half4(color, 1);
             }

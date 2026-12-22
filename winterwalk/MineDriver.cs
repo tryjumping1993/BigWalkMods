@@ -115,6 +115,7 @@ namespace WinterWalk
         public static bool Underground;      // read-only: whether this player's camera is in the mine
         public static bool NoSnow;           // for testing: the snowfall off, to measure what it costs
         public static bool Sheltered;        // no snow falls where the camera is: underground, a railway tunnel, a room, under a roof (every airborne snow effect asks this)
+        public static bool Enclosed;         // (snow-air) where no ray from above can tell what is overhead: underground, a railway tunnel, an "Indoors ..." room. No snow at all there; under a plain roof the falling snow lands on it instead (SnowRoof)
         public static string State = "not loaded";
 
         readonly List<Transform> trips = new List<Transform>();
@@ -407,7 +408,8 @@ namespace WinterWalk
             }
             Underground = under;
             Rescue();
-            under |= NoSnow || TrainDriver.InTunnel || (cam != null && (Indoors(cam.transform.position) || Roofed(cam.transform.position)));      // a railway tunnel, a room or any roof of ours stops the snowfall too
+            Enclosed = under || NoSnow || TrainDriver.InTunnel || (cam != null && Indoors(cam.transform.position));      // (snow-air) the same tests in the same order, Roofed's apart
+            under = Enclosed || (cam != null && Roofed(cam.transform.position));      // a railway tunnel, a room or any roof of ours stops the snowfall too      // (snow-air)
             Sheltered = under;
             bool particles = !under && !SnowFall.Running;      // (the particle snowfall only when the simulated one cannot run: SnowFall)
             if (snowfall != null && snowfall.activeSelf != particles) snowfall.SetActive(particles);
@@ -614,7 +616,7 @@ namespace WinterWalk
                 if (tripRoot == null)
                 {
                     if (Underground && snowfall != null && !SnowFall.Running) snowfall.SetActive(true);
-                    Underground = false; Sheltered = false;
+                    Underground = false; Sheltered = false; Enclosed = false;      // (snow-air)
                     if (Time.unscaledTime < nextLook || !Setup.Turn()) return;
                     nextLook = Time.unscaledTime + 2f;
                     trips.Clear();
