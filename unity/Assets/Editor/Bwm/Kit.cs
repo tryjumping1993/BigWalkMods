@@ -1095,6 +1095,17 @@ namespace Bwm
                 if (m.HasProperty("_" + map + "Normal")) m.SetTexture("_" + map + "Normal", SnowMap("Snow" + map + "_N.png", true));
                 if (m.HasProperty("_" + map + "Height")) m.SetTexture("_" + map + "Height", SnowMap("Snow" + map + "_H.png", false));
             }
+            // (2026-12-21) The ground's two newer maps: the wind map's horizons (a low sun's shadows from its ridges) and
+            // the drifts (the scale the shader used to make from value noise). A material without them shows a default
+            // texture, whose values mean nothing ("black" has an alpha of 1: a horizon), so the shader is told which of
+            // its maps are real: _MapsOn x horizons, y drifts, z the crust's height, w the wind map's height.
+            Texture2D horizons = null, drifts = null;
+            if (m.HasProperty("_WindHorizon")) { horizons = SnowMap("SnowWind_O.png", false); m.SetTexture("_WindHorizon", horizons); }
+            if (m.HasProperty("_MacroMap")) { drifts = SnowMap("SnowMacro.png", false); m.SetTexture("_MacroMap", drifts); }
+            if (m.HasProperty("_MapsOn"))
+                m.SetVector("_MapsOn", new Vector4(horizons != null ? 1f : 0f, drifts != null ? 1f : 0f,
+                    m.HasProperty("_GrainHeight") && m.GetTexture("_GrainHeight") != null ? 1f : 0f,
+                    m.HasProperty("_WindHeight") && m.GetTexture("_WindHeight") != null ? 1f : 0f));
         }
 
         // ---- decorations ----

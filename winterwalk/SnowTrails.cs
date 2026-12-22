@@ -490,6 +490,8 @@ namespace WinterWalk
                 tell = Time.unscaledTime >= nextTell;      // the states are written twice a second (a new string every frame is garbage)
                 if (tell) nextTell = Time.unscaledTime + 0.5f;
                 SnowClimate.Load();
+                SnowLook.Tick();        // the snow's look, as set live (SnowLook.cs: each has its own guard)
+                FarShadow.Tick();       // the land's horizons for the mountain's shadow, worked out once on a worker (FarShadow.cs)
                 Session();
                 SnowClimate.Tick();
                 SnowClimate.DrawCover(session != null);
