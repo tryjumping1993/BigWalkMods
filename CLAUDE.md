@@ -3335,6 +3335,7 @@ roof", the one fire light, the lake drawn as snow, bulbs, lanterns).
   50.3 and 53.0 after (45.3, 46.6); one viewpoint's reading moved 8 fps between passes of one build, and no feature
   switched off at the slowest one gave back more than 4. Memory +0.15 GB, video memory +0.25 GB. The files the island
   writes beside the plugin came out byte-identical. `test game` and `test offline` pass.
+- **Packaged as 2026.12.21-50d1ecd** (`C:\BwmScratch\dist\`, 407 MB against 340: the new snow maps, the ice's flaw maps, finer cabins and lanterns), the zip verified and its 48 pack and plugin files the tested ones. **Not released and not installed when this was written:** the laptop's game folder still holds the players' install 2026.12.16-033d983. `C:\BwmScratch\release-notes.md` holds the notes for `bwm.ps1 release 2026.12.21-50d1ecd -Notes`. The untouched build the "before" pictures came from is the lane `C:\BwmScratch\lanes\base` (start it with `$env:BWM_LANE = 'base'` and its own `tools\bwm.ps1 play`).
 - **Not tested:** a second player (nothing new is sent: every PC works the effects out from what it already shares);
   another graphics card; hours of play; the effects in motion beyond short looks (glints with frame generation, the far
   shadow's edge, the spindrift); the sun shafts and the frost as anything but off.
