@@ -398,6 +398,7 @@ namespace WinterWalk
         {
             live = this;
             using var diag = Diag.Time("tree snow");
+            SnowThings.Tick();      // (the live strengths of the snow on things, and the lights' map for the firs: SnowThings.cs)
             try
             {
                 if (crowns == null) { crowns = new Il2CppStructArray<Vector4>(SnowClimate.Canopies); idCrowns = Shader.PropertyToID("_BwmCanopyA"); idOn = Shader.PropertyToID("_BwmCanopyOn"); }
@@ -519,9 +520,10 @@ namespace WinterWalk
         }
 
         // Which clumps have let go since the last look: the load fell past a clump's point, or its turn came round
+        readonly List<KeyValuePair<int, Rank>> lettingGo = new List<KeyValuePair<int, Rank>>();      // (kept: Look runs five times a second)
         void Look(float now, int q)
         {
-            var found = new List<KeyValuePair<int, Rank>>();
+            lettingGo.Clear();
             foreach (int t in near)
             {
                 Fir fir = firs[t];
@@ -535,13 +537,13 @@ namespace WinterWalk
                     float turnNow = Frac(clock + phase - 0.0015 * r.rank), turnWas = Frac(clockWas + phase - 0.0015 * r.rank);
                     bool thawed = was > hold && load <= hold && turnNow > 0.12f;      // it had snow, and the load has passed its point
                     bool slid = turnNow < turnWas - 0.5f && load > hold && load > 0.15f;      // its turn came round while it held some
-                    if (thawed || slid) found.Add(new KeyValuePair<int, Rank>(t, r));
+                    if (thawed || slid) lettingGo.Add(new KeyValuePair<int, Rank>(t, r));
                 }
             }
             // (a quick thaw in a thick wood can be more than there is room to show: a fair share, at random)
             int most = q == 1 ? 5 : q == 3 ? 24 : 12;
-            while (found.Count > most) found.RemoveAt(random.Next(found.Count));
-            foreach (var f in found) Drop(f.Key, f.Value, now, q);
+            while (lettingGo.Count > most) lettingGo.RemoveAt(random.Next(lettingGo.Count));
+            foreach (var f in lettingGo) Drop(f.Key, f.Value, now, q);
         }
 
         // For tests: the nearest fir to TestX, TestZ (or ahead) drops 'clumps' of its low clumps on the camera's side,

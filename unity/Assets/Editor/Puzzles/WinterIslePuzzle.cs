@@ -4573,7 +4573,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             var carLook = new MeshBuilder();
             Vehicles.GondolaCabin(carLook, Drop);
             Mesh carMesh = b.SaveMesh("Gondola Cabin Collider", car.ToMesh()), carLookMesh = b.SaveMesh("Gondola Cabin", carLook.ToMesh());
-            Material carMaterial = b.ShaderMaterial("BWM/Snowy", "Cabin", m => m.SetFloat("_SnowLine", 0.8f));
+            Material carMaterial = b.ShaderMaterial("BWM/Snowy", "Cabin", m => { m.SetFloat("_SnowLine", 0.8f); m.SetFloat("_Local", 1f); });      // (snow-things) _Local: its snow's patterns ride with it
             var cabinsRoot = new GameObject("Gondola Cabins");
             cabinsRoot.transform.SetParent(b.Root.transform, false);
             for (int i = 0; i < GondolaCabins; i++)
@@ -4790,7 +4790,7 @@ public sealed class WinterIslePuzzle : PuzzleDef
             var chairLook = new MeshBuilder();
             Vehicles.LiftChair(chairLook, Drop);
             Mesh chairMesh = b.SaveMesh(liftName + " Chair Collider", chair.ToMesh()), chairLookMesh = b.SaveMesh(liftName + " Chair", chairLook.ToMesh());
-            Material chairMaterial = b.ShaderMaterial("BWM/Snowy", "Cabin", m => m.SetFloat("_SnowLine", 0.8f));
+            Material chairMaterial = b.ShaderMaterial("BWM/Snowy", "Cabin", m => { m.SetFloat("_SnowLine", 0.8f); m.SetFloat("_Local", 1f); });      // (snow-things) _Local: its snow's patterns ride with it
             var chairsRoot = new GameObject(liftName + " Chairs");
             chairsRoot.transform.SetParent(b.Root.transform, false);
             for (int i = 0; i < chairCount; i++)

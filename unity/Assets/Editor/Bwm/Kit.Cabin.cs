@@ -416,6 +416,7 @@ namespace Bwm
                             }
                         }
                     }
+                    AddRoofSnow(mb, S(0f, -zEnd), S(0f, zEnd), -down, nrm, slopeLen, 0.11f, seed, sg);      // (snow-things) the snow on the slope, with body and a lip at the eave: Kit.AddRoofSnow (draws no random number)
                     // underneath: boards running up the slope
                     Vector3 dn = -U * 0.18f;
                     for (float z = -zEnd; z < zEnd - 0.01f; z += 0.16f)

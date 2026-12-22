@@ -20,6 +20,15 @@
 //  - whole-number hashes (BwmPcg3, BwmHash21i): the same 2 km from the world's origin as at it.
 // Each has a live strength (_BwmSnowTune..., set by Winter Walk's SnowLook.cs; unset, as in the editor or in a pack
 // loaded before the plugin, every one reads as 1).
+//
+// 2026-12-21, the second part (snow on things: roofs, props, rocks, trees, players), new here:      // (snow-things)
+//  - BwmSnowOn mirrors the sun as the ground does (BwmSnowMirror, where it had a faint sheen): a drift is as bright as
+//    the ground beside it looking towards a low sun;
+//  - BwmSnowOnWith: the same snow for a shader that wants more of it: the pixel's size handed in (so the call can sit
+//    in a branch), thin snow's lining against the sun and the light through it (BwmSnowForward, BwmSnowThrough), the
+//    snow's own normal and its flakes handed back (for the lamps' glints, BwmSnowLights.hlsl);
+//  - BwmSnowDetailOnLod: the maps' detail read at a given level, for a branch.
+// Their live strengths are _BwmThingTune to _BwmThingTune3 (Winter Walk's SnowThings.cs; unset reads as 1).
 #ifndef BWM_SNOW_COMMON_INCLUDED
 #define BWM_SNOW_COMMON_INCLUDED
 
@@ -37,6 +46,10 @@ float4 _BwmSnowTune4;      // x how many flakes flash at once; y a glint's size 
 // ...and what is plainly 0 when not set:
 float4 _BwmSnowSky;        // x: a storm's grey shade, 0 clear .. 1 whiteout; y: 1 when the sky's cubemap has mips; z: 1 for the lights' old hand-over; w: woods darkened from afar, 0..1
 float BwmTune(float x) { return x > 0.0 ? x : 1.0; }
+// Snow on things (Winter Walk's SnowThings.cs; 0 is "not set" and reads as 1, as above):      // (snow-things)
+float4 _BwmThingTune;      // x the lining of thin snow against the sun; y the light through thin snow; z the rim and the lip where snow ends on a thing; w rock caps' thickness
+float4 _BwmThingTune2;     // x icicles as ice; y the light through the firs' needles; z dressed stone's relief; w wet where the snow has just gone
+float4 _BwmThingTune3;     // x the skirt of snow at a trunk's foot; y faces turned south losing their snow first; z the shade where a clump on a player thins into the wool; w the sun's mirror on things' snow (times the ground's, _BwmSnowTune.y)
 
 float BwmHash21(float2 p)
 {
@@ -309,25 +322,88 @@ float3 BwmWetGlint(float3 n, float3 v, float3 sunDirection, float3 sunColor, flo
     return sunColor * (spec * 0.55 + 0.025) * wet * sunShadow;
 }
 
-// Lit snow lying on something (not the ground, which mixes in paths, rock and earth as it goes): colour from
-// the surface's own normal n, with the maps' detail added by how much it faces up. occlusion darkens the
-// shade where the snow is tucked inside something (a fir's crown).
-// (Since 2026-12-21: the sun by colour, the shade keeping the maps' relief, and the remade glints, in the sun's light.
-// The lamps' glints are BwmSnowLights.hlsl's BwmSnowLampGlints, for a shader that asks.)
-float3 BwmSnowOn(float3 snowColor, float3 shadeColor, float3 positionWS, float3 n, float3 v, float viewDistance,
-    BwmSnowDetail detail, float3 sunDirection, float3 sunColor, float sunShadow, float occlusion)
+// ---- Snow lying on something (not the ground, which mixes in paths, rock and earth as it goes) ----
+
+// The maps' detail read at a level the caller works out, so the call can sit in a real branch (a plain sample asks      // (snow-things)
+// for screen derivatives, and the compiler then runs both sides of the branch for every pixel: on the firs, whose
+// cards are mostly needles, that was three texture reads a pixel thrown away). 'foot': metres a pixel spans there,
+// the longer way (from ddx and ddy of the world position, TAKEN OUTSIDE the branch).
+BwmSnowDetail BwmSnowDetailOnLod(float3 positionWS, float viewDistance, float tile, float foot)
+{
+    float2 uv = (positionWS.xz + positionWS.y * float2(0.37, 0.61)) / tile;
+    float lod = max(log2(max(foot * (2048.0 / tile), 1e-3)) - 0.5, 0.0);      // (the maps are 2048 px a tile; half a level sharper, since 'foot' is the longer way)
+    float3 windN = UnpackNormal(SAMPLE_TEXTURE2D_LOD(_BwmWindNormal, sampler_BwmWindNormal, uv, lod));
+    float3 windH = SAMPLE_TEXTURE2D_LOD(_BwmWindHeight, sampler_BwmWindHeight, uv, lod).rgb;
+    float2 grain = float2(0.0, 0.0);
+    if (viewDistance < 10.0)      // (the crust map spans 3.2 m: tools/snowtex.py)
+        grain = UnpackNormal(SAMPLE_TEXTURE2D_LOD(_BwmGrainNormal, sampler_BwmGrainNormal, uv * (tile / 3.2), lod)).xy * saturate(1.0 - viewDistance / 10.0);
+    BwmSnowDetail d;
+    d.tilt = (windN.xy + grain) * _BwmSnowMaps;
+    d.cavity = lerp(0.5, windH.g, _BwmSnowMaps);
+    d.flats = windH.b * _BwmSnowMaps;
+    return d;
+}
+
+// Snow scatters light forwards: seen towards the sun, a rim of snow is far brighter than the same snow with the sun      // (snow-things)
+// behind the eye (a loaded bough against a low sun is lined with light). 0 with the sun behind the eye and on snow
+// seen square on, 1 on a rim seen straight against the sun. For THIN snow only (a bough's load, a cap's lip, the snow
+// on a player): on deep level snow the eye's ray is always at a grazing angle, and the same term was a glare over
+// the whole field, which the mirror (BwmSnowMirror) already is.
+float BwmSnowForward(float3 n, float3 v, float3 sunDirection)
+{
+    float towards = saturate(dot(-v, sunDirection)), edge = 1.0 - saturate(dot(n, v));
+    float t2 = towards * towards, e2 = edge * edge;
+    return t2 * t2 * towards * e2 * e2 * saturate(dot(n, sunDirection) * 0.5 + 0.5);
+}
+
+// ...and thin snow turned from the sun is lit through: a little all round, most looking towards the sun (the far      // (snow-things)
+// side of a bough's load glows, where it was plain shade). Times the snow's colour, the sun's and its shadow.
+float3 BwmSnowThrough(float3 n, float3 v, float3 sunDirection)
+{
+    float behind = saturate(-dot(n, sunDirection)), towards = saturate(dot(-v, sunDirection));
+    return float3(0.78, 0.89, 1.0) * (behind * (0.10 + 0.55 * towards * towards * towards));      // (what comes through has lost its red)
+}
+
+// Lit snow lying on something: colour from the surface's own normal n, with the maps' detail added by how much it
+// faces up. occlusion darkens the shade where the snow is tucked inside something (a fir's crown).
+// pixelX, pixelY: ddx and ddy of the world position's xz, TAKEN BY THE CALLER outside any branch (the glints' lattice
+// is sized by them; nothing in here asks for a derivative, so the call may sit in a branch). thin: 0 deep snow (a
+// roof, a drift), 1 a load a hand deep that light gets through and round (a bough's, a cap's lip, a coat).
+// ns: the snow's own normal (with the maps' relief), for the caller's lamps; glint: its flakes, for the lamps' glints
+// (BwmSnowLights.hlsl).
+// (Since 2026-12-21: the sun by colour, the shade keeping the maps' relief, the remade glints; the sun's mirror as the
+// ground has it where there was a faint sheen; thin snow's lining and the light through it.)
+float3 BwmSnowOnWith(float3 snowColor, float3 shadeColor, float3 positionWS, float3 n, float3 v, float viewDistance,
+    BwmSnowDetail detail, float3 sunDirection, float3 sunColor, float sunShadow, float occlusion,
+    float2 pixelX, float2 pixelY, float thin, out float3 ns, out BwmGlint glint)
 {
     float up = saturate(n.y);
-    float3 ns = normalize(n + float3(detail.tilt.x, 0, detail.tilt.y) * up);
+    ns = normalize(n + float3(detail.tilt.x, 0, detail.tilt.y) * up);
     float3 albedo = BwmSnowAlbedo(snowColor, positionWS, detail.cavity, detail.flats);
     float3 lit = BwmSnowSun(ns, sunDirection, sunShadow) * BwmSnowTroughs(sunDirection, detail.cavity, up);
     float3 ambient = SampleSH(ns);
     float3 shade = BwmSnowShade(shadeColor, ambient) * BwmSnowSkyReach(detail.cavity, 0.5 * up * BwmTune(_BwmSnowTune.w));
     float3 color = shade * occlusion + albedo * sunColor * lit;      // sunlight adds to the sky's light
-    color += BwmSnowSheen(ns, v, sunDirection, detail.flats) * up * sunColor * sunShadow;
-    color += BwmSnowGlints3(positionWS, ns, v, sunDirection, viewDistance, 2.4, 22.0) * (up * sunShadow) * sunColor;
+    // the mirror, as the ground's (loose snow to wind crust by the maps' scoured flats): towards a low sun the snow on
+    // a roof or a drift is as bright as the ground beside it
+    color += sunColor * (sunShadow * BwmSnowMirror(ns, v, sunDirection, lerp(0.68, 0.45, detail.flats)) * 0.2 * BwmTune(_BwmSnowTune.y) * BwmTune(_BwmThingTune3.w) * up);
+    glint = BwmGlintAt(positionWS - _WorldSpaceCameraPos, pixelX, pixelY, ns, viewDistance, 2.4 * BwmTune(_BwmSnowTune.x), 22.0 * 1.35, 1.0);
+    color += sunColor * ((up * sunShadow) * min(BwmGlintLit(glint, v, sunDirection) * saturate(dot(ns, sunDirection) * 4.0), 12.0));
     color += pow(1.0 - saturate(dot(ns, v)), 4.0) * 0.18 * (ambient + 0.1 * BwmDaylight()) * occlusion;
+    // thin snow: lined with light against the sun, and lit through from behind
+    color += albedo * sunColor * ((sunShadow * saturate(thin)) * (BwmSnowForward(ns, v, sunDirection) * BwmTune(_BwmThingTune.x) + BwmSnowThrough(ns, v, sunDirection) * BwmTune(_BwmThingTune.y)));
     return color;
+}
+
+// ...as it was called before (deep snow; fragment programs only, and OUTSIDE any branch that depends on the pixel:
+// it takes the pixel's size itself)
+float3 BwmSnowOn(float3 snowColor, float3 shadeColor, float3 positionWS, float3 n, float3 v, float viewDistance,
+    BwmSnowDetail detail, float3 sunDirection, float3 sunColor, float sunShadow, float occlusion)
+{
+    float3 ns;
+    BwmGlint glint;
+    return BwmSnowOnWith(snowColor, shadeColor, positionWS, n, v, viewDistance, detail, sunDirection, sunColor, sunShadow, occlusion,
+        ddx(positionWS.xz), ddy(positionWS.xz), 0.0, ns, glint);
 }
 
 #endif
