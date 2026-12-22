@@ -211,6 +211,7 @@ Shader "BWM/Snow"
             #include "BwmGlow.hlsl"
             #include "BwmCover.hlsl"
             #include "BwmPrints.hlsl"      // footprints (Winter Walk's SnowSteps): a finer window than the tracks'
+            #include "BwmDriftSnow.hlsl"      // (snow-air) spindrift's streams painted on the snow, out to 90 m
 
             struct Attributes
             {
@@ -621,6 +622,7 @@ Shader "BWM/Snow"
                     float farGlow = _BwmGlowReach.x > 0.0 ? smoothstep(_BwmGlowReach.x - _BwmGlowReach.y, _BwmGlowReach.x, viewDistance) : 1.0;
                     color += snowColor * (glow.rgb * (_GlowStrength * farGlow) + _LampGlow.rgb * (glow.a * far)) * _BwmNight;
                 }
+                color = BwmDriftOnSnow(color, positionWS, n, v, viewDistance);      // (snow-air) the spindrift's streams, where it blows
                 color = MixFog(color, i.fogFactor);
                 return half4(color, 1);
             }

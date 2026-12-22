@@ -352,7 +352,10 @@ namespace WinterWalk
             public float lie;                  // how long it lies, once landed (s)
             public Collider landed;            // what it falls on (a lump of snow or a drop on the island's snow leaves a pit: SnowTrails.Pit)
             public float breakAt;              // the height it breaks in two at (0: it holds together)
+            public float trail;                // when it next sheds a little of the veil of powder it trails (s)
         }
+        public static float Trail = 1f;        // live: how much powder a falling lump trails (0: none, as before 2026-12-21)
+        float trailRoom;                       // the trails' share of the thrown snow's room: so many small clouds a second, for all the lumps
         readonly List<Lump> falling = new List<Lump>(), lying = new List<Lump>(), drips = new List<Lump>(), waiting = new List<Lump>();
         static TreeSnow live;
         // for the debug log's mark: every lump falling or lying, its place and size
@@ -674,14 +677,23 @@ namespace WinterWalk
                 waiting.RemoveAt(i);
                 if (l.powder) SnowEffects.Powder(new Vector3(l.x, l.y, l.z), 0.3f + l.size);
             }
-            float storm = WeatherDriver.Blizzard;
+            // (the wind that takes the lumps is WeatherDriver's, the flakes' own; it was (+2.2, -2.2) m/s2 times the blizzard)
+            float windX = SnowFall.WindNow.x, windZ = SnowFall.WindNow.z;
+            trailRoom = Math.Min(24f, trailRoom + 110f * dt);
             for (int i = falling.Count - 1; i >= 0; i--)
             {
                 Lump l = falling[i];
                 l.vy = Math.Max(-6.5f, l.vy - 8.5f * dt);      // (a lump of snow breaks up as it goes: slower than a stone)
-                l.vx += storm * 2.2f * dt; l.vz -= storm * 2.2f * dt;
+                l.vx += (windX - l.vx) * 0.3f * dt; l.vz += (windZ - l.vz) * 0.3f * dt;
                 l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt;
                 l.turn += l.spin * dt;
+                // a lump of snow sheds a fine veil all the way down, which hangs and drifts off down the wind (it was a clean
+                // ball with one burst at the start)
+                if (Trail > 0f && now >= l.trail && l.y > l.ground + 0.5f && trailRoom >= 1f)
+                {
+                    l.trail = now + Rand(0.06f, 0.1f) / Math.Min(2f, Trail);
+                    if (SnowSpray.Mist(l.x + Rand(-0.05f, 0.05f), l.y, l.z + Rand(-0.05f, 0.05f), l.vx * 0.3f, l.vy * 0.25f, l.vz * 0.3f, 0.1f + 0.25f * l.size, Rand(0.10f, 0.16f), Rand(1.2f, 2f), 0.3f)) trailRoom -= 1f;
+                }
                 if (l.breakAt != 0f && l.y < l.breakAt && l.y > l.ground + l.size && falling.Count < MostFalling)
                 {
                     // it comes apart on the way down: two smaller clumps and crumbs

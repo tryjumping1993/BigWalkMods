@@ -903,9 +903,11 @@ public sealed class WinterIslePuzzle : PuzzleDef
         ParticleSystem.VelocityOverLifetimeModule velocity = ps.velocityOverLifetime;
         velocity.enabled = true;
         velocity.space = ParticleSystemSimulationSpace.World;
-        velocity.x = blizzard ? new ParticleSystem.MinMaxCurve(9f, 15f) : new ParticleSystem.MinMaxCurve(0.5f, 1.3f);       // the wind
+        // (the wind: down the prevailing (1, -1), as Winter Walk's own, WeatherDriver.Blow; until 2026-12-21 along +x. This
+        // particle snowfall is only the fallback now, where the simulated one cannot run)
+        velocity.x = blizzard ? new ParticleSystem.MinMaxCurve(6.4f, 10.6f) : new ParticleSystem.MinMaxCurve(0.35f, 0.95f);
         velocity.y = blizzard ? new ParticleSystem.MinMaxCurve(-4.5f, -2.5f) : new ParticleSystem.MinMaxCurve(-2.6f, -1.5f);     // falling
-        velocity.z = blizzard ? new ParticleSystem.MinMaxCurve(-3f, 4f) : new ParticleSystem.MinMaxCurve(-0.2f, 0.5f);
+        velocity.z = blizzard ? new ParticleSystem.MinMaxCurve(-10.6f, -6.4f) : new ParticleSystem.MinMaxCurve(-0.95f, -0.35f);
 
         ParticleSystem.NoiseModule noise = ps.noise;
         noise.enabled = true;
@@ -942,6 +944,8 @@ public sealed class WinterIslePuzzle : PuzzleDef
     // flake's number in its second texture coordinates, its corner in the first; BWM/SnowFall places it from the flake's
     // texel), and the simulation's material (BWM/SnowSim) on a renderer that is never drawn, all switched off. Winter Walk
     // switches on as many meshes as the weather wants and leaves the particle snowfall above switched off meanwhile.
+    // Since 2026-12-21 also the far snow's renderers and materials, the lamps' balls ("Snow Halo") and a storm's haze ("Snow
+    // Haze"): see the blocks below. The last two meshes' flakes are the spindrift's grains while it blows.
     void SnowFallSim(PuzzleBuilder b)
     {
         const int PerMesh = 16384, Meshes = 8;
@@ -988,6 +992,81 @@ public sealed class WinterIslePuzzle : PuzzleDef
             var simRenderer = sim.Go.AddComponent<MeshRenderer>();
             simRenderer.sharedMaterial = b.ShaderMaterial("BWM/SnowSim", "Snow Sim");
             simRenderer.enabled = false;
+        }
+        // 2026-12-21 (the review of the snow in the air). All switched off: Winter Walk's SnowFall switches each on as it takes it up.
+        // The far snow: a second, wider box of flakes, drawn with the first four meshes again (no new mesh data) and materials
+        // of its own (BWM/SnowFall with _FlakeFar set, and a second BWM/SnowSim: Winter Walk gives it its own pair of textures)
+        {
+            Material farDraw = b.ShaderMaterial("BWM/SnowFall", "Snow Fall Far");
+            for (int far = 0; far < 4; far++)
+            {
+                Piece farPiece = b.Empty("Snow Far Flakes " + far, 0f, 0f, 0f, false);
+                farPiece.Transform.SetParent(root.Transform, false);
+                farPiece.Go.AddComponent<MeshFilter>().sharedMesh = root.Transform.Find("Snow Flakes " + far).GetComponent<MeshFilter>().sharedMesh;
+                var farRend = farPiece.Go.AddComponent<MeshRenderer>();
+                farRend.sharedMaterial = farDraw;
+                farRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                farRend.receiveShadows = false;
+                farRend.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                farRend.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                farPiece.Go.SetActive(false);
+            }
+            Piece farSim = b.Empty("Snow Sim Far Material", 0f, 0f, 0f, false);
+            farSim.Transform.SetParent(root.Transform, false);
+            farSim.Go.AddComponent<MeshFilter>().sharedMesh = root.Transform.Find("Snow Sim Material").GetComponent<MeshFilter>().sharedMesh;
+            var farSimRenderer = farSim.Go.AddComponent<MeshRenderer>();
+            farSimRenderer.sharedMaterial = b.ShaderMaterial("BWM/SnowSim", "Snow Sim Far");
+            farSimRenderer.enabled = false;
+        }
+        // The lamps' balls of falling snow: 2,048 flakes for each of the eight lamps Winter Walk lights at night (IsleLamps), the
+        // lamp's slot in the second texture coordinates' y (1 + slot; a simulated flake has 0 there). BWM/SnowFall places each by
+        // formula about its lamp: no texel, no simulation. The near flakes' material.
+        {
+            const int HaloLamps = 8, HaloEach = 2048;
+            var haloMesh = new Mesh { name = "Snow Halo", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            var haloCorners = new Vector2[HaloLamps * HaloEach * 4];
+            var haloIds = new Vector2[HaloLamps * HaloEach * 4];
+            var haloTris = new int[HaloLamps * HaloEach * 6];
+            for (int lamp = 0; lamp < HaloLamps; lamp++)
+                for (int flake = 0; flake < HaloEach; flake++)
+                {
+                    int quadIndex = lamp * HaloEach + flake, hv = quadIndex * 4, ht = quadIndex * 6;
+                    haloCorners[hv] = new Vector2(-1f, -1f); haloCorners[hv + 1] = new Vector2(1f, -1f); haloCorners[hv + 2] = new Vector2(1f, 1f); haloCorners[hv + 3] = new Vector2(-1f, 1f);
+                    for (int corner = 0; corner < 4; corner++) haloIds[hv + corner] = new Vector2(flake, 1 + lamp);
+                    haloTris[ht] = hv; haloTris[ht + 1] = hv + 2; haloTris[ht + 2] = hv + 1; haloTris[ht + 3] = hv; haloTris[ht + 4] = hv + 3; haloTris[ht + 5] = hv + 2;
+                }
+            haloMesh.vertices = new Vector3[HaloLamps * HaloEach * 4];
+            haloMesh.uv = haloCorners;
+            haloMesh.uv2 = haloIds;
+            haloMesh.triangles = haloTris;
+            haloMesh.bounds = new Bounds(Vector3.zero, new Vector3(160f, 160f, 160f));      // (a lamp is lit within 60 m of the camera; the root follows the camera)
+            Piece haloPiece = b.Empty("Snow Halo", 0f, 0f, 0f, false);
+            haloPiece.Transform.SetParent(root.Transform, false);
+            haloPiece.Go.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh("Snow Halo", haloMesh);
+            var haloRend = haloPiece.Go.AddComponent<MeshRenderer>();
+            haloRend.sharedMaterial = draw;
+            haloRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            haloRend.receiveShadows = false;
+            haloRend.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            haloRend.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            haloPiece.Go.SetActive(false);
+        }
+        // A storm's haze (BWM/SnowHaze): one triangle over the whole view, which its shader lays on the screen itself
+        {
+            var hazeMesh = new Mesh { name = "Snow Haze" };
+            hazeMesh.SetVertices(new List<Vector3> { new Vector3(-1f, -1f, 0f), new Vector3(3f, -1f, 0f), new Vector3(-1f, 3f, 0f) });
+            hazeMesh.SetTriangles(new[] { 0, 1, 2 }, 0);
+            hazeMesh.bounds = new Bounds(Vector3.zero, new Vector3(160f, 160f, 160f));      // (never culled: the root follows the camera)
+            Piece hazePiece = b.Empty("Snow Haze", 0f, 0f, 0f, false);
+            hazePiece.Transform.SetParent(root.Transform, false);
+            hazePiece.Go.AddComponent<MeshFilter>().sharedMesh = b.SaveMesh("Snow Haze", hazeMesh);
+            var hazeRend = hazePiece.Go.AddComponent<MeshRenderer>();
+            hazeRend.sharedMaterial = b.ShaderMaterial("BWM/SnowHaze", "Snow Haze");
+            hazeRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            hazeRend.receiveShadows = false;
+            hazeRend.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            hazeRend.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            hazePiece.Go.SetActive(false);
         }
         root.Go.SetActive(false);
     }

@@ -19,6 +19,20 @@
 //
 // Tests (the companion): get?path=WinterWalk.SnowSpray.State ; set ...Amount=2 (twice as much) ; set ...Off=true ;
 // SkiDriver.TestWeave=35 makes the test skier carve turns.
+//
+// 2026-12-21 (the review of the snow in the air):
+//  - one wind: the clouds go down SnowFall.WindNow (WeatherDriver's wind, the flakes' own), where they had (5, -5) times
+//    the blizzard, 25 degrees across the flakes' streaks; in calm air they now drift a little too;
+//  - a crumb's ground is the slope itself (one ray down a tenth of a second under a skier, for its lean): it was a plane
+//    along the skier's heading only, so on a side slope snow thrown downhill died in the air and snow thrown uphill flew
+//    into the hill;
+//  - room for 8,192 particles (it was 4,000 for everyone: two hard carvers passed it and the rest was dropped unseen), and
+//    the skis throw less as the room runs out, shared between them;
+//  - a cloud says it is one (the matrix's first column tipped up: BWM/SnowSpray), so small clouds are clouds from the start;
+//  - Mist: a small cloud with no ground that fades in the air, for a breath (Breath.cs) and the veil a falling lump of
+//    snow trails (TreeSnow); Thump: the wall of snow a giant's footfall throws, big enough to see from 150 m;
+//  - the look, live: Wisps, Through, Meet (BWM/SnowSpray's _BwmSprayTune: how wispy a cloud is, how much the sun shines
+//    through it, how soft it is where it meets the snow).
 using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
@@ -30,11 +44,12 @@ namespace WinterWalk
     public static class SnowSpray
     {
         public static float Amount = 1f;
+        public static float Wisps = 1f, Through = 1f, Meet = 1f;      // BWM/SnowSpray's _BwmSprayTune (1 each: the look as made; 0 the plain discs of before)
         public static bool Off;
         public static string State = "not started";
         public static int Thrown, Landings;
 
-        const int Max = 4000, Batch = 1023;
+        const int Max = 8192, Batch = 1023;
         const float SlideSpeed = 4.2f;      // (SnowTrails': faster than this is a slide, not a walk)
         // the particles (plain numbers: every method of a game type is a call into the game)
         static readonly float[] px = new float[Max], py = new float[Max], pz = new float[Max], vx = new float[Max], vy = new float[Max], vz = new float[Max];
@@ -44,6 +59,7 @@ namespace WinterWalk
         // a crumb kicked by a foot lies where it lands for rest seconds (lain: its age then; -1 in the air), sinking away;
         // own is its own number (its ragged outline, BWM/SnowSpray)
         static readonly float[] rest = new float[Max], lain = new float[Max], own = new float[Max];
+        static readonly float[] lift = new float[Max];      // a cloud's own rise (m/s2): 0 sinks as powder does, a breath's warm air rises a little
         static int count;
         // for the debug log's mark: every particle's place and size
         internal static void Each(Action<float, float, float, float> f) { for (int i = 0; i < count; i++) f(px[i], py[i], pz[i], size[i]); }
@@ -51,7 +67,8 @@ namespace WinterWalk
         struct Mover
         {
             public float x, y, z, vx, vy, vz, t, turn, speedWas, slowing, air, fallSpeed, crumbs, clouds;
-            public bool seen, onSnow;
+            public float pa, pb, nextSlope;      // the snow's own lean under a slider (y = pa x + pb z + ...), looked at ten times a second
+            public bool seen, onSnow, sloped;
         }
         static readonly Dictionary<IntPtr, Mover> movers = new Dictionary<IntPtr, Mover>();
         static readonly System.Random random = new System.Random();
@@ -78,7 +95,7 @@ namespace WinterWalk
             px[k] = x; py[k] = y; pz[k] = z; vx[k] = ux; vy[k] = uy; vz[k] = uz;
             age[k] = 0f; life[k] = lifetime; size[k] = s; alpha[k] = a; cloud[k] = isCloud;
             ga[k] = planeA; gb[k] = planeB; gc[k] = planeC;
-            rest[k] = isCloud ? 0f : lie; lain[k] = -1f; own[k] = (float)random.NextDouble();
+            rest[k] = isCloud ? 0f : lie; lain[k] = -1f; own[k] = (float)random.NextDouble(); lift[k] = 0f;
             if (rest[k] > 0f && life[k] < 1.2f) life[k] = 1.2f;      // (time to come down: it fades as it lies, not in the air)
             Thrown++;
         }
@@ -121,6 +138,23 @@ namespace WinterWalk
             bool near = haveCamera && cdx * cdx + cdz * cdz < 70f * 70f;
             if (onSnow && near && !Off && quality > 0 && !sheltered)
             {
+                // the snow's own lean under a slider, for where what it throws comes down (one ray, ten times a second)
+                if (speed <= SlideSpeed) m.sloped = false;
+                else if (now >= m.nextSlope)
+                {
+                    m.nextSlope = now + 0.1f;
+                    m.sloped = false;
+                    try
+                    {
+                        if (Physics.Raycast(new Vector3(p.x, p.y + 0.3f, p.z), Vector3.down, out RaycastHit under, 2.6f, 1 << 10, QueryTriggerInteraction.Ignore))
+                        {
+                            Vector3 lean = under.normal;
+                            float ly = lean.y;
+                            if (ly > 0.5f) { m.pa = -lean.x / ly; m.pb = -lean.z / ly; m.sloped = true; }
+                        }
+                    }
+                    catch (Exception) { }
+                }
                 try
                 {
                     // (a landing throws snow at any speed across: until 2026-12-13 only movers faster than 0.5 m/s threw any,
@@ -239,19 +273,21 @@ namespace WinterWalk
             if (much <= 0f) return;
             float feet = p.y - 0.75f;
             float hit = Math.Min(1f, m.fallSpeed / 9f);
+            // (the slope's own plane where it is known: a slider's landing; level otherwise)
+            float pa = m.sloped ? m.pa : 0f, pb = m.sloped ? m.pb : 0f, pc = feet - pa * p.x - pb * p.z;
             int n = (int)((40f + 160f * hit) * much);
             for (int i = 0; i < n; i++)
             {
                 float a = R(0f, 6.2832f), out_ = R(1.5f, 5f) * (0.5f + hit), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a);
                 Add(false, p.x + cs * 0.3f, feet + 0.05f, p.z + sn * 0.3f, m.vx * 0.5f + cs * out_, R(1f, 4.5f) * (0.5f + hit), m.vz * 0.5f + sn * out_,
-                    R(0.5f, 1.1f), 0.015f + 0.06f * R() * R() * R(), 0.9f, 0f, 0f, feet);
+                    R(0.5f, 1.1f), 0.015f + 0.06f * R() * R() * R(), 0.9f, pa, pb, pc);
             }
             int c = (int)((6f + 22f * hit) * much * (0.3f + powder));
             for (int i = 0; i < c; i++)
             {
                 float a = R(0f, 6.2832f);
                 Add(true, p.x + (float)Math.Cos(a) * 0.5f, feet + 0.25f, p.z + (float)Math.Sin(a) * 0.5f, m.vx * 0.3f + (float)Math.Cos(a) * R(0.5f, 2.5f), R(0.3f, 1.6f), m.vz * 0.3f + (float)Math.Sin(a) * R(0.5f, 2.5f),
-                    R(1.2f, 2.6f), R(0.35f, 0.7f), (0.1f + 0.14f * powder) * R(0.6f, 1f), 0f, 0f, feet);
+                    R(1.2f, 2.6f), R(0.35f, 0.7f), (0.1f + 0.14f * powder) * R(0.6f, 1f), pa, pb, pc);
             }
             Landings++;
         }
@@ -330,9 +366,10 @@ namespace WinterWalk
             float sx = -hz, sz = hx;                             // to their side (+: the way a positive turn turns to)
             float feet = p.y - 0.75f;
             float slope = Math.Max(-1.2f, Math.Min(1.2f, m.vy / Math.Max(speed, 1f)));      // the ground along their way
-            float planeA = slope * hx, planeB = slope * hz, planeC = feet - planeA * p.x - planeB * p.z;
-            float storm = WeatherDriver.Blizzard;
-
+            // what is thrown comes down on the snow's own plane (a slider's: one ray under them), or, not knowing it, on one
+            // that leans along their way only
+            float planeA = m.sloped ? m.pa : slope * hx, planeB = m.sloped ? m.pb : slope * hz, planeC = feet - planeA * p.x - planeB * p.z;
+            float windX = SnowFall.WindNow.x * 0.2f, windZ = SnowFall.WindNow.z * 0.2f;      // (the cloud leaves down the wind)
 
             if (speed <= SlideSpeed)
             {
@@ -356,8 +393,10 @@ namespace WinterWalk
             float carve = Math.Min(1f, pull / 11f), brake = Math.Min(1f, Math.Max(0f, m.slowing) / 6f);
             carve = Math.Max(carve,cut);
             float outside = m.turn > 0f ? -1f : 1f;      // the snow goes to the outside of the turn
-            float crumbRate = speed * (14f + 180f * carve * carve + 50f * carve + 110f * brake) * much * pulse;
-            float cloudRate = speed * (1.5f + 16f * carve + 12f * brake) * much * pulse * (0.45f + powder) * (1f - 0.7f * old);
+            // (as the room runs out every slider throws less: past half of it, down to a seventh at the end)
+            float room = count <= Max / 2 ? 1f : Math.Max(0.15f, 1f - (count - Max / 2) / (float)(Max / 2));
+            float crumbRate = speed * (14f + 180f * carve * carve + 50f * carve + 110f * brake) * much * pulse * room;
+            float cloudRate = speed * (1.5f + 16f * carve + 12f * brake) * much * pulse * (0.45f + powder) * (1f - 0.7f * old) * room;
             m.crumbs += Math.Min(2400f, crumbRate) * dt;
             m.clouds += Math.Min(220f, cloudRate) * dt;
             int crumbs = (int)m.crumbs; m.crumbs -= crumbs;
@@ -393,9 +432,54 @@ namespace WinterWalk
                 float back = R() * 1.2f, side = (carve > 0.15f ? outside * R(0.1f, 0.6f) : R(-0.35f, 0.35f));
                 float fling = (0.4f + 2.6f * carve) * R(0.3f, 1f);
                 Add(true, p.x - hx * back + sx * side, feet + R(0.1f, 0.35f), p.z - hz * back + sz * side,
-                    m.vx * R(0.25f, 0.45f) + sx * outside * fling * (carve > 0.15f ? 1f : 0f) + storm * 2f, R(0.3f, 1.2f + 1.5f * carve), m.vz * R(0.25f, 0.45f) + sz * outside * fling * (carve > 0.15f ? 1f : 0f) - storm * 2f,
+                    m.vx * R(0.25f, 0.45f) + sx * outside * fling * (carve > 0.15f ? 1f : 0f) + windX, R(0.3f, 1.2f + 1.5f * carve), m.vz * R(0.25f, 0.45f) + sz * outside * fling * (carve > 0.15f ? 1f : 0f) + windZ,
                     R(1.1f, 2.4f) * (0.6f + 0.6f * powder), R(0.22f, 0.45f), (0.22f + 0.2f * powder) * R(0.6f, 1f), planeA, planeB, planeC);
             }
+        }
+
+        // A small cloud with no ground under it, which fades in the air where it hangs: a breath (Breath.cs), the veil of
+        // powder a falling lump of snow trails (TreeSnow). 'rise' m/s2 against the powder's own slow sinking (0.5 hangs; a
+        // breath's warm air a little more). False: not made (off, far from the camera, no room).
+        internal static bool Mist(float x, float y, float z, float ux, float uy, float uz, float s, float a, float lifetime, float rise)
+        {
+            if (Off || quality <= 0 || !haveCamera || count >= Max) return false;
+            float cdx = x - camera.x, cdz = z - camera.z;
+            if (cdx * cdx + cdz * cdz > 60f * 60f) return false;
+            Add(true, x, y, z, ux, uy, uz, lifetime, s, a, 0f, 0f, -100000f);
+            lift[count - 1] = rise;
+            return true;
+        }
+
+        // A giant's footfall in the snow (the monster's; a foot of 'radius' metres at the snow's height y): a wall of it thrown
+        // out and up all round, in clods and rolling clouds big enough to be seen from where it is watched, 50 to 150 m off
+        // (SnowSpray's own crumbs, 1 to 6 cm, are under a pixel there, and its clouds too faint). 'power' 0..1.
+        public static int Thumps;
+        public static float Thumping = 1f;      // live: how much snow a giant's footfall throws (0: none)
+        internal static void Thump(float x, float y, float z, float radius, float power)
+        {
+            if (Off || quality <= 0 || !haveCamera) return;
+            float cdx = x - camera.x, cdz = z - camera.z;
+            if (cdx * cdx + cdz * cdz > 260f * 260f) return;
+            float much = Loose(x, z, out float powder, out _);
+            if (much <= 0f) return;
+            much = Math.Min(much, 1.5f) * Math.Max(0.2f, Math.Min(1f, power)) * Thumping;
+            if (much <= 0f) return;
+            // (less of it the fuller the room: a footfall is never all of it)
+            float room = count <= Max / 2 ? 1f : Math.Max(0.2f, 1f - (count - Max / 2) / (float)(Max / 2));
+            int clods = (int)(140f * much * room);
+            for (int i = 0; i < clods; i++)
+            {
+                float a = R(0f, 6.2832f), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a), out_ = R(3f, 9f), from = radius * R(0.7f, 1.1f);
+                float big = R() * R();
+                Add(false, x + cs * from, y + 0.1f, z + sn * from, cs * out_, R(3f, 9.5f), sn * out_, R(1.2f, 2.2f), 0.15f + 0.35f * big, 0.9f, 0f, 0f, y);
+            }
+            int clouds = (int)(26f * much * room * (0.6f + 0.4f * powder));
+            for (int i = 0; i < clouds; i++)
+            {
+                float a = R(0f, 6.2832f), cs = (float)Math.Cos(a), sn = (float)Math.Sin(a), from = radius * R(0.5f, 1.2f);
+                Add(true, x + cs * from, y + R(0.4f, 1.6f), z + sn * from, cs * R(2f, 6.5f), R(0.6f, 2.4f), sn * R(2f, 6.5f), R(2.2f, 4.2f), R(1.2f, 2.6f) * Math.Max(0.5f, radius / 2.3f), R(0.3f, 0.5f), 0f, 0f, y);
+            }
+            Thumps++;
         }
 
         static bool Bind()
@@ -417,7 +501,8 @@ namespace WinterWalk
             if (cam != null) camera = cam.transform.position;
             float dt = Math.Min(Time.deltaTime, 0.1f);
             if (!isle || q == 0 || Off) { count = 0; State = Off ? "off" : q == 0 ? "off (SnowEffectsQuality 0)" : "off the island"; return; }
-            float wind = WeatherDriver.Blizzard * 5f;
+            // (the fine snow goes down the wind, the flakes' own: WeatherDriver's, a little slower than the air)
+            float windX = SnowFall.WindNow.x * 0.6f, windZ = SnowFall.WindNow.z * 0.6f;
             for (int k = count - 1; k >= 0; k--)
             {
                 age[k] += dt;
@@ -428,7 +513,7 @@ namespace WinterWalk
                     {
                         // fine snow in the air: stopped by it within a second, sinking slowly, spreading, carried by the wind
                         float keep = (float)Math.Exp(-2.4f * dt);
-                        vx[k] = (vx[k] - wind) * keep + wind; vz[k] = (vz[k] + wind) * keep - wind; vy[k] = vy[k] * keep - 0.5f * dt;
+                        vx[k] = (vx[k] - windX) * keep + windX; vz[k] = (vz[k] - windZ) * keep + windZ; vy[k] = vy[k] * keep + (lift[k] - 0.5f) * dt;
                         size[k] += dt * (0.25f + 0.5f * size[k]);
                     }
                     else if (lain[k] < 0f)
@@ -458,7 +543,7 @@ namespace WinterWalk
                     px[k] = px[last]; py[k] = py[last]; pz[k] = pz[last]; vx[k] = vx[last]; vy[k] = vy[last]; vz[k] = vz[last];
                     age[k] = age[last]; life[k] = life[last]; size[k] = size[last]; alpha[k] = alpha[last]; cloud[k] = cloud[last];
                     ga[k] = ga[last]; gb[k] = gb[last]; gc[k] = gc[last];
-                    rest[k] = rest[last]; lain[k] = lain[last]; own[k] = own[last];
+                    rest[k] = rest[last]; lain[k] = lain[last]; own[k] = own[last]; lift[k] = lift[last];
                 }
             }
             if (count > 0 && Bind())
@@ -497,8 +582,13 @@ namespace WinterWalk
                         var mtx = new Matrix4x4();
                         // (column 0 is as long as the width and points the particle's own way in x and z: BWM/SnowSpray reads its
                         // number from it)
+                        // (and says what it is by that column's tip: up, its length kept (0.83 across, 0.56 up), a cloud; a touch
+                        // down, a crumb or a clod, however wide. Level, as Winter Walk made it before 2026-12-21, the shader went
+                        // by the width, and anything over a hand across was drawn as a cloud.)
                         double turn = (own[k] - 0.5) * 2.0 * Math.PI;
-                        mtx.m00 = width * (float)Math.Cos(turn); mtx.m20 = width * (float)Math.Sin(turn);
+                        float across = cloud[k] ? width * 0.83f : width;
+                        mtx.m00 = across * (float)Math.Cos(turn); mtx.m20 = across * (float)Math.Sin(turn);
+                        mtx.m10 = cloud[k] ? width * 0.56f : width * -0.05f;
                         mtx.m01 = ax; mtx.m11 = ay; mtx.m21 = az; mtx.m22 = Math.Max(a, 0.0001f);
                         mtx.m03 = px[k]; mtx.m13 = py[k]; mtx.m23 = pz[k]; mtx.m33 = 1f;
                         array[n] = mtx;
@@ -509,6 +599,8 @@ namespace WinterWalk
             if (Time.unscaledTime < nextState) return;
             nextState = Time.unscaledTime + 0.5f;
             if (movers.Count > 64) movers.Clear();      // (players who left)
+            // (0 is the shader's "not told": the least that is still "off" instead)
+            Shader.SetGlobalVector("_BwmSprayTune", new Vector4(Math.Max(Wisps, 0.001f), Math.Max(Through, 0.001f), Math.Max(Meet, 0.001f), 0f));
             State = count + " in the air (" + Thrown + " thrown, " + Landings + " landings)" + (mesh == null ? "; no Snow Spray in the island's pack" : "") + "; amount " + Amount.ToString("0.0") + ", kick " + Kick.ToString("0.0") + ", quality " + q
                 + "; " + Lying + " crumbs have lain; last step: lifted at " + LiftSpeed.ToString("0.0") + " m/s (run " + LiftRun.ToString("0.00") + ") threw " + LiftThrown + ", set down at " + DownSpeed.ToString("0.0") + " m/s threw " + DownThrown;
         }

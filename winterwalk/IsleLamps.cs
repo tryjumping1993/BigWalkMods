@@ -209,7 +209,7 @@ namespace WinterWalk
                     if (hand)
                     {
                         Shader.SetGlobalVector(PosName[k], new Vector4(lampX[lamp], lampY[lamp], lampZ[lamp], perRange));
-                        Shader.SetGlobalVector(ColName[k], new Vector4(Red * strength, Green * strength, Blue * strength, 0f));
+                        Shader.SetGlobalVector(ColName[k], new Vector4(Red * strength, Green * strength, Blue * strength, SnowFall.LampRoofed(lampX[lamp], lampY[lamp], lampZ[lamp])));      // (snow-air) w: 1 for a lamp under a roof (no ball of falling snow in its light: BWM/SnowFall)
                     }
                     Light light = lights[slot];
                     if (strength < 0.004f) { if (light.enabled) light.enabled = false; continue; }

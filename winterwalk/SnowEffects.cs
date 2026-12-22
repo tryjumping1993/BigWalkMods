@@ -13,6 +13,15 @@
 // so it starts afresh where the camera is now. Config SnowEffectsQuality: 0 off, 1 low, 2 normal, 3 high.
 //
 // Tests (the companion): get?path=WinterWalk.SnowEffects.State ; set ...ForceGust=1 (a gale's spindrift; -1 lets go).
+//
+// 2026-12-21 (the review of the snow in the air). The spindrift was a level slab of soft discs 5 to 22 cm across, kept
+// 1.2 m under the camera and turned 45 degrees whatever the wind: on a slope buried uphill and hanging in the air downhill
+// (the mountain is where it always blows), 25 degrees across the falling snow's streaks at a third of their speed. Now,
+// while the simulated snowfall runs with its roof grid (SnowFall.Grid), this driver only works out how hard it blows here
+// (eased, so it no longer pops on) and hands that over: the grains are flakes of the simulation that run a hand over the
+// ground and off its edges (SnowFall.Drift), and the same streams are painted on the snow out to DriftReach metres
+// (_BwmSpindrift, BwmDriftSnow.hlsl; DriftPaint its strength). The particle system is the fallback, turned to the wind's own
+// bearing. Breath (Breath.cs) is ticked from here too.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -27,6 +36,8 @@ namespace WinterWalk
         public SnowEffects(IntPtr ptr) : base(ptr) { }
 
         public static float ForceGust = -1f;
+        public static float DriftPaint = 1f, DriftReach = 90f;      // the spindrift's streams painted on the snow: their strength, and how far from the eye (m)
+        public static float DriftNow;                                // read-only: how hard the spindrift blows here now (0..1)
         public static string State = "not started";
         public static int Puffs, Powders, Wades;
         static SnowEffects live;
@@ -211,10 +222,12 @@ namespace WinterWalk
                 if (walk && haveCamera && (c - lastCamera).sqrMagnitude > 25f * 25f) Teleported();
                 haveCamera = walk; lastCamera = c;
                 int q = Quality;
+                Breath.Tick(cam, isle && q > 0, Math.Min(Time.deltaTime, 0.1f));      // (every player's breath: small clouds of SnowSpray's)
                 SnowSpray.Tick(cam, isle, q, MineDriver.Sheltered);
                 if (!isle || q == 0)
                 {
                     if (spinOn && spindrift != null) { spindrift.gameObject.SetActive(false); spinOn = false; }
+                    if (DriftNow > 0f || SnowFall.Drift > 0f) { DriftNow = 0f; SnowFall.Drift = 0f; Shader.SetGlobalVector("_BwmSpindrift", Vector4.zero); }
                     State = !walk ? "no walk" : q == 0 ? "off (SnowEffectsQuality 0)" : "off the island";
                     return;
                 }
@@ -230,6 +243,7 @@ namespace WinterWalk
                 Spindrift(c, gust, sheltered, q);
                 if (Time.unscaledTime >= nextState) nextState = Time.unscaledTime + 0.5f; else return;      // (a new string every frame is garbage)
                 State = (bound ? "" : "no effects in the island's pack; ") + (driftState == 2 ? dx0.Length + " drifts" : driftState == 3 ? "no drifts read" : "reading the drifts") + "; " + Powders + " powders, " + Puffs + " puffs (" + Wades + " wading); spindrift " + (spinOn ? "on" : "off")
+                    + ", drift " + DriftNow.ToString("0.00") + (SnowFall.Drift > 0f ? " (grains of the simulated snow)" : "") + "; breath " + Breath.State
                     + "; spray " + SnowSpray.State + "; gust " + gust.ToString("0.00") + (sheltered ? "; sheltered" : "") + "; quality " + q;
             }
             catch (Exception e)
@@ -244,16 +258,29 @@ namespace WinterWalk
         // Snow streaming low over open ground in a wind
         void Spindrift(Vector3 c, float gust, bool sheltered, int q)
         {
-            if (spindrift == null) return;
-            float strength = Math.Max(gust, c.y > 250f ? 0.3f : 0f);
+            // how hard it blows here: a blizzard's strength, and always a little up the mountain (coming in over 80 m of height)
+            float high = c.y <= 200f ? 0f : c.y >= 280f ? 0.3f : 0.3f * (c.y - 200f) / 80f;
+            float strength = Math.Max(gust, high);
             if (SnowClimate.FlagsAt(c.x, c.z) == 0) strength = 0f;      // (over the sea or off the map)
             if (SnowClimate.ShelterAt(c.x, c.z) > 128) strength *= 0.25f;     // among the trees
-            bool on = !sheltered && strength > 0.12f;
+            if (MineDriver.Enclosed) strength = 0f;      // (in a room, a tunnel, the mine)
+            DriftNow += (Math.Min(1f, strength) - DriftNow) * Math.Min(1f, Time.deltaTime * 1.5f);
+            if (DriftNow < 0.004f && strength <= 0f) DriftNow = 0f;
+            // the simulated snowfall runs the grains over the ground its roof grid gives; the streams are painted on the snow
+            bool simulated = SnowFall.Running && SnowFall.Grid && !SnowFall.DriftOff;
+            SnowFall.Drift = simulated ? DriftNow : 0f;
+            Shader.SetGlobalVector("_BwmSpindrift", new Vector4(simulated ? DriftNow : 0f, Math.Max(10f, DriftReach), Math.Max(0.001f, DriftPaint), 0f));
+            if (spindrift == null) return;
+            // the particle spindrift: only where the simulated one cannot run (no roof grid, an older pack, the fallback snowfall)
+            bool on = !simulated && !sheltered && strength > 0.12f;
             if (on != spinOn) { spindrift.gameObject.SetActive(on); if (on) spindrift.Play(true); spinOn = on; }      // (the prototypes do not play on waking)
             if (!on) return;
             Transform t = spindrift.transform;
             t.position = new Vector3(c.x, c.y - 1.2f, c.z);
-            t.rotation = Quaternion.Euler(0f, 45f, 0f);      // local +x down the prevailing wind, from the north-west (as the climate map's lee slopes)
+            // local +x down the wind (WeatherDriver's, the flakes' own; it was 45 degrees whatever the wind)
+            Vector3 wind = SnowFall.WindNow;
+            float wx = wind.x, wz = wind.z;
+            t.rotation = Quaternion.Euler(0f, wx * wx + wz * wz > 0.01f ? (float)(Math.Atan2(-wz, wx) * 180.0 / Math.PI) : 45f, 0f);
             if (rateFailed) return;
             try
             {

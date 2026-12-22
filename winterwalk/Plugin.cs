@@ -28,6 +28,7 @@ namespace WinterWalk
         internal static ConfigEntry<float> MonsterVolume;
         internal static ConfigEntry<float> HookRange, HookSpeed, HookBoost, HookVolume;
         internal static ConfigEntry<float> BlizzardMean, SantaMean;
+        internal static ConfigEntry<bool> BreathOn;      // (snow-air) the players' breath (Breath.cs)
         internal static ConfigEntry<bool> MonsterOn;
         internal static ConfigEntry<bool> DressingCheck, StartFadeOn, SharedIdsOn, FootprintsOn, SnowOnPlayers, SnowFootsteps, WalkwayOn;
         internal static ConfigEntry<int> SnowStepsVolume, ScreenSpaceIllumination;
@@ -110,6 +111,7 @@ namespace WinterWalk
             SantaMean = Config.Bind("General", "SantaMeanMinutes", 20f, "Santa's sleigh flies over the Winter Isle at random at night; this is the average wait between flights, in minutes of darkness (a night is about five). 0: never. Only the host's counts.");
             BlizzardMean = Config.Bind("General", "BlizzardMeanMinutes", 90f, "Blizzards arrive at random on the Winter Isle; this is the average wait between them, in minutes of play.");
             ClassInjector.RegisterTypeInIl2Cpp<WeatherDriver>();
+            BreathOn = Config.Bind("General", "Breath", true, "Players' breath shows in the Winter Isle's cold: a small cloud at each breath, more after a sprint and with their words. On this PC only; nothing is sent.");      // (snow-air)
             ClassInjector.RegisterTypeInIl2Cpp<MapDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<SwimDriver>();
             ClassInjector.RegisterTypeInIl2Cpp<Riders>();
