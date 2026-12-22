@@ -82,4 +82,88 @@ bool BwmIsLampLight(uint lightIndex)
         || BwmLampAt(at.xyz, _BwmLampPos4) || BwmLampAt(at.xyz, _BwmLampPos5) || BwmLampAt(at.xyz, _BwmLampPos6) || BwmLampAt(at.xyz, _BwmLampPos7);
 }
 
+// ---- The players' own shadows in the lamps' light (lights-atmosphere, 2026-12-21) ----
+// The lamps and the fireworks light our surfaces from globals, with no shadows at all, so nothing a player did showed in
+// a lantern's pool. Winter Walk (IsleLamps.cs) hands over the four players nearest the camera, each as three balls (the
+// bottom, the chest, the head), and the ground (BwmSnow.shader) takes away what they keep off it: walk past a lantern and
+// your shadow swings round you, soft-edged, softer the further the ground from the body.
+// Only the ground asks: BwmLampLight itself must stay unshadowed, since the things drawn on or at a body (the snow on a
+// player, the spray at their feet, the flakes round them) call it and would shadow themselves black.
+float4 _BwmLampBodies[4];      // xyz a player's feet (world), w their height (m)
+float _BwmLampBodyCount;       // how many are set (0: none; by day, and with no lamp or shell alight)
+
+float BwmBallShade(float3 ball, float radius, float3 ray, float len2)
+{
+    float t = saturate(dot(ball, ray) / len2);                 // where along the way to the lamp the ball is nearest
+    float miss = length(ball - ray * t);
+    float soft = 0.03 + 0.08 * t / (1.0 - t + 0.05);           // a lamp is a glass, not a point: the further the ground from the body, the softer
+    return 1.0 - smoothstep(radius - soft, radius + soft, miss);
+}
+
+// How much of the light that comes from lightWS the players' bodies keep off positionWS (0 none .. 1 all)
+float BwmBodyShade(float3 positionWS, float3 lightWS)
+{
+    float shade = 0.0;
+    int count = (int)min(_BwmLampBodyCount + 0.5, 4.0);
+    float3 ray = lightWS - positionWS;
+    float len2 = max(dot(ray, ray), 1e-4);
+    for (int k = 0; k < count; k++)
+    {
+        float4 body = _BwmLampBodies[k];
+        float3 feet = body.xyz - positionWS;
+        if (dot(feet.xz, feet.xz) < 36.0)                      // (a shadow longer than 6 m is too faint to draw)
+        {
+            shade = max(shade, BwmBallShade(feet + float3(0.0, 0.30, 0.0), 0.27, ray, len2));
+            shade = max(shade, BwmBallShade(feet + float3(0.0, body.w * 0.5, 0.0), 0.21, ray, len2));
+            shade = max(shade, BwmBallShade(feet + float3(0.0, body.w - 0.33, 0.0), 0.23, ray, len2));
+        }
+    }
+    return shade;
+}
+
+float3 BwmLampLost(float4 at, float4 colour, float3 positionWS, float3 n, float wrap)
+{
+    float3 light = BwmOneLamp(at, colour, positionWS, n, wrap);
+    float3 lost = float3(0.0, 0.0, 0.0);
+    if (dot(light, float3(1.0, 1.0, 1.0)) > 1e-5) lost = light * BwmBodyShade(positionWS, at.xyz);
+    return lost;
+}
+
+float3 BwmFlareLost(float4 at, float4 colour, float3 positionWS, float3 n, float wrap)
+{
+    // (a shell is a hundred metres up: the shadow is cast along the 30 m of its light nearest the ground, or a body two
+    // metres away would count as right at the ground and its shadow have no soft edge at all)
+    float3 to = at.xyz - positionWS;
+    float3 towards = to * rsqrt(max(dot(to, to), 1.0));
+    return BwmOneFlare(at, colour, positionWS, n, wrap) * BwmBodyShade(positionWS, positionWS + towards * 30.0);
+}
+
+// What the players' bodies keep off a surface at positionWS, of the lamps' and the fireworks' light as BwmLampLight
+// counts it: take it from what BwmLampLight gave. Nothing, and at no cost, further than 6 m from every body.
+float3 BwmLampBodyShadow(float3 positionWS, float3 n, float wrap)
+{
+    float3 lost = float3(0.0, 0.0, 0.0);
+    int count = (int)min(_BwmLampBodyCount + 0.5, 4.0);
+    bool nearBody = false;
+    for (int k = 0; k < count; k++)
+    {
+        float2 d = _BwmLampBodies[k].xz - positionWS.xz;
+        if (dot(d, d) < 36.0) nearBody = true;
+    }
+    if (nearBody)
+    {
+        if (_BwmLampCount > 0.5) lost += BwmLampLost(_BwmLampPos0, _BwmLampCol0, positionWS, n, wrap);
+        if (_BwmLampCount > 1.5) lost += BwmLampLost(_BwmLampPos1, _BwmLampCol1, positionWS, n, wrap);
+        if (_BwmLampCount > 2.5) lost += BwmLampLost(_BwmLampPos2, _BwmLampCol2, positionWS, n, wrap);
+        if (_BwmLampCount > 3.5) lost += BwmLampLost(_BwmLampPos3, _BwmLampCol3, positionWS, n, wrap);
+        if (_BwmLampCount > 4.5) lost += BwmLampLost(_BwmLampPos4, _BwmLampCol4, positionWS, n, wrap);
+        if (_BwmLampCount > 5.5) lost += BwmLampLost(_BwmLampPos5, _BwmLampCol5, positionWS, n, wrap);
+        if (_BwmLampCount > 6.5) lost += BwmLampLost(_BwmLampPos6, _BwmLampCol6, positionWS, n, wrap);
+        if (_BwmLampCount > 7.5) lost += BwmLampLost(_BwmLampPos7, _BwmLampCol7, positionWS, n, wrap);
+        if (_BwmFlareAtA.w > 0.5) lost += BwmFlareLost(_BwmFlareAtA, _BwmFlareColA, positionWS, n, wrap);
+        if (_BwmFlareAtB.w > 0.5) lost += BwmFlareLost(_BwmFlareAtB, _BwmFlareColB, positionWS, n, wrap);
+    }
+    return lost;
+}
+
 #endif

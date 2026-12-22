@@ -251,8 +251,10 @@ namespace Bwm
                 Board(wl, am, ym, 0f, wd, 0.035f, 0.05f, bar, 0.004f);
                 // the glass
                 Vector3 glassSize = wl <= 1 ? new Vector3(wd, ht, 0.008f) : new Vector3(0.008f, ht, wd);
-                AddGlow(glow, WallPoint(wl, am, ym, 0.012f), glassSize, yaw, warm, R(0f, 1f));
-                AddGlow(glow, WallPoint(wl, am, ym, -0.012f), glassSize, yaw, pane, R(0f, 1f));
+                // (2026-12-21: panes, not plain glowing slabs. Outside, the room's lamp behind the glass, on at its own moment
+                // of the dusk with a share kept by day; inside, daylight by day and a dark pane by night: BWM/FairyLight)
+                AddPanes(glow, WallPoint(wl, am, ym, 0.012f), glassSize, yaw, warm, R(0f, 1f), 3f);      // (lights-atmosphere)
+                AddPanes(glow, WallPoint(wl, am, ym, -0.012f), glassSize, yaw, pane, R(0f, 1f), 5f);      // (lights-atmosphere)
                 // shutters, open against the wall either side, each with two battens and a diamond cut in it
                 float sw = wd / 2f + 0.02f;
                 foreach (int side in new[] { -1, 1 })
@@ -354,8 +356,8 @@ namespace Bwm
                 foreach (CabinWindow gw in gableWindows)
                 {
                     float wd = gw.width, ht = gw.y1 - gw.y0, ym = (gw.y0 + gw.y1) / 2f, zo = d / 2f, zi = d / 2f - T;
-                    AddGlow(glow, P(gw.x, ym, zo + 0.02f), new Vector3(wd, ht, 0.02f), yaw, warm, R(0f, 1f));
-                    AddGlow(glow, P(gw.x, ym, zi - 0.02f), new Vector3(wd, ht, 0.02f), yaw, pane, R(0f, 1f));
+                    AddPanes(glow, P(gw.x, ym, zo + 0.02f), new Vector3(wd, ht, 0.02f), yaw, warm, R(0f, 1f), 3f);      // (lights-atmosphere) panes, as the windows below
+                    AddPanes(glow, P(gw.x, ym, zi - 0.02f), new Vector3(wd, ht, 0.02f), yaw, pane, R(0f, 1f), 5f);      // (lights-atmosphere)
                     foreach (int sx in new[] { -1, 1 })
                     {
                         Shapes.Bevel(mb, P(gw.x + sx * (wd / 2f + 0.04f), ym, zo + 0.035f), new Vector3(0.08f, ht + 0.16f, 0.03f), 0.005f, trim, turn);
@@ -528,7 +530,7 @@ namespace Bwm
                     }
                     Creature.Tube(mb, line, radii, t => Shapes.Shade(green, 0.8f + 0.35f * Mathf.Abs(Mathf.Sin(t * 47f))), 6);
                     for (int k = 2; k < pts - 1; k += 3)
-                        AddGlow(glow, line[k] - U * 0.06f + Z * 0.02f, new Vector3(0.045f, 0.06f, 0.045f), yaw, bulbs[(lightIndex++) % 4], (lightIndex * 0.37f) % 1f);
+                        AddBulb(glow, line[k] - U * 0.06f + Z * 0.02f, 0.026f, bulbs[(lightIndex++) % 4], (lightIndex * 0.37f) % 1f);      // (lights-atmosphere) a bulb, not a glowing box
                     for (int s = 0; s <= swags; s++)
                     {
                         Vector3 nail = P(Mathf.Lerp(x0, x1, (float)s / swags), 2.56f, d / 2f + 0.13f);
@@ -563,7 +565,7 @@ namespace Bwm
                 if (Mathf.Abs(z) < 0.1f) beamOverLamp = true;
                 Bev(0f, wallH - 0.16f, z, w - 2f * T, 0.16f, 0.16f, Dry(Shapes.Shade(logs, 0.7f)), 0.015f);
                 for (int j = 0; j < Mathf.RoundToInt((w - 1f) / 0.45f); j++)
-                    AddGlow(glow, P(-w / 2f + 0.6f + j * 0.45f, wallH - 0.22f, z + 0.1f), new Vector3(0.07f, 0.09f, 0.07f), yaw, bulbs[(j + k) % 4], (j * 0.37f + k * 0.21f) % 1f);
+                    AddBulb(glow, P(-w / 2f + 0.6f + j * 0.45f, wallH - 0.22f, z + 0.1f), 0.034f, bulbs[(j + k) % 4], (j * 0.37f + k * 0.21f) % 1f);      // (lights-atmosphere) a bulb, not a glowing box
             }
             inside.lamp = P(0f, wallH - 0.5f, 0f);
             void Lantern(Vector3 at, float hangFrom)
@@ -577,7 +579,7 @@ namespace Bwm
                     Vector3 off = (X * Mathf.Cos(a) + Z * Mathf.Sin(a)) * 0.085f;
                     Shapes.Cyl(mb, at + off - U * 0.08f, at + off + U * 0.09f, 0.008f, 0.008f, iron, 4, false, false);
                 }
-                AddGlow(glow, at, new Vector3(0.11f, 0.16f, 0.11f), yaw, new Color(1f, 0.8f, 0.45f), 0.5f);
+                AddPanes(glow, at, new Vector3(0.11f, 0.16f, 0.11f), yaw, new Color(1f, 0.8f, 0.45f), 0.5f, 4f, true);      // (lights-atmosphere) glass with its flame in it, lit at any hour: it hangs indoors
             }
             // ---- inside: the fireplace on the right wall, under the chimney ----
             var hearth = Dry(Shapes.Shade(stone, 0.9f)); var soot = Dry(new Color(0.06f, 0.05f, 0.05f));
@@ -841,7 +843,7 @@ namespace Bwm
                             Shapes.Ball(mb, at, 0.045f, baubleColours[(j + k * 2) % baubleColours.Length], 7, 4);
                             Shapes.Cyl(mb, at + U * 0.04f, at + U * 0.07f, 0.012f, 0.012f, brass, 5);
                         }
-                        else AddGlow(glow, P(cx + Mathf.Cos(a) * tiers[k] * 0.98f, y - 0.05f, cz + Mathf.Sin(a) * tiers[k] * 0.98f), new Vector3(0.05f, 0.06f, 0.05f), yaw, bulbs[(j + k) % 4], (j * 0.3f + k * 0.17f) % 1f);
+                        else AddBulb(glow, P(cx + Mathf.Cos(a) * tiers[k] * 0.98f, y - 0.05f, cz + Mathf.Sin(a) * tiers[k] * 0.98f), 0.027f, bulbs[(j + k) % 4], (j * 0.3f + k * 0.17f) % 1f);      // (lights-atmosphere) a bulb, not a glowing box
                     }
                 }
                 AddStar(mb, P(cx, FloorY + 0.3f + tiers.Length * 0.3f + 0.12f, cz), 0.13f, 0.04f, Dry(gold));
@@ -1046,7 +1048,8 @@ namespace Bwm
             foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 })
                 Shapes.Bevel(mb, at + X * (sx * 0.085f) + Z * (sz * 0.085f), new Vector3(0.014f, 0.24f, 0.014f), 0f, iron, turn);
             Shapes.Cyl(mb, at - U * 0.13f, at - U * 0.18f, 0.03f, 0f, iron, 6, true, false);
-            AddGlow(glow, at, new Vector3(0.15f, 0.22f, 0.15f), yaw, new Color(1f, 0.78f, 0.42f), Mathf.Abs(foot.x * 0.37f + foot.z * 0.11f) % 1f);
+            // (2026-12-21: four panes with a flame in them, on at dusk; it was one box that glowed the same at noon and at midnight)
+            AddPanes(glow, at, new Vector3(0.15f, 0.22f, 0.15f), yaw, new Color(1f, 0.78f, 0.42f), Mathf.Abs(foot.x * 0.37f + foot.z * 0.11f) % 1f, 4f);
             return at;
         }
     }

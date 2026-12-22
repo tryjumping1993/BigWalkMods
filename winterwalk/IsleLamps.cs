@@ -16,10 +16,21 @@
 // of the nearest lamp left out), so none pops on; and a light stays with its lamp until that lamp is out of reach, so
 // none jumps from lamp to lamp while lit. They are lit as far as it is night (WeatherDriver.Night, which the light
 // strings and the pools go by too); by day there are no lights at all.
+//
+// 2026-12-21 (the final review of the lights):
+//  - One colour for a lamp. The real lights were given (1, 0.8, 0.56) as it stands, which a light reads as sRGB: linear
+//    (1, 0.60, 0.27), while our shaders were handed the same three numbers as linear. The game's rocks, plants and the
+//    players under a lantern were lit a deeper orange than the snow they stood on. The real lights now get the colour's
+//    sRGB form (as IsleGlow's do), which is a quarter brighter, so RealScale (0.8) keeps the game's things as bright.
+//  - The players' own shadows in the lamps' light: every frame while a lamp or a firework's shell is alight, the four
+//    players nearest the camera go to the ground's shader as _BwmLampBodies (feet, height), which takes away the light
+//    their bodies keep off the snow (BwmLamps.hlsl, BwmLampBodyShadow). Each PC for itself; nothing is sent. NoShadows
+//    switches it off for tests.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 
 namespace WinterWalk
@@ -34,7 +45,10 @@ namespace WinterWalk
         public static float Reach = 60f;                  // metres from the camera within which a lamp is lit for real
         public static float Fade = 14f;                   // ...fading in over this much of it
         public static float Power = 1.6f, Range = 9f;     // a lamp of power 1: its light's intensity and range
-        public static float Red = 1f, Green = 0.8f, Blue = 0.56f;      // its colour
+        public static float Red = 1f, Green = 0.8f, Blue = 0.56f;      // its colour (linear: what our shaders are handed)
+        public static float RealScale = 0.8f;             // live: the real lights' brightness beside our shaders' (see the head: the same colour is a quarter brighter)
+        public static bool NoShadows;                     // live, for tests: no shadows of the players in the lamps' light
+        public static int Shadowed;                       // how many players' shadows are handed over now
         // The real lights leave layer 10 alone, the layer the puzzle SDK puts every pack's objects on: ours take the
         // lamps from the globals, and a real light they do not use would still take one of a mesh's four places from
         // a torch. (The game's own surfaces are lit deferred, where a light's culling mask is not asked: its rocks and
@@ -56,6 +70,11 @@ namespace WinterWalk
         int maskSet = -1;      // (a new light lights every layer)
         static readonly string[] PosName = { "_BwmLampPos0", "_BwmLampPos1", "_BwmLampPos2", "_BwmLampPos3", "_BwmLampPos4", "_BwmLampPos5", "_BwmLampPos6", "_BwmLampPos7" };
         static readonly string[] ColName = { "_BwmLampCol0", "_BwmLampCol1", "_BwmLampCol2", "_BwmLampCol3", "_BwmLampCol4", "_BwmLampCol5", "_BwmLampCol6", "_BwmLampCol7" };
+        // the players' bodies, for their shadows
+        Il2CppStructArray<Vector4> bodyAt, bodyVel, bodyOut;
+        int idBodies, idBodyCount;
+        bool bodiesSet;
+        static float Gamma(float v) => v <= 0.0031308f ? 12.92f * v : 1.055f * (float)Math.Pow(v, 1.0 / 2.4) - 0.055f;
 
         void Load()
         {
@@ -95,7 +114,7 @@ namespace WinterWalk
                 go.transform.SetParent(holder.transform, false);
                 Light light = go.AddComponent<Light>();
                 light.type = LightType.Point;
-                light.color = new Color(Red, Green, Blue);
+                light.color = new Color(Gamma(Red), Gamma(Green), Gamma(Blue));      // (a light's colour is asked for as sRGB)
                 light.shadows = LightShadows.None;
                 light.range = Range;
                 light.intensity = 0f;
@@ -213,7 +232,7 @@ namespace WinterWalk
                     }
                     Light light = lights[slot];
                     if (strength < 0.004f) { if (light.enabled) light.enabled = false; continue; }
-                    light.intensity = strength;
+                    light.intensity = strength * RealScale;
                     light.range = Range;
                     if (!light.enabled) light.enabled = true;
                     lit++;
@@ -235,6 +254,48 @@ namespace WinterWalk
                 State = "stopped: " + e.GetType().Name + ": " + e.Message;
                 nextStep = Time.unscaledTime + 10f;
             }
+        }
+
+        // The players' bodies for their shadows in the lamps' and the fireworks' light: every frame, after the game has set
+        // everyone down for it (a shadow must not lag its player). Nothing while no lamp and no shell is alight.
+        void LateUpdate()
+        {
+            try
+            {
+                bool want = (anyOn || Fireworks.Alight) && !NoShadows && !Off;
+                if (!want)
+                {
+                    if (bodiesSet) { Shader.SetGlobalFloat(idBodyCount, 0f); bodiesSet = false; Shadowed = 0; }
+                    return;
+                }
+                Camera cam = Camera.main;
+                if (cam == null) return;
+                if (bodyAt == null)
+                {
+                    bodyAt = new Il2CppStructArray<Vector4>(8); bodyVel = new Il2CppStructArray<Vector4>(8); bodyOut = new Il2CppStructArray<Vector4>(4);
+                    idBodies = Shader.PropertyToID("_BwmLampBodies"); idBodyCount = Shader.PropertyToID("_BwmLampBodyCount");
+                }
+                Vector3 eye = cam.transform.position;
+                int n = SnowCoat.Nearest(eye, 30f, bodyAt, bodyVel);      // feet (and radius); speed and height
+                if (n > 4) n = 4;
+                for (int i = 0; i < n; i++)
+                {
+                    Vector4 a = bodyAt[i];
+                    a.w = bodyVel[i].w;
+                    bodyOut[i] = a;
+                }
+                if (n == 0)
+                {
+                    // (snow on the players is switched off, or it has seen nobody yet: this PC's own player alone, under its eyes)
+                    bodyOut[0] = new Vector4(eye.x, eye.y - 1.35f, eye.z, 1.45f);
+                    n = 1;
+                }
+                Shader.SetGlobalVectorArray(idBodies, bodyOut);
+                Shader.SetGlobalFloat(idBodyCount, n);
+                bodiesSet = true;
+                Shadowed = n;
+            }
+            catch (Exception e) { WalkRuntime.Warn("lamp shadows", e); }
         }
     }
 }

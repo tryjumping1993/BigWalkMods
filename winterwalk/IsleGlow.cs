@@ -19,6 +19,17 @@
 // found in the loaded packs: Kit.LightString leaves an empty object named "String Glow <colour> <bulbs> <length>" at
 // the middle of each stretch, turned along it, under the string. A string that is not shown (in a lobby group for
 // another number of players, say) throws no light. All of it is lit as far as it is night (WeatherDriver.Night).
+//
+// 2026-12-21 (the final review of the lights): this also hands every pack's bulbs, lanterns and windows how they look now,
+// as three globals that BwmBulb.hlsl reads (five times a second; a pack that never hears them draws with the defaults):
+//  - _BwmBulbs: Twinkle (how far a twinkle bulb goes out), Chase (how deep the strings' programmes run), Heart (the white
+//    heart's gain: 0 is the bulbs as they were, glass only);
+//  - _BwmHaze: how much the air scatters a lamp's light, from the weather (mist by the hour, snowfall, the blizzard), and
+//    how far a lamp's own beam carries in it: bulbs dim sooner and grow halos, lamps a glow in the air, the fireworks too;
+//  - _BwmGlass: WindowDay (the share of their light the cabins' windows keep by day), Flame (a lantern's flame's gain),
+//    Rays (the gain of the rays of the stars on The Tree and the summit's pavilion).
+// All live, for comparing in the running game: set?path=WinterWalk.IsleGlow.Heart&value=0 and so on; HazeForce 0..1 holds
+// the air (-1 lets the weather have it).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -47,6 +58,39 @@ namespace WinterWalk
         public static bool NoGlobals;                     // live, for tests: our own surfaces are not handed the lights
         public static string State = "not started";
         public static int Bulbs, Strings, Lit;
+
+        // ---- how the lights look, live (BwmBulb.hlsl; every pack's bulbs, lanterns and windows follow) ----
+        public static float Twinkle = 1f;            // how far a twinkle bulb goes out (0: every bulb steady)
+        public static float Chase = 1f;              // how deep the strings' programmes run (0: no swell, no odd and even by turns)
+        public static float Heart = 1f;              // the white heart's gain (0: glass only, as before 2026-12-21)
+        public static float WindowDay = 0.35f;       // the share of their light the cabins' windows keep by day (1: lit all day, as before)
+        public static float Flame = 1f;              // the gain of the flame in a lantern's glass
+        public static float Rays = 1f;               // the gain of the stars' rays (The Tree's, the summit pavilion's)
+        public static float Haze;                    // how much the air scatters a lamp's light now: 0 clear .. 1 a blizzard
+        public static float HazeForce = -1f;         // for tests: 0..1 holds it, -1 lets the weather have it
+        public static float AirGlow = 1f;            // the gain of a lamp's glow in the air (0: none)
+        public static float Sight = 2600f;           // how far a lamp's own beam carries now (m)
+        float nextAir;
+        int idBulbs, idHaze, idGlass;
+        bool airIds;
+
+        // The air and the lights' look, five times a second (three globals: the weather turns slowly)
+        void Air(float now)
+        {
+            if (now < nextAir) return;
+            nextAir = now + 0.2f;
+            if (!airIds) { idBulbs = Shader.PropertyToID("_BwmBulbs"); idHaze = Shader.PropertyToID("_BwmHaze"); idGlass = Shader.PropertyToID("_BwmGlass"); airIds = true; }
+            float mist = WeatherDriver.Mist, storm = WeatherDriver.Blizzard;
+            // (an ordinary midnight comes to about a sixth; the dawn's mist a third; a full blizzard 1)
+            float haze = HazeForce >= 0f ? HazeForce : 0.05f + 0.3f * mist + 0.25f * SnowClimate.Snowing + 0.9f * storm;
+            Haze = haze < 0f ? 0f : haze > 1f ? 1f : haze;
+            // a lamp's own beam: 2600 m in clear air (as BWM/TinyLight always had it), 700 in the thickest mist, 140 in a full blizzard
+            float inMist = 2600f - 1900f * mist, inStorm = 2600f - 2460f * Smooth(storm);
+            Sight = HazeForce >= 0f ? 2600f - 2460f * Smooth(Haze) : Math.Min(inMist, inStorm);
+            Shader.SetGlobalVector(idHaze, new Vector4(Haze, 1f / Math.Max(Sight, 1f), AirGlow, 1f));
+            Shader.SetGlobalVector(idBulbs, new Vector4(Twinkle, Chase, Heart, 1f));
+            Shader.SetGlobalVector(idGlass, new Vector4(WindowDay, Flame, Rays, 1f));
+        }
 
         // the island's bulbs
         float[] bx, by, bz, br, bg, bb;
@@ -226,6 +270,7 @@ namespace WinterWalk
             using var diag = Diag.Time("glow");
             try
             {
+                Air(Time.unscaledTime);
                 if (!loadStarted)
                 {
                     loadStarted = true;

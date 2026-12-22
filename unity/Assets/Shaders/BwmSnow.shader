@@ -621,6 +621,7 @@ Shader "BWM/Snow"
                     float farGlow = _BwmGlowReach.x > 0.0 ? smoothstep(_BwmGlowReach.x - _BwmGlowReach.y, _BwmGlowReach.x, viewDistance) : 1.0;
                     color += snowColor * (glow.rgb * (_GlowStrength * farGlow) + _LampGlow.rgb * (glow.a * far)) * _BwmNight;
                 }
+                if (_Loose < 0.5) color = max(color - snowColor * BwmLampBodyShadow(positionWS, n, 0.3), 0.0);      // (lights-atmosphere) the players' own shadows in the lamps' and the fireworks' light: what their bodies keep off the ground (BwmLamps.hlsl; not on a thing made of snow, which a player carries)
                 color = MixFog(color, i.fogFactor);
                 return half4(color, 1);
             }

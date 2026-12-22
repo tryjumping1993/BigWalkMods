@@ -15,7 +15,20 @@
 // Tests and films: TestBurst k (a shell of kind k over the ground ahead of the camera, on this PC alone), TestShow (a whole
 // display as text: "delay,x0,y0,z0,x1,y1,z1,climb,kind,radius,RRGGBB,RRGGBB;...": each launched from 0 and bursting at 1 after
 // 'climb' seconds; 0: bursts at once; tools\trailer\film.py), State, Last, Bursts, Off; live: Radius, Gain, LightPower,
-// BoomLevel, CrackleLevel. Kinds: 0 peony, 1 chrysanthemum, 2 willow, 3 ring, 4 crackle, 5 palm.
+// BoomLevel, CrackleLevel. Kinds: 0 peony, 1 chrysanthemum, 2 willow, 3 ring, 4 crackle, 5 palm, 6 strobe, 7 brocade,
+// 8 crossettes.
+//
+// 2026-12-21 (the final review of the lights: "every shell is the same ball ... there is no smoke, so a burst leaves nothing
+// in the air and a second shell has nothing to light; one press is one shell"):
+//  - three more kinds (BWM/Firework draws them): the strobe hangs and flashes, the brocade's gold tails fall to the ground,
+//    crossettes break into crosses. A station's flare opens a peony, chrysanthemum, ring, crackle, palm, brocade or
+//    crossettes; the strobe and the willow are for displays (TestShow);
+//  - a bouquet a press: two or three smaller shells about the first, a third of a second to a second and a half after it,
+//    in the launcher's colour, all from the flare's own seed (so every PC draws the same; nothing is sent). Bouquet 0: none;
+//  - smoke: every burst is drawn once more as a dozen puffs (the shader's kind 20) that drift down the falling snow's wind
+//    for eleven seconds, lit by their own shell's embers and by every later shell. Smoke 0: none; by default it follows the
+//    snow effects' setting and the game's quality level;
+//  - a shell whose colour is black no longer puts NaN into its real light's colour.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -35,19 +48,25 @@ namespace WinterWalk
         public static float SnowLight = 0.15f;    // the light a shell throws on our own surfaces a hundred metres off (BwmLamps.hlsl)
         public static float LightPower = 0.4f;     // ... and a real light's strength, for the game's own things (players, rocks): ten times this turned a rock 150 m off red, by day too
         public static float BoomLevel = 0.8f, CrackleLevel = 0.3f;
+        public static int Bouquet = 3;             // live: the most smaller shells that follow a station's shell (0: one press, one shell, as before)
+        public static float Smoke = -1f;           // live: the share of a burst's puffs of smoke that are drawn, 0 none .. 1 all; under 0: by the settings
+        public static bool Alight;                 // a shell is throwing light now (IsleLamps: the players' shadows in it)
+        public static bool Plain;                  // live, for comparing: the shells as before 2026-12-21 (each the same ball, stars of one weight, smooth trails)
         public static int TestBurst = -1;
         public static string TestShow;
         public static string State = "not started", Last = "";
         public static int Bursts;
 
-        static readonly float[] Life = { 3.3f, 3.9f, 5.6f, 3.4f, 3.6f, 3.8f };
+        static readonly float[] Life = { 3.3f, 3.9f, 5.6f, 3.4f, 3.6f, 3.8f, 4.6f, 6.6f, 4.2f };
         const int Climb = 9;
+        const int SmokeKind = 20;                  // the shader's kind for a burst's smoke
+        const float SmokeLife = 11.5f;
 
         // ---- the shells being drawn ----
         sealed class Shell
         {
             public GameObject go; public MeshRenderer renderer; public MaterialPropertyBlock block;
-            public bool live, climb;
+            public bool live, climb, smoke;
             public float born, life, radius;
             public Vector3 at; public Color colour;      // (linear)
         }
@@ -59,7 +78,7 @@ namespace WinterWalk
         static Transform models, holder;
         static GameObject proto;
         static AudioSource sliders;
-        static int idAt, idTo, idShape, idA, idB, idNow, idGain, idFlareA, idFlareB, idFlareColA, idFlareColB;
+        static int idAt, idTo, idShape, idA, idB, idNow, idGain, idFlareA, idFlareB, idFlareColA, idFlareColB, idSmoke, idWind, idPlain;
         static readonly List<AudioSource> voices = new List<AudioSource>();
         static Light lampA, lampB;
         static int generation = -1, nextBoom;
@@ -83,6 +102,7 @@ namespace WinterWalk
             shells.Clear(); due.Clear(); voices.Clear(); launchers.Clear();
             if (holder != null) Destroy(holder.gameObject);
             holder = null; models = null; proto = null; sliders = null; lampA = lampB = null; looked = false; nextLook = nextBind = 0f;
+            Alight = false;
         }
 
         static bool Bind(float now)
@@ -102,6 +122,7 @@ namespace WinterWalk
             idNow = Shader.PropertyToID("_BwmFireworkNow"); idGain = Shader.PropertyToID("_BwmFireworkGain");
             idFlareA = Shader.PropertyToID("_BwmFlareAtA"); idFlareB = Shader.PropertyToID("_BwmFlareAtB");
             idFlareColA = Shader.PropertyToID("_BwmFlareColA"); idFlareColB = Shader.PropertyToID("_BwmFlareColB");
+            idSmoke = Shader.PropertyToID("_BwmFireworkSmoke"); idWind = Shader.PropertyToID("_BwmFireworkWind"); idPlain = Shader.PropertyToID("_BwmFireworkPlain");
             lampA = Lamp("Firework light A"); lampB = Lamp("Firework light B");
             return true;
         }
@@ -125,15 +146,15 @@ namespace WinterWalk
             foreach (Shell k in shells) if (!k.live) { s = k; break; }
             if (s == null)
             {
-                if (shells.Count >= 96) return;
+                if (shells.Count >= 160) return;
                 s = new Shell { go = Instantiate((UnityEngine.Object)proto, holder).Cast<GameObject>(), block = new MaterialPropertyBlock() };
                 s.renderer = s.go.GetComponent<MeshRenderer>();
                 s.renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
                 s.renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
                 shells.Add(s);
             }
-            bool up = climb > 0f;
-            s.climb = up; s.born = now; s.life = up ? climb + 0.9f : Life[kind]; s.radius = radius; s.at = at; s.colour = a; s.live = true;
+            bool up = climb > 0f, smoke = !up && kind == SmokeKind;
+            s.climb = up; s.smoke = smoke; s.born = now; s.life = up ? climb + 0.9f : smoke ? SmokeLife : Life[kind]; s.radius = radius; s.at = at; s.colour = a; s.live = true;
             s.go.transform.position = up ? (at + to) * 0.5f : at;      // (for the culling box only: the shader goes by _At)
             float own = (seed & 1023) / 1023f;
             s.block.SetVector(idAt, new Vector4(at.x, at.y, at.z, now));
@@ -146,13 +167,26 @@ namespace WinterWalk
 
         static void Open(Vector3 at, int kind, float radius, Color a, Color b, int seed, float now, Vector3 ear)
         {
-            kind = kind < 0 ? 0 : kind > 5 ? 5 : kind;
+            kind = kind < 0 ? 0 : kind > 8 ? 8 : kind;
             Draw(at, at, 0f, kind, radius, a, b, seed, now);
+            if (SmokeShare() > 0.004f) Draw(at, at, 0f, SmokeKind, radius, a, b, seed, now);      // the smoke it leaves: the same mesh once more, a dozen puffs
             Bursts++;
             float far = (at - ear).magnitude;
             due.Add(new Due { at = now + far / 343f, what = 2, kind = kind, to = at, radius = radius, seed = seed });
             if (kind == 4 || kind == 2) due.Add(new Due { at = now + 1.2f + far / 343f, what = 3, kind = kind, to = at, radius = radius, seed = seed });
             Last = "a shell of kind " + kind + " at " + at.ToString("0") + ", " + far.ToString("0") + " m off";
+        }
+
+        // The share of a burst's puffs that are drawn: all of them unless the snow effects are set low or the game's quality is
+        // (a puff is some hundreds of pixels across; under a bouquet they come to a few screens of a plain blend)
+        static float SmokeShare()
+        {
+            if (Smoke >= 0f) return Smoke > 1f ? 1f : Smoke;
+            int effects = Plugin.EffectsQuality != null ? Plugin.EffectsQuality.Value : 2;
+            if (effects <= 0) return 0f;
+            float share = effects == 1 ? 0.5f : 1f;
+            if (QualitySettings.GetQualityLevel() <= 1) share *= 0.5f;
+            return share;
         }
 
         // ---- the bang: the pack's sounds, as loud as the game's sliders say, a voice each ----
@@ -246,10 +280,22 @@ namespace WinterWalk
                 l.flying = false;
                 if (!l.seen || l.left > 0.5f || now - l.since < 3f) { Last = "a flare ended with " + l.left.ToString("0.0") + " s left: no shell"; continue; }
                 int seed = l.hash + (int)(Mirror.NetworkTime.time / 25.0) * 7919;
-                int[] kinds = { 0, 1, 3, 4, 5 };
+                int[] kinds = { 0, 1, 3, 4, 5, 7, 8 };
                 int kind = kinds[(seed & 0x7fffffff) % kinds.Length];
-                Color heart = kind == 1 || kind == 5 ? Color.Lerp(l.colour, new Color(1f, 0.55f, 0.12f), 0.35f) : new Color(1f, 0.86f, 0.6f);
+                Color heart = kind == 1 || kind == 5 ? Color.Lerp(l.colour, new Color(1f, 0.55f, 0.12f), 0.35f) : kind == 7 ? new Color(1f, 0.62f, 0.2f) : new Color(1f, 0.86f, 0.6f);
                 Open(l.last, kind, Radius, l.colour, heart, seed, Time.time, ear);
+                // a bouquet: two or three smaller shells about it, a little after, in the launcher's colour with white-gold
+                // hearts. All from the flare's seed (the launcher's name and the shared clock's slot): the same on every PC
+                int more = Math.Min(Bouquet, 2 + ((seed >> 5) & 1));
+                int[] side = { 0, 1, 4, 8 };
+                for (int k = 0; k < more; k++)
+                {
+                    int s2 = (seed * 31 + k * 977) & 0x7fffffff;
+                    float around = (s2 & 1023) / 1023f * 6.2832f, off = 16f + ((s2 >> 10) & 255) / 255f * 18f;
+                    var at2 = new Vector3(l.last.x + (float)Math.Cos(around) * off, l.last.y - 6f + ((s2 >> 18) & 63) / 63f * 16f, l.last.z + (float)Math.Sin(around) * off);
+                    due.Add(new Due { at = Time.time + 0.35f + 0.4f * k + ((s2 >> 4) & 15) / 60f, what = 0, kind = side[(s2 >> 8) % side.Length],
+                        radius = Radius * (0.45f + 0.2f * ((s2 >> 3) & 7) / 7f), to = at2, a = l.colour, b = new Color(1f, 0.86f, 0.6f), seed = s2 });
+                }
                 Diag.Event("firework: " + l.t.gameObject.name + " burst at " + l.last.ToString("0"));
             }
         }
@@ -260,15 +306,16 @@ namespace WinterWalk
             float bestW = 0f; Color best = Color.black;
             foreach (Shell s in shells)
             {
-                if (!s.live || s.climb) continue;
+                if (!s.live || s.climb || s.smoke) continue;
                 float w = Weight(s, now);
                 if (w > bestW) { bestW = w; best = s.colour; }
             }
+            Alight = bestW > 0.004f;
             if (bestW <= 0.004f) { Set(lampA, 0f, Vector3.zero, Color.black, idFlareA, idFlareColA); Set(lampB, 0f, Vector3.zero, Color.black, idFlareB, idFlareColB); return; }
             float wa = 0f, wb = 0f; Vector3 pa = Vector3.zero, pb = Vector3.zero; Color ca = Color.black, cb = Color.black;
             foreach (Shell s in shells)
             {
-                if (!s.live || s.climb) continue;
+                if (!s.live || s.climb || s.smoke) continue;
                 float w = Weight(s, now);
                 if (w <= 0f) continue;
                 float off = Math.Abs(s.colour.r - best.r) + Math.Abs(s.colour.g - best.g) + Math.Abs(s.colour.b - best.b);
@@ -286,6 +333,8 @@ namespace WinterWalk
         static void Set(Light l, float w, Vector3 sum, Color c, int idWhere, int idColour)
         {
             bool on = w > 0.004f;
+            // (a shell whose colour is black, a display's line of 000000, would divide by nothing below: NaN in the light's colour)
+            if (on && Math.Max(c.r, Math.Max(c.g, c.b)) / w < 1e-4f) on = false;
             if (l.enabled != on) l.enabled = on;
             if (!on) { Shader.SetGlobalVector(idWhere, Vector4.zero); return; }
             Vector3 at = sum / w;
@@ -367,7 +416,15 @@ namespace WinterWalk
                     if (now - s.born > s.life) { s.live = false; s.go.SetActive(false); continue; }
                     any = true;
                 }
-                if (any) { Shader.SetGlobalFloat(idNow, now); Shader.SetGlobalFloat(idGain, Gain); }
+                if (any)
+                {
+                    Shader.SetGlobalFloat(idNow, now); Shader.SetGlobalFloat(idGain, Gain);
+                    // the smoke: how many of its puffs, and the wind they drift down (the falling snow's)
+                    Vector3 wind = SnowFall.WindNow;
+                    Shader.SetGlobalFloat(idSmoke, Math.Max(SmokeShare(), 0.004f));
+                    Shader.SetGlobalVector(idWind, new Vector4(wind.x, wind.y, wind.z, 1f));
+                    Shader.SetGlobalFloat(idPlain, Plain ? 1f : 0f);
+                }
                 if (any || lampA.enabled || lampB.enabled) Lights(now);
                 if (real >= nextState)
                 {
