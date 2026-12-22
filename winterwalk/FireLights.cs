@@ -261,6 +261,20 @@ namespace WinterWalk
             catch (Exception e) { WalkRuntime.Warn("a fire's light", e); }
         }
 
+        // (screen-passes) Read-only, for the heat over the fires and their glow in the air (HeatHaze.cs, FireGlow.cs): light
+        // i of Lights as it stands this frame: where, the radius of its body of flame, its power by night (eased, before the
+        // day's share and the flicker), how far it carries, and whether it is a fire that moves (jaws, a missile, a jetpack).
+        // False: that light is dark.
+        internal const int Lights = Most;      // (screen-passes)
+        internal static bool Standing(int i, out float x, out float y, out float z, out float radius, out float power, out float range, out bool moves)      // (screen-passes)
+        {
+            x = y = z = radius = power = range = 0f; moves = false;
+            Slot k = i >= 0 && i < Most ? slots[i] : null;
+            if (k == null || k.p <= 0.01f) return false;
+            x = k.x; y = k.y; z = k.z; radius = k.r; power = k.p; range = k.range; moves = k.key != 0;
+            return true;
+        }
+
         internal static void AllOff()
         {
             n = 0;

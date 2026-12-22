@@ -265,10 +265,12 @@ namespace WinterWalk
 
         // The breath: a tight, hot core inside a ragged sheath, licks peeling off along it, sparks thrown ahead. 'key': whose
         // mouth (its light moves with it: FireLights)
+        internal static Vector3 JetFrom, JetTo; internal static int JetFrame = -1000;      // (screen-passes) read-only: the breath's jet as it was last drawn, and in which frame (HeatHaze.cs, FireGlow.cs)
         internal static void Breath(Vector3 mouth, Vector3 target, float dt, int key = 0)
         {
             if (Off || !Near(mouth.x, mouth.z, SeeFar)) return;
             FireSound.Jet(mouth, target);
+            JetFrom = mouth; JetTo = target; JetFrame = Time.frameCount;      // (screen-passes)
             FireLights.Add(mouth.x, mouth.y, mouth.z, 3f, 7f, 55f, key);
             float dx = target.x - mouth.x, dy = target.y - mouth.y, dz = target.z - mouth.z;
             float dist = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);

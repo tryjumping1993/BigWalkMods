@@ -3,7 +3,17 @@
 // cabin's walls, a crystal on the rock beside it. Worked out from what is on the screen: the lit picture, the depth and
 // the normals, so nothing is baked and everything that moves or burns takes part; what is off the screen gives nothing.
 //
-// Passes, all but the last at half the picture's size (or whole, at the highest setting):
+// 2026-12-21 (the review of every effect; the user: "the ray-tracing/global illumination didn't make much of a
+// difference"). Two things in here were part of why. Trace worked out how much of the sky each point still sees and then
+// threw it away (the next pass wrote its count of frames over it): on an isle lit mostly by its sky, losing sky is the half
+// of this that shows, and only the ray-traced kind had it. Now, as there (BWM/BounceRT), what stands before the sky more
+// than three quarters of a metre off takes _BgiRay.y of the sky's light away again, as light less than nothing carried
+// through the same passes: under a fir's skirt, between cabins, under the bridge's roof it grows a little darker (the
+// game's own occlusion sees only creases). And Add took the hue from the lit picture for any surface whose GBuffer colour
+// was 0.8 grey, from when every shader of ours said 0.8; they say their own colour now, and the test only caught game
+// surfaces that happen to be that grey: it is gone.
+//
+// Passes, all but the last at half the picture's size:
 //   0 Gather     the lit picture made small, its brightest specks held down (a bulb of one pixel would flicker)
 //   1 Trace      the light arriving at each point, by a visibility mask (Therrien, Levesque and Gilet, "Screen Space Indirect
 //                Lighting with Visibility Bitmask", 2023): along a few lines through the pixel, each sample seen covers the
@@ -36,6 +46,7 @@ Shader "BWM/Bounce"
         float4 _BgiLens;                  // x the picture's height in pixels over twice the tangent of half its angle, y slices, z steps a side, w frame
         float4 _BgiHow;                   // x reach (m), y thickness (m), z strength, w the most frames remembered
         float4 _BgiStep;                  // x how wide this go of the blur is (pixels)
+        float4 _BgiRay;                   // y how much of the sky's light is taken off where something stands in its way (x, z: the ray-traced kind's)
 
         struct V2F { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
         V2F Vert(uint id : SV_VertexID)
@@ -108,6 +119,17 @@ Shader "BWM/Bounce"
             #pragma fragment Frag
 
             float Ang(float c) { c = clamp(c, -1, 1); return acos(c); }
+            // the sky's light on a face turned n: the ambient the engine leaves for a draw with no renderer, as URP's SampleSH
+            // reads it (BWM/BounceRT does the same through Lighting.hlsl)
+            float3 SkyOn(float3 n)
+            {
+                float4 a = float4(n, 1.0);
+                float3 l = float3(dot(unity_SHAr, a), dot(unity_SHAg, a), dot(unity_SHAb, a));
+                float4 b = n.xyzz * n.yzzx;
+                l += float3(dot(unity_SHBr, b), dot(unity_SHBg, b), dot(unity_SHBb, b));
+                l += unity_SHC.rgb * (n.x * n.x - n.y * n.y);
+                return max(l, 0.0);
+            }
             uint Sectors(float lo, float hi)
             {
                 uint a = (uint)floor(saturate(lo) * 32), n = (uint)ceil(saturate(hi - lo) * 32);
@@ -129,7 +151,7 @@ Shader "BWM/Bounce"
                 float turn = Noise(px, 0), along = Noise(px, 1);
                 float thick = _BgiHow.y * (1 + 0.04 * eye);
 
-                float3 light = 0; float open = 0;
+                float3 light = 0; float open = 0, openFar = 0;
                 [loop] for (int s = 0; s < slices; s++)
                 {
                     float phi = (s + turn) * PI / slices;
@@ -141,7 +163,7 @@ Shader "BWM/Bounce"
                     float3 flat = N - axis * dot(N, axis);
                     float len = max(length(flat), 1e-4);
                     float n = sign(dot(across, flat)) * Ang(dot(flat / len, V));
-                    uint taken = 0;
+                    uint taken = 0, takenFar = 0;
                     [unroll] for (int side = -1; side <= 1; side += 2)
                         [loop] for (int k = 0; k < steps; k++)
                         {
@@ -159,6 +181,7 @@ Shader "BWM/Bounce"
                             if (side < 0) fb = fb.yx;
                             uint bits = Sectors(min(fb.x, fb.y), max(fb.x, fb.y)), fresh = bits & ~taken;
                             taken |= bits;
+                            if (dist > 0.75) takenFar |= bits;      // (what stands well off: the game's own occlusion has the creases)
                             if (fresh == 0) continue;
                             float share = countbits(fresh) / 32.0;
                             float facing = saturate(dot(N, l)), from = saturate(dot(Normal(uv), -l) * 1.2 + 0.1);
@@ -167,9 +190,16 @@ Shader "BWM/Bounce"
                             light += c.rgb * (share * facing * from * near);
                         }
                     open += 1 - countbits(taken) / 32.0;
+                    openFar += 1 - countbits(takenFar) / 32.0;
                 }
-                light *= 2.0 / slices; open /= slices;
+                light *= 2.0 / slices; open /= slices; openFar /= slices;
                 float hot = Luma(light); light *= 1 / max(1, hot / 12);
+                // the sky this point no longer sees: the game lit it by the whole sky, so that share is taken off again (the
+                // strength is put on after: the sky's share is not to be strengthened). Not at the picture's very edge, where
+                // what covers the sky may be half off the screen and would come and go as the view turns
+                float2 rim = min(i.uv, 1 - i.uv);
+                float covered = (1 - openFar) * saturate(min(rim.x, rim.y) / 0.04);
+                light -= SkyOn(N) * (_BgiRay.y / max(_BgiHow.z, 0.01) * covered);
                 return float4(light, open);
             }
             ENDHLSL
@@ -285,13 +315,6 @@ Shader "BWM/Bounce"
                 float raw = RawDepth(i.uv);
                 if (Sky(raw)) return 0;
                 float3 albedo = _BgiAlbedo.SampleLevel(sampler_pc, i.uv, 0).rgb;
-                // (our own surfaces all say 0.8 there, BwmGBuffer.hlsl: their hue is taken from how they look lit)
-                if (all(abs(albedo - 0.8) < 0.012))
-                {
-                    float3 c = _BgiSmall.SampleLevel(sampler_lc, i.uv, 0).rgb;
-                    float top = max(c.r, max(c.g, c.b));
-                    if (top > 1e-4) albedo *= lerp(1.0, c / top, 0.75);
-                }
                 return float4(LightAt(i.uv, raw) * albedo * _BgiHow.z, 0);
             }
             ENDHLSL

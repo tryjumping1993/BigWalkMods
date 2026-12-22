@@ -68,6 +68,7 @@ namespace WinterWalk
             BounceLight.Tracing = HardwareRayTracing.Value;
             FrameGeneration = Config.Bind("Graphics", "FrameGeneration", false, "Frame generation: between every two frames the game draws, one made from the last and the way you are looking now. About twice the frames on screen where the graphics card is what holds the game back, on any card, with no added delay; edges near you can shimmer in fast turns. Switches vertical sync on while it runs. On this PC only.");
             ExtraFrames.On = FrameGeneration.Value;
+            Atmosphere.Bind(Config);      // (screen-passes) [Graphics] Atmosphere, HeatShimmer, FireGlow, SunShafts, HourGrade, Frost: the air and lens effects (Atmosphere.cs)
             HintPosts = Config.Bind("Host", "HintPosts", false, "The host's setting (Settings, Christmas Walk, For the host): a post by each puzzle's start with its name and how many it is for, and its rules for whoever looks at it and presses use. For everyone in the walks you host.");
             OpenGates = Config.Bind("Host", "OpenGates", 0, "The host's setting (Settings, Christmas Walk, The host's settings): what stands open in your walks whatever the towers hold, as a sum: 1 planes, 2 the gondola and the ski lift, 4 mantrips, 8 trains, 16 hookshots, 32 jetpacks. 0: everything waits for its tower.");
             ModMenu.Apply();          // the mod's own row in the game's settings (ModMenu.cs)
@@ -133,6 +134,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<WornGear>();
             ClassInjector.RegisterTypeInIl2Cpp<Fireworks>();
             ClassInjector.RegisterTypeInIl2Cpp<BounceLight>();
+            ClassInjector.RegisterTypeInIl2Cpp<Atmosphere>();      // (screen-passes)
             ClassInjector.RegisterTypeInIl2Cpp<ExtraFrames>();
             ClassInjector.RegisterTypeInIl2Cpp<GearLate>();
             var go = new GameObject("WinterWalk");
@@ -188,6 +190,7 @@ namespace WinterWalk
             go.AddComponent<PropHunt>();     // prop hunt in the summit's warehouse
             go.AddComponent<Fireworks>();    // a big shell, in the launcher's colour, where each firework station's flare bursts
             go.AddComponent<BounceLight>();    // bounced light, if asked for (config [Graphics] ScreenSpaceIllumination, HardwareRayTracing)
+            go.AddComponent<Atmosphere>();     // (screen-passes) heat shimmer over fires, their glow in the air, the sun's shafts, the hour's grade, frost (Atmosphere.cs)
             go.AddComponent<ExtraFrames>();    // frame generation, if asked for (config [Graphics] FrameGeneration)
             go.AddComponent<Unlocks>();      // what the towers have unlocked: planes, lifts, gear, mantrips, trains, jetpacks     // every puzzle part's network id checked against the host's
             L.LogInfo("Winter Walk loaded" + (Diag.FilePath != null ? "; debug log " + Diag.FilePath : ""));
