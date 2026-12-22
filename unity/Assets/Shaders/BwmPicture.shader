@@ -205,7 +205,7 @@ Shader "BWM/Picture"
                     sky *= lerp(0.3, 1.0, saturate(r.y * 3.0 + 0.5));      // below the horizon: the terrace, darker
                     float covered = saturate(alpha * 8.0);
                     float mirror = fres * _Gloss * mirrorTune * covered * (1.0 - saturate(_BwmRoomReach.z));
-                    float3 pre = MixFog(color, i.fogFactor) * alpha + MixFogColor(sky * mirror + hi * covered, half3(0.0, 0.0, 0.0), i.fogFactor);
+                    float3 pre = MixFog(color, i.fogFactor) * alpha + MixFogColor(sky * mirror + hi * covered, float3(0.0, 0.0, 0.0), i.fogFactor);
                     return half4(pre, saturate(alpha + mirror));
                 }
                 return half4(MixFog(color + hi, i.fogFactor), alpha);
