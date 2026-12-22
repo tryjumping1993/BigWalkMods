@@ -4081,14 +4081,15 @@ public sealed class WinterIslePuzzle : PuzzleDef
         var ice = new MeshBuilder();
         var lakeIce = new MeshBuilder();      // the lake's and the creek's: solid, players walk on them (the lake's bed lies 0.35 m under)
         var iceColor = new Color(0.62f, 0.80f, 0.93f);
-        Kit.AddDisc(lakeIce, new Vector3(Lake.x - root.x, LakeLevel - 0.3f - root.y, Lake.y - root.z), LakeRadius + 3f, 0.34f, iceColor, 72);
+        var lakeTint = new Color(1f, 1f, 1f, 1f);      // the lake's and the creek's ice is BWM/Ice now: its colour is the material's, this only a tint (2026-12-21) // (materials)
+        Kit.AddDisc(lakeIce, new Vector3(Lake.x - root.x, LakeLevel - 0.3f - root.y, Lake.y - root.z), LakeRadius + 3f, 0.34f, lakeTint, 72); // (materials)
         for (int s = 0; s + 1 < Creek.Length; s++)
         {
             Vector3 a = Creek[s], c = Creek[s + 1];
             Vector2 dir = new Vector2(c.x - a.x, c.z - a.z).normalized, side = new Vector2(dir.y, -dir.x) * 4.2f;
             Vector3 A(Vector3 q, float sign) => new Vector3(q.x + side.x * sign - root.x, Mathf.Max(q.y, 0.05f) + 0.12f - root.y, q.z + side.y * sign - root.z);
-            lakeIce.Quad(A(a, -1f), A(c, -1f), A(c, 1f), A(a, 1f), iceColor);
-            lakeIce.Quad(A(a, 1f), A(c, 1f), A(c, -1f), A(a, -1f), iceColor);
+            lakeIce.Quad(A(a, -1f), A(c, -1f), A(c, 1f), A(a, 1f), lakeTint); // (materials)
+            lakeIce.Quad(A(a, 1f), A(c, 1f), A(c, -1f), A(a, -1f), lakeTint); // (materials)
         }
         // floes: plates of ice drifting in the bays, thickest close in, each a little tilted to the swell
         {
@@ -4144,7 +4145,18 @@ public sealed class WinterIslePuzzle : PuzzleDef
         // a foot across, a player's F8 mark at -833, -1025)
         Material iceMaterial = b.ShaderMaterial("BWM/Snowy", "Ice", m => { m.SetFloat("_SnowLine", 1.06f); m.SetFloat("_SnowNoise", 0.4f); m.SetFloat("_SnowEdge", 0.22f); });
         b.MeshPiece("Ice", ice.ToMesh(), iceMaterial, false);
-        b.MeshPiece("Lake Ice", lakeIce.ToMesh(), iceMaterial, true);
+        // The frozen lake and the creek are real ice (BWM/Ice, as the ice island's; the final review of 2026-12-21: the lake was one flat pale-blue // (materials)
+        // disc of BWM/Snowy, "the least believable" surface of the lowland): dark clear ice with white fracture walls and bubbles going down // (materials)
+        // into it, the sky mirrored at a distance with a dark line of firs round it, a glitter path under a low sun, the lamps and Christmas // (materials)
+        // lights mirrored at night, and snow laid in streaks down the wind that the sun takes off and a storm brings back. The sea's floes // (materials)
+        // and the shore ice stay matte ("Ice", above). The piece, its name and its collider are as they were. // (materials)
+        Material lakeMaterial = IceIsle.Ice(b, "Lake Ice", 2f, 1.5f, false, m => // (materials)
+        { // (materials)
+            m.SetColor("_Deep", new Color(0.10f, 0.26f, 0.33f)); m.SetColor("_Pale", new Color(0.80f, 0.90f, 0.94f)); // (materials)
+            m.SetFloat("_Cracks", 1.15f); m.SetFloat("_Bubbles", 1f); m.SetFloat("_Depth", 0.8f); m.SetFloat("_Turquoise", 1f); m.SetFloat("_Through", 1.3f); // (materials)
+            m.SetFloat("_Dust", 0.42f); m.SetFloat("_Weather", 1f); m.SetFloat("_Horizon", 0.6f); // (materials)
+        }); // (materials)
+        b.MeshPiece("Lake Ice", lakeIce.ToMesh(), lakeMaterial, true); // (materials)
 
         // 9. Our own trees: firs, slim spruces and bare birches (WinterIsleDressing.TreeModels), each model with a
         // lighter version for distance; every such tree on the island is one of them, turned and scaled a little

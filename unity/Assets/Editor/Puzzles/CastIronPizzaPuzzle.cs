@@ -331,11 +331,18 @@ public abstract partial class SummitRestaurant : PuzzleDef
         Kit.SeatBody(seat, seats % 2 == 0 ? 12 : 13, top, ahead);
         Kit.SeatClick(seat, 0.6f, 0.6f);
     }
-    // a marker for Winter Walk's RoomLights: colour (sRGB hex), range, intensity
+    // a marker for Winter Walk's RoomLights: colour (sRGB hex), range, intensity; and "indoor" where it hangs inside the walls
+    // (2026-12-21: BWM/Picture takes the rooms' lamps as globals, every one within reach, and they have no shadows: an indoor
+    // lamp lights only what is drawn as a room, or twenty of them a metre inside a wall would lay pools of light on the outside
+    // of it. A lamp in the porch or on the terrace lights everything, as before.)
     void Lamp(Vector3 at, string hex, float range, float intensity)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        var go = new GameObject("Room Light " + (++lightMarkers) + " " + hex + " " + range.ToString("0.0#", inv) + " " + intensity.ToString("0.0#", inv));
+        Vector3 inShop = ToShop(at);
+        bool indoor = carreta
+            ? (inShop.x - RX) * (inShop.x - RX) + (inShop.z - RZ) * (inShop.z - RZ) < ApIn * ApIn && inShop.y < CCeilHigh + 0.3f      // within the round hall's wall
+            : Mathf.Abs(inShop.x) < W && inShop.z < 0f && inShop.z > -D && inShop.y < H;                                               // within the shop's box
+        var go = new GameObject("Room Light " + (++lightMarkers) + " " + hex + " " + range.ToString("0.0#", inv) + " " + intensity.ToString("0.0#", inv) + (indoor ? " indoor" : ""));
         go.transform.SetParent(b.Root.transform, false);
         go.transform.position = at + rootPos;
     }
@@ -351,10 +358,11 @@ public abstract partial class SummitRestaurant : PuzzleDef
         var limporter = UnityEditor.AssetImporter.GetAtPath(dir + "CastIronLogoInk.png") as UnityEditor.TextureImporter;
         if (importer == null || nimporter == null || !File.Exists(dir + "CastIronAtlas.json")) throw new System.Exception("No pizzeria atlas in " + dir + ": run tools\\pizzeria_art.py");
         if (limporter == null) throw new System.Exception("No logo decal in " + dir + ": run tools\\pizzeria_logo.py");
-        if (importer.wrapMode != TextureWrapMode.Clamp || importer.maxTextureSize < 4096 || importer.alphaIsTransparency || !importer.mipmapEnabled)
-        { importer.wrapMode = TextureWrapMode.Clamp; importer.maxTextureSize = 4096; importer.alphaIsTransparency = false; importer.mipmapEnabled = true; importer.SaveAndReimport(); }
-        if (nimporter.textureType != UnityEditor.TextureImporterType.NormalMap || nimporter.maxTextureSize < 4096 || nimporter.wrapMode != TextureWrapMode.Clamp)
-        { nimporter.textureType = UnityEditor.TextureImporterType.NormalMap; nimporter.maxTextureSize = 4096; nimporter.wrapMode = TextureWrapMode.Clamp; nimporter.SaveAndReimport(); }
+        // (anisotropic filtering since 2026-12-21: floors and table tops are seen at a shallow angle and blurred there)
+        if (importer.wrapMode != TextureWrapMode.Clamp || importer.maxTextureSize < 4096 || importer.alphaIsTransparency || !importer.mipmapEnabled || importer.anisoLevel != 8)
+        { importer.wrapMode = TextureWrapMode.Clamp; importer.maxTextureSize = 4096; importer.alphaIsTransparency = false; importer.mipmapEnabled = true; importer.anisoLevel = 8; importer.SaveAndReimport(); }
+        if (nimporter.textureType != UnityEditor.TextureImporterType.NormalMap || nimporter.maxTextureSize < 4096 || nimporter.wrapMode != TextureWrapMode.Clamp || nimporter.anisoLevel != 8)
+        { nimporter.textureType = UnityEditor.TextureImporterType.NormalMap; nimporter.maxTextureSize = 4096; nimporter.wrapMode = TextureWrapMode.Clamp; nimporter.anisoLevel = 8; nimporter.SaveAndReimport(); }
         if (!limporter.alphaIsTransparency || limporter.wrapMode != TextureWrapMode.Clamp || limporter.maxTextureSize < 2048)
         { limporter.alphaIsTransparency = true; limporter.wrapMode = TextureWrapMode.Clamp; limporter.maxTextureSize = 2048; limporter.SaveAndReimport(); }
         var colours = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "CastIronAtlas.png");
@@ -368,18 +376,20 @@ public abstract partial class SummitRestaurant : PuzzleDef
         {
             m.SetTexture("_MainTex", colours); m.SetTexture("_NormalMap", normals); m.SetFloat("_Indoor", 1f);
             m.SetColor("_RoomColor", light); m.SetFloat("_RoomLevel", level); m.SetVector("_RoomDir", new Vector4(0.2f, 1f, 0.35f, 0f));
+            m.SetFloat("_Lamps", 1f);      // every lamp of the room lights it, not four to a mesh (2026-12-21: BwmRooms.hlsl, Winter Walk's RoomLights)
         });
         Material dining = room("Pizzeria Dining", new Color(1f, 0.87f, 0.72f), 0.6f);
         Material kitchen = room("Pizzeria Kitchen", new Color(0.95f, 0.97f, 1f), 0.78f);
         Material hallway = room("Pizzeria Hall", new Color(0.95f, 0.97f, 1f), 0.62f);
-        Material outside = b.ShaderMaterial("BWM/Picture", "Pizzeria Outside", m => { m.SetTexture("_MainTex", colours); m.SetTexture("_NormalMap", normals); m.SetFloat("_Indoor", 0f); });
+        Material outside = b.ShaderMaterial("BWM/Picture", "Pizzeria Outside", m => { m.SetTexture("_MainTex", colours); m.SetTexture("_NormalMap", normals); m.SetFloat("_Indoor", 0f); m.SetFloat("_Lamps", 1f); });
         Material glowMat = b.ShaderMaterial("BWM/FairyLight", "Lantern Glow", m => { m.SetFloat("_Twinkle", 0.1f); m.SetFloat("_Glow", 1.8f); m.SetFloat("_Speed", 3.1f); });
         Material bulbMat = b.ShaderMaterial("BWM/FairyLight", "Pizzeria Bulbs", m => { m.SetFloat("_Twinkle", 0.04f); m.SetFloat("_Glow", 1.2f); m.SetFloat("_Speed", 2f); });
         System.Action<Material> clear = m =>
         {
-            m.SetFloat("_AlphaMode", 1f); m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            // (premultiplied since 2026-12-21, BwmPicture.shader: a pane's highlights and the sky it mirrors are not thinned by its own faintness)
+            m.SetFloat("_AlphaMode", 1f); m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
             m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha); m.SetFloat("_ZWrite", 0f);
-            m.SetFloat("_Indoor", 0f); m.renderQueue = 3000;
+            m.SetFloat("_Indoor", 0f); m.renderQueue = 3000; m.SetFloat("_Lamps", 1f);
         };
         Material glassMat = b.ShaderMaterial("BWM/Picture", "Pizzeria Glass", m => { clear(m); m.SetFloat("_Cull", 0f); m.SetColor("_Tint", new Color(0.62f, 0.72f, 0.76f, 0.14f)); m.SetFloat("_Gloss", 0.95f); m.SetFloat("_Shine", 1.4f); });
         Material inkMat = b.ShaderMaterial("BWM/Picture", "Pizzeria Logo Ink", m => { clear(m); m.SetTexture("_MainTex", logo); m.renderQueue = 3001; m.SetFloat("_Gloss", 0.5f); m.SetFloat("_Shine", 0.6f); });

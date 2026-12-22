@@ -11,8 +11,20 @@
 // Passage", boxes in the pack): SkyDriver takes the mist and most of the sky's light away by it, and MineDriver stops
 // the snowfall in the same boxes.
 //
+// The room answers the puzzle (2026-12-21). The cavern's rock (BWM/Mine with _Live) is lit by the seven great crystals
+// and the heart a pixel at a time, each times how lit it is now, which this says: five times a second while the camera is
+// inside it reads which great crystals show their lit mesh ("Target k/Lit", which CrystalShots switches) and whether the
+// heart shows its bright one ("Heart Bright": the puzzle won), eases each share towards that (LightEase a second), and
+// hands them over as two globals (_BwmCaveLitA/B: 1 + the share, since a shader reads 0 as "not said": lit). So a crystal
+// shot out takes its colour off the walls round it, a wrong shot brings all seven back in a swell, and winning turns the
+// heart up (HeartWon times its light) and the chamber with it. The real lamps beside each great crystal ("Room Light
+// Cavern Great k", for the players and the altar) are dimmed with it through RoomLights.Dim, and the mound's with the
+// heart. Every beam drawn on this PC also sends a ring of light out through the rock and the crystals from where it
+// struck (_BwmCavePing: where, and the seconds since), for RingSeconds. Each PC works this out alone from what it shows.
+//
 // For tests: get?path=WinterWalk.CrystalDriver.State ; TestShot = k fires at great crystal k from where the player
-// stands (-1: straight ahead), whatever they hold; Off.
+// stands (-1: straight ahead), whatever they hold; Off. Lights (what the rock is told); TestDark = k holds great crystal
+// k dark on the rock (8: the heart; 0 lets go); NoLive true hands nothing over (all lit, as built).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -29,6 +41,13 @@ namespace WinterWalk
         public static string State = "not started";
         public static int Shots, Hits;
         public static float BeamSeconds = 0.35f;      // live setting: how long a beam shows
+        // the rock's live light (live settings)
+        public static float LightEase = 5f;           // how fast a crystal's light on the rock goes and comes (a second)
+        public static float HeartWon = 1.6f;          // the heart's light once the puzzle is won, times what it gives before
+        public static float RingSeconds = 4f;         // how long the ring from a strike runs
+        public static bool NoLive;                    // true: nothing said to the rock (every crystal lit, as built)
+        public static int TestDark;                   // k: great crystal k held dark on the rock (8: the heart)
+        public static string Lights = "not said";
 
         static GameObject root;
         static readonly Transform[] beams = new Transform[4], sparks = new Transform[4];
@@ -40,6 +59,18 @@ namespace WinterWalk
         static float nextAction;
         static bool wasUse, told;
         static string ownBeam = "";
+        // the great crystals' lit meshes and the heart's bright one; how lit each is to be and is shown (the heart last)
+        const int Great = 7;
+        static readonly GameObject[] litMesh = new GameObject[Great];
+        static GameObject heartBright;
+        static readonly float[] want = new float[Great + 1], shown = new float[Great + 1];
+        static float nextStates, ringFrom = -1f;
+        static Vector3 ringAt;
+        static bool statesRead, litSaid, ringSaid;
+        static int idLitA = -1, idLitB, idPing;
+        // the real lamps that stand for them (RoomLights' markers, by the start of their names)
+        static readonly string[] lampOf = { "Room Light Cavern Great 1 ", "Room Light Cavern Great 2 ", "Room Light Cavern Great 3 ", "Room Light Cavern Great 4 ",
+            "Room Light Cavern Great 5 ", "Room Light Cavern Great 6 ", "Room Light Cavern Great 7 ", "Room Light Cavern Mound " };
 
         // CrystalShots (in the packs' script assembly), by reflection
         static MethodInfo report;
@@ -84,8 +115,19 @@ namespace WinterWalk
             root = GameObject.Find("CrystalCavern");
             hall = null; way = null; down = null; lances.Clear(); beamSeen = -1;
             for (int i = 0; i < 4; i++) { beams[i] = null; sparks[i] = null; beamUntil[i] = 0f; }
-            if (root == null) { State = "no Crystal Cavern pack loaded"; return; }
+            for (int k = 0; k < Great; k++) litMesh[k] = null;
+            heartBright = null; statesRead = false;
+            for (int k = 0; k <= Great; k++) { want[k] = 1f; shown[k] = 1f; }
+            if (root == null) { State = "no Crystal Cavern pack loaded"; Unsay(); return; }
             Transform t = root.transform;
+            for (int k = 0; k < Great; k++)
+            {
+                Transform lit = t.Find("Target " + (k + 1) + "/Lit");
+                litMesh[k] = lit != null ? lit.gameObject : null;
+            }
+            Transform bright = t.Find("Heart Bright");
+            heartBright = bright != null ? bright.gameObject : null;
+            litSaid = false;      // (said again for this cavern)
             for (int i = 0; i < t.childCount; i++)
             {
                 Transform c = t.GetChild(i);
@@ -110,6 +152,63 @@ namespace WinterWalk
                 if (prop != null) lances.Add(prop);
             }
             if (!told && lances.Count > 0) { told = true; Plugin.L.LogInfo("Winter Walk: Crystal Cavern: " + lances.Count + " crystal lances"); }
+        }
+
+        // Nothing said to the rock or the crystals any more: every great crystal lit, no ring (what a shader reads from 0)
+        static void Unsay()
+        {
+            try
+            {
+                if (idLitA < 0) return;
+                if (litSaid) { Shader.SetGlobalVector(idLitA, Vector4.zero); Shader.SetGlobalVector(idLitB, Vector4.zero); litSaid = false; }
+                if (ringSaid) { Shader.SetGlobalVector(idPing, Vector4.zero); ringSaid = false; }
+                for (int k = 0; k <= Great; k++) RoomLights.Dim(lampOf[k], 1f);
+                Lights = "not said";
+            }
+            catch (Exception e) { WalkRuntime.Warn("the cavern's live light", e); }
+        }
+
+        // The great crystals' and the heart's light on the rock, as lit as they are now
+        static void LiveLight(float now, float dt)
+        {
+            if (idLitA < 0) { idLitA = Shader.PropertyToID("_BwmCaveLitA"); idLitB = Shader.PropertyToID("_BwmCaveLitB"); idPing = Shader.PropertyToID("_BwmCavePing"); }
+            if (NoLive) { if (litSaid || ringSaid) Unsay(); return; }
+            // which are lit (while the camera is inside; and once when the pack is found)
+            if (now >= nextStates && (inside > 0f || !statesRead))
+            {
+                nextStates = now + 0.2f;
+                statesRead = true;
+                for (int k = 0; k < Great; k++) want[k] = litMesh[k] == null || litMesh[k].activeSelf ? 1f : 0f;
+                want[Great] = heartBright != null && heartBright.activeSelf ? HeartWon : 1f;
+                if (TestDark >= 1 && TestDark <= Great + 1) want[TestDark - 1] = 0f;
+            }
+            bool moved = false;
+            float ease = Math.Min(1f, dt * LightEase);
+            for (int k = 0; k <= Great; k++)
+            {
+                if (shown[k] == want[k]) continue;
+                shown[k] += (want[k] - shown[k]) * ease;
+                if (Math.Abs(want[k] - shown[k]) < 0.004f) shown[k] = want[k];
+                moved = true;
+            }
+            if (moved || !litSaid)
+            {
+                Shader.SetGlobalVector(idLitA, new Vector4(1f + shown[0], 1f + shown[1], 1f + shown[2], 1f + shown[3]));
+                Shader.SetGlobalVector(idLitB, new Vector4(1f + shown[4], 1f + shown[5], 1f + shown[6], 1f + shown[7]));
+                litSaid = true;
+                // the real lamps beside them, for the players and the altar
+                for (int k = 0; k <= Great; k++) RoomLights.Dim(lampOf[k], shown[k]);
+                int lit = 0;
+                for (int k = 0; k < Great; k++) if (want[k] > 0.5f) lit++;
+                Lights = lit + " of " + Great + " great crystals lit, the heart at " + shown[Great].ToString("0.00", CultureInfo.InvariantCulture);
+            }
+            // the ring from the last strike
+            if (ringFrom >= 0f && now - ringFrom < RingSeconds)
+            {
+                Shader.SetGlobalVector(idPing, new Vector4(ringAt.x, ringAt.y, ringAt.z, Math.Max(0.001f, now - ringFrom)));
+                ringSaid = true;
+            }
+            else if (ringSaid) { Shader.SetGlobalVector(idPing, Vector4.zero); ringSaid = false; ringFrom = -1f; }
         }
 
         static bool InBox(Transform box, Vector3 p)
@@ -140,6 +239,7 @@ namespace WinterWalk
                 spark.gameObject.SetActive(true);
             }
             beamUntil[slot] = now + BeamSeconds;
+            ringAt = to; ringFrom = now;      // (the ring of light through the rock and the crystals from where it struck)
         }
 
         // This PC's player fires from 'eye' along 'dir'
@@ -198,6 +298,7 @@ namespace WinterWalk
                 }
                 float step = Time.unscaledDeltaTime / 1.5f;
                 Cave = inside > Cave ? Math.Min(inside, Cave + step) : Math.Max(inside, Cave - step);
+                try { LiveLight(now, Time.unscaledDeltaTime); } catch (Exception e) { WalkRuntime.Warn("the cavern's live light", e); }
                 // beams the host tells of (other players', and this one's own echo, which is not drawn twice)
                 if (Bind() && beamVersion != null)
                 {

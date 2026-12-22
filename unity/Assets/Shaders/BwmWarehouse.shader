@@ -12,6 +12,15 @@
 // material is lit the same wherever it stands: a hider's disguise (a loose copy of a kind) and the real things beside it
 // match. The warehouse's real lamps (RoomLights, "baked" in their names) leave our layer out of their culling mask and
 // light only the game's own things (players); a torch or the monster's fire still lights these surfaces as a real light.
+//
+// Since 2026-12-21 (the final review of the edition's shaders):
+//  - Contact shade: a third volume (_LightC) holds how open each place is (rays of 2 m all round it, in the bake), and the
+//    soft, bounced share of the light is darkened where things stand close: under racks and pallets, in corners, where a
+//    box meets the floor. Never the faint light that is everywhere (_Floor0: "a hider there is hard to see, not invisible").
+//  - The lamps' volume is in half floats: in 8 bits the dark corners, which the game's auto-exposure lifts, were stepped.
+//    (Still square-rooted over _LightMax, so this shader reads it as before.)
+//  - Highlights are stronger at shallow angles and a little weaker square on (a polished floor's glare), _Glance.
+// Both new looks have live strengths from Winter Walk (_BwmHuntLook: PropHunt.ContactShade, FloorGlance).
 Shader "BWM/Warehouse"
 {
     Properties
@@ -20,6 +29,10 @@ Shader "BWM/Warehouse"
         _Normals ("Layers' normal maps (linear RGB)", 2DArray) = "bump" {}
         _LightA ("Baked light (rgb: lamps, sqrt; a: daylight)", 3D) = "black" {}
         _LightB ("Baked light's way (rgb: direction; a: how much from it)", 3D) = "grey" {}
+        _LightC ("How open each place is (r; 1: nothing near)", 3D) = "white" {}
+        _Contact ("Contact shade on the soft light", Range(0, 1)) = 1
+        _Floor0 ("The faint light everywhere, which is never shaded", Float) = 0.025
+        _Glance ("Highlights by the angle of view", Range(0, 1)) = 1
         _NormalStrength ("Relief strength", Range(0, 2)) = 1
         _Shine ("Highlights", Range(0, 3)) = 1
         _LightMax ("Light's range (as encoded)", Float) = 4
@@ -45,6 +58,7 @@ Shader "BWM/Warehouse"
         TEXTURE2D_ARRAY(_Normals); SAMPLER(sampler_Normals);
         TEXTURE3D(_LightA); SAMPLER(sampler_LightA);
         TEXTURE3D(_LightB); SAMPLER(sampler_LightB);
+        TEXTURE3D(_LightC); SAMPLER(sampler_LightC);
         CBUFFER_START(UnityPerMaterial)
             float _NormalStrength;
             float _Shine;
@@ -58,9 +72,13 @@ Shader "BWM/Warehouse"
             float _Bias;
             half4 _SkyColor;
             float _SkyLevel;
+            float _Contact;
+            float _Floor0;
+            float _Glance;
         CBUFFER_END
         // live tuning from Winter Walk (PropHunt.cs): 0 means "as built"
         float _BwmHuntGain, _BwmHuntFill, _BwmHuntSky;
+        float4 _BwmHuntLook;      // x the contact shade, y the highlights' change with the angle of view: each times the material's, 0 reads as 1
         ENDHLSL
 
         Pass
@@ -105,13 +123,14 @@ Shader "BWM/Warehouse"
             }
 
             // the baked light at a world position
-            void Baked(float3 positionWS, out float3 lamps, out float3 way, out float from, out float sky)
+            void Baked(float3 positionWS, out float3 lamps, out float3 way, out float from, out float sky, out float open)
             {
                 float3 d = positionWS - _VolOrigin.xyz;
                 float3 local = float3(dot(d.xz, _VolAxisX.xz), d.y, dot(d.xz, _VolAxisZ.xz));
                 float3 uvw = (local - _VolMin.xyz) / _VolSize.xyz;
                 half4 a = SAMPLE_TEXTURE3D_LOD(_LightA, sampler_LightA, uvw, 0);
                 half4 b = SAMPLE_TEXTURE3D_LOD(_LightB, sampler_LightB, uvw, 0);
+                open = SAMPLE_TEXTURE3D_LOD(_LightC, sampler_LightC, uvw, 0).r;
                 lamps = a.rgb * a.rgb * _LightMax;
                 sky = a.a * a.a * _SkyMax;
                 float3 w = b.rgb * 2.0 - 1.0;      // in root space
@@ -121,7 +140,8 @@ Shader "BWM/Warehouse"
 
             half4 Frag(Varyings i, bool frontFace : SV_IsFrontFace) : SV_Target
             {
-                float3 geo = normalize(i.normalWS) * (frontFace ? 1.0 : -1.0);
+                float3 geo = dot(i.normalWS, i.normalWS) > 1e-10 ? normalize(i.normalWS) : float3(0, 1, 0);      // (a zero-length normal: NaN, which the bloom spreads)
+                if (!frontFace) geo = -geo;
                 float3 n = geo;
                 float3 tp = i.tangentWS.xyz - n * dot(i.tangentWS.xyz, n);
                 if (dot(tp, tp) > 1e-8)
@@ -138,18 +158,26 @@ Shader "BWM/Warehouse"
                 float gloss = picture.a;
                 float3 v = normalize(GetWorldSpaceViewDir(i.positionWS));
 
-                float3 lamps, way; float from, sky;
-                Baked(i.positionWS + geo * _Bias, lamps, way, from, sky);
+                float3 lamps, way; float from, sky, open;
+                Baked(i.positionWS + geo * _Bias, lamps, way, from, sky, open);
                 float gain = _BwmHuntGain > 0.0 ? _BwmHuntGain : 1.0;
                 float fill = _BwmHuntFill > 0.0 ? _BwmHuntFill : 1.0;
-                lamps *= gain;
-                // diffuse: the part from one way lights a surface as a lamp would; the rest (the fill) evenly
+                float contactTune = _BwmHuntLook.x > 0.0 ? _BwmHuntLook.x : 1.0, glanceTune = _BwmHuntLook.y > 0.0 ? _BwmHuntLook.y : 1.0;
+                // diffuse: the part from one way lights a surface as a lamp would; the rest (the fill) evenly, less of it where
+                // things stand close (but never less than the faint light that is everywhere)
                 float facing = saturate(dot(n, way));
                 float wrapped = saturate(dot(n, way) * 0.5 + 0.5);
-                float3 diffuse = lamps * (from * facing + (1.0 - from) * lerp(0.55, wrapped, 0.5) * fill);
-                // highlights from the main way: tighter on glossier things
+                float evenly = lerp(0.55, wrapped, 0.5) * fill;
+                float3 soft = lamps * ((1.0 - from) * evenly);
+                float3 least = min(soft, float3(_Floor0, _Floor0, _Floor0 * 1.08) * evenly);
+                float contact = lerp(1.0, lerp(0.45, 1.0, saturate(open)), saturate(_Contact * contactTune));
+                float3 diffuse = (lamps * (from * facing) + least + (soft - least) * contact) * gain;
+                lamps *= gain;
+                // highlights from the main way: tighter on glossier things, stronger at a shallow angle (a polished floor's glare)
                 float power = exp2(2.0 + gloss * 9.0);
+                float fres = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0);
                 float spec = _Shine * gloss * gloss * from * pow(saturate(dot(n, normalize(way + v))), power) * (power + 8.0) / 32.0;
+                spec *= lerp(1.0, 0.6 + 2.0 * fres, saturate(_Glance * glanceTune));
                 float3 color = albedo * diffuse + lamps * spec * 0.25;
                 // daylight through the roof lights, the light band and the doorway (the sky's own light, so none at night)
                 float daylight = saturate(dot(max(SampleSH(float3(0.0, 1.0, 0.0)), 0.0), float3(0.3, 0.5, 0.2)) / 0.3);

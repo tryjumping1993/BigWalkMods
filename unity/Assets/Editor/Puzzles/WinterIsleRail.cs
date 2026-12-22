@@ -540,14 +540,17 @@ public static class WinterIsleRail
                 // middle), not at the open point 4 m out: the lining stood out in front of the headwall
                 if (l.Kind[i] != 1) { Vector3 o = pi - pj; o.y = 0f; pi = pj + o.normalized * 1.3f; R0 = R1; U0 = U1; }
                 if (l.Kind[j] != 1) { Vector3 o = pj - pi; o.y = 0f; pj = pi + o.normalized * 1.3f; R1 = R0; U1 = U0; }
+                // (the lamps' light at this ring and at the next, so a pool fades along the tunnel: until 2026-12-21 each 4 m ring had one brightness, stairs of light seen from a train) // (materials)
                 float lit = 0.4f + 0.6f * Mathf.Exp(-Mathf.Pow(((sinceLamp % 10) - 5f) / 2.4f, 2f));
+                float litNext = 0.4f + 0.6f * Mathf.Exp(-Mathf.Pow((((sinceLamp + 1) % 10) - 5f) / 2.4f, 2f)); // (materials)
                 for (int k = 0; k + 1 < ring.Count; k++)
                 {
                     Vector3 a0 = pi + R0 * ring[k].x + U0 * ring[k].y, b0 = pi + R0 * ring[k + 1].x + U0 * ring[k + 1].y;
                     Vector3 a1 = pj + R1 * ring[k].x + U1 * ring[k].y, b1 = pj + R1 * ring[k + 1].x + U1 * ring[k + 1].y;
-                    Color c = stone * (0.85f + 0.15f * Mathf.PerlinNoise(i * 0.37f, k * 0.91f)) * lit;
-                    tunnel.Quad(L(a0), L(b0), L(b1), L(a1), c);
-                    tunnel.Quad(L(a0), L(a1), L(b1), L(b0), c);      // both ways: seen from inside, and from outside where it shows
+                    Color c = stone * (0.85f + 0.15f * Mathf.PerlinNoise(i * 0.37f, k * 0.91f)), c0 = c * lit, c1 = c * litNext; // (materials)
+                    // both ways: seen from inside, and from outside where it shows (the triangles of MeshBuilder.Quad, each corner with its ring's light) // (materials)
+                    tunnel.TriColors(L(a0), L(b1), L(b0), c0, c1, c0); tunnel.TriColors(L(a0), L(a1), L(b1), c0, c1, c1); // (materials)
+                    tunnel.TriColors(L(a0), L(b1), L(a1), c0, c1, c1); tunnel.TriColors(L(a0), L(b0), L(b1), c0, c0, c1); // (materials)
                 }
                 if (sinceLamp % 10 == 5)
                 {

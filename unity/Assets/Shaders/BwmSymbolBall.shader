@@ -5,6 +5,8 @@
 // and how far round from it, in degrees, so the drawing follows the curve evenly and runs out into plain snow before the next one begins. It is
 // dyed into the snow and pressed a little way in. The drawing is the game's own sheet of peg pictures (6 x 6), which Winter Walk hands over
 // while the game runs (_BwmPegAtlas, IcePuzzles.cs): no pack of ours holds it. Vertex colour: the dye; the material's _Cell: which picture.
+// (2026-12-21: the snow of the ball is lit by the isle's one rule, BwmSnowOn, with its sheen, its glints and its rim, so a ball matches the snow
+// it lies on; it had a light of its own. The dyed drawing is lit as before.)
 Shader "BWM/SymbolBall"
 {
     Properties
@@ -92,13 +94,20 @@ Shader "BWM/SymbolBall"
                 float3 q = i.at * 11.0; float c = Lump(q), fine = Lump(i.at * 41.0);
                 float3 bend = (float3(Lump(q + float3(0.4, 0, 0)), Lump(q + float3(0, 0.4, 0)), Lump(q + float3(0, 0, 0.4))) - c) * -0.5;
                 bend += (R * (ix - Drawn(a, lod)) + U * (iy - Drawn(a, lod))) * _Press * saturate(1.5 - far * 0.04);
-                float3 n = normalize(i.normalWS + TransformObjectToWorldDir(bend, false));
+                float3 bentN = i.normalWS + TransformObjectToWorldDir(bend, false);
+                float3 n = dot(bentN, bentN) > 1e-10 ? normalize(bentN) : float3(0, 1, 0);      // (a zero-length normal: NaN, which the bloom spreads)
 
                 float3 snow = _SnowColor.rgb * (0.93 + 0.1 * c + 0.05 * fine);
-                float3 albedo = lerp(snow, _Dye.rgb * (0.82 + 0.3 * fine), ink * 0.94);
+                float3 dye = _Dye.rgb * (0.82 + 0.3 * fine);
+                float3 albedo = lerp(snow, dye, ink * 0.94);
                 Light sun = BwmSun(i.positionWS);
                 float wrap = saturate(dot(n, sun.direction) * 0.7 + 0.3);
-                float3 color = albedo * (_SnowShade.rgb * BwmShadeLight(SampleSH(n), 0.16) + sun.color * wrap * sun.shadowAttenuation) + _Dye.rgb * ink * _Light;
+                // the snow as all the isle's snow (the ball has its own lumps: none of the ground's wind maps, which lie level), the dye as it was
+                BwmSnowDetail detail;
+                detail.tilt = float2(0.0, 0.0); detail.cavity = 0.5; detail.flats = 0.0;
+                float3 snowLit = BwmSnowOn(snow, _SnowShade.rgb, i.positionWS, n, v, far, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0);
+                float3 dyeLit = dye * (_SnowShade.rgb * BwmShadeLight(SampleSH(n), 0.16) + sun.color * wrap * sun.shadowAttenuation);
+                float3 color = lerp(snowLit, dyeLit, ink * 0.94) + _Dye.rgb * ink * _Light;
 
                 #if defined(_ADDITIONAL_LIGHTS)
                 {
