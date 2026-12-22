@@ -19,6 +19,11 @@
 // The same load is the snow on roofs, posts, rocks and bushes (drawn from the second cover texture).
 // Drifts have a state of their own by band (1 as built, 0 melted away, up to 1.5 after storms): they go slower than the
 // crowns in the sun and are built up by storms, most on lee slopes.
+//
+// 2026-12-21 (the review of the snow's look): each band also knows how NEW its surface is (0 settled, 1 just snowed on;
+// drawn only, as the wetness is: the ground's shader makes powder of it, soft, white and glittering, which settles again
+// in some twenty minutes of weather), and the cover goes to the shaders at sixteen bits a channel (a thaw moved in
+// jumps of 4 mm, a whole band at a time). The land's heights are lent to FarShadow.cs (Land).
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -51,6 +56,15 @@ namespace WinterWalk
         public static readonly float[] Base = new float[Bands], Fresh = new float[Bands], Net = new float[Bands];
         static readonly float[] deposit = new float[Bands], melt = new float[Bands];
         static readonly float[] wet = new float[Bands];      // how wet each band's ground is (melting lately): drawn only, not saved
+        // How new each band's surface is, 0 the settled winter .. 1 just snowed on: drawn only, not saved (the fresh snow
+        // itself will not do for this: above 240 m it never melts, so it would say "new" for good). Snowfall brings it up
+        // (PowderFillMm of it makes a surface new: a minute and a half of a full storm; the ordinary light snowfall holds
+        // it at a tenth by day and a third on a snowy night), and it settles by half in about eight minutes of weather.
+        static readonly float[] newness = new float[Bands];
+        public static float PowderFillMm = 20f;         // snowfall, in millimetres on open ground, that makes a settled surface new
+        public static float PowderSettleMinutes = 12f;  // the time (weather minutes) in which a new surface settles to 1/e of what it was
+        public static float ForceNew = -1f;             // for tests: 0..1 holds every band's newness as drawn, -1 lets go
+        public static float NewAt(float x, float z) => Loaded ? Mathf.Clamp01(ForceNew >= 0f ? ForceNew : Sample(x, z, newness)) : 0f;      // how new the surface is at a point
         public static double Seconds;                   // weather time stepped so far (in this save, while hosted)
         public static double WeatherOffset;             // added to the network clock for the weather (the save's: a storm resumes where it was)
         public static bool Paused = true;               // no walk: the weather waits (SnowTrails.Sync)
@@ -175,9 +189,17 @@ namespace WinterWalk
         {
             Seconds = 0; WeatherOffset = 0; lastStep = 0f;
             if (!Loaded) return;
-            for (int b = 0; b < Bands; b++) { Base[b] = AuthoredBase(b); Fresh[b] = 0f; Net[b] = 0f; wet[b] = 0f; }
+            for (int b = 0; b < Bands; b++) { Base[b] = AuthoredBase(b); Fresh[b] = 0f; Net[b] = 0f; wet[b] = 0f; newness[b] = 0f; }
             CrownReset();
             nextCover = 0f;
+        }
+
+        // The island's heights (decimetres, a point every 'size' metres from 'left', 'near'), for whoever works the land's
+        // shape out (FarShadow.cs: the mountain's shadow). The climate map's own array, not a copy: read it, never write.
+        internal static bool Land(out float left, out float near, out float size, out int across, out int down, out ushort[] heights, out float highest)
+        {
+            left = x0; near = z0; size = cell; across = cw; down = cd; heights = elev; highest = maxElev;
+            return Loaded && elev != null && cw > 1 && cd > 1;
         }
 
         // The snowpack's state, for the save and for the other players
@@ -427,6 +449,9 @@ namespace WinterWalk
                 // wet while it melts (in about three minutes), drying in about six once it stops
                 float wetTo = sub > 0.0005f * minutes * 60f ? 1f : 0f;
                 wet[b] += (wetTo - wet[b]) * Math.Min(1f, minutes / (wetTo > wet[b] ? 3f : 6f));
+                // new while snow falls on it, settling whatever the sun does
+                float fresher = newness[b] + add / Math.Max(1f, PowderFillMm) - newness[b] * Math.Min(1f, minutes / Math.Max(0.5f, PowderSettleMinutes));
+                newness[b] = fresher < 0f ? 0f : fresher > 1f ? 1f : fresher;
             }
             // the firs' crowns: filled by snowfall and rime out of the sun, emptied by it (the less the higher they stand,
             // and on ground turned from it)
@@ -449,17 +474,25 @@ namespace WinterWalk
                 float build = (storm + cloudSnow * 0.08f) * DepositFactor(b) * 0.5f / DriftFill;
                 drift[b] = Mathf.Clamp(drift[b] + build * dt - Sun * MeltFactor(b) * dt / DriftMelt, 0f, 1.5f);
             }
-            State = "weather " + (Seconds / 60.0).ToString("0.0") + " min: snowing " + Snowing.ToString("0.00") + ", sun " + Sun.ToString("0.00") + "; fresh on open lowland " + Fresh[(0 * Lies + 2) * Suns].ToString("0") + " mm, on high pistes " + Fresh[((Heights - 1) * Lies + 2) * Suns].ToString("0") + " mm; base at the shore " + Base[(0 * Lies + 2) * Suns + 1].ToString("0") + " mm; firs hold " + load[1].ToString("0.00") + " on the low sunny ground, " + load[Canopies - 2].ToString("0.00") + " high up; drifts " + drift[(0 * Lies + 2) * Suns + 1].ToString("0.00") + " at the shore";
+            State = "weather " + (Seconds / 60.0).ToString("0.0") + " min: snowing " + Snowing.ToString("0.00") + ", sun " + Sun.ToString("0.00") + "; fresh on open lowland " + Fresh[(0 * Lies + 2) * Suns].ToString("0") + " mm, on high pistes " + Fresh[((Heights - 1) * Lies + 2) * Suns].ToString("0") + " mm; base at the shore " + Base[(0 * Lies + 2) * Suns + 1].ToString("0") + " mm; firs hold " + load[1].ToString("0.00") + " on the low sunny ground, " + load[Canopies - 2].ToString("0.00") + " high up; drifts " + drift[(0 * Lies + 2) * Suns + 1].ToString("0.00") + " at the shore; surface new " + newness[(0 * Lies + 2) * Suns + 1].ToString("0.00") + " on open lowland, " + newness[((Heights - 1) * Lies + 2) * Suns + 1].ToString("0.00") + " high up";
         }
 
         // ---- the cover, as the shaders see it (BwmCover.hlsl) ----
         // Every CoverEvery seconds the bands are drawn over the 8 m map into a small texture: r the cover and g the fresh
-        // snow (4 mm a step), b how wet the ground is (melting lately, where the snow is thin). Off the land, the shore's band.
+        // snow (0 to 1020 mm), b how wet the ground is (melting lately, where the snow is thin), a each point's canopy
+        // band. Off the land, the shore's band.
+        // Sixteen bits a channel since 2026-12-21 (0.016 mm a step). At eight a step was 4 mm, and a band has one value:
+        // the ground's shader shows the heath through snow thinner than 50 mm, so in a thaw the heath's edge jumped about
+        // every half minute, over every point of the band at once. (Eight bits again, with their 4 mm steps, on a graphics
+        // card that will not make the wider texture; CoverFine false draws the old steps into the wide one, to compare.)
         public static float CoverEvery = 2f;
         public static bool CoverOff;                    // for tests: the shaders draw the authored winter
+        public static bool CoverFine = true;            // for tests: false rounds the cover to the 4 mm steps it had until 2026-12-21
         public static bool CoverDrawn => coverOn;       // the cover texture is with the shaders
-        static Texture2D coverTex; static byte[] coverBytes; static GCHandle coverPin; static int coverUpload;
+        static Texture2D coverTex; static ushort[] coverWords; static byte[] coverBytes; static GCHandle coverPin; static int coverUpload;
+        static bool coverWide;                          // the cover texture has sixteen bits a channel
         static Texture2D cover2Tex; static byte[] cover2Bytes; static GCHandle cover2Pin;
+        static ushort Word(float share) { int w = (int)(share * 65535f + 0.5f); return (ushort)(w < 0 ? 0 : w > 65535 ? 65535 : w); }
         static float nextCover; static bool coverOn;
         public static void CoverSoon() { nextCover = 0f; }
         public static void DrawCover(bool walk)
@@ -471,12 +504,25 @@ namespace WinterWalk
             nextCover = now + CoverEvery;
             if (coverTex == null)
             {
-                coverTex = new Texture2D(cw, cd, TextureFormat.RGBA32, false, true);
+                coverWide = false;
+                try
+                {
+                    coverTex = new Texture2D(cw, cd, TextureFormat.RGBA64, false, true);
+                    coverWide = coverTex.format == TextureFormat.RGBA64;
+                    if (!coverWide) { UnityEngine.Object.Destroy(coverTex); coverTex = null; }
+                }
+                catch (Exception) { coverTex = null; coverWide = false; }
+                if (coverTex == null)
+                {
+                    coverTex = new Texture2D(cw, cd, TextureFormat.RGBA32, false, true);
+                    Plugin.L.LogInfo("Winter Walk: the snow cover's texture has eight bits a channel here (the sixteen-bit one could not be made): a thaw moves in 4 mm steps");
+                }
                 coverTex.name = "Winter Walk snow cover";
                 coverTex.wrapMode = TextureWrapMode.Clamp;
                 coverTex.filterMode = FilterMode.Bilinear;
                 coverTex.hideFlags = HideFlags.HideAndDontSave;
-                coverBytes = new byte[cw * cd * 4];
+                coverWords = new ushort[cw * cd * 4];
+                coverBytes = new byte[cw * cd * 4 * (coverWide ? 2 : 1)];      // (wide: only for the slow way of sending it)
                 cover2Tex = new Texture2D(cw, cd, TextureFormat.RGBA32, false, true);
                 cover2Tex.name = "Winter Walk snow on things";
                 cover2Tex.wrapMode = TextureWrapMode.Clamp;
@@ -485,15 +531,17 @@ namespace WinterWalk
                 cover2Bytes = new byte[cw * cd * 4];
             }
             // each band's three values, then every point takes its band's
-            var r = new byte[Bands]; var g = new byte[Bands]; var bl = new byte[Bands];
+            var r = new ushort[Bands]; var g = new ushort[Bands]; var bl = new ushort[Bands];
             for (int b = 0; b < Bands; b++)
             {
                 float cover = Base[b] + Fresh[b];
                 if (cover < 0f) cover = 0f;
-                r[b] = (byte)Math.Min(255, (int)(cover / 4f + 0.5f));
-                g[b] = (byte)Math.Min(255, (int)(Math.Max(0f, Fresh[b]) / 4f + 0.5f));
+                float fresh = Math.Max(0f, Fresh[b]);
                 float thin = cover <= 20f ? 1f : cover >= 80f ? 0f : 1f - (cover - 20f) / 60f;
-                bl[b] = (byte)(Math.Max(0f, Math.Min(1f, wet[b] * thin)) * 255f + 0.5f);
+                if (!CoverFine) { cover = (float)Math.Floor(cover / 4f + 0.5f) * 4f; fresh = (float)Math.Floor(fresh / 4f + 0.5f) * 4f; }
+                r[b] = Word(cover / 1020f);
+                g[b] = Word(fresh / 1020f);
+                bl[b] = Word(wet[b] * thin);
             }
             int shore = (0 * Lies + 2) * Suns + 1;
             // the snow on things (BwmCover.hlsl): r the crowns' load of each canopy band (the surface snow), g the drifts'
@@ -501,32 +549,40 @@ namespace WinterWalk
             var crownByte = new byte[Canopies];
             float shown = Time.time;
             for (int c = 0; c < Canopies; c++) { Crown(c, shown, out float amount, out _, out _, out _); crownByte[c] = (byte)(Mathf.Clamp01(amount) * 255f + 0.5f); }
-            var dr = new byte[Bands]; var wt = new byte[Bands];
-            for (int b = 0; b < Bands; b++) { dr[b] = (byte)(Mathf.Clamp(drift[b], 0f, 1.5f) / 1.5f * 255f + 0.5f); wt[b] = (byte)(Mathf.Clamp01(wet[b]) * 255f + 0.5f); }
+            // (...and a how new the surface is, in steps of 1 / 254: a full 255 is what this texture held before it knew, which the shader reads as 0)
+            var dr = new byte[Bands]; var wt = new byte[Bands]; var nw = new byte[Bands];
+            for (int b = 0; b < Bands; b++)
+            {
+                dr[b] = (byte)(Mathf.Clamp(drift[b], 0f, 1.5f) / 1.5f * 255f + 0.5f); wt[b] = (byte)(Mathf.Clamp01(wet[b]) * 255f + 0.5f);
+                nw[b] = (byte)(Mathf.Clamp01(ForceNew >= 0f ? ForceNew : newness[b]) * 254f + 0.5f);
+            }
             bool scorched = scorchUntil != null && now <= scorchLast;
             for (int c = 0, k = 0; c < band.Length; c++, k += 4)
             {
                 int b = (flags[c] & 1) != 0 ? band[c] : shore;
                 int canopy = CrownBandOfCell(c);
-                coverBytes[k] = r[b]; coverBytes[k + 1] = g[b]; coverBytes[k + 2] = bl[b]; coverBytes[k + 3] = (byte)canopy;
-                cover2Bytes[k] = crownByte[canopy]; cover2Bytes[k + 1] = dr[b]; cover2Bytes[k + 2] = wt[b]; cover2Bytes[k + 3] = 255;
+                coverWords[k] = r[b]; coverWords[k + 1] = g[b]; coverWords[k + 2] = bl[b]; coverWords[k + 3] = (ushort)(canopy * 257);      // (the firs read the band as a * 255: BwmCanopy.hlsl)
+                cover2Bytes[k] = crownByte[canopy]; cover2Bytes[k + 1] = dr[b]; cover2Bytes[k + 2] = wt[b]; cover2Bytes[k + 3] = nw[b];
                 if (!scorched || scorchUntil[c] <= now) continue;
                 // scorched by a fire: the snow gone from the ground and from things, the ground wet
                 float s = ScorchOf(c, now), keep = 1f - s;
                 byte wetByte = (byte)(s * 255f);
-                coverBytes[k] = (byte)(coverBytes[k] * keep); coverBytes[k + 1] = (byte)(coverBytes[k + 1] * keep);
-                if (wetByte > coverBytes[k + 2]) coverBytes[k + 2] = wetByte;
+                ushort wetWord = (ushort)(s * 65535f);
+                coverWords[k] = (ushort)(coverWords[k] * keep); coverWords[k + 1] = (ushort)(coverWords[k + 1] * keep);
+                if (wetWord > coverWords[k + 2]) coverWords[k + 2] = wetWord;
                 cover2Bytes[k] = (byte)(cover2Bytes[k] * keep); cover2Bytes[k + 1] = (byte)(cover2Bytes[k + 1] * keep);
                 if (wetByte > cover2Bytes[k + 2]) cover2Bytes[k + 2] = wetByte;
             }
+            // (a card with only the eight-bit texture: each value to its nearest byte, which is the 4 mm step there was)
+            if (!coverWide) for (int q = 0; q < coverBytes.Length; q++) coverBytes[q] = (byte)((coverWords[q] + 128) / 257);
             if (scorched) nextCover = Math.Min(nextCover, now + 1f);      // (the snow's return is drawn every second)
             if (coverUpload <= 1)
             {
                 try
                 {
-                    if (!coverPin.IsAllocated) coverPin = GCHandle.Alloc(coverBytes, GCHandleType.Pinned);
+                    if (!coverPin.IsAllocated) coverPin = coverWide ? GCHandle.Alloc(coverWords, GCHandleType.Pinned) : GCHandle.Alloc(coverBytes, GCHandleType.Pinned);
                     if (!cover2Pin.IsAllocated) cover2Pin = GCHandle.Alloc(cover2Bytes, GCHandleType.Pinned);
-                    coverTex.LoadRawTextureData(coverPin.AddrOfPinnedObject(), coverBytes.Length);
+                    coverTex.LoadRawTextureData(coverPin.AddrOfPinnedObject(), coverWide ? coverWords.Length * 2 : coverBytes.Length);
                     cover2Tex.LoadRawTextureData(cover2Pin.AddrOfPinnedObject(), cover2Bytes.Length);
                     coverUpload = 1;
                 }
@@ -534,6 +590,7 @@ namespace WinterWalk
             }
             if (coverUpload == 2)
             {
+                if (coverWide) Buffer.BlockCopy(coverWords, 0, coverBytes, 0, coverBytes.Length);
                 coverTex.LoadRawTextureData(new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>(coverBytes));
                 cover2Tex.LoadRawTextureData(new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>(cover2Bytes));
             }

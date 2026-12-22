@@ -135,7 +135,7 @@ public sealed class AirfieldPuzzle : PuzzleDef
         // ---- the planes ----
         var planes = new GameObject("Planes");
         planes.transform.SetParent(b.Root.transform, false);
-        Material planeMat = b.ShaderMaterial("BWM/Snowy", "Plane", m => m.SetFloat("_SnowLine", 0.85f));
+        Material planeMat = b.ShaderMaterial("BWM/Snowy", "Plane", m => { m.SetFloat("_SnowLine", 0.85f); m.SetFloat("_Local", 1f); });      // (snow-things) _Local: its snow's patterns ride with it
         Color Blue = WinterIsleAirport.Blue;
         var schemes = new[] { (Red, Cream, Gold), (Green, Red, Gold), (Cream, Red, Green), (Blue, Cream, Red), (Red, Gold, Cream) };
         int stands = 0;

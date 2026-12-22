@@ -5,13 +5,21 @@
 Writes into unity/Assets/Textures/Snow/ (not committed; tools/bwm.ps1 regenerates them when they are missing or
 older than this script):
     SnowWind_N.png   2048 px over 12 m   normal map: wind-carved surface (sastrugi, ripples, clumps, undulation)
-    SnowWind_H.png   2048 px over 12 m   R height, G cavity (0 trough .. 0.5 level .. 1 crest), B scoured flats
+    SnowWind_H.png   2048 px over 12 m   R loose crystals (where the glints are thickest), G cavity (0 trough .. 0.5 level
+                                         .. 1 crest), B scoured flats
+    SnowWind_O.png   2048 px over 12 m   the surface's horizons: how high it stands (tangent / 0.75) looking along +u, +v,
+                                         -u, -v out to 0.9 m, in R, G, B, A: what a low sun must clear to light a point
+    SnowMacro.png    1024 px over 96 m   drifts: RG the normal's x and z times 4, B cavity at 4 m, A where the wind lays snow
+                                         down (1) or scours it (0)
     SnowGrain_N.png  2048 px over 3.2 m  normal map: crust and grains, for the last few metres
     SnowGrain_H.png  2048 px over 3.2 m  R height, G cavity
     SnowTrack_N.png  2048 px over 6 m    normal map: trodden snow (packed, lumpy, covered in boot prints)
     SnowTrack_H.png  2048 px over 6 m    R height, G cavity
 (Grain and track were 1024 px over half the size until 2026-11-22: the same sharpness, now as large as the base game's
 textures and repeating half as often.)
+(2026-12-21, after the review of the snow's look: SnowWind_O and SnowMacro are new, and SnowWind_H's red, which held a
+height nobody read, is the loose crystals. The other maps are as they were to the byte: every new random draw comes
+after the old ones.)
 
 How it is done, as snow materials usually are (one height field, every other map derived from it):
 - every noise is made by spectral synthesis (shaped white noise through an FFT), so each map tiles exactly;
@@ -20,7 +28,11 @@ How it is done, as snow materials usually are (one height field, every other map
   like real ones; their analytic signal gives a phase, so each crest can be steep on its lee side;
 - each kind of relief lies in patches (scoured flats with ripples, sastrugi fields, soft undulation between);
 - clumps: scattered soft lumps of fallen snow; crust and grains in the fine map;
-- trodden snow: boot prints (a sole and a heel, with a pushed-up rim) stamped by convolution at many headings.
+- trodden snow: boot prints (a sole and a heel, with a pushed-up rim) stamped by convolution at many headings;
+- horizons: from the wind map's own height field, the highest rise over run seen along each of four bearings (fanned a
+  little to either side), so the ground's shader can give every sastruga and pillow its shadow under a low sun;
+- drifts: whalebacks 10 to 20 m apart lying across the wind, steeper in their lee, over slow swells: the scale the
+  shader used to make from value noise ("change the snow's look here, not with noise in the shader").
 The wind blows from the north-west, as on the island (downwind is +x 0.8, z -0.6). Texture u runs along world x
 and v along world z (the shader projects the maps from above).
 """
@@ -137,7 +149,52 @@ def wind_surface(n=2048, size=12.0, seed=1224):
               + 0.035 * s * sastrugi_patch
               + 0.0028 * ripples * ripple_patch
               + 0.003 * clumps * (1.0 - 0.8 * ripple_patch))
-    return f, height, ripple_patch
+    # where loose crystals lie on the surface (the shader's glints are thickest there): in soft patches of their own,
+    # and not on the wind's crust (the rippled flats, the sastrugi). Drawn last, so the maps above come out as before.
+    loose = smooth(0.2, 1.0, f.band(0.5, 3.0, 0.7)) * (1.0 - ripple_patch) * (1.0 - sastrugi_patch)
+    return f, height, ripple_patch, loose
+
+
+def horizons(f, height, reach=0.9):
+    """For each point, the highest tangent (rise over run) of the surface looking along +u, +v, -u, -v out to `reach`
+    metres, each bearing fanned a little to either side: what a low sun on that bearing must clear to light the point.
+    Returned [v, u, 4]."""
+    step = f.size / f.n
+    h = height.astype(np.float32)
+    out = []
+    for du, dv in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+        best = np.zeros_like(h)
+        k = 1.0
+        while k * step < reach:
+            for side in (-0.35, 0.0, 0.35):
+                su = int(round(du * k - dv * side * k))
+                sv = int(round(dv * k + du * side * k))
+                rise = np.roll(h, (-sv, -su), axis=(0, 1)) - h      # the height su along u and sv along v, less the height here
+                best = np.maximum(best, rise / np.float32(np.hypot(su, sv) * step))
+            k = max(k + 1.0, k * 1.25)
+        out.append(best)
+    return np.stack(out, axis=-1)
+
+
+def macro_surface(n=1024, size=96.0, seed=3141):
+    """Drifts as seen across a field and from the lift: whalebacks 10 to 20 m apart lying across the wind, steeper in
+    their lee, over slow swells; and where the wind lays snow down (1: lee sides and hollows) or scours it (0: windward
+    sides and crests)."""
+    f = Field(n, size, seed)
+    k0 = 1.0 / 14.0
+    amp = sum(np.exp(-((f.along - sgn * k0) / 0.035) ** 2 - (f.across / 0.05) ** 2) for sgn in (1, -1))
+    z = f.shaped(amp, analytic=True)
+    phase = np.angle(z)
+    dunes = np.minimum(np.abs(z), 1.6) * (np.sin(phase) - 0.3 * np.sin(2.0 * phase))
+    dunes = (dunes - dunes.mean()) / dunes.std()
+    height = 0.22 * dunes * smooth(-0.6, 0.8, f.band(20.0, 60.0, 0.6)) + 0.18 * f.band(8.0, 40.0, 1.3)
+    step = size / n
+    along = ((np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * WIND[0]
+             + (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * WIND[1]) / (2.0 * step)      # the slope going downwind
+    lee = f.blur(-along, 1.2)
+    hollow = f.blur(height, 5.0) - height
+    deposit = smooth(-0.4, 0.9, 0.7 * lee / lee.std() + 0.5 * hollow / hollow.std() + 0.35 * f.band(3.0, 12.0, 0.8))
+    return f, height, deposit
 
 
 def track_surface(n=2048, size=6.0, seed=77):
@@ -203,6 +260,29 @@ def save_rgb(path, rgb01):
     Image.fromarray(img, "RGB").save(path, optimize=True)
 
 
+def save_rgba(path, rgba01):
+    """The same with a fourth channel."""
+    img = np.clip(np.flipud(rgba01) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    Image.fromarray(img, "RGBA").save(path, optimize=True)
+
+
+def raked_preview(nrm, hor, path, bearing=(0.6, 0.8), elevation=8.0, crop=None):      # (a sun across the wind: the sastrugi lie along it)
+    """The surface under a sun `elevation` degrees up on `bearing` (towards the sun, in u and v), with the ridges' own
+    shadows from the map of horizons, as the ground's shader works them out: to look at SnowWind_O without the game."""
+    e = np.radians(elevation)
+    b = np.array(bearing, dtype=np.float64)
+    b /= np.linalg.norm(b)
+    sun = np.array([b[0] * np.cos(e), b[1] * np.cos(e), np.sin(e)])
+    lit = np.clip((nrm @ sun) * 0.82 + 0.18, 0.0, 1.0)
+    share = np.maximum(np.array([b[0], b[1], -b[0], -b[1]]), 0.0) ** 2      # (they add to 1)
+    horizon = hor @ share
+    lit = lit * smooth(horizon - 0.03, horizon + 0.05, np.tan(e) + 0.02)
+    rgb = lit[..., None] * np.array([0.96, 0.97, 1.0]) + (1.0 - lit[..., None]) * np.array([0.30, 0.38, 0.55]) * 0.4
+    if crop:
+        rgb = rgb[:crop, :crop]
+    save_rgb(path, np.clip(rgb, 0.0, 1.0))
+
+
 def shaded_preview(f, height, nrm, path, crop=None):
     """A low-sun render of the surface, to look at the relief without the game."""
     sun = np.array([-0.55, 0.35, 0.45])
@@ -221,16 +301,22 @@ def main():
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
-    f, h, flats = wind_surface()
+    f, h, flats, loose = wind_surface()
     nrm = normal_map(f, h)
     save_rgb(os.path.join(args.out, "SnowWind_N.png"), nrm * 0.5 + 0.5)
-    hn = (h - h.min()) / (h.max() - h.min())
-    save_rgb(os.path.join(args.out, "SnowWind_H.png"), np.stack([hn, cavity(f, h, 0.25), flats], axis=-1))
+    save_rgb(os.path.join(args.out, "SnowWind_H.png"), np.stack([loose, cavity(f, h, 0.25), flats], axis=-1))
     print("SnowWind: %.1f cm of relief over %g m, %d px" % ((h.max() - h.min()) * 100, f.size, f.n))
+    hor = np.clip(horizons(f, h) / 0.75, 0.0, 1.0)      # a tangent of 0.75 is a full 255
+    save_rgba(os.path.join(args.out, "SnowWind_O.png"), hor)
+    print("SnowWind horizons: mean tangent %.3f, %.1f %% of points at the 0.75 limit" % (hor.mean() * 0.75, (hor >= 0.999).mean() * 100))
     if args.preview:
         os.makedirs(args.preview, exist_ok=True)
         shaded_preview(f, h, nrm, os.path.join(args.preview, "wind-shaded.png"))
         shaded_preview(f, h, nrm, os.path.join(args.preview, "wind-shaded-crop.png"), crop=512)
+        raked_preview(nrm, hor * 0.75, os.path.join(args.preview, "wind-raked.png"))
+        raked_preview(nrm, hor * 0.75, os.path.join(args.preview, "wind-raked-crop.png"), crop=512)
+        raked_preview(nrm, hor * 0.0, os.path.join(args.preview, "wind-unraked-crop.png"), crop=512)      # the same sun without the shadows, to compare
+        save_rgb(os.path.join(args.preview, "wind-loose.png"), np.stack([loose, loose, loose], axis=-1))
 
     g, gh = grain_surface()
     gn = normal_map(g, gh)
@@ -249,6 +335,15 @@ def main():
     print("SnowTrack: %.1f cm of relief over %g m, %d px" % ((th.max() - th.min()) * 100, t.size, t.n))
     if args.preview:
         shaded_preview(t, th, tn, os.path.join(args.preview, "track-shaded.png"))
+
+    m, mh, deposit = macro_surface()
+    mn = normal_map(m, mh)
+    lean = np.clip(mn[..., :2] * 4.0, -1.0, 1.0) * 0.5 + 0.5      # the normal's x and z, times 4 (a drift's slopes are small)
+    save_rgba(os.path.join(args.out, "SnowMacro.png"), np.concatenate([lean, cavity(m, mh, 4.0)[..., None], deposit[..., None]], axis=-1))
+    print("SnowMacro: %.2f m of relief over %g m, %d px; steepest slope %.2f (0.25 is the limit), %.0f %% laid down" % (mh.max() - mh.min(), m.size, m.n, np.abs(mn[..., :2]).max(), deposit.mean() * 100))
+    if args.preview:
+        shaded_preview(m, mh, mn, os.path.join(args.preview, "macro-shaded.png"))
+        save_rgb(os.path.join(args.preview, "macro-deposit.png"), np.stack([deposit, deposit, deposit], axis=-1))
 
 
 if __name__ == "__main__":

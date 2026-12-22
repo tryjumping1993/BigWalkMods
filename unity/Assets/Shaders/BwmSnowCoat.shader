@@ -20,6 +20,18 @@
 // first and the specks caught in the wool stay longest. Each clump is lit as a little ball of the island's snow
 // (BwmSnowCommon). Far off, where a speck is under two pixels, its scale fades out rather than glittering.
 // Where no snow lies the pass draws nothing.
+//
+// 2026-12-21 (the user: "the snow and fire effects can be made much more striking and believable"):
+//  - a heap: a player who has stood through a storm wore two centimetres of clumps, never a pile. Where the top
+//    patch is full (a load over 0.55: some 80 s in a blizzard) the shell rises along the patch's own direction into a
+//    dome, 8 cm on a head, 5 on the shoulders, under 4 on a mitt (2.4 times the part's thickness); a jump throws it
+//    off, as it does the load. Where the heap stands the coat is one layer, and a second pass writes it into the
+//    GBuffer (depth and normal: BwmGBuffer.hlsl), or the fog and every other depth effect would see the hillside
+//    behind a heap that stands proud of the head's outline;
+//  - each clump is a touch darker and bluer at its rim, where it thins into the wool (they looked pasted on);
+//  - the snow on a player is thin: lined with light against the sun and lit through from behind (BwmSnowCommon.hlsl);
+//    the lamps, the Christmas lights and torches fire its glints at night.
+// Live: Winter Walk's SnowThings.cs (CoatHeap, CoatContact, Lining, Through).
 Shader "BWM/SnowCoat"
 {
     Properties
@@ -35,6 +47,57 @@ Shader "BWM/SnowCoat"
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry+45" }
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            half4 _SnowColor;
+            half4 _ShadeColor;
+            float4 _CoatTop;
+            float4 _CoatSide;
+            float4 _CoatLow;
+            float4 _CoatInfo;
+        CBUFFER_END
+        float4 _BwmCoatTune;      // Winter Walk's SnowThings.cs: x the heap's height (0, as when nobody has set it, reads as 1; a very small number is none)
+
+        // How much snow has come to a point with this normal (object space), from the three patches: a patch's load,
+        // more where it faces the patch's direction, reaching further round the part the more there is
+        float CoatAmount(float4 patch, float3 n, float lo, float power)
+        {
+            if (patch.w <= 0.003) return 0.0;
+            float l = dot(patch.xyz, patch.xyz);
+            if (l < 1e-6) return 0.0;
+            float c = dot(n, patch.xyz * rsqrt(l));
+            float face = saturate((c - lo) / (1.0 - lo));
+            return saturate(patch.w * 1.45 * pow(face, power));
+        }
+        float CoatAmountAll(float3 n)
+        {
+            float a = CoatAmount(_CoatTop, n, -0.3, 1.6);
+            float b = CoatAmount(_CoatSide, n, -0.15, 1.3);
+            float c = CoatAmount(_CoatLow, n, lerp(-0.1, -0.85, _CoatInfo.z), 1.2);
+            return max(a, max(b, c));
+        }
+
+        // Where a point of the part's shell stands (object space; both passes move the same points): pushed out a little
+        // where the snow has run together into a layer (the clumps themselves are drawn by the pixel shader; out here
+        // they would float off the wool), and, where the top patch is full, raised along the patch's own direction into
+        // a heap: a dome over the patch's middle (within 46 degrees of its direction, highest in the middle, nothing at
+        // its edge: lifted evenly it was a plate with a wall round it). 'heap': how far the dome stands here, 0..1 from
+        // 1.2 cm: over a half the coat is one layer and is in the GBuffer.
+        float3 CoatPlace(float3 positionOS, float3 n, float scale, out float heap)
+        {
+            float amount = CoatAmountAll(n);
+            float thick = amount * amount * _CoatInfo.x * 0.55;
+            float3 topDir = _CoatTop.xyz * rsqrt(max(dot(_CoatTop.xyz, _CoatTop.xyz), 1e-8));
+            float inDome = saturate((dot(n, topDir) - 0.69) / 0.31);
+            float rise = _CoatInfo.x * 2.4 * (_BwmCoatTune.x > 0.0 ? min(_BwmCoatTune.x, 3.0) : 1.0)
+                * (1.0 - (1.0 - inDome) * (1.0 - inDome)) * saturate((_CoatTop.w - 0.55) / 0.45);
+            heap = saturate(rise / 0.012);
+            return positionOS + (n * thick + topDir * rise) / scale;
+        }
+        ENDHLSL
 
         Pass
         {
@@ -59,15 +122,7 @@ Shader "BWM/SnowCoat"
             #include "BwmSnowCommon.hlsl"
             #include "BwmLamps.hlsl"
             #include "BwmGlow.hlsl"
-
-            CBUFFER_START(UnityPerMaterial)
-                half4 _SnowColor;
-                half4 _ShadeColor;
-                float4 _CoatTop;
-                float4 _CoatSide;
-                float4 _CoatLow;
-                float4 _CoatInfo;
-            CBUFFER_END
+            #include "BwmSnowLights.hlsl"      // the lamps' glints on it
 
             uint3 CoatHash3(int3 c, uint seed)
             {
@@ -78,25 +133,6 @@ Shader "BWM/SnowCoat"
                 return v;
             }
             float3 CoatRand3(int3 c, uint seed) { return float3(CoatHash3(c, seed) & 0xffffffu) / 16777216.0; }
-
-            // How much snow has come to a point with this normal (object space), from the three patches: a patch's load,
-            // more where it faces the patch's direction, reaching further round the part the more there is
-            float CoatAmount(float4 patch, float3 n, float lo, float power)
-            {
-                if (patch.w <= 0.003) return 0.0;
-                float l = dot(patch.xyz, patch.xyz);
-                if (l < 1e-6) return 0.0;
-                float c = dot(n, patch.xyz * rsqrt(l));
-                float face = saturate((c - lo) / (1.0 - lo));
-                return saturate(patch.w * 1.45 * pow(face, power));
-            }
-            float CoatAmountAll(float3 n)
-            {
-                float a = CoatAmount(_CoatTop, n, -0.3, 1.6);
-                float b = CoatAmount(_CoatSide, n, -0.15, 1.3);
-                float c = CoatAmount(_CoatLow, n, lerp(-0.1, -0.85, _CoatInfo.z), 1.2);
-                return max(a, max(b, c));
-            }
 
             struct Clumps
             {
@@ -149,7 +185,7 @@ Shader "BWM/SnowCoat"
                 float3 normalOS : TEXCOORD2;
                 float3 positionM : TEXCOORD3;      // the point in the part's own frame, in metres (the clumps stay on the part)
                 float fogFactor : TEXCOORD4;
-                float scale : TEXCOORD5;           // metres a unit of the part's frame
+                float2 scale : TEXCOORD5;          // x: metres a unit of the part's frame; y: how far the heap stands here (CoatPlace)
             };
 
             Varyings Vert(Attributes v)
@@ -159,11 +195,8 @@ Shader "BWM/SnowCoat"
                 if (dot(n, n) < 1e-10) n = float3(0.0, 1.0, 0.0);      // (a corner with no normal: a NaN here blooms into a disc)
                 n = normalize(n);
                 float scale = max(length(float3(UNITY_MATRIX_M._m00, UNITY_MATRIX_M._m10, UNITY_MATRIX_M._m20)), 1e-4);
-                // pushed out a little where the snow has run together into a layer (the clumps themselves are drawn by the
-                // pixel shader; out here they would float off the wool)
-                float amount = CoatAmountAll(n);
-                float thick = amount * amount * _CoatInfo.x * 0.55;
-                float3 positionOS = v.positionOS.xyz + n * (thick / scale);
+                float heap;
+                float3 positionOS = CoatPlace(v.positionOS.xyz, n, scale, heap);      // (the layer's thickness, and the heap)
                 VertexPositionInputs p = GetVertexPositionInputs(positionOS);
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
@@ -172,7 +205,7 @@ Shader "BWM/SnowCoat"
                 o.normalOS = n;
                 o.positionM = v.positionOS.xyz * scale;
                 o.fogFactor = ComputeFogFactor(p.positionCS.z);
-                o.scale = scale;
+                o.scale = float2(scale, heap);
                 return o;
             }
 
@@ -180,7 +213,10 @@ Shader "BWM/SnowCoat"
             {
                 float3 nOS = normalize(i.normalOS);
                 float amount = CoatAmountAll(nOS);
-                if (amount < 0.005) discard;
+                // (where the heap stands the coat is one layer, and the GBuffer pass has written it from 0.5: every such
+                // pixel must be drawn here, or it would show whatever the picture held before)
+                bool heaped = i.scale.y > 0.45;
+                if (amount < 0.005 && !heaped) discard;
                 float3 pm = i.positionM;
                 uint seed = (uint)(abs(_CoatInfo.y) * 977.0 + 0.5);
 
@@ -201,7 +237,9 @@ Shader "BWM/SnowCoat"
                 float field = fine.field * fineSharp + mid.field * midSharp + big.field + saturate((amount - 0.88) / 0.12) * (0.2 + big.field);
                 float edge = max(fwidth(field), 0.02);
                 float cover = smoothstep(0.5 - edge, 0.5 + edge, field);
+                if (heaped) cover = 1.0;
                 if (cover < 0.02) discard;
+                float2 pixelX = ddx(i.positionWS.xz), pixelY = ddy(i.positionWS.xz);      // (for the glints' lattice)
 
                 // each clump lit as a little ball: the normal leans out from the middle of the highest clump here
                 Clumps top = big; float sharp = 1.0;
@@ -221,9 +259,16 @@ Shader "BWM/SnowCoat"
                 detail.flats = 0.0;
                 Light sun = BwmSun(positionWS);
                 float wet = saturate(_CoatInfo.w);
-                float3 color = BwmSnowOn(_SnowColor.rgb, _ShadeColor.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0)
+                // (the snow on a player is thin: lined with light against the sun, and lit through from behind)
+                float3 ns;
+                BwmGlint glint;
+                float3 color = BwmSnowOnWith(_SnowColor.rgb, _ShadeColor.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, 1.0,
+                        pixelX, pixelY, 0.6, ns, glint)
                     * (1.0 - 0.08 * wet)
                     + BwmWetGlint(n, v, sun.direction, sun.color, sun.shadowAttenuation, wet);
+                // a clump's rim, where it thins into the wool, is a touch darker and bluer (not the heap's one layer)
+                if (!heaped) color *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.72, 0.76, 0.84), float3(1.0, 1.0, 1.0), smoothstep(0.5, 0.8, field)), saturate(BwmTune(_BwmThingTune3.z)));
+                float3 lampGlints = float3(0, 0, 0);
                 #if defined(_ADDITIONAL_LIGHTS)
                 {
                     InputData inputData = (InputData)0;
@@ -234,14 +279,54 @@ Shader "BWM/SnowCoat"
                         if (!BwmIsLampLight(lightIndex) && !BwmIsGlowLight(lightIndex))      // (the island's lamps and Christmas lights come from globals, below)
                         {
                             Light lamp = GetAdditionalLight(lightIndex, positionWS, half4(1, 1, 1, 1));
-                            color += _SnowColor.rgb * lamp.color * (lamp.distanceAttenuation * lamp.shadowAttenuation * saturate(dot(n, lamp.direction) * 0.7 + 0.3));
+                            float3 arrives = lamp.color * (lamp.distanceAttenuation * lamp.shadowAttenuation);
+                            color += _SnowColor.rgb * arrives * saturate(dot(n, lamp.direction) * 0.7 + 0.3);
+                            lampGlints += BwmSnowLightGlints(arrives, lamp.direction, ns, v, glint);      // (a torch fires the flakes too)
                         }
                     LIGHT_LOOP_END
                 }
                 #endif
                 color += _SnowColor.rgb * (BwmLampLight(positionWS, n, 0.3) + BwmGlowLight(positionWS, n, 0.3));
+                color += (lampGlints + BwmSnowLampGlints(positionWS, ns, v, glint)) * saturate(ns.y);
                 color = MixFog(color, i.fogFactor);
                 return half4(color, saturate(cover));
+            }
+            ENDHLSL
+        }
+
+        // The heap in the game's GBuffer pass (the game renders deferred and copies depth before our forward pass
+        // draws: BwmGBuffer.hlsl). Only where the heap stands: the rest of the coat is clumps on the body's own
+        // surface, a centimetre proud at most, and stays out of it as before.
+        Pass
+        {
+            Name "GBufferDepth"
+            Tags { "LightMode" = "UniversalGBuffer" "UniversalMaterialType" = "Unlit" }
+            ZWrite On
+            ColorMask 0 3
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include "BwmGBuffer.hlsl"
+            struct GAttributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
+            struct GVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD7; float heap : TEXCOORD0; };
+            GVaryings Vert(GAttributes v)
+            {
+                GVaryings o;
+                float3 n = v.normalOS;
+                if (dot(n, n) < 1e-10) n = float3(0.0, 1.0, 0.0);
+                n = normalize(n);
+                float scale = max(length(float3(UNITY_MATRIX_M._m00, UNITY_MATRIX_M._m10, UNITY_MATRIX_M._m20)), 1e-4);
+                float3 positionOS = CoatPlace(v.positionOS.xyz, n, scale, o.heap);
+                o.positionCS = TransformObjectToHClip(positionOS);
+                o.normalWS = TransformObjectToWorldNormal(n);
+                return o;
+            }
+            BwmGBufferOut Frag(GVaryings i, bool front : SV_IsFrontFace)
+            {
+                clip(i.heap - 0.5);
+                return BwmGBuffer(i.normalWS, front, half3(0.84, 0.88, 0.94));
             }
             ENDHLSL
         }

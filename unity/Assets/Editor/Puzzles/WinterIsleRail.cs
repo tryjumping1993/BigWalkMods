@@ -793,7 +793,7 @@ public static class WinterIsleRail
         Vehicles.Locomotive(locoLook); Vehicles.Coach(coachLook);
         Mesh locoMesh = b.SaveMesh("Train Locomotive Collider", loco.ToMesh()), coachMesh = b.SaveMesh("Train Coach Collider", coach.ToMesh());
         Mesh locoLookMesh = b.SaveMesh("Train Locomotive", locoLook.ToMesh()), coachLookMesh = b.SaveMesh("Train Coach", coachLook.ToMesh());
-        Material mat = b.ShaderMaterial("BWM/Snowy", "Train", m => m.SetFloat("_SnowLine", 0.8f));
+        Material mat = b.ShaderMaterial("BWM/Snowy", "Train", m => { m.SetFloat("_SnowLine", 0.8f); m.SetFloat("_Local", 1f); });      // (snow-things) _Local: its snow's patterns ride with it
         var trainsRoot = new GameObject("Trains");
         trainsRoot.transform.SetParent(b.Root.transform, false);
         int t = 0;

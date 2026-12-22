@@ -257,9 +257,41 @@ namespace Bwm
             }
         }
 
-        // an icicle hanging from 'top', 'len' long: a thin cone
+        // An icicle hanging from 'top', 'len' long. Until 2026-12-21 a straight five-sided cone, lit as painted wood. Now a
+        // carrot: six sides and four rings, swollen where it grows from the eave, rippled down its length, leaning a
+        // little, no two alike; all from a hash of where it hangs (no call to anybody's random numbers: the island's
+        // files must come out as they were). One shared grid of 35 points (it had 20). It marks its points for
+        // BWM/Snowy in the first UV channel, which that shader reads for nothing else: x -777 says "ice" (the sky
+        // mirrored and bent through it, the sun's star, the lamps in it: BwmSnowy.shader's BwmIcicle), y is 0 at the
+        // root and 1 at the tip (the tip is wet in a thaw). In any other shader it is its colour, as before.
         public static void Icicle(MeshBuilder mb, Vector3 top, float len, float r, Color col)
-            => Cyl(mb, top, top + Vector3.down * len, r, 0f, col, 5, false, false);
+        {
+            uint h;
+            unchecked
+            {
+                h = (uint)Mathf.RoundToInt(top.x * 977f) * 73856093u ^ (uint)Mathf.RoundToInt(top.z * 977f) * 19349663u ^ (uint)Mathf.RoundToInt(top.y * 977f) * 83492791u;
+                h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+            }
+            float phase = (h & 255u) / 255f * 6.2832f, lean = ((h >> 8) & 255u) / 255f - 0.5f, leanTo = ((h >> 16) & 255u) / 255f * 6.2832f;
+            Vector3 aside = new Vector3(Mathf.Cos(leanTo), 0f, Mathf.Sin(leanTo)) * (0.08f * lean * len);
+            const int IceSides = 6, IceRings = 4;
+            var p = new Vector3[(IceRings + 1) * (IceSides + 1)]; var n = new Vector3[p.Length]; var uv = new Vector2[p.Length]; var c = new Color[p.Length];
+            float taper = len > 1e-4f ? r / len : 0f;      // (the side of a cone that narrows downwards looks a little down)
+            for (int ring = 0; ring <= IceRings; ring++)
+            {
+                float t = ring / (float)IceRings;
+                float rr = r * Mathf.Pow(1f - t, 0.85f) * (1f + 0.1f * Mathf.Sin(t * len * 55f + phase)) * (ring == 0 ? 1.3f : 1f);
+                Vector3 middle = top + aside * (t * t) + Vector3.down * (len * t);
+                for (int s = 0; s <= IceSides; s++)
+                {
+                    float a = 2f * Mathf.PI * s / IceSides + phase;
+                    var radial = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    int g = ring * (IceSides + 1) + s;
+                    p[g] = middle + radial * rr; n[g] = radial + Vector3.down * taper; uv[g] = new Vector2(-777f, t); c[g] = col;
+                }
+            }
+            mb.GridUVN(p, uv, c, n, IceRings, IceSides);
+        }
 
         // a box along a to b (a beam, a rafter, a brace, a rail): w wide and h high across it, h along 'up'
         public static void Beam(MeshBuilder mb, Vector3 a, Vector3 b, Vector3 up, float w, float h, Color col, float bevel = 0f)

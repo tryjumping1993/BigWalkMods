@@ -34,6 +34,88 @@ namespace Bwm
             return mesh;
         }
 
+        // Snow lying on one slope of a roof, with body (2026-12-21; the user: "the snow and fire effects can be made much
+        // more striking and believable"). Until then a roof's snow was its face painted white: it ended on the face's
+        // edge with no thickness, and players, whose eyes are 1.35 m up, look at eaves edge-on. This is a blanket 'thick'
+        // deep over the slope (lumpy by a fifth, rolled off to nothing at the gable ends, level with the other slope's at
+        // the ridge) that ends at the eave in a rounded nose hanging 5 to 12 cm past the edge, unevenly, and tucked back
+        // under to the edge: a white rim against the sky and the dark wall, with a shadowed underside.
+        // 'eave0'..'eave1': the eave's edge; 'upSlope': from the eave up the roof (unit); 'normal': the slope's own;
+        // 'slopeLen': eave to ridge along the slope. Both slopes of a roof take the same 'seed' and eave ends in the same
+        // order (so their ridge rows meet) and 'side' -1 and 1.
+        // It goes into the building's own mesh and BWM/Snowy material, drawn only (no collider). Each point's normal is
+        // its way from the roof and its first UV channel is (-555 less how near the rim it is, how far from the roof), by
+        // which BWM/Snowy knows it (BwmSnowyPlace): all snow whatever way it faces; in a thaw it sinks onto the roof and
+        // opens in patches once it is thin, where the roof's own snow has gone; a burnt building has none (the snow line
+        // BuildingFire sets); Winter Walk's SnowThings.RoofSnow scales it live. No random number is drawn (its own hash):
+        // everything a cabin makes after its roof, and the files the island writes, stay as they were.
+        public static void AddRoofSnow(MeshBuilder mb, Vector3 eave0, Vector3 eave1, Vector3 upSlope, Vector3 normal, float slopeLen, float thick, int seed, int side)
+        {
+            Vector3 alongEave = eave1 - eave0;
+            float eaveLen = alongEave.magnitude;
+            if (eaveLen < 0.5f || slopeLen < 0.3f || thick <= 0f) return;
+            alongEave /= eaveLen; upSlope = upSlope.normalized; normal = normal.normalized;
+            int nz = Mathf.Max(6, Mathf.RoundToInt(eaveLen / 0.3f)), ns = Mathf.Max(4, Mathf.RoundToInt(slopeLen / 0.45f));
+            const int Nose = 4;      // rows round the lip: tucked under the edge, three round the nose; then ns + 1 up the slope
+            int rows = Nose + ns + 1;
+            float Hash(int a, int b)
+            {
+                unchecked
+                {
+                    uint h = (uint)(a * 73856093) ^ (uint)(b * 19349663) ^ (uint)(seed * 83492791);
+                    h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+                    return (h & 0xFFFFFFu) / 16777216f;
+                }
+            }
+            float Value(float x, float y)      // smooth noise 0..1, a lattice point a unit
+            {
+                int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
+                float fx = x - ix, fy = y - iy;
+                fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
+                return Mathf.Lerp(Mathf.Lerp(Hash(ix, iy), Hash(ix + 1, iy), fx), Mathf.Lerp(Hash(ix, iy + 1), Hash(ix + 1, iy + 1), fx), fy);
+            }
+            float Lump(float x, float y) => Value(x / 0.9f, y / 0.9f) * 0.67f + Value(x / 0.35f + 11f, y / 0.35f + 5f) * 0.33f;      // (lumps of 0.9 m and of 0.35 m)
+            float RollOff(float x) { x = Mathf.Clamp01(x); return Mathf.Sqrt(1f - (1f - x) * (1f - x)); }
+            var points = new Vector3[rows * (nz + 1)]; var ways = new Vector3[points.Length]; var marks = new Vector2[points.Length]; var whites = new Color[points.Length];
+            var white = new Color(0.96f, 0.97f, 1f, 1f);
+            for (int j = 0; j <= nz; j++)
+            {
+                float z = eaveLen * j / nz, rake = Mathf.Min(z, eaveLen - z);
+                float gable = RollOff(rake / (thick * 1.6f));                              // rolled off at the gable ends
+                float lip = (0.05f + 0.07f * Lump(z * 1.7f, 31f)) * gable;                 // the nose hangs unevenly
+                float deepAtEave = thick * (0.82f + 0.36f * Lump(z, side * 17f)) * gable;
+                Vector3 onEave = eave0 + alongEave * z;
+                for (int r = 0; r < rows; r++)
+                {
+                    Vector3 onRoof, off;
+                    float rim;
+                    if (r < Nose)
+                    {
+                        // the lip: from just under the eave's edge, round the nose, to the blanket's top over the edge
+                        onRoof = onEave; rim = 1f;
+                        int turnsLeft = Nose - r;      // 4 at the tucked edge .. 1 just short of the top
+                        if (turnsLeft == Nose) off = -normal * 0.01f;
+                        else
+                        {
+                            float th = turnsLeft * 50f * Mathf.Deg2Rad;
+                            off = normal * (deepAtEave * 0.5f * (1f + Mathf.Cos(th))) - upSlope * (Mathf.Sin(th) * (deepAtEave * 0.5f + lip));
+                        }
+                    }
+                    else
+                    {
+                        float s = slopeLen * (r - Nose) / ns;      // up the slope from the eave
+                        onRoof = onEave + upSlope * s;
+                        // (the ridge row stands straight up, by a number both slopes share: their crests are one line)
+                        off = r == rows - 1 ? Vector3.up * (thick * (0.82f + 0.36f * Lump(z, 999f)) * gable) : normal * (thick * (0.82f + 0.36f * Lump(z, s + side * 17f)) * gable);
+                        rim = 1f - Mathf.Clamp01(Mathf.Min(s, rake) / (thick * 1.6f));
+                    }
+                    int g = j * rows + r;
+                    points[g] = onRoof + off; ways[g] = off; marks[g] = new Vector2(-555f - 0.9f * rim, off.magnitude); whites[g] = white;
+                }
+            }
+            mb.GridUVN(points, marks, whites, ways, nz, rows - 1);
+        }
+
         // A ball: a sphere of latitude rings, optionally lumpy (0 = perfect, 0.15 = hand-rolled snowball)
         public static Mesh Ball(float radius, int rings = 10, int segments = 14, float lumpy = 0f, int seed = 1)
         {
@@ -1096,6 +1178,17 @@ namespace Bwm
                 if (m.HasProperty("_" + map + "Normal")) m.SetTexture("_" + map + "Normal", SnowMap("Snow" + map + "_N.png", true));
                 if (m.HasProperty("_" + map + "Height")) m.SetTexture("_" + map + "Height", SnowMap("Snow" + map + "_H.png", false));
             }
+            // (2026-12-21) The ground's two newer maps: the wind map's horizons (a low sun's shadows from its ridges) and
+            // the drifts (the scale the shader used to make from value noise). A material without them shows a default
+            // texture, whose values mean nothing ("black" has an alpha of 1: a horizon), so the shader is told which of
+            // its maps are real: _MapsOn x horizons, y drifts, z the crust's height, w the wind map's height.
+            Texture2D horizons = null, drifts = null;
+            if (m.HasProperty("_WindHorizon")) { horizons = SnowMap("SnowWind_O.png", false); m.SetTexture("_WindHorizon", horizons); }
+            if (m.HasProperty("_MacroMap")) { drifts = SnowMap("SnowMacro.png", false); m.SetTexture("_MacroMap", drifts); }
+            if (m.HasProperty("_MapsOn"))
+                m.SetVector("_MapsOn", new Vector4(horizons != null ? 1f : 0f, drifts != null ? 1f : 0f,
+                    m.HasProperty("_GrainHeight") && m.GetTexture("_GrainHeight") != null ? 1f : 0f,
+                    m.HasProperty("_WindHeight") && m.GetTexture("_WindHeight") != null ? 1f : 0f));
         }
 
         // ---- decorations ----
@@ -1326,6 +1419,39 @@ namespace Bwm
                     int a = start + i * (across + 1) + j, b = a + across + 1, d = a + 1, e = b + 1;
                     tris.Add(a); tris.Add(e); tris.Add(b);
                     tris.Add(a); tris.Add(d); tris.Add(e);
+                }
+        }
+
+        // A grid of quads whose points are shared, each point with its own normal and its own first-channel UV ('along'      // (snow-things)
+        // quads one way, 'across' the other, point (i, j) at i * (across + 1) + j, as Ribbon; no third channel). Every
+        // quad is turned to the side its normals point, as Creature.SQuad turns one. (Shapes.Icicle, 2026-12-21: 35
+        // points where separate quads would be 96.)
+        public void GridUVN(Vector3[] p, Vector2[] uv, Color[] c, Vector3[] n, int along, int across)
+        {
+            int start = verts.Count;
+            Tagged(p.Length);
+            for (int i = 0; i < p.Length; i++)
+            {
+                verts.Add(p[i]); uvs.Add(uv[i]); colors.Add(c[i]); normals.Add(n[i].normalized);
+            }
+            anyNormals = true;
+            for (int i = 0; i < along; i++)
+                for (int j = 0; j < across; j++)
+                {
+                    int a = i * (across + 1) + j, b = a + across + 1, d = a + 1, e = b + 1;
+                    // (Unity draws the side from which a triangle's corners run clockwise: the side cross(second - first,
+                    // third - first) points to)
+                    Vector3 facing = Vector3.Cross(p[b] - p[a], p[e] - p[a]) + Vector3.Cross(p[e] - p[a], p[d] - p[a]);
+                    if (Vector3.Dot(facing, n[a] + n[b] + n[d] + n[e]) >= 0f)
+                    {
+                        tris.Add(start + a); tris.Add(start + b); tris.Add(start + e);
+                        tris.Add(start + a); tris.Add(start + e); tris.Add(start + d);
+                    }
+                    else
+                    {
+                        tris.Add(start + a); tris.Add(start + e); tris.Add(start + b);
+                        tris.Add(start + a); tris.Add(start + d); tris.Add(start + e);
+                    }
                 }
         }
 

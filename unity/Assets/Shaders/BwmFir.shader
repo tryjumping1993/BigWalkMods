@@ -6,6 +6,19 @@
 // texture mapped in metres (uv.x below -9). The vertex colour tints each tree and darkens the inside of the
 // crown (alpha = how deep in the crown). Lit by the sun with wrap and a little light through the needles.
 // Birches use this shader too, with birch bark; their twigs are plain vertex colour (uv.x -1).
+//
+// 2026-12-21 (the user: "the snow and fire effects can be made much more striking and believable"), in the lit pass:
+//  - light through the crown: against the sun the needles at the crown's fringe glow yellow-green (the old term was the
+//    needles' dark colour times a quarter: nobody could see it), and the snow on the boughs is lined with light and lit
+//    through from behind (thin snow: BwmSnowCommon.hlsl); its mirror and glints are the island's snow's;
+//  - a skirt of snow where the trunk meets the ground, which breaks up with the crown's snow in a thaw;
+//  - the wind-plastered snow is on the trunk's windward side (it was on the lee: the wind blows towards +x, -z);
+//  - at night the lamps, the Christmas lights and torches fire the glints of the snow on the boughs, and the firs
+//    beyond the real lights' reach take the lights' pools from the island's baked map, fading up the tree
+//    (the ground between black trunks was lit, the trees were not);
+//  - paid for: the snow's maps and light are only read where a pixel has snow (the maps at a level worked out by
+//    hand, so the read sits in a real branch), and the clump noise only on bark and limbs.
+// Live strengths: Winter Walk's SnowThings.cs.
 Shader "BWM/Fir"
 {
     Properties
@@ -25,6 +38,11 @@ Shader "BWM/Fir"
         [Normal] _BarkNormal ("Bark normals", 2D) = "bump" {}
         _NormalStrength ("Normal strength", Range(0, 2)) = 1
         _Burn ("Alight (Winter Walk sets it on a fir on fire: when it caught, when charred, its foot, 1 / its height)", Vector) = (0, 0, 0, 0)      // (fire)
+        // The lit pass's depth state (2026-12-21). As built it writes depth, as ever. Every pixel's depth is already final
+        // when it runs (our own GBufferDepth pass wrote it), so Winter Walk can switch the writing off (SnowThings.
+        // FirDepthOnce, a live switch for measuring: with it off the card may reject hidden pixels before shading them).
+        [HideInInspector] _LitZWrite ("The lit pass writes depth (1; 0: the GBuffer pass has)", Float) = 1
+        [HideInInspector] _LitOffset ("The lit pass's depth offset, in units (0; -1 with the writing off)", Float) = 0
     }
 
     SubShader
@@ -89,6 +107,8 @@ Shader "BWM/Fir"
             Tags { "LightMode" = "UniversalForwardOnly" }      // the game renders deferred: see BwmSnow.shader
             Cull Off
             AlphaToMask Off
+            ZWrite [_LitZWrite]
+            Offset 0, [_LitOffset]
 
             HLSLPROGRAM
             #pragma vertex Vert
@@ -102,7 +122,27 @@ Shader "BWM/Fir"
             #include "BwmSnowCommon.hlsl"
             #include "BwmLamps.hlsl"
             #include "BwmGlow.hlsl"
+            #include "BwmSnowLights.hlsl"      // the lamps' glints on the boughs' snow
             #pragma target 4.5
+
+            // The lamps and Christmas lights too far off to be lit for real (2026-12-21). The ground shows them from the
+            // island's baked map of their light (BwmSnow.shader: _GlowMap); the firs showed nothing, so from the plaza the
+            // strings that wind down the mountain lit the snow between black trees. Winter Walk lends the map as a
+            // global (SnowThings.cs) and a tree takes the ground's light at its place, fading up it (the map is the light
+            // on the ground: 2.5 m up a third of it is left). As the ground does, it takes what the map has OVER the
+            // real light there, so a string within the real lights' reach is not counted twice.
+            TEXTURE2D(_BwmFarGlowMap); SAMPLER(sampler_BwmFarGlowMap);
+            float4 _BwmFarGlowBox;       // the map's box: world x0, z0, 1 / width, 1 / depth (z 0: not handed over)
+            float4 _BwmFarGlowGain;      // rgb: the lamps' pools' colour times strength; a: the strings' strength; all times how far it is night (0 by day, and when not set)
+            float3 BwmFarGlow(float3 positionWS, float overFoot, float3 lampLight, float3 glowLight)
+            {
+                if (_BwmFarGlowBox.z <= 0.0 || dot(_BwmFarGlowGain, float4(1.0, 1.0, 1.0, 1.0)) <= 0.0) return float3(0, 0, 0);
+                float2 at = (positionWS.xz - _BwmFarGlowBox.xy) * _BwmFarGlowBox.zw;
+                if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return float3(0, 0, 0);
+                half4 glow = SAMPLE_TEXTURE2D_LOD(_BwmFarGlowMap, sampler_BwmFarGlowMap, at, 0);
+                float low = exp(-max(overFoot, 0.0) / 2.5);
+                return max(glow.rgb * (_BwmFarGlowGain.a * low) - glowLight, 0.0) + max(_BwmFarGlowGain.rgb * (glow.a * low) - lampLight, 0.0);
+            }
 
             struct Attributes
             {
@@ -156,8 +196,12 @@ Shader "BWM/Fir"
                 BwmFirBurnClip(_Burn, i.positionWS, i.uv.x);      // (fire) burnt needles shrivel away (in every pass that draws to the screen)
                 float3 positionWS = i.positionWS;
                 float faceSign = frontFace ? 1.0 : -1.0;
-                float3 geometric = normalize(i.normalWS) * faceSign;
+                // (a corner with no normal would be a NaN here, and one NaN pixel blooms into a disc)
+                float3 geometric = (dot(i.normalWS, i.normalWS) > 1e-10 ? normalize(i.normalWS) : float3(0.0, 1.0, 0.0)) * faceSign;
                 float depth = i.color.a;      // 1 at the crown's surface, 0 deep inside by the trunk
+                // the pixel's size on the surface, taken here before any branch: for the snow maps' level and the glints' lattice
+                float3 pixelX = ddx(positionWS), pixelY = ddy(positionWS);
+                float foot = max(length(pixelX), length(pixelY));
 
                 // the surface's own relief, from the spray's or the bark's normal map
                 float3 n = geometric;
@@ -187,12 +231,18 @@ Shader "BWM/Fir"
                 float3 viewVector = GetWorldSpaceViewDir(positionWS);
                 float viewDistance = length(viewVector);
                 float3 v = viewVector / max(viewDistance, 1e-4);
-                BwmSnowDetail detail = BwmSnowDetailOn(positionWS, viewDistance, 4.0);
-                float clumps = Noise3(positionWS * 1.7) * 0.6 + Noise3(positionWS * 6.0) * 0.4;
+                float clumps = 0.5;
+                if (!spray) clumps = Noise3(positionWS * 1.7) * 0.6 + Noise3(positionWS * 6.0) * 0.4;      // (bark, limbs and the far core ask; most pixels are sprays)
                 float snow = mask.r * smoothstep(-0.2, 0.3, geometric.y) * smoothstep(0.1, 0.5, depth);
+                // (the windward side: the wind blows towards +x, -z, SnowFall.cs. Until 2026-12-21 the patches were on (0.72, 0.2,
+                // 0.66), nearly the lee, and on the other side of the trunk from the snow the same wind plasters on the players)
                 if (bark || wood)
-                    snow = max(smoothstep(0.62, 0.9, n.y + (clumps - 0.5) * 0.2), 0.55 * smoothstep(0.85, 0.95, dot(geometric, normalize(float3(0.72, 0.2, 0.66))) + (clumps - 0.5) * 0.4)
+                    snow = max(smoothstep(0.62, 0.9, n.y + (clumps - 0.5) * 0.2), 0.55 * smoothstep(0.85, 0.95, dot(geometric, normalize(float3(-0.92, 0.2, 0.33))) + (clumps - 0.5) * 0.4)
                         * smoothstep(0.6, 0.72, Noise3(positionWS * float3(5, 2.2, 5) + 3.1)) * (bark ? 1.0 : 0.0));      // (in small patches: a full strip read as a white stripe down the trunk)
+                // a skirt of snow where the trunk meets the ground, ragged at its top (barkUV.y is the height over the
+                // tree's own foot, in repeats of its bark: 1.1 m a fir's, 0.8 m a birch's); none where the pack has gone,
+                // and it breaks up with the crown's snow, below (a tree well opens in a thaw)
+                if (bark) snow = max(snow, smoothstep(0.30, 0.05, barkUV.y + (clumps - 0.5) * 0.25) * BwmCoverSnow(positionWS) * saturate(BwmTune(_BwmThingTune3.x)));
                 if (core) snow = 0.75 * smoothstep(0.2, 0.6, geometric.y + (clumps - 0.5) * 0.4);      // (the distant version's crown takes snow too, or it reads dark green beside the snowy near trees)
                 // what the bough holds now (BwmCanopy.hlsl): as it melts its snow breaks into small ragged patches before it
                 // drops. (The breaks are fine-grained and hard-edged, like the spray's own snow: thinned by the broad smooth
@@ -213,15 +263,33 @@ Shader "BWM/Fir"
                 Light sun = BwmSun(positionWS);
                 float ndl = dot(n, sun.direction);
                 float lit = saturate(ndl * 0.6 + 0.4) * sun.shadowAttenuation;
-                float through = spray ? saturate(-ndl) * _Translucency * (1.0 - snow) * sun.shadowAttenuation : 0.0;
+                // Light through the needles (2026-12-21): a card turned from the sun glows yellow-green, most looking
+                // towards the sun, so against a low sun the crown's fringe is alight (everything behind the crown is in
+                // its shadow). By the card's own normal, not the needles' (their rough normals made tan patches of the wet
+                // glint); none where snow lies on the spray (it stops the light: seen from below too), less deep in the
+                // crown and down between the needles. (It was needles x 0.25, on the lit side's rule: not to be seen.)
+                float against = saturate(dot(-v, sun.direction));
+                against *= against;
+                float through = spray ? saturate(0.3 - 0.7 * dot(geometric, sun.direction)) * (0.35 + 1.65 * against * against) * _Translucency * 2.4 * BwmTune(_BwmThingTune2.y)
+                    * (1.0 - snow) * (1.0 - mask.r * i.canopy.x) * sun.shadowAttenuation * lerp(0.5, 1.0, depth) * saturate(mask.g * 1.4 - 0.3) : 0.0;
                 float3 ambient = SampleSH(n);
                 float3 shade = albedo * _ShadeColor.rgb * BwmShadeLight(ambient, 0.14) * lerp(0.6, 1.0, depth);
-                float3 color = shade + albedo * sun.color * lit + needles * sun.color * through;      // sunlight adds to the sky's light
-                // the snow itself, lit as all the island's snow is (BwmSnowCommon); deep in the crown it is in shade
-                color = lerp(color, BwmSnowOn(_SnowColor.rgb, _SnowShade.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, lerp(0.6, 1.0, depth)) * (1.0 - 0.09 * wet), snow);      // (wet snow is greyer)
-                // wet snow glints towards the sun (not the needles: their rough normals turned it into tan patches)
-                color += sun.color * (pow(saturate(dot(reflect(-sun.direction, n), v)), 80.0) * 0.22 * wet * sun.shadowAttenuation * snow);
+                float3 color = shade + albedo * sun.color * lit + needles * float3(1.5, 1.8, 0.6) * sun.color * through;      // sunlight adds to the sky's light
+                // the snow itself, lit as all the island's snow is (BwmSnowCommon); deep in the crown it is in shade. Only
+                // where there is some: its maps are read at a level worked out from the pixel's size, so the branch is real
+                float3 ns = n;                       // the snow's own normal
+                BwmGlint glint = (BwmGlint)0;        // its flakes, for the lamps' glints
+                if (snow > 0.003)
+                {
+                    BwmSnowDetail detail = BwmSnowDetailOnLod(positionWS, viewDistance, 4.0, foot);
+                    // (the snow on a spray is a load a hand deep: lined with light against the sun, lit through from behind)
+                    color = lerp(color, BwmSnowOnWith(_SnowColor.rgb, _SnowShade.rgb, positionWS, n, v, viewDistance, detail, sun.direction, sun.color, sun.shadowAttenuation, lerp(0.6, 1.0, depth),
+                        pixelX.xz, pixelY.xz, spray ? 1.0 : 0.0, ns, glint) * (1.0 - 0.09 * wet), snow);      // (wet snow is greyer)
+                    // wet snow glints towards the sun (not the needles: their rough normals turned it into tan patches)
+                    color += sun.color * (pow(saturate(dot(reflect(-sun.direction, n), v)), 80.0) * 0.22 * wet * sun.shadowAttenuation * snow);
+                }
                 albedo = lerp(albedo, _SnowColor.rgb, snow);      // for the lamps
+                float3 lampGlints = float3(0, 0, 0);
 
                 #if defined(_ADDITIONAL_LIGHTS)
                 {
@@ -233,12 +301,20 @@ Shader "BWM/Fir"
                         if (!BwmIsLampLight(lightIndex) && !BwmIsGlowLight(lightIndex))      // (the island's lamps and Christmas lights come from globals, below: no four to an object)
                         {
                             Light lamp = GetAdditionalLight(lightIndex, positionWS, half4(1, 1, 1, 1));
-                            color += albedo * lamp.color * (lamp.distanceAttenuation * lamp.shadowAttenuation * saturate(dot(n, lamp.direction) * 0.6 + 0.4));
+                            float3 arrives = lamp.color * (lamp.distanceAttenuation * lamp.shadowAttenuation);
+                            color += albedo * arrives * saturate(dot(n, lamp.direction) * 0.6 + 0.4);
+                            lampGlints += BwmSnowLightGlints(arrives, lamp.direction, ns, v, glint);      // (a torch fires the flakes too)
                         }
                     LIGHT_LOOP_END
                 }
                 #endif
-                color += albedo * (BwmLampLight(positionWS, n, 0.4) + BwmGlowLight(positionWS, n, 0.4));
+                float3 lampLight = BwmLampLight(positionWS, n, 0.4), glowLight = BwmGlowLight(positionWS, n, 0.4);
+                color += albedo * (lampLight + glowLight);
+                // the flakes of the snow on the boughs under the lamps and the Christmas lights
+                lampGlints += BwmSnowLampGlints(positionWS, ns, v, glint);
+                color += lampGlints * (snow * saturate(ns.y));
+                // ...and the lights too far off to be lit for real, from the island's map of their light on the ground
+                color += albedo * BwmFarGlow(positionWS, positionWS.y - UNITY_MATRIX_M._m13, lampLight, glowLight);
                 color += burning;      // (fire) the glowing front, coals in the char
 
                 color = MixFog(color, i.fogFactor);
@@ -361,7 +437,7 @@ Shader "BWM/Fir"
                 o.uv = v.uv;
                 return o;
             }
-            half4 Frag(Varyings i) : SV_Target { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); BwmFirBurnClip(_Burn, i.positionWS, i.uv.x); /* (fire) */ return half4(normalize(i.normalWS), 0); }
+            half4 Frag(Varyings i) : SV_Target { clip(Alpha(i.uv) - _Cutoff); BwmFirEyeClip(i.positionWS); BwmFirBurnClip(_Burn, i.positionWS, i.uv.x); /* (fire) */ return half4(dot(i.normalWS, i.normalWS) > 1e-10 ? normalize(i.normalWS) : float3(0.0, 1.0, 0.0), 0); }      // (a corner with no normal: no NaN)
             ENDHLSL
         }
     }
