@@ -39,9 +39,9 @@ namespace WinterWalk
     {
         public static bool Off, NoReal, NoGlobals;
         public static string State = "no fires";
-        public static float Power = 2f;            // every fire's light (a 3.6 m bonfire is 4.4 a metre off: what its one light was)
+        public static float Power = 3f;            // every fire's light (a 3.6 m bonfire is 4.4 a metre off: what its one light was)
         public static float DayShare = 0.25f;      // of it by day
-        public static float RealShare = 1f;        // the real lights' strength against the globals'
+        public static float RealShare = 0.3f;        // the real lights' strength against the globals'
         public static float Merge = 7f;            // fires this near each other (and their own radius) are one light
         public static float Flicker = 0.08f, Wander = 0.14f;
         public static float Red = 1f, Green = 0.38f, Blue = 0.05f;      // a wood fire's light (linear): the flames' own orange, a little paler

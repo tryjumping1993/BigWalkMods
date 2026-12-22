@@ -31,6 +31,7 @@ All through `tools\bwm.ps1` (Windows PowerShell):
 | (trailer) | `tools\trailer\plan.py` plans a fly-over (`frames.csv`), `capture.py --hide GameOverlay` shoots it from the running game into `shots\trailer\` (resumable), `encode.ps1` makes the MP4s in `Z:\Temp\claude\BigWalkMods\trailer\` (`-Music <wav> -MusicStart 2.4` lays the game's menu theme under it; `menu_theme.py` extracts that from the game). `GameOverlay` is the HUD (the arms reticle) and the sleep fade. `tools\trailer\cut.py list | shoot [shots] | preview <shots> | assemble | sheet <clips>` is the cut trailer (2026-12-10, 75 s, 20 shots, to the menu theme cut on its bars: `EDIT` holds each shot's in-point and length) into `Z:\Temp\claude\BigWalkMods\trailer2\`; it slows the game with the film clock (`DinoDriver.TestClockRate`, which the trains, lifts, mantrips and fight club also follow) so rides and monsters play at real speed at 24 fps. **The third trailer** (2026-12-16; the user: "Cut an updated trailer for the mod, keeping Cast Iron Pizza and Mothra/Godzilla hidden") is `tools\trailer\film.py list \| shoot [shots] [--fresh] [--restore] \| assemble`, into `Z:\Temp\claude\BigWalkMods\trailer3\`: 80 s at 30 fps, 23 shots filmed in real time by the companion's camera (`follow?path=...&track=...` with `grab`, 1080p), so players walk, ski, ride and fly at their own pace. It keeps the monsters away and switches the pizzeria, its terrace and the booths that name it off in the world; the fight club is left out too. It ends on The Tree by night under a red and green display (`display()`, laid out by bearing and height, sent to `Fireworks.TestShow`; its volleys burst on the music's bars) with the title over the snow. `hold()` really picks gear up (a test switch leaves the hands empty). The user had the shot of a player walking through a fir cut ("not a super exciting feature to highlight"). `--fresh` lays a storm's snow first (a fir once brushed has dropped its load). The PC needs about 12 GB of free commit for it. |
 | `dump-world` / `part-metrics` | Rewrite `world\world-index.tsv` (every world object) / `world\part-metrics.tsv` (each SDK part's size about its pivot). |
 
+| `shaders [filter]` | Compiles every pass of every shader in `unity\Assets\Shaders` in five keyword sets and lists the errors (two minutes). Run it after any shader change, before a build. |
 | `graphics` | Winter Walk's own shaders (bounced light, its ray traced kind, extra frames) into `winterwalk\WinterWalk.graphics` (26 s; the game closed), shipped beside the plugin. It leaves `unity\ProjectSettings\ProjectSettings.asset` changed: `git checkout --` that file after. |
 
 **Build lanes:** several Unity editors can build at once from full copies of the checkout (robocopy the repo, keeping
@@ -3252,6 +3253,91 @@ we're shipping to."
   lot). The dev profile is left on Both. This repository itself, being public, still shows the pizzeria's code and the
   user's logo (`tools\art\cast-iron-logo.png`) to anyone who reads it: a wider audience's repository made from it would too.
 
+## The effects rework (2026-12-21; built, tuned and tested alone; NOT yet played by a group)
+
+The user: "Perform a final review of all the graphical effects and shaders implemented for this mod and make improve them
+as much as you think they can be within Unity (the ray-tracing/global illumination didn't make much of a difference). In
+particular, I think the snow and fire effects can be made much more striking and believable." Eight families were reviewed
+by agents, each review checked by a second agent told to refute it, and the surviving proposals written in five git
+worktrees (snow on the ground then on things; fire then the screen passes; the snow in the air; lights; the other
+materials) and merged into `main`. The before-and-after page is the artifact "Winter Isle effects before and after"
+(`python tools\review\effectspage.py` from `shots\effects\page-before` / `page-after`, into `shots\effects-site\`).
+**What follows replaces what older notes say of the same things** (the snowfall's count and sizes, "no snow under a
+roof", the one fire light, the lake drawn as snow, bulbs, lanterns).
+- **Two materials of one shader must keep what the plugin sets on them in `UnityPerMaterial`, declared in Properties.**
+  `BWM/SnowFall` had its `_Flake...` vectors outside the block; with a second material (the far snow's) the game's batcher
+  took them for values shared by both and drew every flake with the far set's: nothing fell near the eye, and none in a
+  lamp's light. Seen only by switching the far set off (`SnowFall.FarOff`). `Graphics.Blit` and instanced draws are not
+  batched that way.
+- **Snow on the ground** (`BwmSnowCommon.hlsl`, `BwmSnow.shader`, `BwmSnowLights.hlsl`, `winterwalk\SnowLook.cs`,
+  `FarShadow.cs`; `tools\snowtex.py` also writes `SnowWind_O.png`, the wind map's horizons, and `SnowMacro.png`, drifts
+  over 96 m): glints as pixel points under the sun, the lamps, the strings, the fireworks and real lights
+  (`SnowLook.GlintDensity` 3.5, `GlintSize` 1.6: at 1 and 1 they could not be seen in a picture); soft sun shadows for
+  every shader of ours (`#define _SHADOWS_SOFT` in `BwmSunShadowKeywords.hlsl`; `BWM_SUN_SHADOW_PLAIN` before the include
+  for one tap); relief that reads in shade; ridges that throw shadows under a low sun; a mirror of sun and sky at grazing
+  angles; powder after snowfall (`SnowClimate`'s "newness", drawn only); the mountain's far shadow from a horizon atlas
+  made at game start (`FarShadow.Strength` 0.5: at 1 the east lowland lost every sunlit slope for the last hour and a half
+  of each day while the game's own rocks stayed sunlit). Texture reads are gated in `[branch]` blocks with explicit
+  gradients. `SnowLook.State`; every part has a live number there.
+- **Snow on things** (`BwmSnowy`, `BwmFir`, `BwmSnowOverlay`, `BwmSnowCoat`, `winterwalk\SnowThings.cs`): cabin roofs
+  carry a blanket in the cabin's own mesh (`Kit.AddRoofSnow`, marked in UV0 x -555), icicles are ice (`Shapes.Icicle`, UV0
+  x -777), the snow's edge is rounded with a shadow beside it, rock caps are a crust with a wall, needles take light
+  through them, far firs take the lights' pools from the island's map, players get a heap from load 0.55. `_Local` 1 on
+  the Train, Cabin (gondola, chairs) and Plane materials carries the snow's pattern with the vehicle.
+  `SnowThings.Skirt` (snow at a trunk's foot) is 0: it drew with holes in it.
+- **Snow in the air** (`SnowFall.cs`, `SnowRoof.cs`, `Breath.cs`, `WeatherDriver.cs`'s "the air", `BwmSnowFall`,
+  `BwmSnowSim`, `BwmSnowHaze`, `BwmAirLight.hlsl`, `BwmDriftSnow.hlsl`): a second, wider box of 65,536 far flakes by day;
+  2,048 flakes in each lit lamp's light; a roof grid (32 x 32 heights round the camera, rays budgeted by time) so it snows
+  outside while a player stands under a roof (off in the mine, tunnels and "Indoors" rooms as before; `SnowRoof.Off` is
+  the old rule); one wind for everything, down the prevailing (1, -1) (`WeatherDriver.WindBearing`); the hour's weather
+  on the fall (`Fall`, `Kind`, `Calm`: 0.14 always, 0.5 more in the evening, showers on the walk's seed; `NoMoods`);
+  spindrift grains and their streams painted on the ground; a storm's haze. Flakes take the lamps', strings', fires' and
+  real lights' light. `SizeFar` 5.5. **This PC's own breath is not drawn before its own eyes** (`Breath.NoSelf` true: it
+  was a white puff in the middle of the picture); others' is.
+- **Fire** (`FireLights.cs` with `FireDriver`, `MonsterFire.cs`, `BwmFire`, `BwmBurn.hlsl`, `BwmJetFlame`): up to six fire
+  lights as globals in `BwmLamps.hlsl` (`BwmFireLight`, called at the end of `BwmLampLight`) and six real lights of one odd
+  range for the game's surfaces; `FireLights.Power` 3, `RealShare` 0.3, `DayShare` 0.25; a building's power goes by its
+  size squared. Rooted, forked tongues with a soft meeting of the scene's depth; grey lit smoke, steam over snow; the
+  ground charred with coals and a melt that runs outward (`_BwmScorchA/B`, 16 marks); firs char behind a climbing front
+  (`_Burn` by property block); buildings char over 25 s (`_Char`); cabin hearths, candles and chimneys (`Kit.FitCabinFire`,
+  markers "Chimney Smoke <name>", lamps named Hearth flicker). **The fire's quad, sounds and snag are in the Dinosaurs
+  pack**: without it no fire particle is drawn, chimney smoke included (`FireDriver.State` says so).
+- **The screen passes** (`Atmosphere.cs`, `RenderHooks.cs`'s `PassGuard`, shaders in `WinterWalk.graphics`: run `bwm.ps1
+  graphics` after changing them): heat shimmer over fires, a fire's glow in thick air, the hour's colour grade as a Volume
+  (`IsleGrade`), all on (`[Graphics] Atmosphere` 0..2). **Sun shafts are built and off** (`[Graphics] SunShafts` false):
+  looked at, the pass laid a pale veil over every low-sun view from 7 to 9.5 h and 16 to 18.5 h and washed the far firs
+  tan. Frost at the screen's edge is built and off. A pass that faults is switched off and remembered in
+  `BepInEx\config\bwm.winterwalk.passes.txt`.
+- **Lights** (`BwmBulb.hlsl`, `BwmTinyLight`, `BwmFairyLight` kinds 2 to 5, `BwmFirework`, `BwmAurora`, `NightSky.cs`,
+  `IsleGlow.cs`, `IsleLamps.cs`): bulbs with a heart and a halo, never under a pixel; strings' programmes by seed; the
+  dusk order (lamps, then strings from the shore up, then the stars); window and lantern panes (`Kit.AddPanes`,
+  `Kit.AddFineLantern` for the island's trail lanterns; lantern glass is unlit by day); The Tree's and the summit's stars
+  glow with a flare; fireworks kinds 6 to 8, smoke, a bouquet of two or three shells a press; clear spells with an aurora
+  (`NightSky.ForceClear`, `ForceAurora`); players' shadows in lamp light on the ground.
+- **Other materials**: `BWM/Ice` rewritten (flaws from a map the build draws, `IceIsle.Flaws`; glitter path; lamps
+  mirrored, `BwmIceShine.hlsl`) and **the lake and the creek are drawn with it** ("Lake Ice"; `Looks.IceDust` 0.35 of its
+  wind-laid snow, or 87 mm of fresh snow hid the ice whole); the Crystal Cavern's rock lit live by the seven great crystals
+  and the heart (`_Live`, `CrystalDriver` says how lit each is); the restaurants' rooms lit by all their lamps as globals
+  (`BwmRooms.hlsl`, `_Lamps` 1, markers ending " indoor"; `RoomLights.NoGlobals` is the old look); the warehouse's contact
+  shade; the prop hunt outline of even width. `winterwalk\Looks.cs` holds their live numbers.
+- **Tools made for it.** `bwm.ps1 shaders [filter]`: every pass of every shader in `Assets\Shaders` compiled in five
+  keyword sets (two minutes; the streams could not compile HLSL, and all 36 passed first time after the merge).
+  `tools\review\effectshots.ps1` and `pageshots.ps1 -Tag x [-Only ...] [-GameRepo <lane>]`: matched scenes;
+  `effectsheet.py a b` lays two tags side by side. The companion's `ground?below=<height>` starts its ray under the ice
+  island. Builds repair corners with no normal (they were only logged).
+- **What testing it taught.** The look stick turns 200 degrees a second on the laptop and its pitch is kept across
+  teleports: read `Camera.main.transform.eulerAngles` and step (`Look` in pageshots.ps1). A shot camera (`shot?cx=...`)
+  does not show the hearths' flames nor always the flakes: use the player's own view. A blizzard takes a minute to die
+  away after `ForceBlizzard` -1: shoot it last. `DinoDriver.NightFrom` 3 with `NightTo` 3.01 keeps the dinosaurs in, and
+  `Peaceful` stops one catching the test player by a fire. **After any change under `Assets\Shaders` every pack is stale to
+  `build-changed`** (20 minutes), though only the packs that use the shader change.
+- **Measured on the laptop** (RTX 5070 Laptop, 2560 x 1600, Very High, twelve viewpoints): 52.2 fps before (1% low 42.0),
+  50.3 and 53.0 after (45.3, 46.6); one viewpoint's reading moved 8 fps between passes of one build, and no feature
+  switched off at the slowest one gave back more than 4. Memory +0.15 GB, video memory +0.25 GB. The files the island
+  writes beside the plugin came out byte-identical. `test game` and `test offline` pass.
+- **Not tested:** a second player (nothing new is sent: every PC works the effects out from what it already shares);
+  another graphics card; hours of play; the effects in motion beyond short looks (glints with frame generation, the far
+  shadow's edge, the spindrift); the sun shafts and the frost as anything but off.
 ## Known open problems
 
 - **Snow in two station mouths** (seams L6, 2026-11-29): at -1454, -841 and -850, -925 the ground stands 0.2 to 0.4 m
