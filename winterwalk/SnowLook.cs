@@ -42,6 +42,7 @@ namespace WinterWalk
         public static float Grit = 1f;            // grit and needles in old snow
         public static float FarWoods = 0f;        // 0..1: the forest floor darkened beyond the sun's shadow map (off: nobody has looked at it yet)
         public static bool OldHandOver;           // the lights' pools on the ground as before: real light plus the baked map's, each with its own fade
+        public static bool OldTrackMarch;         // tracks and prints marched by the world's level, as before (on a slope they swam), to compare on a piste
         public static int SkyCube = -1;           // the ground's sky mirror reads the game's sky cubemap: -1 if it has mips, 0 never, 1 always
         public static string State = "not set";
 
@@ -73,7 +74,7 @@ namespace WinterWalk
                 Shader.SetGlobalVector(idTune, new Vector4(On(Glints), On(Mirror), On(SkyMirror), On(SkyReach)));
                 Shader.SetGlobalVector(idTune2, new Vector4(On(LampGlints), On(Rake), On(Powder), On(Edge)));
                 Shader.SetGlobalVector(idTune3, new Vector4(On(Blue), On(Macro), On(TileSlip), On(Grit)));
-                Shader.SetGlobalVector(idTune4, new Vector4(On(GlintDensity), On(GlintSize), 0f, 0f));
+                Shader.SetGlobalVector(idTune4, new Vector4(On(GlintDensity), On(GlintSize), OldTrackMarch ? 1f : 0f, 0f));
                 Shader.SetGlobalVector(idSky, new Vector4(storm, cube, OldHandOver ? 1f : 0f, woods));
                 Shader.SetGlobalVector(idSun, new Vector4(SoftShadows ? 0f : -1f, 0f, 0f, 0f));
                 State = "glints " + Glints.ToString("0.##") + " (lamps " + LampGlints.ToString("0.##") + "), mirror " + Mirror.ToString("0.##") + ", sky " + SkyMirror.ToString("0.##")

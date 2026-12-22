@@ -33,7 +33,7 @@ float _BwmSnowMaps;
 float4 _BwmSnowTune;       // x glints (all of them); y the sun's mirror; z the sky's mirror; w the relief in shade
 float4 _BwmSnowTune2;      // x the lamps' glints; y raking shadows; z powder after snowfall; w the bevel at the snow's edge
 float4 _BwmSnowTune3;      // x the blue at the terminator and at a shadow's edge; y the drifts' districts; z the wind map's slip; w grit in old snow
-float4 _BwmSnowTune4;      // x how many flakes flash at once; y a glint's size on the screen
+float4 _BwmSnowTune4;      // x how many flakes flash at once; y a glint's size on the screen; z (plainly 0 or 1) 1: the ground's tracks marched by the world's level, as before
 // ...and what is plainly 0 when not set:
 float4 _BwmSnowSky;        // x: a storm's grey shade, 0 clear .. 1 whiteout; y: 1 when the sky's cubemap has mips; z: 1 for the lights' old hand-over; w: woods darkened from afar, 0..1
 float BwmTune(float x) { return x > 0.0 ? x : 1.0; }

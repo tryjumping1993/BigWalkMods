@@ -340,7 +340,8 @@ Shader "BWM/Snow"
                     // depth pressed straight down, so on a slope the ray's depth under the snow goes by how it meets the
                     // slope, not by how steeply it points at the world's level: with -v.xz / v.y (until 2026-12-21) a track
                     // on a 30 degree piste seen from above drew a quarter as deep as it was, and from below swam sideways
-                    float2 across = -v.xz * (ground.y / max(dot(v, ground), 0.12));
+                    // (SnowLook.OldTrackMarch is the old line, to compare on a piste)
+                    float2 across = _BwmSnowTune4.z > 0.5 ? -v.xz / max(v.y, 0.12) : -v.xz * (ground.y / max(dot(v, ground), 0.12));
                     float2 seen = positionWS.xz;
                     float2 run = across * deepest;
                     float lowest = min(min(BwmSnowSurface(seen, printFade), BwmSnowSurface(seen + run * 0.25, printFade)),
@@ -741,7 +742,8 @@ Shader "BWM/Snow"
                 // up towards the sun until the snow's surface, any snow higher than the way up casts its shadow
                 if (trailH < -0.003 && trailFade > 0.0)
                 {
-                    float2 toward = sun.direction.xz * (ground.y / max(dot(sun.direction, ground), 0.1));      // metres sideways a metre up towards the sun (as 'across', above)
+                    float2 toward = _BwmSnowTune4.z > 0.5 ? sun.direction.xz / max(sun.direction.y, 0.1)
+                        : sun.direction.xz * (ground.y / max(dot(sun.direction, ground), 0.1));      // metres sideways a metre up towards the sun (as 'across', above)
                     float occluded = 0.0;
                     [unroll] for (int sk = 1; sk <= 6; sk++)
                     {
