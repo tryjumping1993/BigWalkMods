@@ -237,7 +237,7 @@ Shader "BWM/Fir"
                 // (the windward side: the wind blows towards +x, -z, SnowFall.cs. Until 2026-12-21 the patches were on (0.72, 0.2,
                 // 0.66), nearly the lee, and on the other side of the trunk from the snow the same wind plasters on the players)
                 if (bark || wood)
-                    snow = max(smoothstep(0.62, 0.9, n.y + (clumps - 0.5) * 0.2), 0.55 * smoothstep(0.85, 0.95, dot(geometric, normalize(float3(-0.92, 0.2, 0.33))) + (clumps - 0.5) * 0.4)
+                    snow = max(smoothstep(0.62, 0.9, n.y + (clumps - 0.5) * 0.2), 0.55 * smoothstep(0.85, 0.95, dot(geometric, normalize(float3(-0.7, 0.2, 0.7))) + (clumps - 0.5) * 0.4)
                         * smoothstep(0.6, 0.72, Noise3(positionWS * float3(5, 2.2, 5) + 3.1)) * (bark ? 1.0 : 0.0));      // (in small patches: a full strip read as a white stripe down the trunk)
                 // a skirt of snow where the trunk meets the ground, ragged at its top (barkUV.y is the height over the
                 // tree's own foot, in repeats of its bark: 1.1 m a fir's, 0.8 m a birch's); none where the pack has gone,

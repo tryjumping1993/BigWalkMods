@@ -85,7 +85,7 @@ function Update-BwmSnowMaps {
     $script = Join-Path $Repo 'tools\snowtex.py'
     $dir = Join-Path $Repo 'unity\Assets\Textures\Snow'
     $stale = $false
-    foreach ($f in 'SnowWind_N.png', 'SnowWind_H.png', 'SnowGrain_N.png', 'SnowGrain_H.png', 'SnowTrack_N.png', 'SnowTrack_H.png') {
+    foreach ($f in 'SnowWind_N.png', 'SnowWind_H.png', 'SnowWind_O.png', 'SnowMacro.png', 'SnowGrain_N.png', 'SnowGrain_H.png', 'SnowTrack_N.png', 'SnowTrack_H.png') {
         $file = Join-Path $dir $f
         if (-not (Test-Path $file) -or (Get-Item $file).LastWriteTimeUtc -lt (Get-Item $script).LastWriteTimeUtc) { $stale = $true }
     }
