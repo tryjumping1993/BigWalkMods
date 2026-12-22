@@ -153,6 +153,7 @@ namespace WinterWalk
         readonly Dictionary<string, GameObject> setLamps = new Dictionary<string, GameObject>();
         readonly GameObject[,] clockSegs = new GameObject[4, 7];
         Material outlineMaterial;
+        bool outlineEven;
 
         bool Find()
         {
@@ -180,6 +181,8 @@ namespace WinterWalk
             Transform outline = packRoot.Find("Hunt Outline");
             MeshRenderer outlineRenderer = outline != null ? outline.GetComponent<MeshRenderer>() : null;
             outlineMaterial = outlineRenderer != null ? outlineRenderer.sharedMaterial : null;
+            // (a pack built before 2026-12-21 has the outline's old shader, which does not push the shell out itself: its copy is grown, as it was)
+            outlineEven = outlineMaterial != null && outlineMaterial.HasProperty("_Width");
             Plugin.L.LogInfo("Winter Walk: prop hunt: the warehouse is loaded (" + kindsRoot.childCount + " kinds)");
             return true;
         }
@@ -765,7 +768,7 @@ namespace WinterWalk
                 d.bounds = mf.sharedMesh.bounds;
                 d.grown = false;
             }
-            if (!OutlineGrown)
+            if (!OutlineGrown && outlineEven)
             {
                 if (d.grown) { d.outline.transform.localScale = Vector3.one; d.outline.transform.localPosition = Vector3.zero; d.grown = false; }
                 return;

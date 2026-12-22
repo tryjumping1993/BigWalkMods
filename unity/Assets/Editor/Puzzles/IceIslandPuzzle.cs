@@ -78,7 +78,10 @@ public static class IceIsle
 
     // (every ice material carries the map of what is in the ice: Flaws, below. The Winter Isle's frozen lake is made with this too)
     public static Material Ice(PuzzleBuilder b, string name, float snowLine = 0.62f, float scale = 1f, bool local = false, Action<Material> more = null)
-        => b.ShaderMaterial("BWM/Ice", name, m => { m.SetFloat("_SnowLine", snowLine); m.SetFloat("_Scale", scale); m.SetFloat("_Local", local ? 1f : 0f); m.SetTexture("_IceMap", Flaws(b)); more?.Invoke(m); });
+    {
+        Texture2D flaws = Flaws(b);      // (made or imported before the material is touched)
+        return b.ShaderMaterial("BWM/Ice", name, m => { m.SetFloat("_SnowLine", snowLine); m.SetFloat("_Scale", scale); m.SetFloat("_Local", local ? 1f : 0f); m.SetTexture("_IceMap", flaws); more?.Invoke(m); });
+    }
 
     // ---- what is in the ice (2026-12-21) ----
     // One tiling map for BWM/Ice, made here in code (no tool to run, nothing to commit: it is written once a pack into the
@@ -91,7 +94,7 @@ public static class IceIsle
     //   g: the same for hairlines, a finer net with more left out;
     //   b: 1 outside bubbles, falling to 0 at a bubble's middle: clusters of ten to forty, 2 to 9 cm across;
     //   a: clear ice 1 .. white, bubbly ice 0, in clouds. The shader reads it at a third of the size, where its three sizes of
-    //      cloud are those of the noise it replaces (4.3, 1.2 and 0.34 m at _Scale 1, weighed 0.6, 0.28, 0.12): the ice island is
+    //      cloud are about those of the noise it replaces (4.1, 1.2 and 0.34 m at _Scale 1, weighed 0.6, 0.28, 0.12): the ice island is
     //      as white as it was (the user, 2026-12-17: it "should read as whiter"; keep it so if this changes).
     public const int FlawVersion = 1;
     static uint FlawHash(int a, int b, int seed) { unchecked { uint h = (uint)(a * 7919 + b * 104729 + seed * 31337); h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16; return h; } }
