@@ -4,6 +4,23 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-24: the effects rework and the moving walkway
+
+Released and installed on this PC as 2026.12.24-6d2ac51 (both restaurants), rebuilt here from the sources tested on the
+laptop on 2026-12-21. CLAUDE.md: "The effects rework". Checked alone, on the first PC (RTX 4090):
+- `bwm.ps1 shaders` (36 shaders, no errors), `test offline`, `validate`, `test game` (45 packs, reload and synchronization).
+- Both belts ridden standing: 75.7 m in 13.6 s and 74.2 m in 13.2 s. The beach ramp walked down and back up, never stuck.
+- The 27 scenes of `tools\review\pageshots.ps1` (`shots\effects\page-rel1224`) looked at: bridge, snow, cabins, hearth,
+  lake, fires, lights, cavern, ice island, La Carreta inside, blizzard. Both screen passes proven, none switched off.
+- The zip's 61 plugin files are byte for byte the tested ones (`version.txt` is the package's own). Installed over
+  2026.12.19-ac70e27 with its own Install.ps1; `CpuAffinity` kept; the menu 9.8 s after a Steam start.
+
+Not checked: a second player; the frame rate on this PC; Cast Iron Pizza's inside; hours of play; a walk in the installed
+copy (its menu only).
+
+Known: the game's private memory passed 14 GB in the test session, which had reloaded every pack once (12 GB after a reload
+was seen on 2026-12-12).
+
 ## 2026-12-19: La Carreta rebuilt as a round hall, from the user's photographs
 
 Released and installed on this PC as 2026.12.19-ac70e27 (both restaurants). The La Carreta-alone edition was built and

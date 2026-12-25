@@ -2268,7 +2268,7 @@ the user and friends, who must all have the same packs and SDK version.
   reflection. An SDK update can rename them; read the new source and adjust `Sdk.cs`, `Cli.cs`, `Plugin.cs`.
   Winter Walk also patches `GameRefs.Light.ExactPath` (`SdkSpeedups.cs`, Circle lamps' place) with Harmony.
 - **Game folder:** `Z:\SteamLibrary\steamapps\common\Big Walk` (moved from G:'s Steam library on 2026-11-23: G: is a
-  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.19-ac70e27, the default edition with both restaurants, updated in place by each release's own Install.cmd) is in it, so a plain
+  USB hard disk and a cold start waited a minute on it). A players' install (2026.12.24-6d2ac51, the default edition with both restaurants, updated in place by each release's own Install.cmd) is in it, so a plain
   Steam start runs that; `play`/`launch` still load the dev profile. Tools find the folder through Steam's library list
   (`Find-Game` in `tools\install\Install-Common.ps1`); `World.GameData` (the Unity side) names it.
 - **Disk:** C: is nearly full. Unity, its caches, this repo and the game are on Z:; keep it that way.
@@ -3335,9 +3335,17 @@ roof", the one fire light, the lake drawn as snow, bulbs, lanterns).
   50.3 and 53.0 after (45.3, 46.6); one viewpoint's reading moved 8 fps between passes of one build, and no feature
   switched off at the slowest one gave back more than 4. Memory +0.15 GB, video memory +0.25 GB. The files the island
   writes beside the plugin came out byte-identical. `test game` and `test offline` pass.
-- **Packaged as 2026.12.21-50d1ecd** (`C:\BwmScratch\dist\`, 407 MB against 340: the new snow maps, the ice's flaw maps, finer cabins and lanterns), the zip verified and its 48 pack and plugin files the tested ones. **Not released and not installed, at the user's word** (2026-12-21, of this build: "No need to publish yet"): do not release or install it under the standing rule until they say so. The laptop's game folder still holds the players' install 2026.12.16-033d983. `C:\BwmScratch\release-notes.md` holds the notes for `bwm.ps1 release 2026.12.21-50d1ecd -Notes`. The untouched build the "before" pictures came from is the lane `C:\BwmScratch\lanes\base` (start it with `$env:BWM_LANE = 'base'` and its own `tools\bwm.ps1 play`).
+- **Released as 2026.12.24-6d2ac51 and installed on this PC** (2026-12-24, at the user's word: "Get up to date with the
+  latest big christmas walk changes and make a new release"; that ended the hold of 2026-12-21, "No need to publish yet").
+  It was rebuilt on the first PC from the same sources; the laptop's own package 2026.12.21-50d1ecd (`C:\BwmScratch\dist\`
+  there) was never released: do not hand it out. The laptop's game folder still held 2026.12.16-033d983 when last seen.
+- **A first build after pulling onto another PC:** make the generated snow maps before any Unity command
+  (`tools\snowtex.py`): `bwm.ps1 shaders` opened the project without the two new ones and Unity deleted their `.meta`
+  files (put back from git). Three lanes built the 44 packs in six minutes (365 s the longest). The packs' builds then
+  moved ten puzzles' `.strings` by up to 0.23 m, which the island bakes and every pack's stamp counts: rebuild WinterIsle
+  last, check that `unity\Land` did not change, then `pipeline.py record`.
 - **Not tested:** a second player (nothing new is sent: every PC works the effects out from what it already shares);
-  another graphics card; hours of play; the effects in motion beyond short looks (glints with frame generation, the far
+  a graphics card other than the laptop's RTX 5070 and the first PC's RTX 4090; hours of play; the effects in motion beyond short looks (glints with frame generation, the far
   shadow's edge, the spindrift); the sun shafts and the frost as anything but off.
 ## Known open problems
 
