@@ -4,6 +4,25 @@ What each release candidate was checked on, what was not, and the problems known
 entry a release; evidence by path (logs, csvs, shots) so a later session can look again. "Alone" means the one test
 player on the "BWM Test" save with the dev profile; anything with two players waits for the friends' walk.
 
+## 2026-12-25: the evening's requests (pings, railings, gondola, skis, discs, Summit Shot, megaphones, hookshot, lamp snow)
+
+CLAUDE.md: "The changes of 2026-12-24". Every pack built again (three lanes, the island last), 45 of 45 current. Checked alone, on the first PC:
+- Gondola (`tools\record\gondolatest.py`): with the fix off, the test player stood up, walked and jumped and was carried off up the line; with it, set on
+  the deck at the bottom and walking; stood up 250 m short of the top at 19 m/s, 0.6 to 1 m from the cabin's middle all the way, out on the top deck by jump.
+- A board (`skifall.py`): thrown up from the run, down 40 and 49 m in one go, never dazed, still in the hand; put down 285 m lower, no daze.
+- Discs: `Discs.cs` offline; in the game 10 m into the chains, 0.0 m off its line; 366 m along and 41 left over a 480 m drop off the summit.
+- Warehouse (`Z:\Temp\claude\BigWalkMods\ph\wh24.py`): railings stop a walk and are jumped with a 1.4 m run-up (2.5 m drop: no daze; 5 m: dazed); a crouched
+  player crawls through a rack on the floor and on a tier where one upright is stopped. Pings: two dummies apart, this PC's player hiding (3 m does not reset, moving away
+  does), 60 s at the defaults, none with the switch off. The listener's loudest: -13 dB from 4 m, -20 from 12, -27 from 30, -30 from 45, over -38 to -32 of background.
+- Summit Shot (`summitshot.py`): lamps answer the gallery being entered and left; the wrong basket and a ball not thrown from the pen do nothing; four called hits win. Day and night.
+- Megaphones: eight, each its own channel, again after a reload; used, only the one in the hand is heard. Hookshot: held, looking up and down, and pulling (`shots\hook-fp-*.png`).
+- Lamps at 18.4, 23.5, 6.6 and 12 h from the place of the user's mark: no balls of snow (`shots\lamp-*.png`).
+- `test offline`, `validate`, `test game` (45 packs, reload and synchronization).
+
+Not checked: a second player (hearing a megaphone or a ping, a friend's view of a held cabin rider, a real throw called by a real spotter); the monsters and a light gun
+against a rider (the guard is one line each); how the ping sounds; a disc let go by hand; the frame rate. One warehouse thing of 1193 no ray reaches (Toolbox 28).
+The "BWM Test" save has Summit Shot won since.
+
 ## 2026-12-24: the effects rework and the moving walkway
 
 Released and installed on this PC as 2026.12.24-6d2ac51 (both restaurants), rebuilt here from the sources tested on the

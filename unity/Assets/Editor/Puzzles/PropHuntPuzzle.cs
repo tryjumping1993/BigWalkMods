@@ -17,8 +17,10 @@
 // that, and not 35 to 45): floor to L1 by the side block, L1 to L2 on the back mezzanine, L2 to L3 up the right wall, and
 // L3 down to L2 over the side block, so the levels make a loop. A stair's steps are drawn only: players walk on a smooth
 // hidden slope under them ("Warehouse Solid", collider only), as the Crystal Cavern's walkway does. Every edge over the
-// floor is railed; the railings' colliders are 1.7 m high so nobody hops over and falls 5 to 15 m (a fall over 4 m dazes a
-// player and they drop what they hold), and they are "Hunt Clear Rails", which the seeker's guess looks through.
+// floor is railed, low enough to jump over (RailH; the user, 2026-12-24: "make the railings in the warehouse shorter so players
+// can jump over them, and so they can crawl under shelves"): what stops a player is as high as what they see. Until then an
+// unseen wall 1.7 m high kept everyone in. (A fall over 4 m still dazes a player, and they drop what they hold: from one tier
+// of a pick module to the next is 2.5 m.) The railings' colliders are "Hunt Clear Rails", which the seeker's guess looks through.
 //
 // About 900 warehouse things in 24 kinds ("Hunt Prop <Kind> <n>": an empty with a box collider each; what you see of them is
 // merged with the others in its cell), on the racks' first four levels, on the floor, on every deck and the catwalks, so
@@ -75,7 +77,12 @@ public sealed class PropHuntPuzzle : PuzzleDef
     const float ModW = 13f, MZ0 = -11.2f, MBay = 2.8f, MWalk = 1.4f, MRow = 2.2f, MAisle = 1.8f; const int MBays = 6;
     const float MZ1 = MZ0 + MBays * MBay;               // the bays' front end (5.6)
     const float MBack = MZ0 - MWalk, MFront = MZ1 + MWalk;      // the walkways' outer edges (-12.6, 7.0)
-    const float TierH = 2.5f, ShelfUp = 1.2f, TopY = F + 4f * TierH;      // a band's height, its upper shelf, the roof (F + 10)
+    const float TierH = 2.5f, ShelfUp = 1.4f, TopY = F + 4f * TierH;      // a band's height, its upper shelf, the roof (F + 10)
+    // (ShelfUp less a beam of 0.13 leaves 1.27 m under a band's upper shelf: a crouched player is 1.15 m tall. At 1.2, until
+    // 2026-12-24, it left 1.07 and nobody could get under.) Two bays in three of each row hold goods as they fall; the third is
+    // kept bare on both faces at every level a player walks on, so there is always a way to crawl through a row
+    static bool CrawlBay(int row, int level, int bay) => (bay + row + level) % 3 == 1;
+    const float RailH = 0.6f;      // every railing's height: a jump lifts a player 1.03 m
     static float TierY(int t) => F + t * TierH;         // t 1..4: the walkways' tops (t 0: the floor)
     static float RowX(int m, int r) => ModX[m] + MWalk + MRow / 2f + r * (MRow + MAisle);
     static float AisleX(int m, int a) => ModX[m] + MWalk + MRow + MAisle / 2f + a * (MRow + MAisle);
@@ -286,32 +293,6 @@ public sealed class PropHuntPuzzle : PuzzleDef
         return m;
     }
 
-    // For the camper outline (BWM/HuntOutline, 2026-12-21): each corner's normal averaged over all the corners at its place,
-    // into the mesh's fourth texture coordinates. The kinds' meshes have hard edges (a box's corner is three corners with
-    // three normals), and a shell pushed out along those would tear open at every edge; along the averaged ones it stays
-    // whole. A normal counts once a place however many corners share it.
-    static void SmoothedNormals(Mesh m)
-    {
-        Vector3[] v = m.vertices, n = m.normals;
-        var sums = new Dictionary<(int, int, int), Vector3>();
-        var counted = new HashSet<(int, int, int, int, int, int)>();
-        (int, int, int) Spot(Vector3 p) => (Mathf.RoundToInt(p.x * 1000f), Mathf.RoundToInt(p.y * 1000f), Mathf.RoundToInt(p.z * 1000f));
-        for (int i = 0; i < v.Length; i++)
-        {
-            var at = Spot(v[i]);
-            if (!counted.Add((at.Item1, at.Item2, at.Item3, Mathf.RoundToInt(n[i].x * 100f), Mathf.RoundToInt(n[i].y * 100f), Mathf.RoundToInt(n[i].z * 100f)))) continue;
-            sums.TryGetValue(at, out Vector3 sum);
-            sums[at] = sum + n[i];
-        }
-        var smooth = new List<Vector3>(v.Length);
-        for (int i = 0; i < v.Length; i++)
-        {
-            Vector3 sum = sums[Spot(v[i])];
-            smooth.Add(sum.sqrMagnitude > 1e-6f ? sum.normalized : n[i]);
-        }
-        m.SetUVs(3, smooth);
-    }
-
     // an upright band round something round (its outside only: a hoop, a label)
     static void Band(MeshBuilder mb, Vector3 foot, float r, float h, Sf s, int seg = 12) => Frustum(mb, foot, r, r, h, s, seg, false, false);
 
@@ -479,8 +460,8 @@ public sealed class PropHuntPuzzle : PuzzleDef
         }
     }
 
-    // a railing along a level edge from a to b (a.y the floor's top): yellow posts, rails and toe board you see, and a
-    // 1.7 m wall you cannot see that keeps players from hopping over (and that the seeker's guess looks through)
+    // a railing along a level edge from a to b (a.y the floor's top): yellow posts, rails and toe board you see, and a thin
+    // wall as high as they are, which the seeker's guess looks through
     void Rail(Vector3 a, Vector3 c0)
     {
         float len = (c0 - a).magnitude;
@@ -489,13 +470,13 @@ public sealed class PropHuntPuzzle : PuzzleDef
         for (int p = 0; p < pieces; p++)
         {
             Vector3 pa = Vector3.Lerp(a, c0, p / (float)pieces), pb = Vector3.Lerp(a, c0, (p + 1f) / pieces);
-            Line(M.In, pa + Vector3.up * 1.1f, pb + Vector3.up * 1.1f, 0.055f, 0.055f, Yellow);
-            Line(M.In, pa + Vector3.up * 0.55f, pb + Vector3.up * 0.55f, 0.04f, 0.04f, Yellow);
+            Line(M.In, pa + Vector3.up * (RailH - 0.03f), pb + Vector3.up * (RailH - 0.03f), 0.055f, 0.055f, Yellow);
+            Line(M.In, pa + Vector3.up * (RailH * 0.55f), pb + Vector3.up * (RailH * 0.55f), 0.04f, 0.04f, Yellow);
             Line(M.In, pa + Vector3.up * 0.08f, pb + Vector3.up * 0.08f, 0.02f, 0.15f, Yellow);
         }
         int posts = Mathf.Max(2, Mathf.CeilToInt(len / 1.5f) + 1);
-        for (int p = 0; p < posts; p++) { Vector3 at = Vector3.Lerp(a, c0, p / (posts - 1f)); Box(M.In, at.x, at.y, at.z, 0.06f, 1.12f, 0.06f, Yellow); }
-        Beam(clear, a + Vector3.up * 0.85f, c0 + Vector3.up * 0.85f, 0.08f, 1.7f, Color.white);
+        for (int p = 0; p < posts; p++) { Vector3 at = Vector3.Lerp(a, c0, p / (posts - 1f)); Box(M.In, at.x, at.y, at.z, 0.06f, RailH, 0.06f, Yellow); }
+        Beam(clear, a + Vector3.up * (RailH / 2f), c0 + Vector3.up * (RailH / 2f), 0.08f, RailH, Color.white);
     }
 
     // ...and along a slope (a ramp's side, a stair's)
@@ -506,12 +487,12 @@ public sealed class PropHuntPuzzle : PuzzleDef
         for (int p = 0; p < pieces; p++)
         {
             Vector3 pa = Vector3.Lerp(a, c0, p / (float)pieces), pb = Vector3.Lerp(a, c0, (p + 1f) / pieces);
-            Line(M.In, pa + Vector3.up * 1.0f, pb + Vector3.up * 1.0f, 0.05f, 0.05f, Yellow);
-            Line(M.In, pa + Vector3.up * 0.5f, pb + Vector3.up * 0.5f, 0.04f, 0.04f, Yellow);
+            Line(M.In, pa + Vector3.up * (RailH - 0.03f), pb + Vector3.up * (RailH - 0.03f), 0.05f, 0.05f, Yellow);
+            Line(M.In, pa + Vector3.up * (RailH * 0.5f), pb + Vector3.up * (RailH * 0.5f), 0.04f, 0.04f, Yellow);
         }
         int posts = Mathf.Max(2, Mathf.CeilToInt(flat.magnitude / 1.6f) + 1);
-        for (int p = 0; p < posts; p++) { Vector3 at = Vector3.Lerp(a, c0, p / (posts - 1f)); Box(M.In, at.x, at.y - 0.1f, at.z, 0.05f, 1.12f, 0.05f, Yellow); }
-        Beam(clear, a + Vector3.up * 0.85f, c0 + Vector3.up * 0.85f, 0.08f, 1.7f, Color.white);
+        for (int p = 0; p < posts; p++) { Vector3 at = Vector3.Lerp(a, c0, p / (posts - 1f)); Box(M.In, at.x, at.y - 0.1f, at.z, 0.05f, RailH + 0.1f, 0.05f, Yellow); }
+        Beam(clear, a + Vector3.up * (RailH / 2f), c0 + Vector3.up * (RailH / 2f), 0.08f, RailH, Color.white);
     }
 
     // A straight steel stair from 'bottom' (the lower floor, at the foot of its first step) to 'top' (the upper floor's
@@ -848,7 +829,7 @@ public sealed class PropHuntPuzzle : PuzzleDef
 
     // ---------------------------------------------------------------- the pick modules
 
-    // the racks' shelves: two a band, the lower level with the walkways (the floor's band: the floor itself, then 1.2 up)
+    // the racks' shelves: two a band, the lower level with the walkways (the floor's band: the floor itself, then ShelfUp)
     static readonly float[] ShelfY = { F + ShelfUp, F + 2.5f, F + 2.5f + ShelfUp, F + 5f, F + 5f + ShelfUp, F + 7.5f, F + 7.5f + ShelfUp };
     // how tall a thing may be on the shelf at y (under the next shelf's beams, or the roof's deck)
     static float ShelfClear(float y)
@@ -1823,16 +1804,16 @@ public sealed class PropHuntPuzzle : PuzzleDef
         float top = F + E;
         Kit.LightString(b, "Gable Lights", new List<Vector3> { new Vector3(-HW - 0.2f, top + 0.1f, HD + 0.4f), new Vector3(0f, top + Ridge + 0.15f, HD + 0.4f), new Vector3(HW + 0.2f, top + 0.1f, HD + 0.4f) }, 0.3f, 0.6f, false, false, 401);
         Kit.LightString(b, "Canopy Lights", new List<Vector3> { new Vector3(-DoorHalf - 1.2f, F + DoorTop + 0.55f, HD + 3.75f), new Vector3(DoorHalf + 1.2f, F + DoorTop + 0.55f, HD + 3.75f) }, 0.05f, 0.4f, false, false, 402);
-        Kit.LightString(b, "Mezzanine Lights", new List<Vector3> { new Vector3(ModX[0] + ModW, L1 + 1.15f, -13.9f), new Vector3(ModX[1], L1 + 1.15f, -13.9f) }, 0.35f, 0.5f, false, false, 403);
-        Kit.LightString(b, "Office Lights", new List<Vector3> { new Vector3(-25.6f, L1 + 1.15f, 9.9f), new Vector3(-17f, L1 + 1.15f, 9.9f), new Vector3(-17f, L1 + 1.15f, MFront) }, 0.3f, 0.5f, false, false, 404);
+        Kit.LightString(b, "Mezzanine Lights", new List<Vector3> { new Vector3(ModX[0] + ModW, L1 + RailH + 0.05f, -13.9f), new Vector3(ModX[1], L1 + RailH + 0.05f, -13.9f) }, 0.35f, 0.5f, false, false, 403);
+        Kit.LightString(b, "Office Lights", new List<Vector3> { new Vector3(-25.6f, L1 + RailH + 0.05f, 9.9f), new Vector3(-17f, L1 + RailH + 0.05f, 9.9f), new Vector3(-17f, L1 + RailH + 0.05f, MFront) }, 0.3f, 0.5f, false, false, 404);
         for (int m = 0; m < ModX.Length; m++)      // along each module's roof's front, round its top landing
         {
-            float y = TopY + 1.15f, sa = StairX[m];
+            float y = TopY + RailH + 0.05f, sa = StairX[m];
             Kit.LightString(b, "Pick Tower Lights " + (m + 1) + "W", new List<Vector3> { new Vector3(m == 0 ? -17f : ModX[m], y, MFront - 0.03f), new Vector3(sa - Landing, y, MFront - 0.03f),
                 new Vector3(sa - Landing, y, BandB1 - 0.03f), new Vector3(sa, y, BandB1 - 0.03f), new Vector3(sa, y, BandB0) }, 0.25f, 0.5f, false, false, 407 + 2 * m);
             Kit.LightString(b, "Pick Tower Lights " + (m + 1) + "E", new List<Vector3> { new Vector3(sa, y, MFront - 0.03f), new Vector3(ModX[m] + ModW, y, MFront - 0.03f) }, 0.25f, 0.5f, false, false, 408 + 2 * m);
         }
-        Kit.LightString(b, "Catwalk Lights", new List<Vector3> { new Vector3(-19.8f, L3 + 1.15f, 1.85f), new Vector3(-2f, L3 + 1.15f, 1.85f) }, 0.35f, 0.55f, false, false, 405);
+        Kit.LightString(b, "Catwalk Lights", new List<Vector3> { new Vector3(-19.8f, L3 + RailH + 0.05f, 1.85f), new Vector3(-2f, L3 + RailH + 0.05f, 1.85f) }, 0.35f, 0.55f, false, false, 405);
         // the tree by the docks, dressed, a star on top, lights round it
         var tree = Cell(M.In, new Vector3(-7.5f, F + 1f, 20f));
         Frustum(tree, new Vector3(-7.5f, F, 20f), 0.55f, 0.5f, 0.5f, On(LPlastic, 0.55f, 0.15f, 0.12f), 14);
@@ -2035,20 +2016,20 @@ public sealed class PropHuntPuzzle : PuzzleDef
     // ---------------------------------------------------------------- the round's switches, its clock, the rules (2026-12-12)
     // The user: "ten minute rounds after the blind time expires by default, with configurable switches within the warehouse
     // to change how the game works", and "If hiders sit for more than 120s, there should be a faint outline around them
-    // until they move 10m or more. This is also a toggleable option." (Since 2026-12-16: 30 s and 5 m.) Beside the booth, a board of three buttons, each
+    // until they move 10m or more. This is also a toggleable option." (Since 2026-12-24 a ping they give every 60 s instead, PropHunt.cs.) Beside the booth, a board of three buttons, each
     // named over it with its lamps under the name: the seek time (5, 10, 15, 20 minutes: lamps lit up to the choice), what
-    // a wrong guess costs (nothing, the default, or 30 s off the clock: one lamp of two), the camper outline (lit: on). A press
+    // a wrong guess costs (nothing, the default, or 30 s off the clock: one lamp of two), the camper's ping (lit: on). A press
     // between rounds turns the setting on (PropHunt.cs: the empty "Hunt Switch <name>" is the button, its scale its box).
     // Over the booth the clock: MM:SS, seven segments a digit ("Hunt Clock d a" to "g"; PropHunt.cs lights them). Left of
-    // the switches the rules' board (BoardReader shows the rules to whoever presses use on it). "Hunt Outline", switched
-    // off, carries the outline's material (BWM/HuntOutline), which PropHunt.cs puts on a copy of an outlined disguise.
+    // the switches the rules' board (BoardReader shows the rules to whoever presses use on it). "Hunt Sounds", switched
+    // off, holds the ping (tools\huntsound.py) on a source PropHunt.cs copies.
     void Panel()
     {
         const float pz = 18.75f, px = 16.3f, pw = 2.9f, y0 = F + 0.8f, y1 = F + 2.6f;
         foreach (int s in new[] { -1, 1 }) Both(M.In, px + s * (pw / 2f + 0.05f), F, pz + 0.03f, 0.1f, y1 + 0.1f - F, 0.1f, Steel);
         Both(M.In, px, y0, pz + 0.03f, pw, y1 - y0, 0.06f, On(LPaint, 0.15f, 0.16f, 0.18f));
         Box(M.In, px, y1, pz + 0.03f, pw + 0.3f, 0.06f, 0.14f, Steel);
-        var cols = new (string name, string key, int many, int first)[] { ("Seek", "HuntSeekTime", 4, 1), ("Miss", "HuntMisses", 2, 0), ("Outline", "HuntOutline", 1, 1) };
+        var cols = new (string name, string key, int many, int first)[] { ("Seek", "HuntSeekTime", 4, 1), ("Miss", "HuntMisses", 2, 0), ("Ping", "HuntPing", 1, 1) };
         for (int i = 0; i < cols.Length; i++)
         {
             var (name, key, many, first) = cols[i];
@@ -2093,11 +2074,17 @@ public sealed class PropHuntPuzzle : PuzzleDef
             }
         foreach (float v in new[] { 0.12f, -0.12f }) Glow(20f, cy + v, cz, 0.06f, 0.06f, 0.02f, led);
 
-        // the outline's material, carried by a small switched-off box
-        Material outline = b.ShaderMaterial("BWM/HuntOutline", "Hunt Outline");
-        var ob = new MeshBuilder();
-        Kit.AddBox(ob, Vector3.zero, new Vector3(0.1f, 0.1f, 0.1f), Color.white);
-        b.MeshPiece("Hunt Outline", ob.ToMesh(), outline, false).Go.SetActive(false);
+        // the ping. Its seeker must hear which way it comes from (no spread) and how far off it is, over a hall 52 m by 50
+        const string pingPath = "Assets/Audio/Hunt/HuntPing.wav";
+        var clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(pingPath);
+        if (clip == null) throw new System.Exception("PropHunt: " + pingPath + " is missing (python tools/huntsound.py makes it)");
+        var sounds = new GameObject("Hunt Sounds"); sounds.transform.SetParent(b.Root.transform, false);
+        var ping = new GameObject("Hunt Sound Ping"); ping.transform.SetParent(sounds.transform, false);
+        var source = ping.AddComponent<AudioSource>();
+        source.clip = clip; source.loop = false; source.playOnAwake = false; source.volume = 1f;
+        source.spatialBlend = 1f; source.dopplerLevel = 0f; source.spread = 0f; source.priority = 60;
+        source.rolloffMode = AudioRolloffMode.Logarithmic; source.minDistance = 6f; source.maxDistance = 120f;
+        sounds.SetActive(false);
 
         // the rules' board, left of the switches: its name and players painted, the rules for whoever reads it
         Texture2D Load(string path)
@@ -2296,8 +2283,9 @@ public sealed class PropHuntPuzzle : PuzzleDef
                     for (int k = 0; k < MBays; k++)
                     {
                         float zc = MZ0 + (k + 0.5f) * MBay;
-                        BayLoad(xm, F, zc, ShelfUp - 0.18f);
-                        foreach (float y in ShelfY) BayLoad(xm, y + 0.012f, zc, ShelfClear(y));
+                        if (!CrawlBay(r, 0, k)) BayLoad(xm, F, zc, ShelfUp - 0.18f);
+                        for (int i = 0; i < ShelfY.Length; i++)      // (every other one is level with a walkway)
+                            if (i % 2 == 0 || !CrawlBay(r, (i + 1) / 2, k)) BayLoad(xm, ShelfY[i] + 0.012f, zc, ShelfClear(ShelfY[i]));
                     }
                 }
         // ...their walkways: a few small things against the outer rails (the aisles kept clear), more at the back's corners
@@ -2533,7 +2521,6 @@ public sealed class PropHuntPuzzle : PuzzleDef
             var mb = new MeshBuilder();
             Place(mb, Geo(kind), Vector3.zero, 0f);
             Mesh kindMesh = Welded(mb);
-            SmoothedNormals(kindMesh);      // (for the camper outline: BWM/HuntOutline pushes each corner out along it)
             Mesh mesh = b.SaveMesh("Hunt Kind " + kind, kindMesh);
             var proto = new GameObject(kind);
             proto.transform.SetParent(kindRoot.transform, false);

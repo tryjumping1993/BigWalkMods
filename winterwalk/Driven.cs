@@ -17,6 +17,42 @@ using System;
 
 namespace WinterWalk
 {
+    // The game's fall daze (PlayerFaller: 4 m under where they last stood sits a player down for 2.75 s and takes what is in
+    // their hands) spared for as long as anyone here asks for it. One place owns PlayerFaller.ignoreFalling (2026-12-24): the
+    // jetpack, the hookshot, the lifts and the dinosaurs each saved it and put it back for themselves, and two of them at once,
+    // let go in the order they came, would have left it on for good; with the skis there would have been five.
+    internal static class Falls
+    {
+        static readonly System.Collections.Generic.HashSet<string> by = new System.Collections.Generic.HashSet<string>();
+        static IntPtr whose = IntPtr.Zero;
+        static bool before;
+        public static string By => string.Join(", ", by);
+
+        // called again and again while 'on' (it keeps the switch on if the game puts it back); 'clear' as it is let go: the
+        // fall counted so far is forgotten, for someone who has come down with their feet off the ground
+        internal static void Spare(PlayerCharacter pc, string who, bool on, bool clear = false)
+        {
+            PlayerFaller faller = pc != null ? pc.faller : null;
+            if (faller == null) { if (!on) by.Remove(who); return; }
+            try
+            {
+                if (faller.Pointer != whose) { whose = faller.Pointer; by.Clear(); }
+                if (on)
+                {
+                    if (by.Count == 0) before = faller.ignoreFalling;
+                    by.Add(who);
+                    if (!faller.ignoreFalling) faller.ignoreFalling = true;
+                }
+                else if (by.Remove(who))
+                {
+                    if (clear) faller.ClearNextFall();
+                    if (by.Count == 0) faller.ignoreFalling = before;
+                }
+            }
+            catch (Exception e) { WalkRuntime.Warn("falls " + who, e); }
+        }
+    }
+
     internal static class Driven
     {
         public static string By = "";

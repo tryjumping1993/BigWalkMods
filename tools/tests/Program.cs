@@ -86,3 +86,4 @@ foreach (var p in new[]{RideProfile.Skis,RideProfile.Board})
 Console.WriteLine("Ride model tests passed");
 Boughs.Run(args);
 IceTests.Run(args.Length > 0 && args[0] == "ice");
+Discs.Run(args.Length > 0 && args[0] == "disc");

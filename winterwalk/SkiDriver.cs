@@ -36,7 +36,15 @@ namespace WinterWalk
         int wornGear, wornColour;
         float offPisteSince = -1f;
         Vector3 velocity;
-        bool wasOn, airborne;
+        static bool wasOn, airborne;            // (one of these a game: static so that Riding can be asked from anywhere)
+        // Nothing knocks a rider off their skis or board (2026-12-24, the user: "make it impossible to get knocked out of the
+        // skis/snowboards while riding them (currently you can get knocked out and bounce down the mountain indefinitely)").
+        // The game counts a fall from where a player last stood, and a jump down a steep run lands more than its 4 m lower:
+        // it sat the rider down and took the gear out of their hand, and each bounce of the seated player down the slope was
+        // a new fall (that night's log: off the board at 573 m, still seated and off the ground at 461 m ten seconds later).
+        // So no fall counts while gear is worn (Falls), and a light gun's stun, the monster's fire and feet, Mothra's scales
+        // and the dinosaurs pass a rider by (DinoDriver asks Riding). Their own drop button still takes the gear off.
+        public static bool Riding => Gear != 0 && (wasOn || airborne);
         // Skis and boards that are things (the summit's stand: items named "Skis n" and "Snowboard n", the user,
         // 2026-11-24: "intuitive to use as is most of the equipment in the base game"): pick a pair up and they are on
         // your feet for as long as you hold them, anywhere; put them down and they are off. In the hand they are not
@@ -216,7 +224,9 @@ namespace WinterWalk
                 }
                 if (fromItem) offPisteSince = -1f;
                 if (TestMap) { TestMap = false; WriteMap(); }
-                Wear(me.GetComponent<PlayerCharacter>());
+                PlayerCharacter wearer = me.GetComponent<PlayerCharacter>();
+                Wear(wearer);
+                Falls.Spare(wearer, "ski", Gear != 0, true);
                 if (Gear == 0 || !Driven.Available("ski")) { ResetRide(); State = Gear == 0 ? "no gear" : "another driver active"; return; }
 
                 if (lastPrototype != Prototype || ridingGear != Gear)

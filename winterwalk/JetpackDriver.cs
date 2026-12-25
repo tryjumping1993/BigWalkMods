@@ -92,7 +92,6 @@ namespace WinterWalk
         // from a flight is such a fall: in the walk of 2026-11-29 each one sat the flier down and threw the jetpack out
         // of their hands, which had to be picked up again (the user: they "shouldn't need to recharge"). While a
         // jetpack is worn, falls are ignored (PlayerFaller.ignoreFalling), and given back as they were when it is off.
-        bool fallOff, savedIgnoreFalling;
 
         // Calm Air boxes: per box its centre and three half-axis vectors (rotation times half the scale), as floats
         readonly System.Collections.Generic.List<Transform> calm = new System.Collections.Generic.List<Transform>();
@@ -307,18 +306,7 @@ namespace WinterWalk
 
         void NoDaze(PlayerCharacter pc)
         {
-            PlayerFaller faller = pc != null ? pc.faller : null;
-            if (faller == null) return;
-            try
-            {
-                if (Worn)
-                {
-                    if (!fallOff) { savedIgnoreFalling = faller.ignoreFalling; fallOff = true; }
-                    if (!faller.ignoreFalling) faller.ignoreFalling = true;
-                }
-                else if (fallOff) { faller.ignoreFalling = savedIgnoreFalling; fallOff = false; }
-            }
-            catch (Exception) { }
+            Falls.Spare(pc, "jetpack", Worn);
         }
 
         // For tests: this player's three pockets and what each says of a jetpack

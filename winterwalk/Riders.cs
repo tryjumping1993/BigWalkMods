@@ -37,7 +37,25 @@ namespace WinterWalk
         // at about 5 m/s, pushed by the deck's own collider as it was set down each frame
         public static int Carry = 3;
         bool platformIgnored, driven, kinematic;
-        bool held;                              // the vehicle is a mantrip: Carry applies (trains, cabins and chairs are carried as before)
+        bool held;                              // the vehicle is a mantrip or a gondola cabin: Carry applies (trains and chairs are carried as before)
+        // (a cabin never stops: whoever is on foot in one is held until they jump out at a station, LiftDismount; let go as it slowed
+        // to 2 m/s, a rider was shoved up its side by its own moving floor and out: tried on 2026-12-25)
+        internal static Transform HeldIn;       // the vehicle this PC's player is held in now, or null
+
+        // Puts this PC's player at a place in a vehicle (its own coordinates) and holds them there from that very frame
+        // (LiftDismount, for someone standing up in a cabin out on the line: at 19 m/s it had left them in the air before the game
+        // found its floor under them, and they fell from it)
+        static Transform board; static Vector3 boardAt;
+        internal static void Board(Transform car, Vector3 at) { board = car; boardAt = at; }
+        internal static void LetGo() { letGo = true; }
+        static bool letGo;
+        float ashoreUntil;
+        void Take(Transform car)
+        {
+            vehicle = car; haveLast = false; offSince = -1f;
+            bool cabin = car.name.StartsWith("Gondola Cabin", StringComparison.Ordinal);
+            held = cabin || car.name.StartsWith("Mantrip", StringComparison.Ordinal);
+        }
 
         static readonly string[] Groups = { "Mine Trips", "Trains", "Gondola Cabins", "Ski Lift Chairs", "Summit Lift Chairs" };
 
@@ -79,6 +97,7 @@ namespace WinterWalk
             try
             {
                 float now = Time.unscaledTime;
+                HeldIn = kinematic ? vehicle : null;
                 if (Off) { vehicle = null; haveLast = false; Release(); State = "off"; return; }
                 if (player == null || now >= nextPlayer)
                 {
@@ -86,6 +105,27 @@ namespace WinterWalk
                     Mirror.NetworkIdentity me = Mirror.NetworkClient.localPlayer;
                     player = me != null ? me.GetComponent<PlayerCharacter>() : null;
                     if (player == null) { vehicle = null; haveLast = false; colliderSeen = IntPtr.Zero; State = "not in a walk"; return; }
+                }
+                if (letGo) { letGo = false; Release(); vehicle = null; haveLast = false; colliderSeen = IntPtr.Zero; ashoreUntil = now + 0.5f; }
+                if (now < ashoreUntil) { State = "watching"; return; }      // (set down: the game still holds the car's floor for the ground under them, for a few steps)
+                if (board != null)
+                {
+                    Transform car = board; board = null;
+                    Release(); Take(car);
+                    Rigidbody own = player.rb;
+                    if (own != null && Carry == 3)
+                    {
+                        if (player.mover != null) { player.mover.ignorePlatform = true; platformIgnored = true; }
+                        Driven.Take(player, "riding", false); driven = true;
+                        own.linearVelocity = Vector3.zero; own.isKinematic = true; kinematic = true;
+                    }
+                    Vector3 there = car.TransformPoint(boardAt);
+                    Diag.Touched("riding");
+                    player.transform.position = there;
+                    if (own != null) own.position = there;
+                    lastPosition = car.position; lastRotation = car.rotation; haveLast = true;
+                    State = "put aboard " + car.name;
+                    return;
                 }
                 PlayerGround ground = player.ground;
                 if (ground == null) return;
@@ -101,7 +141,7 @@ namespace WinterWalk
 
                 if (on != null)
                 {
-                    if (vehicle == null || on.Pointer != vehicle.Pointer) { Release(); vehicle = on; haveLast = false; held = on.name.StartsWith("Mantrip", StringComparison.Ordinal); }
+                    if (vehicle == null || on.Pointer != vehicle.Pointer) { Release(); Take(on); }
                     offSince = -1f;
                 }
                 else if (vehicle != null)
@@ -130,7 +170,7 @@ namespace WinterWalk
                     // (a vehicle set down far off in one frame is not a ride; at 20 m/s a slow frame moves a mantrip 4 m, and a
                     // fixed 4 m let go of riders at the first stall)
                     if (step >= Math.Max(4f, 32f * dt + 1.5f)) { vehicle = null; haveLast = false; colliderSeen = IntPtr.Zero; Release(); State = "watching"; return; }
-                    bool moving = speed > 0.3f && held;      // (Carry only on a mantrip: the rest was never tried held)
+                    bool moving = held && speed > 0.3f;      // (Carry on a mantrip and a cabin: the rest was never tried held)
                     if ((Carry == 0 || Carry == 3) && moving && !platformIgnored) { try { if (player.mover != null) { player.mover.ignorePlatform = true; platformIgnored = true; } } catch (Exception e) { WalkRuntime.Warn("riders: holding or giving back the player", e); } }
                     if ((Carry == 1 || Carry == 3) && moving) { Driven.Take(player, "riding", false); driven = true; }
                     if (Carry == 3 && moving && !kinematic) { try { Rigidbody rb = player.rb; if (rb != null) { rb.linearVelocity = Vector3.zero; rb.isKinematic = true; kinematic = true; } } catch (Exception e) { WalkRuntime.Warn("riders: holding or giving back the player", e); } }

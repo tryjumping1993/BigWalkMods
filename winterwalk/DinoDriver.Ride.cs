@@ -67,7 +67,7 @@ namespace WinterWalk
         int riding = -1; bool rSeated;
         Vector2 rPos; float rHeading, rSpeed; double rSince; float rSent, rAheadAt; bool rAheadOk = true; string rStop = "";
         bool rideUseWas; int sideAction = -2;
-        float thumpAt = -10f, nextClick, fallBackAt = -1f, walkSpeed, quietUntil; bool fallSaved, fallWas;
+        float thumpAt = -10f, nextClick, fallBackAt = -1f, walkSpeed, quietUntil;
         Vector3 lastMp;
         bool ordersDirty;
 
@@ -500,7 +500,7 @@ namespace WinterWalk
                 if (!found) spot = anyClear ? firstClear : c;
                 float gy = GroundBelow(spot + Vector3.up * 3f);
                 Vector3 at = new Vector3(spot.x, gy + 1.0f, spot.z);
-                if (me.faller != null) { if (!fallSaved) { fallWas = me.faller.ignoreFalling; fallSaved = true; } me.faller.ignoreFalling = true; fallBackAt = Time.unscaledTime + 1.5f; }
+                if (me.faller != null) { Falls.Spare(me, "dinosaur ride", true); fallBackAt = Time.unscaledTime + 1.5f; }
                 try { if (me.faller != null) me.faller.ClearNextFall(); } catch (Exception) { }
                 Diag.Touched("dinosaur ride");
                 me.transform.position = at;
@@ -516,8 +516,7 @@ namespace WinterWalk
             if (fallBackAt >= 0f && Time.unscaledTime >= fallBackAt)
             {
                 fallBackAt = -1f;
-                try { if (me != null && me.faller != null && fallSaved) { me.faller.ClearNextFall(); me.faller.ignoreFalling = JetpackDriver.Worn || HookshotDriver.Pulling ? me.faller.ignoreFalling : fallWas; } } catch (Exception) { }
-                fallSaved = false;
+                Falls.Spare(me, "dinosaur ride", false, true);
             }
             if (Time.unscaledTime >= nextClick)
             {

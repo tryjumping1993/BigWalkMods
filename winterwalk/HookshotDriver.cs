@@ -85,7 +85,6 @@ namespace WinterWalk
         bool useWas, jumpWas;
         int useAction = -2, jumpAction = -2;
         float protectUntil, landedSince = -1f;
-        bool fallOff, savedIgnore;
         float nextHeldCheck; bool holding;
 
         // ---- input (Rewired, by action name: the companion's press reaches it too) ----
@@ -323,7 +322,7 @@ namespace WinterWalk
         // ---- as others see a hookshot held (2026-12-16): the game holds every item upright, a hand either side, which left the tool
         // pointing up at its holder's own face while its beam came out of the air beside them. So for everyone but its holder's own
         // eyes it is levelled where they look, or along its beam, one hand on the grip and one under the barrel, and the beam leaves
-        // the lens. (From the holder's own eyes it is left as the game holds it: levelled, it would hang below their view.)
+        // the lens. (From the holder's own eyes: AimMine, since 2026-12-24.)
         // Last in the frame (GearFit's Tick), after the game has set the hands ----
         static readonly Vector3 GripAt = new Vector3(0f, -0.15f, 0.02f), BarrelAt = new Vector3(0f, -0.085f, 0.2f), LensAt = new Vector3(0f, -0.035f, 0.31f);
         readonly Dictionary<IntPtr, Transform> modelOf = new Dictionary<IntPtr, Transform>();
@@ -353,9 +352,10 @@ namespace WinterWalk
             for (int i = 0; all != null && i < all.Count; i++)
             {
                 PlayerCharacter pc = all[i];
-                if (pc == null || (pc.isLocalPlayer && !SnowCoat.TestSelf) || pc.cameraTransform == null || !Holds(pc)) continue;
+                if (pc == null || pc.cameraTransform == null || !Holds(pc)) continue;
                 Prop prop = pc.hands.heldProp;
                 Transform kernal = prop.kernal, model = kernal != null ? ModelOf(prop, kernal) : null;
+                if (pc.isLocalPlayer && !SnowCoat.TestSelf) { if (model != null) AimMine(pc, kernal, model); continue; }
                 GearFit.Body b = model != null ? GearFit.Of(pc) : null;
                 if (b == null || b.handL == null || b.handR == null || b.chest == null) continue;
                 Shot s = null;
@@ -379,6 +379,36 @@ namespace WinterWalk
                 b.Bend();
                 if (s != null && s.line != null) Place(s, model.TransformPoint(LensAt), s.tip, s.star);
             }
+        }
+
+        // The same for its holder's own eyes (2026-12-24, the user: "The grappling hook looks strange in first person; it faces
+        // straight up towards the player"). The game stands whatever is held upright before the eyes, and this gun's barrel
+        // came out pointing up into them. Held low on the right of the view, level with where they look and turned in a
+        // little to the reticle, or along its beam; the first-person hands (the game's own copies) go to its grip and
+        // barrel, and the beam leaves its lens.
+        public static float MineAhead = 0.46f, MineRight = 0.19f, MineDown = 0.33f, MineMeets = 14f;
+        public static bool NoMine;
+        void AimMine(PlayerCharacter pc, Transform kernal, Transform model)
+        {
+            Camera cam = Camera.main;
+            if (NoMine || cam == null) return;
+            Transform eye = cam.transform;
+            Vector3 fwd = eye.forward, right = eye.right, up = eye.up;
+            Vector3 grip = eye.position + fwd * MineAhead + right * MineRight - up * MineDown;
+            Shot s = Phase != 0 ? shot : null;
+            Vector3 aim = s != null && (s.tip - eye.position).sqrMagnitude > 4f ? s.tip - grip : eye.position + fwd * MineMeets - grip;
+            Quaternion turn = Quaternion.LookRotation(aim.normalized, up);
+            kernal.rotation = turn * Quaternion.Inverse(model.rotation) * kernal.rotation;
+            kernal.position += grip - model.TransformPoint(GripAt);
+            PlayerArms arms = pc.arms;
+            if (arms != null)
+            {
+                if (arms.localRightHand != null) arms.localRightHand.position = model.TransformPoint(GripAt) + turn * new Vector3(0.02f, -0.01f, 0f);
+                if (arms.localLeftHand != null) arms.localLeftHand.position = model.TransformPoint(BarrelAt) + turn * new Vector3(-0.03f, -0.045f, 0f);
+                if (arms.localRightArmSpline != null) arms.localRightArmSpline.RefreshShaderMode();
+                if (arms.localLeftArmSpline != null) arms.localLeftArmSpline.RefreshShaderMode();
+            }
+            if (s != null && s.line != null) Place(s, model.TransformPoint(LensAt), s.tip, s.star);
         }
 
         static void Free(Shot s)
@@ -589,12 +619,12 @@ namespace WinterWalk
             DinoDriver.HookEnded(pc);
         }
 
-        // the game's fall daze (it drops what is held) stays off from a shot until the player has landed; never switched
-        // back off under a worn jetpack, which owns the same field
+        // the game's fall daze (it drops what is held) stays off from a shot until the player has landed; the
+        // switch itself is Falls', which the jetpack, the skis and the dismounts share
         void Protect(PlayerCharacter pc)
         {
             PlayerFaller faller = pc != null ? pc.faller : null;
-            if (faller == null) { fallOff = false; return; }
+            if (faller == null) return;
             try
             {
                 if (!Pulling && Time.time < protectUntil)
@@ -603,13 +633,7 @@ namespace WinterWalk
                     if (grounded) { if (landedSince < 0f) landedSince = Time.time; else if (Time.time - landedSince > 0.6f) protectUntil = 0f; }
                     else landedSince = -1f;
                 }
-                bool want = Pulling || Time.time < protectUntil;
-                if (want)
-                {
-                    if (!fallOff) { savedIgnore = faller.ignoreFalling; fallOff = true; }
-                    if (!faller.ignoreFalling) faller.ignoreFalling = true;
-                }
-                else if (fallOff) { faller.ignoreFalling = JetpackDriver.Worn ? true : savedIgnore; fallOff = false; }
+                Falls.Spare(pc, "hookshot", Pulling || Time.time < protectUntil);
             }
             catch (Exception) { }
         }

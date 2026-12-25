@@ -1,14 +1,21 @@
 // Summit Shot: the Lob House on the summit's crest, a puzzle for two with no clock.
 //
-// One player, the thrower, stands in the timber pen and lobs snowballs over a 3.3 m wall into four hanging baskets in
-// the glass gallery beyond it. From the pen the baskets cannot be seen. The other, the spotter, stands on the deck
-// outside the gallery's glass, sees the baskets and where every ball lands, and simply talks the thrower on: nothing
-// here blocks or muffles a voice. Each basket counts once, in any order: the lamp beside it (on the side the deck
-// sees) lights, and the bars on the deck and in the pen go up one. Four lamps win the gourd. A miss costs nothing: a
-// ball that stays in the gallery, on the wall's cap or in the gallery's exit is laid back in the tray at the thrower's
-// feet a moment later (ItemReturn; the game pins a prop that comes to rest, so the gallery's sloped floor rolls
-// nothing back). Anyone walks into and out of the pen through its two porches, and into and out of the gallery through an ordinary door with a button on
-// each side of it. A ball only counts if it was let go in the pen (FairThrow, in PuzzleScripts), so one picked up in the gallery and dropped in does nothing.
+// One player, the thrower, stands in the timber pen and lobs snowballs over a 3.3 m wall into four hanging baskets in the
+// gallery beyond it, which cannot be seen from the pen. The other, the spotter, goes into the gallery through its door,
+// sees the baskets and where every ball lands, and simply talks the thrower on: nothing here blocks or muffles a voice.
+// While somebody is in the gallery the lamp beside one basket is lit, and only that basket counts (CallShot, in
+// PuzzleScripts); hit, another lights. Four hits win the gourd, each basket once, in an order dealt at the start; the bars
+// in the pen and in the gallery go up one a hit. The lamp under the pen's SPOTTER board burns while somebody is in there, so
+// a thrower who finds it dark knows what is missing. A miss costs nothing: a ball that stays in the gallery, on the wall's
+// cap or in the gallery's exit is laid back in the tray at the thrower's feet a moment later (ItemReturn; the game pins a
+// prop that comes to rest, so the gallery's sloped floor rolls nothing back). Anyone walks into and out of the pen through
+// its two porches, and into and out of the gallery through an ordinary door with a button on each side of it. A ball only
+// counts if it was let go in the pen (FairThrow), so one picked up in the gallery and dropped in does nothing.
+// (The user, 2026-12-24, playing it: "its not clear what the other player is supposed to be doing", "The spotter's role is
+// unclear though because you can also spot from outside by the scoreboard". Until then the gallery was glass, the spotter's
+// place was a deck outside it with the count board, though the gallery had a door, and any basket counted in any order, so
+// nobody was needed to spot. Now there is one place to spot from, behind that door, its walls are timber, and it answers
+// whoever walks in.)
 // (The user, 2026-12-17: "The revolving door is unnecessary, and is backwards. Make it so a player can just enter a regular puzzle door with a button."
 // Until then the gallery's one door was a turnstile that only let out.)
 // (The user's rules of 2026-11-24: fewer timers and sealed rooms, and some puzzles one or two players can finish.
@@ -51,9 +58,10 @@ public sealed class SummitShotPuzzle : PuzzleDef
     const float PostOut = RimR + RimW / 2f;      // a basket's post (6 cm square) east of the basket's centre
 
     // A basket's lamp is the game's round flood lamp (Light 6: 0.48 m across, its back 0.142 m behind its pivot, its
-    // middle 0.017 m below it) on a board on the east face of the basket's post, just under the rim: the deck's side
+    // middle 0.017 m below it) on a board on the north face of the basket's post, just under the rim: the side the gallery's
+    // door and most of its floor are on
     const float LampBoard = 0.56f, LampBoardThick = 0.04f;
-    const float LampOut = PostOut + 0.03f + LampBoardThick + 0.142f + 0.01f;      // the lamp's pivot east of the basket's centre
+    const float LampOut = 0.03f + LampBoardThick + 0.142f + 0.01f;                // the lamp's pivot north of the post's middle
     const float LampDown = RimW + 0.02f + LampBoard / 2f - 0.017f;                // and below the rim's top
     static readonly Color LampWhite = new Color(1f, 0.92f, 0.75f);      // near-white: dull when off, a bright disc when lit
 
@@ -61,7 +69,6 @@ public sealed class SummitShotPuzzle : PuzzleDef
     const float PenFlat = 0.2f;          // the pen's floor south of the toe mark
     const float PenDoorS = -3.8f, PenDoorN = -2.6f;      // the pen's two doorways, in its west and east walls (1.2 m wide)
     const float PorchH = 2.8f;           // porch and vestibule walls
-    const float Deck = 1.4f;             // the spotter's deck top
     const float VestFloor = 0.55f;       // the gallery's vestibule's floor
     const float DoorX = -0.5f, DoorZ = 9.05f, DoorWall = 0.14f, ButtonZ = 10.06f;      // its door, in a wall across it, and the buttons beside that
     static readonly Color Timber = new Color(0.45f, 0.32f, 0.2f);
@@ -157,7 +164,6 @@ public sealed class SummitShotPuzzle : PuzzleDef
         BuildFloors(bare);
         BuildShell(snowy);
         BuildGallery(bare);
-        BuildDeck(snowy);
         OnPad("Baskets", Baskets(), snowy);
 
         // ---- snowballs: twelve, in the tray at the wall's foot. Carried in the hand only, and never saved: a reload
@@ -173,13 +179,29 @@ public sealed class SummitShotPuzzle : PuzzleDef
             balls.Add(item);
         }
 
-        // ---- the tally: each basket counts once, in any order; four marked wins (Tally.cs finds the lamps
-        // "Basket Lamp 1..4" and every "Tally Bar..." by name, and wins the puzzle itself) ----
-        Piece tallyAt = E("Basket Tally", 0f, 4.1f, 0.5f);
-        Component tally = b.AddCustomScript(tallyAt, "Tally");
+        // ---- the call: one basket lit at a time while somebody is in the gallery, and only that one counts (CallShot.cs
+        // finds "Basket Lamp 1..4", every "Tally Bar...", the "Spotter Place" and the "Spotter Lamp" by name, and wins the
+        // puzzle itself) ----
+        Piece tallyAt = E("Basket Call", 0f, 4.1f, 0.5f);
+        Component tally = b.AddCustomScript(tallyAt, "CallShot");
         Sdk.Set(tally, "count", BX.Length);
         Sdk.Set(tally, "lampPrefix", "Basket Lamp ");
         Sdk.Set(tally, "barPrefix", "Tally Bar");
+        Sdk.Set(tally, "watchName", "Spotter Place");
+        Sdk.Set(tally, "watchLamp", "Spotter Lamp");
+        Sdk.Set(tally, "grace", 2f);
+        Sensor("Spotter Place", 0f, 4.15f, 1.7f, new Vector3(9.8f, 3.4f, 7.6f));      // the gallery's whole inside
+        IsleKit.PaintedWords(b, "Spotter Words Pen", "Spotter", 2.7f + OX, -0.03f + OZ, 180f, 1.3f, Floor + 2.1f, 0.42f, false, 0f, true);
+        P("Light 6", 3.75f, -0.16f, 2.31f, 180f).Named("Spotter Lamp").Set("PuzzleLight", "color", LampWhite).Set("PuzzleLight", "range", 3f);
+
+        // ---- the two places named, over their doors ----
+        foreach (float side in new[] { -1f, 1f })
+            IsleKit.PaintedWords(b, "Thrower Words " + (side < 0f ? "West" : "East"), "Thrower", side * 7.6f + OX, -4.5f + OZ, 180f, 1.4f, Floor + 2.33f, 0.45f, false);
+        IsleKit.PaintedWords(b, "Spotter Words Door", "Spotter", DoorX - DoorWall - 0.05f + OX, DoorZ + OZ, -90f, 1.4f, Floor + VestFloor + 2.16f, 0.45f, false);
+        IsleKit.PaintedWords(b, "Spotter Words North", "Spotter", 1.5f + OX, 10.98f + OZ, 0f, 1.9f, Floor + 1.7f, 0.61f, false);
+        // (lit after dark: the user played it at night, and the signs were black)
+        E("Room Light Night Thrower W FFCB8C 5.0 1.1", -7.6f, -5.5f, 2.9f); E("Room Light Night Thrower E FFCB8C 5.0 1.1", 7.6f, -5.5f, 2.9f);
+        E("Room Light Night Spotter Door FFCB8C 5.0 1.1", -2.3f, DoorZ, VestFloor + 2.3f); E("Room Light Night Spotter Wall FFCB8C 5.0 1.1", 1.5f, 12.2f, 2.6f);
 
         // ---- a throw counts only if the ball was let go in the pen ----
         Piece pen = E("Pen Throws", 0f, -2.0f, 1.7f); pen.Transform.localScale = new Vector3(10.6f, 4.4f, 4.8f);
@@ -195,13 +217,13 @@ public sealed class SummitShotPuzzle : PuzzleDef
                 .Set("PuzzlePresenceSensor", "type", 2).Set("PuzzlePresenceSensor", "requiredPlayers", 1);
             zone.Add("PuzzlePresenceSensor", "acceptedCustom", balls.ToArray());
             zone.On("PuzzlePresenceSensor", "onItemEntered", fair, "Hit", i + 1);
-            // its lamp on the post's board, facing east to the deck: lit once the basket has been hit
-            P("Light 6", BX[i] + LampOut, BZ[i], BH[i] - LampDown, 90f).Named("Basket Lamp " + (i + 1))
+            // its lamp on the post's board, facing north to the gallery's door: lit while this basket is the one called
+            P("Light 6", BX[i] + PostOut - 0.03f + LampBoard / 2f, BZ[i] + LampOut, BH[i] - LampDown, 0f).Named("Basket Lamp " + (i + 1))
                 .Set("PuzzleLight", "color", LampWhite).Set("PuzzleLight", "range", 3f);
         }
 
-        // ---- the count, one dot a basket: on the deck's board for the spotter, on the lob wall for the thrower ----
-        P("Progress Bar", 7.5f, 1.6f, Deck + 2.0f, 0f).Named("Tally Bar Deck").Scaled(0.8f, 0.8f, 0.8f)
+        // ---- the count, one dot a hit: on the lob wall's two faces, for the spotter and for the thrower ----
+        P("Progress Bar", 0f, 0.342f, 2.6f, 0f).Named("Tally Bar Gallery").Scaled(0.8f, 0.8f, 0.8f)
             .Set("PuzzleProgressBar", "total", BX.Length).Set("PuzzleProgressBar", "style", 0);
         P("Progress Bar", 0f, -0.092f, 2.3f, 180f).Named("Tally Bar Pen").Scaled(0.8f, 0.8f, 0.8f)
             .Set("PuzzleProgressBar", "total", BX.Length).Set("PuzzleProgressBar", "style", 0);
@@ -239,7 +261,8 @@ public sealed class SummitShotPuzzle : PuzzleDef
         E("Room Light 1 FFE2B8 7.0 1.1", 0f, -2.0f, 4.2f);
         E("Room Light 2 FFE2B8 8.0 1.0", 0f, 4.4f, 5.8f);
 
-        // ---- wiring: a stop (and the spawn) clears the lamps and the bars ----
+        // ---- wiring: a start deals the order, a stop (and the spawn) clears the lamps and the bars ----
+        b.RootPiece.On("PuzzleSDK", "onPuzzleStart", tally, "Begin");
         b.RootPiece.On("PuzzleSDK", "onPuzzleStop", tally, "Clear");
 
         // ---- winter dressing ----
@@ -251,7 +274,8 @@ public sealed class SummitShotPuzzle : PuzzleDef
         for (int k = ringX.Length - 2; k >= 0; k--) ring.Add(new Vector3(ringX[k] + OX, Floor + 2.6f, 23.5f + OZ));
         for (int k = ringZ.Length - 2; k >= 0; k--) ring.Add(new Vector3(-23.5f + OX, Floor + 2.6f, ringZ[k] + OZ));
         Kit.LightString(b, "Site Lights", ring, 0.15f, 0.5f, false, true, 311);
-        Kit.LightString(b, "Deck Lights", new List<Vector3> { new Vector3(5.85f + OX, Floor + Deck + 2.5f, 1.4f + OZ), new Vector3(5.85f + OX, Floor + Deck + 2.5f, 8.1f + OZ) },
+        // (along the gallery's east wall; over the spotter's deck until 2026-12-24)
+        Kit.LightString(b, "Gallery Lights", new List<Vector3> { new Vector3(5.45f + OX, Floor + 3.9f, 0.6f + OZ), new Vector3(5.45f + OX, Floor + 3.9f, 8.1f + OZ) },
             0.1f, 0.4f, false, true, 312);
         Vector3[] drifts = { new Vector3(-20.2f, 1.3f, 0.8f), new Vector3(-17.4f, 6.8f, 0.9f), new Vector3(-23.6f, 7.0f, 1.0f), new Vector3(2.9f, 17.4f, 1.0f), new Vector3(-2.8f, 23.6f, 0.9f), new Vector3(10.5f, -3.0f, 1.1f) };
         for (int i = 0; i < drifts.Length; i++)
@@ -380,25 +404,22 @@ public sealed class SummitShotPuzzle : PuzzleDef
         OnPad("Lob Wall", inner, snowy);
     }
 
-    // The gallery's glass and its frame. The panes are the game's clear glass to look at, but what keeps players and
-    // snowballs out is an unseen plain wall of the same shape ("Gallery Walls"): the game muffles a voice that passes
-    // through anything solid on its glass layer, the least a PuzzleGlass can be is "muffles", and the spotter on the
-    // deck talks to the thrower straight through the east pane. Only the roof, which no voice crosses, is solid glass
-    // (the SDK's checks want a collider on every PuzzleGlass).
+    // The gallery's timber walls, its glass roof (daylight for the spotter) and its frame. Until 2026-12-24 the walls were
+    // glass, and the baskets were spotted from outside as well as from inside. Ordinary walls: the game lets voices through.
     void BuildGallery(Material bare)
     {
         var glass = new MeshBuilder();
-        var solid = new MeshBuilder();
+        var mb = new MeshBuilder();
+        Color wall = Kit.Dry(Timber);
         const float g = 0.12f, y0 = -0.1f;
         float sill = VestFloor, head = VestFloor + 2.2f;
-        foreach (MeshBuilder mb in new[] { glass, solid })
         {
-            Block(mb, -5f - g, -5f, y0, RoofH, 0.25f, 8.0f + g, Color.white);       // west
-            Block(mb, 5f, 5f + g, y0, RoofH, 0.25f, 8.0f + g, Color.white);         // east
-            Block(mb, -5f, 3.4f, y0, RoofH, 8.0f, 8.0f + g, Color.white);           // north, with the vestibule's doorway x 3.4..4.4
-            Block(mb, 4.4f, 5f, y0, RoofH, 8.0f, 8.0f + g, Color.white);
-            Block(mb, 3.4f, 4.4f, y0, sill, 8.0f, 8.0f + g, Color.white);
-            Block(mb, 3.4f, 4.4f, head, RoofH, 8.0f, 8.0f + g, Color.white);
+            Block(mb, -5f - g, -5f, y0, RoofH, 0.25f, 8.0f + g, wall);       // west
+            Block(mb, 5f, 5f + g, y0, RoofH, 0.25f, 8.0f + g, wall);         // east
+            Block(mb, -5f, 3.4f, y0, RoofH, 8.0f, 8.0f + g, wall);           // north, with the vestibule's doorway x 3.4..4.4
+            Block(mb, 4.4f, 5f, y0, RoofH, 8.0f, 8.0f + g, wall);
+            Block(mb, 3.4f, 4.4f, y0, sill, 8.0f, 8.0f + g, wall);
+            Block(mb, 3.4f, 4.4f, head, RoofH, 8.0f, 8.0f + g, wall);
         }
         Block(glass, -5f - g, 5f + g, RoofH, RoofH + g, 0.25f, 8.0f + g, Color.white);      // roof
         Piece pane = OnPad("Gallery Glass", glass, bare, false);
@@ -409,8 +430,7 @@ public sealed class SummitShotPuzzle : PuzzleDef
         Sdk.Set(glassC, "style", 2);      // clear
         Sdk.Set(glassC, "sound", 0);      // muffles (the roof only: see above)
         Sdk.Set(glassC, "wire", false);
-        Piece walls = OnPad("Gallery Walls", solid, bare);
-        Object.DestroyImmediate(walls.Go.GetComponent<MeshRenderer>());
+        OnPad("Gallery Walls", mb, bare);
 
         var frame = new MeshBuilder();
         foreach (float x in new[] { -5.06f, 5.06f })
@@ -425,7 +445,7 @@ public sealed class SummitShotPuzzle : PuzzleDef
     }
 
     // The four baskets: a rim of 16 thin segments, an open skirt narrowing downwards (both sides drawn), a post on the
-    // east side, and on the post's east face the board its lamp is mounted on
+    // east side, and on the post's north face the board its lamp is mounted on
     MeshBuilder Baskets()
     {
         var mb = new MeshBuilder();
@@ -453,35 +473,11 @@ public sealed class SummitShotPuzzle : PuzzleDef
             float px = cx + PostOut;
             float floorY = GalleryY(px, cz) - 0.05f;
             Block(mb, px - 0.03f, px + 0.03f, floorY, top, cz - 0.03f, cz + 0.03f, IsleKit.DarkWood);
-            // the lamp's board on the post's east face, its top 2 cm under the rim
+            // the lamp's board on the post's north face, its top 2 cm under the rim
             float boardTop = top - 0.02f;
-            Block(mb, px + 0.03f, px + 0.03f + LampBoardThick, boardTop - LampBoard, boardTop, cz - LampBoard / 2f, cz + LampBoard / 2f, IsleKit.Board);
+            Block(mb, px - 0.03f, px - 0.03f + LampBoard, boardTop - LampBoard, boardTop, cz + 0.03f, cz + 0.03f + LampBoardThick, IsleKit.Board);
         }
         return mb;
-    }
-
-    // The spotter's deck: x 6..9, z 1.5..8, top 1.4; stairs down at the north end; an open rail along x 6, so the
-    // gallery is seen over and through it; the count board on posts at the south end
-    void BuildDeck(Material snowy)
-    {
-        var mb = new MeshBuilder();
-        Color wood = Timber, dark = IsleKit.DarkWood, board = IsleKit.Board;
-        Block(mb, 6f, 9f, -0.1f, Deck, 1.5f, 8.0f, wood);
-        for (int k = 0; k < 5; k++)
-            Block(mb, 6f, 9f, -0.1f, Deck * (5 - k) / 6f, 8.0f + 0.5f * k, 8.5f + 0.5f * k, wood);
-        // the rail: posts and a top bar
-        for (int k = 0; k <= 5; k++)
-        {
-            float z = Mathf.Lerp(1.55f, 7.95f, k / 5f);
-            Block(mb, 5.92f, 6.0f, Deck, Deck + 1.0f, z - 0.04f, z + 0.04f, dark);
-        }
-        Block(mb, 5.92f, 6.0f, Deck + 0.94f, Deck + 1.02f, 1.5f, 8.0f, dark);
-        // the count board on posts at the south end, facing north (its face at z 1.5)
-        Block(mb, 6.0f, 9.0f, Deck + 1.72f, Deck + 2.28f, 1.38f, 1.5f, board);
-        Block(mb, 6.0f, 6.12f, Deck, Deck + 2.4f, 1.38f, 1.5f, dark);
-        Block(mb, 8.88f, 9.0f, Deck, Deck + 2.4f, 1.38f, 1.5f, dark);
-        Block(mb, 5.9f, 9.1f, Deck + 2.4f, Deck + 2.5f, 1.2f, 1.7f, dark);
-        OnPad("Spotter Deck", mb, snowy);
     }
 
     // ---- drawn by hand (2026-12-11): the Lob House of logs (the pen's south wall, its sides above the porches, the
@@ -504,6 +500,11 @@ public sealed class SummitShotPuzzle : PuzzleDef
         }
         h.Fascia(-5.4f, 5.4f, -4.4f, 0.25f, RoofH + 0.2f, IsleKit.DarkWood);
         h.Wreath('z', -4.25f, -1, 0f, RoofH - 1.0f, 0.45f, 0.25f);
+        // the gallery (glass until 2026-12-24)
+        h.Logs('x', -5f - 0.12f, -1, 0.25f, 7.9f, 0f, RoofH, false, false);
+        h.Logs('x', 5f + 0.12f, 1, 0.25f, 7.9f, 0f, RoofH, false, false);
+        h.Logs('z', 8f + 0.12f, 1, -4.9f, -1.75f, 0f, RoofH, false, false);
+        h.Logs('z', 8f + 0.12f, 1, -1.75f, 4.85f, VestFloor + PorchH + 0.2f, RoofH, false, false);
         h.Logs('z', 10.7f, 1, -1.6f, 4.85f, 0f, VestFloor + PorchH);
         h.Logs('x', 4.85f, 1, 8.12f, 10.7f, 0f, VestFloor + PorchH);
         h.Fascia(-1.75f, 5.0f, 8.12f, 10.85f, VestFloor + PorchH + 0.2f, IsleKit.DarkWood);

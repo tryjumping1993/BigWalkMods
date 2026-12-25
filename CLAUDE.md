@@ -625,7 +625,7 @@ walls, soundproofing, wall-mounted parts, wiring); `TutorialPuzzle.cs` is the mi
   `ItemModels`), its exhaust `BWM/JetFlame`; skis and boards lie on the snow under the wearer with the feet put into the
   boots, the knees bent and a pole in each hand; others see a rider lean into their turns; a dinosaur's rider has the feet
   against its flanks ("Stirrup L/R" in the pack, `RideUp` 0.2). A hookshot held is levelled along its aim or its beam for
-  everyone but its holder's own eyes (`HookshotDriver.AimAll`). **It must run last in the frame** (`GearLate`, switched off
+  everyone (`HookshotDriver.AimAll`; for its holder's own eyes too since 2026-12-24: `AimMine`). **It must run last in the frame** (`GearLate`, switched off
   and on again by `Last()` whenever a player or some gear is new): the game sets hands, feet and the bend of the limbs in its
   own LateUpdate, and a limb moved after that needs `LimbSpline.RefreshShaderMode`. A player dressed as a thing in prop hunt
   shows none of it (`PropHunt.InDisguise`). `SnowCoat.TestSelf` draws this PC's own player whole, seated or not. Nothing is sent.
@@ -2582,7 +2582,7 @@ These replace what the older notes above say of the same things.
 - **Thin Ice:** the blindfold guard's box stops at 4.5 m over the root (a player on the jetty); it ran to 31 m and put out
   fliers. Five `BlindWatch` boxes in the pits (`requireSighted` false) put anyone who falls in back on the entry landing
   ("Landing Return"); a sighted player in a pit is put out by the guard first. North and south of the pond nobody is put out.
-- **Discs** (`DiscGolf.cs`, from 62 real throws in that walk's log): the game lets a thrown thing go 30 to 46 degrees up; a
+- **Discs** (a straight, stable putter since 2026-12-24: `DiscModel.cs`, "The changes of 2026-12-24" below; the air's numbers here are the old disc's) (`DiscGolf.cs`, from 62 real throws in that walk's log): the game lets a thrown thing go 30 to 46 degrees up; a
   disc now leaves at that angle less `ArcOff` 28 (held to -8..22), at the game's speed times `Power` 1.1 (was 1.5); a let-go
   slower than `MinThrow` 4 m/s, more than `ThrowCone` 70 degrees off the thrower's facing, or steeply down is a drop: no
   flight, at most `KnockMax` 3 m/s. On the snow a disc is damped `SnowDamping` 4 a second (a kick: a metre or two). In the
@@ -2635,6 +2635,7 @@ These replace what the older notes above say of the same things.
   (`shots\mantrip-parked.png`). Not tested: real gourds filling a tower to the unlock, a joiner reading the host's mask, a
   locked jetpack held (its present's walls kept the test player's reach off it; the code's one path is `JetpackOf`).
 
+- **Prop hunt since 2026-12-24: a ping, not an outline; low railings; crawl space** ("The changes of 2026-12-24" below; what the next two paragraphs say of outlines, 1.7 m railing colliders and the racks' lower shelf is the way it was).
 - **Prop hunt since 2026-12-16** (the user: "hiders should be highlighted after 30s of not moving by default. Once they move more than 5m, they are hidden again for 30s"; "The button to initiate the
   game as the seeker should be in the hut, not clicking on the 'seeker' logo"; "Remove the limit on guesses"): `OutlineAfter` 30 and `OutlineMove` 5; "Seeker Plate" is now a red button on the booth's
   back wall, for players standing in it only ("Seeker Booth Room"; `RayBox` asks nothing of walls), and it gives up from `GiveUpAfter` 5 s into seeking, never while hiding; a wrong guess costs nothing, the
@@ -3287,7 +3288,7 @@ roof", the one fire light, the lake drawn as snow, bulbs, lanterns).
   `SnowThings.Skirt` (snow at a trunk's foot) is 0: it drew with holes in it.
 - **Snow in the air** (`SnowFall.cs`, `SnowRoof.cs`, `Breath.cs`, `WeatherDriver.cs`'s "the air", `BwmSnowFall`,
   `BwmSnowSim`, `BwmSnowHaze`, `BwmAirLight.hlsl`, `BwmDriftSnow.hlsl`): a second, wider box of 65,536 far flakes by day;
-  2,048 flakes in each lit lamp's light; a roof grid (32 x 32 heights round the camera, rays budgeted by time) so it snows
+  2,048 flakes in each lit lamp's light (off since 2026-12-24, `SnowFall.HaloOff`: see "The changes of 2026-12-24"); a roof grid (32 x 32 heights round the camera, rays budgeted by time) so it snows
   outside while a player stands under a roof (off in the mine, tunnels and "Indoors" rooms as before; `SnowRoof.Off` is
   the old rule); one wind for everything, down the prevailing (1, -1) (`WeatherDriver.WindBearing`); the hour's weather
   on the fall (`Fall`, `Kind`, `Calm`: 0.14 always, 0.5 more in the evening, showers on the walk's seed; `NoMoods`);
@@ -3347,6 +3348,41 @@ roof", the one fire light, the lake drawn as snow, bulbs, lanterns).
 - **Not tested:** a second player (nothing new is sent: every PC works the effects out from what it already shares);
   a graphics card other than the laptop's RTX 5070 and the first PC's RTX 4090; hours of play; the effects in motion beyond short looks (glints with frame generation, the far
   shadow's edge, the spindrift); the sun shafts and the frost as anything but off.
+## The changes of 2026-12-24 (from the user's own evening of play; tested alone)
+
+Asked for while they played the installed 6d2ac51 with two friends; their log is `session-20261224-204811.log`, its marks 1 to 4.
+- **Prop hunt pings** ("Change the prop hunt outline to a 'ping' sound every 60s if a player hasn't moved 10m"). The outline is gone (its shader and
+  material too). While seeking, a hider within `PropHunt.PingMove` 10 m of one place gives a ping every `PingEvery` 60 s; the host publishes them ("P4|...|ping|deadline|id:time,...",
+  the time on the network clock) and every PC inside plays each once, from the hider's place (`Hunt Sounds/Hunt Sound Ping`, `tools\huntsound.py`). Two due
+  at once come `PingGap` 1.5 s apart, so the seeker can place each. The switch that was OUTLINE is PING. `PingLevel`, `PingsHeard`, `TestPing`.
+- **Railings** in the warehouse are `RailH` 0.6 m, drawn and solid alike (1.1 m drawn under an unseen 1.7 m wall before): a jump lifts 1.03 m.
+  **Crawling:** the racks' lower shelf is at `ShelfUp` 1.4 m (1.27 m clear; a crouched player is 1.15) and `CrawlBay` leaves two bays in six of every row bare
+  at every level. The 2 m `Shelving` units are as they were.
+- **Getting out of the gondola** (`LiftDismount.cs`, until then the ski lift's chairs only): 1.33 m between a cabin's bench and roof, a standing player 1.5. Standing up in a
+  station sets them on its deck; out on the line on the cabin's floor before the bench; whoever is aboard on foot is let out at a station by jump (the lift's chairs too).
+  **Whoever stands in a cabin is held in it** (`Riders.Board`, `HeldIn`: kinematic, as on a mantrip) until they jump out: merely carried, a rider who stood up at 19 m/s was
+  left in the air behind it, and one let go as it slowed was shoved up its side by its own floor. After a set-down Riders keeps off for half a second (the game still names the
+  cabin's floor as the ground). `tools\record\gondolatest.py [before] [bottom] [line]`.
+- **Nothing knocks a rider off skis or a board** (`SkiDriver.Riding`): no fall counts while gear is worn, and stuns, the monsters and the dinosaurs pass a rider by. The
+  log: off the board at 573 m, still seated in the air at 461 m ten seconds later, each bounce a new fall.
+- **`Falls` (in `Driven.cs`) is the one owner of `PlayerFaller.ignoreFalling`**: jetpack, hookshot, skis, lifts and dinosaurs ask it (`Falls.Spare(pc, who, on, clear)`). Never write that field
+  elsewhere: two savers let go in the wrong order leave it on.
+- **Discs** (`DiscModel.cs`, plain code, thrown offline by `tools\tests\Discs.cs`: `dotnet run --project tools\tests\Models.csproj -- disc`): straight for three quarters of a throw, 1 to 4 m left at the
+  end, 80 m at full power. The old numbers in the same model gave the log's own misses (197 m left in 233 m), which is why it can be tuned there. A turn under `BankFrom` 40 degrees a second no longer tilts it.
+  A flight past 5 s sinks and slows as the disc tires (`LongDrag`, `LongLift`): without that, one off the summit floated 700 m in a minute.
+- **Summit Shot has one place to spot from** ("you can also spot from outside by the scoreboard"): the gallery, behind its door; its walls are timber, the deck and the board outside are gone. **`CallShot`**
+  (PuzzleScripts) lights one basket at a time, only while somebody is in the watching place, and only that one counts. A place that answers whoever walks in is how a role is shown here without a word of
+  instruction (Snow Bridge's lookout is the same idea).
+- **Megaphones** (`Megaphones.cs`; "the megaphone does not work for all players (only the local player)"). The game has three, each with its own channel and mixer; every SDK copy is of the first. From the game's code:
+  all radios on a channel play its talker (none if two talk), and a megaphone's speaker sets its mixer's levels each frame from its own distance, in use or not, so idle copies far off turned down the one in use.
+  Each now has its own channel, and a mixer only while it is heard. A copied game thing may share more than network ids: look at what its original has one of.
+- **The hookshot in its holder's own view** (`HookshotDriver.AimMine`): low on the right, along the look or the beam; the first-person hands are `pc.arms.localRightHand` / `localLeftHand`.
+- **The lamps' balls of snow are off** ("a strange blizzard like effect with the snow around lamposts"): on with the lamps from 17 to 7.5 h, so in daylight at dusk and dawn.
+- **Reading the game's own code:** `BepInEx\core` holds Cpp2IL and Iced: a small program can load `GameAssembly.dll` with `global-metadata.dat` (5 s) and disassemble one method with its callees' names; that is how
+  the megaphones were found. The interop DLL has signatures only.
+- **Lanes:** the packs were built in three lanes (see "Build lanes") after `WinterIsle` in the main checkout, then `pipeline.py record`.
+  A comment line naming another definition no longer counts as a use of it in `pipeline.py` (one on Summit Shot's place made every pack stale).
+
 ## Known open problems
 
 - **Snow in two station mouths** (seams L6, 2026-11-29): at -1454, -841 and -850, -925 the ground stands 0.2 to 0.4 m

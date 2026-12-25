@@ -41,7 +41,10 @@ SIGNS = {
     # the round's switches beside the booth (2026-12-12)
     "HuntSeekTime": (1024, 330, BLUE, "SEEK TIME"),
     "HuntMisses": (1024, 330, BLUE, "MISSES"),
-    "HuntOutline": (1024, 330, BLUE, "OUTLINE"),
+    "HuntPing": (1024, 330, BLUE, "PING"),
+    # Summit Shot's two places (2026-12-24: players could not tell what the second one was for)
+    "Spotter": (1024, 330, BLUE, "SPOTTER"),
+    "Thrower": (1024, 330, RED, "THROWER"),
 }
 BOLD = ["segoeuib.ttf", "arialbd.ttf", "verdanab.ttf"]
 

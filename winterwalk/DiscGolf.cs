@@ -4,11 +4,10 @@
 // put down or dropped anywhere, on any slope, it stands (the user, 2026-11-24).
 //
 // Discs fly like discs. The game throws every prop as a ball: it leaves the hand at some speed and falls. From the
-// moment a disc is let go at a throw's speed, this flies it instead, as a spinning wing (after Hummel's frisbee model,
-// with a golf disc's numbers): lift and drag from its speed and the angle it meets the air at, and the slow roll a
-// spinning disc makes under the air's twist on it, which is what gives a real throw its shape: it turns a little to
-// the right while fast, flattens, then fades left as it slows (a right-hand backhand's spin). What the thrower does
-// decides the flight: how hard the game throws it (speed), where they aim (the launch angle), and how they swing: a
+// moment a disc is let go at a throw's speed, this flies it instead, as a spinning wing: a straight, stable putter (the
+// flight itself is DiscModel.cs, tested offline): it holds the line it is thrown on and finishes a little left as it
+// slows (a right-hand backhand's spin). What the thrower does decides the flight: how hard the game throws it (speed),
+// where they aim (the launch angle), and how they swing, if they mean to (a turn of over BankFrom degrees a second): a
 // thrower turning left as they let go releases it tilted left (hyzer: it curves left and drops early), turning right
 // tilted right (anhyzer: it holds right, even rolls over). The flight ends at the first thing it hits; a basket's
 // chains stop it dead. Whichever PC is simulating the prop (its body is not kinematic there) flies it, and the game
@@ -38,7 +37,7 @@ namespace WinterWalk
         public static bool Off;
         public static string State = "not started", Last = "";
         public static float Power = 1.1f;           // the game's throw speed times this is the disc's (it was 1.5)
-        public static float MaxSpeed = 26f;         // m/s (a strong drive; much faster and this disc turns right over)
+        public static float MaxSpeed = 25f;         // m/s (a full throw of a putter: some 80 m)
         public static float MinThrow = 4f;          // m/s as the game lets it go: slower is a drop, not a throw
         // The game lets a thrown thing go 30 to 46 degrees up (62 throws in the walk of 2026-12-09), an arc for a ball; a
         // disc flown on at that angle climbed 20 m and carried 17. A disc is thrown nearly flat: it leaves at the game's
@@ -48,22 +47,13 @@ namespace WinterWalk
         public static float KnockMax = 3f;          // m/s a disc keeps when knocked or dropped
         public static float SnowDamping = 4f;
         public static float Grace = 0.3f;           // seconds after a throw that a bump is not taken for a landing       // a disc on the snow slows by this times its speed a second (a kick: v / 4 m)
-        public static float BankPerTurn = 0.2f;     // degrees of tilt for each degree a second the thrower is turning
-        public static float MaxBank = 35f;
-        public static float NoseUp = 2f;            // degrees
-        public static float Stability = -0.006f;    // the air's twist at no angle (more negative: turns right more when fast)
-        public static float Fade = 0.20f;           // and how it grows with the angle (more: fades left harder when slow)
+        public static float BankPerTurn = 0.2f;     // degrees of tilt for each degree a second the thrower is turning past BankFrom (a hand on the look stick is not a swing)
+        public static float BankFrom = 40f, MaxBank = 20f;
         public static float RestSeconds = 30f, NobodyWithin = 30f;
         public static float BlindRest = 12f, BlindNobody = 3f;      // a blindfold lying loose: this long, nobody this near
         // for tests (host): TestThrow m/s launches disc 1 from over the rack towards the first basket's place,
         // TestPitch degrees up, TestBank degrees (right positive), TestYaw degrees right of that line
         public static float TestThrow, TestPitch = 8f, TestBank, TestYaw;
-
-        const float Rho = 1.25f, Area = 0.0346f, Mass = 0.175f, Inertia = 0.0012f, Diameter = 0.21f;
-        // a golf disc's air (after Hummel 2003 and Potts & Crowther 2002): lift and drag by the angle of attack, stalling
-        // past about 20 degrees, where lift falls away and drag climbs
-        const float CL0 = 0.15f, CLa = 1.5f, CD0 = 0.05f, CDa = 1.6f, AlphaZero = -0.05f, Stall = 0.35f;
-        // (worked out offline from these: 15 m/s at 5-10 degrees carries 24-29 m, 20 m/s 55 m, 26 m/s 90 m)
 
         sealed class Disc
         {
@@ -73,7 +63,7 @@ namespace WinterWalk
             public bool flies = true;        // a disc; false for skis, boards, jetpacks and tools, which only come back to their place
             public int mode;                 // 0 lying, 1 held, 2 just let go, 3 flying
             public float since, turn, lastYaw; public bool yawKnown;
-            public N3 n, expect, start, heading; public float spin, spinAngle, flown, top; public int steps;
+            public DiscModel air; public N3 expect, start, heading; public float spinAngle, flown, top; public int steps;
             public float restSince = -1f; public N3 at;
             public N3 facing; public bool facingKnown; public bool damped;
         }
@@ -192,15 +182,8 @@ namespace WinterWalk
             }
             v = vh * fast;
             d.rb.linearDamping = 0f; d.rb.angularDamping = 0.05f; d.damped = false;
-            N3 up = new N3(0f, 1f, 0f);
-            N3 n = up - N3.Dot(up, vh) * vh;      // (square to the flight, so the launch angle is the climb, not an attack)
-            if (n.LengthSquared() < 1e-4f) n = new N3(1f, 0f, 0f);       // (thrown straight up)
-            n = N3.Normalize(n);
-            n = N3.Normalize(n - vh * (float)Math.Tan(NoseUp * Math.PI / 180.0));
-            N3 right = N3.Normalize(N3.Cross(n, vh));
-            double b = Math.Max(-MaxBank, Math.Min(MaxBank, bankDegrees)) * Math.PI / 180.0;
-            n = N3.Normalize(n * (float)Math.Cos(b) + right * (float)Math.Sin(b));
-            d.n = n; d.spin = 0.55f * fast / (Diameter * 0.5f); d.spinAngle = 0f;
+            bankDegrees = Math.Max(-MaxBank, Math.Min(MaxBank, bankDegrees));
+            d.air = DiscModel.Release(v, bankDegrees); d.spinAngle = 0f;
             d.start = V(d.rb.position); d.heading = N3.Normalize(new N3(vh.X, 0f, vh.Z) + new N3(1e-5f, 0f, 0f));
             d.flown = 0f; d.top = 0f; d.steps = 0; d.mode = 3; d.restSince = -1f;
             // (the game caps how fast a prop's body may move: the first test throw at 20 m/s was read back slower and
@@ -231,42 +214,14 @@ namespace WinterWalk
                 d.rb.linearVelocity = U(d.expect);
                 v = d.expect; speed = v.Length(); hit = false;
             }
-            if (hit || speed < 1.5f || d.flown > 20f) { Land(d, at, hit); return; }
+            if (hit || speed < 1.5f || d.flown > 60f) { Land(d, at, hit); return; }
 
-            N3 vh = v / speed, n = d.n;
-            float c = N3.Dot(vh, n);
-            float alpha = -(float)Math.Asin(Math.Max(-1f, Math.Min(1f, c)));
-            float q = 0.5f * Rho * speed * speed * Area;
-            float aa = Math.Abs(alpha), cl, cd;
-            if (aa <= Stall) { cl = CL0 + CLa * alpha; cd = CD0 + CDa * (alpha - AlphaZero) * (alpha - AlphaZero); }
-            else
-            {
-                // stalled: lift falls towards that of a flat plate side-on, drag towards a plate's broadside (1.1)
-                float k = Math.Min(1f, (aa - Stall) / 0.35f), sign = alpha >= 0f ? 1f : -1f;
-                float atStall = CL0 + CLa * Stall * sign;
-                cl = atStall * (1f - k) + 0.9f * (float)Math.Sin(2f * alpha) * k * 0.5f;
-                cd = (CD0 + CDa * (Stall - AlphaZero * sign) * (Stall - AlphaZero * sign)) * (1f - k) + 1.1f * (float)Math.Abs(Math.Sin(alpha)) * k;
-            }
-            N3 l = n - c * vh;
-            N3 a = -cd * vh;
-            if (l.LengthSquared() > 1e-6f) a += cl * N3.Normalize(l);
-            a *= q / Mass;
-            // the air's twist on a spinning disc rolls it: right while it is fast and flat, left as it slows and sinks
-            N3 right = N3.Cross(n, vh);
-            if (right.LengthSquared() > 1e-6f)
-            {
-                right = N3.Normalize(right);
-                float cm = Stability + Fade * alpha;
-                float roll = q * Diameter * cm / (Inertia * Math.Max(d.spin, 20f));
-                d.n = N3.Normalize(n - right * (roll * dt));
-            }
-            d.spin -= d.spin * 0.03f * dt;
-            d.spinAngle = (d.spinAngle + d.spin * dt * 57.29578f) % 360f;
-            N3 nv = v + a * dt;
+            N3 nv = d.air.Step(v, dt), vh = v / speed, n = d.air.N;
+            d.spinAngle = (d.spinAngle + d.air.Spin * dt * 57.29578f) % 360f;
             d.rb.linearVelocity = U(nv);
             d.rb.angularVelocity = Vector3.zero;
-            N3 f = vh - N3.Dot(vh, d.n) * d.n;
-            if (f.LengthSquared() > 1e-6f) d.rb.rotation = Quaternion.LookRotation(U(N3.Normalize(f)), U(d.n)) * Quaternion.AngleAxis(d.spinAngle, Vector3.up);
+            N3 f = vh - N3.Dot(vh, n) * n;
+            if (f.LengthSquared() > 1e-6f) d.rb.rotation = Quaternion.LookRotation(U(N3.Normalize(f)), U(n)) * Quaternion.AngleAxis(d.spinAngle, Vector3.up);
             d.expect = nv + new N3(0f, -9.81f * dt, 0f);
         }
 
@@ -398,7 +353,7 @@ namespace WinterWalk
                         float hx = v.X, hz = v.Z, hl = (float)Math.Sqrt(hx * hx + hz * hz);
                         along = hl > 0.3f && (hx * d.facing.X + hz * d.facing.Z) / hl >= (float)Math.Cos(ThrowCone * Math.PI / 180.0);
                     }
-                    if (vl >= MinThrow && along && v.Y / vl > -0.5f) { Launch(d, v, d.yawKnown ? d.turn * BankPerTurn : 0f, "thrown"); continue; }
+                    if (vl >= MinThrow && along && v.Y / vl > -0.5f) { Launch(d, v, d.yawKnown ? Math.Sign(d.turn) * Math.Max(0f, Math.Abs(d.turn) - BankFrom) * BankPerTurn : 0f, "thrown"); continue; }
                     // dropped or knocked: it falls, slowed to KnockMax at most (no glide)
                     if (vl > KnockMax) d.rb.linearVelocity = U(v * (KnockMax / vl));
                     if (vl > 1.5f) { Last = d.name + " let go at " + vl.ToString("0.0") + " m/s " + (along ? "too slowly" : "away from the thrower's facing") + ": dropped, not thrown"; Diag.Event("disc golf: " + Last); }

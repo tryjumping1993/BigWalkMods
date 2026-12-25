@@ -13,13 +13,14 @@ namespace WinterWalk
     // and line up when they stand still, a disguise copied from the object looked at, and no clock).
     //
     // Only the host decides, and publishes one line through the pack's PropHuntControl ("prop hunt"):
-    //   P3|phase|t0|seeker|players|found|disguises|winner|seekSeconds|missMode|outline|deadline|outlined
+    //   P4|phase|t0|seeker|players|found|disguises|winner|seekSeconds|missMode|ping|deadline|pings
     // phase 0 idle, 1 hiding (HideSeconds), 2 seeking (until 'deadline' on the network clock), 3 over (OverSeconds, then
-    // idle); players, found and outlined are net ids (comma), disguises "id:kind" (a test dummy "id:kind:x:z", ids from
-    // DummyBase), winner 1 the seeker, 2 the hiders. The settings, which last for the walk and are set by the switches in
+    // idle); players and found are net ids (comma), disguises "id:kind" (a test dummy "id:kind:x:z", ids from
+    // DummyBase), pings "id:time" (each hider's last ping, on the network clock), winner 1 the seeker, 2 the hiders. The settings, which last for the walk and are set by the switches in
     // the warehouse between rounds: seekSeconds (300, 600, 900, 1200; 600 at first), missMode (what a wrong guess costs: 0
-    // nothing, 1 MissSeconds off the clock; 0 at first), outline (1: a hider who stays within OutlineMove
-    // of one place for OutlineAfter while seeking glows faintly, through walls, for everyone, until they move that far).
+    // nothing, 1 MissSeconds off the clock; 0 at first), ping (1: a hider who
+    // has kept within PingMove of one place gives a ping that everyone in the warehouse hears from where they are, every
+    // PingEvery while seeking; moving further than that starts the wait again).
     // (The user, 2026-12-12: "Seekers in prop hunt have too little time. Should be ten minute rounds after the blind time
     // expires by default, with configurable switches within the warehouse to change how the game works"; "If hiders sit
     // for more than 120s, there should be a faint outline around them until they move 10m or more. This is also a
@@ -28,7 +29,10 @@ namespace WinterWalk
     // 2026-12-16: "hiders should be highlighted after 30s of not moving by default. Once they move more than 5m, they are
     // hidden again for 30s", and "The button to initiate the game as the seeker should be in the hut, not clicking on the
     // 'seeker' logo": OutlineAfter 30, OutlineMove 5, and the button "Seeker Plate" on the hut's back wall;
-    // and "Remove the limit on guesses": a wrong guess costs nothing unless the switch says 30 s, and the n + 1 tries are gone.)
+    // 2026-12-24: "Change the prop hunt outline to a 'ping' sound every 60s if a player hasn't moved 10m": there is no outline
+    // any more, but the ping, PingEvery 60, PingMove 10. Two hiders' pings are kept PingGap apart, or everyone who sat still
+    // from the start would ping as one and the seeker could place none of them.
+    // 2026-12-16 also: "Remove the limit on guesses": a wrong guess costs nothing unless the switch says 30 s, and the n + 1 tries are gone.)
     // Every PC reads it and:
     //  - the seeker's own PC holds its screen dark while hiding, and keeps its player in the booth;
     //  - every disguised player's model is hidden and a copy of their kind ("Hunt Kinds/<kind>") follows them, turned as they
@@ -37,17 +41,17 @@ namespace WinterWalk
     //    it (until then it turned the way they went and always snapped to the nearest quarter turn);
     //  - the lamps over the booth are all lit when the seeker wins, dark otherwise.
     // A player's PC tells the host (PropHuntControl.Ask): "seek <id>" (use on the button inside the seeker's hut, in idle
-    // or over), "set <id> seek|miss|outline" (use on a switch beside the booth, in idle or over: the setting goes on to its
+    // or over), "set <id> seek|miss|ping" (use on a switch beside the booth, in idle or over: the setting goes on to its
     // next value), and "seek <id>" again from the seeker gives up (GiveUpAfter into seeking, never while hiding), "disguise <id> <kind>" (a hider, use on a warehouse thing
     // within DisguiseReach while hiding), "tag <seeker> <hider>" / "miss <seeker> <name>" (the seeker, use within GuessReach
     // while seeking: a disguise's box, else a warehouse thing's collider; nothing in reach costs nothing).
     // A hider who leaves the warehouse or the walk is out (counted found); the seeker leaving ends it for the hiders.
     // The warehouse's clock board (MM:SS, seven segments a digit, "Hunt Clock d s") shows the time left while seeking, the
     // hiding's while hiding, the seek time between rounds; the switches' lamps ("Hunt Set <switch> <k>") their settings.
-    // Tests: TestSwitch 0|1|2 (as if this PC's player pressed the seek time's, the misses' or the outline's switch), OutlineAfter, OutlineMove,
+    // Tests: TestSwitch 0|1|2 (as if this PC's player pressed the seek time's, the misses' or the ping's switch), PingEvery, PingMove,
     // MissSeconds (live), TestSeek (this PC's player signs up, alone allowed while TestSolo), TestDummyKind k (the host adds a dummy hider
     // of kind k at TestDummyX/Z, TestDummyY metres over the floor: then tag or miss it), TestHider k (this PC's player dressed as kind k through the others'
-    // path), TestGuess (the seeker's use now), State, Last.
+    // path), TestGuess (the seeker's use now), TestPing (a ping heard on this PC alone from TestDummyX/Z/Y), PingLevel, PingsHeard, State, Last.
     public class PropHunt : MonoBehaviour
     {
         public PropHunt(IntPtr ptr) : base(ptr) { }
@@ -56,7 +60,9 @@ namespace WinterWalk
         // a disguise turns with its player's view at up to TurnRate degrees a second (other players' turns arrive in steps);
         // standing still, a view within SquareWithin degrees of the warehouse's square settles square (0: never)
         public static float TurnRate = 900f, SquareWithin = 8f;
-        public static float MissSeconds = 30f, OutlineAfter = 30f, OutlineMove = 5f;
+        public static float MissSeconds = 30f, PingEvery = 60f, PingMove = 10f, PingGap = 1.5f;
+        public static float PingLevel = 1f;      // (the ping's own volume, times the game's sliders)
+        public static bool TestPing; public static int PingsHeard;
         public static double GiveUpAfter = 5.0;      // (s into seeking before the hut's button gives up: the seeker comes out of the dark still facing it)
         public static int TestSwitch = -1;      // (an int: the companion cannot set a string)
         static readonly int[] SeekChoices = { 300, 600, 900, 1200 };
@@ -73,13 +79,7 @@ namespace WinterWalk
         // 2026-12-21, live as those: the contact shade under and between things (BWM/Warehouse's third volume) and how much its
         // highlights grow at a shallow angle, each times the material's (1 as built; 0: none)
         public static float ContactShade = 1f, FloorGlance = 1f;
-        // the camper outline's width in pixels (BWM/HuntOutline pushes the shell out on the screen by it: an even edge), and
-        // OutlineGrown true for the way it was until 2026-12-21: the copy grown about the middle of its box (thick at a long
-        // thing's ends, thin along its sides)
-        public static float OutlineWidth = 3f;
-        public static bool OutlineGrown;
-        float shownContact = -1f, shownGlance = -1f, shownWidth = -1f;
-        bool shownGrown;
+        float shownContact = -1f, shownGlance = -1f;
         const uint DummyBase = 4000000000u;
 
         // (the pack's PropHuntPuzzle.Kinds, in the same order: the index goes over the network)
@@ -91,19 +91,20 @@ namespace WinterWalk
         sealed class Round
         {
             public int phase; public double t0; public uint seeker; public int winner;
-            public int seekSeconds = 600, missMode; public bool outline = true; public double deadline;
-            public List<uint> players = new List<uint>(), found = new List<uint>(), outlined = new List<uint>();
+            public int seekSeconds = 600, missMode; public bool ping = true; public double deadline;
+            public List<uint> players = new List<uint>(), found = new List<uint>();
+            public SortedDictionary<uint, double> pings = new SortedDictionary<uint, double>();
             public Dictionary<uint, int> disguise = new Dictionary<uint, int>();
             public Dictionary<uint, Vector3> dummyAt = new Dictionary<uint, Vector3>();      // x, height over the floor, z
         }
         Round round = new Round();
         string published = ""; int seenVersion = -1;
         // a new round keeps the walk's settings
-        static Round Next(Round was) => new Round { seekSeconds = was.seekSeconds, missMode = was.missMode, outline = was.outline };
+        static Round Next(Round was) => new Round { seekSeconds = was.seekSeconds, missMode = was.missMode, ping = was.ping };
 
         static string Encode(Round r)
         {
-            var sb = new StringBuilder("P3|");
+            var sb = new StringBuilder("P4|");
             sb.Append(r.phase).Append('|').Append(r.t0.ToString("0.000", CultureInfo.InvariantCulture)).Append('|').Append(r.seeker).Append('|');
             sb.Append(string.Join(",", r.players)).Append('|').Append(string.Join(",", r.found)).Append('|');
             var parts = new List<string>();
@@ -112,15 +113,16 @@ namespace WinterWalk
                     + (at.y != 0f ? ":" + at.y.ToString("0.00", CultureInfo.InvariantCulture) : "") : ""));
             parts.Sort(StringComparer.Ordinal);
             sb.Append(string.Join(";", parts)).Append('|').Append(r.winner);
-            sb.Append('|').Append(r.seekSeconds).Append('|').Append(r.missMode).Append('|').Append(r.outline ? 1 : 0).Append('|').Append(r.deadline.ToString("0.000", CultureInfo.InvariantCulture));
-            var lit = new List<uint>(r.outlined); lit.Sort();
-            sb.Append('|').Append(string.Join(",", lit));
+            sb.Append('|').Append(r.seekSeconds).Append('|').Append(r.missMode).Append('|').Append(r.ping ? 1 : 0).Append('|').Append(r.deadline.ToString("0.000", CultureInfo.InvariantCulture));
+            var pings = new List<string>();
+            foreach (var kv in r.pings) pings.Add(kv.Key + ":" + kv.Value.ToString("0.000", CultureInfo.InvariantCulture));
+            sb.Append('|').Append(string.Join(",", pings));
             return sb.ToString();
         }
 
         static bool Decode(string text, Round r)
         {
-            if (string.IsNullOrEmpty(text) || !text.StartsWith("P3|", StringComparison.Ordinal)) return false;
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("P4|", StringComparison.Ordinal)) return false;
             string[] f = text.Split('|');
             if (f.Length < 13) return false;
             var inv = CultureInfo.InvariantCulture;
@@ -137,9 +139,9 @@ namespace WinterWalk
                 if (w.Length >= 4) r.dummyAt[id] = new Vector3(float.Parse(w[2], inv), w.Length >= 5 ? float.Parse(w[4], inv) : 0f, float.Parse(w[3], inv));
             }
             r.winner = int.Parse(f[7], inv);
-            r.outlined.Clear();
-            r.seekSeconds = int.Parse(f[8], inv); r.missMode = int.Parse(f[9], inv); r.outline = f[10] == "1"; r.deadline = double.Parse(f[11], inv);
-            foreach (string x in f[12].Split(',')) if (x.Length > 0) r.outlined.Add(uint.Parse(x, inv));
+            r.pings.Clear();
+            r.seekSeconds = int.Parse(f[8], inv); r.missMode = int.Parse(f[9], inv); r.ping = f[10] == "1"; r.deadline = double.Parse(f[11], inv);
+            foreach (string x in f[12].Split(',')) if (x.Length > 0) { string[] w = x.Split(':'); r.pings[uint.Parse(w[0], inv)] = double.Parse(w[1], inv); }
             return true;
         }
 
@@ -147,13 +149,12 @@ namespace WinterWalk
         Transform packRoot, kindsRoot, plate, boothInside, boothRoom, indoors;
         readonly GameObject[] lampOn = new GameObject[10], lampOff = new GameObject[10];
         float nextLook;
-        // the switches beside the booth (their boxes), their lamps, the clock board's segments, the outline's material
-        static readonly string[] SwitchNames = { "seek", "miss", "outline" };
+        // the switches beside the booth (their boxes), their lamps, the clock board's segments, the ping
+        static readonly string[] SwitchNames = { "seek", "miss", "ping" };
         readonly Transform[] switches = new Transform[3];
         readonly Dictionary<string, GameObject> setLamps = new Dictionary<string, GameObject>();
         readonly GameObject[,] clockSegs = new GameObject[4, 7];
-        Material outlineMaterial;
-        bool outlineEven;
+        Transform pingSource;
 
         bool Find()
         {
@@ -169,20 +170,16 @@ namespace WinterWalk
             }
             if (kindsRoot == null || plate == null || indoors == null) { State = "the PropHunt pack lacks parts"; packRoot = null; return false; }
             // (a pack older than the switches has none of these: the round then runs on the settings it is given)
-            switches[0] = packRoot.Find("Hunt Switch Seek"); switches[1] = packRoot.Find("Hunt Switch Miss"); switches[2] = packRoot.Find("Hunt Switch Outline");
+            switches[0] = packRoot.Find("Hunt Switch Seek"); switches[1] = packRoot.Find("Hunt Switch Miss"); switches[2] = packRoot.Find("Hunt Switch Ping");
             setLamps.Clear();
-            foreach (string lamp in new[] { "Seek 1", "Seek 2", "Seek 3", "Seek 4", "Miss 0", "Miss 1", "Miss 2", "Outline 1" })
+            foreach (string lamp in new[] { "Seek 1", "Seek 2", "Seek 3", "Seek 4", "Miss 0", "Miss 1", "Miss 2", "Ping 1" })
             {
                 Transform t = packRoot.Find("Hunt Set " + lamp);
                 if (t != null) setLamps[lamp] = t.gameObject;
             }
             for (int d = 0; d < 4; d++)
                 for (int g = 0; g < 7; g++) { Transform t = packRoot.Find("Hunt Clock " + d + " " + "abcdefg"[g]); clockSegs[d, g] = t != null ? t.gameObject : null; }
-            Transform outline = packRoot.Find("Hunt Outline");
-            MeshRenderer outlineRenderer = outline != null ? outline.GetComponent<MeshRenderer>() : null;
-            outlineMaterial = outlineRenderer != null ? outlineRenderer.sharedMaterial : null;
-            // (a pack built before 2026-12-21 has the outline's old shader, which does not push the shell out itself: its copy is grown, as it was)
-            outlineEven = outlineMaterial != null && outlineMaterial.HasProperty("_Width");
+            pingSource = packRoot.Find("Hunt Sounds/Hunt Sound Ping");
             Plugin.L.LogInfo("Winter Walk: prop hunt: the warehouse is loaded (" + kindsRoot.childCount + " kinds)");
             return true;
         }
@@ -242,7 +239,7 @@ namespace WinterWalk
                 if (Off) { State = "off"; return; }
                 PlayerCharacter me = null;
                 try { var id = Mirror.NetworkClient.localPlayer; me = id != null ? id.GetComponent<PlayerCharacter>() : null; } catch (Exception) { }
-                if (me == null) { packRoot = null; round = new Round(); published = ""; seenVersion = -1; ClearDressed(); Indoor = 0f; State = "not in a walk"; return; }
+                if (me == null) { packRoot = null; round = new Round(); published = ""; seenVersion = -1; ClearDressed(); heard.Clear(); Indoor = 0f; State = "not in a walk"; return; }
                 float now = Time.unscaledTime;
                 if (packRoot == null)
                 {
@@ -265,18 +262,17 @@ namespace WinterWalk
                 Displays(clock);
                 Camera view = Camera.main;
                 float inside = view != null && Inside(view.transform.position) ? 1f : 0f;
+                Hear(clock, inside > 0f);
                 Indoor = inside > Indoor ? Math.Min(inside, Indoor + Time.unscaledDeltaTime * 1.5f) : Math.Max(inside, Indoor - Time.unscaledDeltaTime * 1.5f);
                 if (LightGain != shownGain || FillGain != shownFill || SkyGain != shownSky)
                 {
                     shownGain = LightGain; shownFill = FillGain; shownSky = SkyGain;
                     Shader.SetGlobalFloat("_BwmHuntGain", Math.Max(0.001f, LightGain)); Shader.SetGlobalFloat("_BwmHuntFill", Math.Max(0.001f, FillGain)); Shader.SetGlobalFloat("_BwmHuntSky", Math.Max(0.001f, SkyGain));
                 }
-                if (ContactShade != shownContact || FloorGlance != shownGlance || OutlineWidth != shownWidth || OutlineGrown != shownGrown)
+                if (ContactShade != shownContact || FloorGlance != shownGlance)
                 {
-                    shownContact = ContactShade; shownGlance = FloorGlance; shownWidth = OutlineWidth; shownGrown = OutlineGrown;
+                    shownContact = ContactShade; shownGlance = FloorGlance;
                     Shader.SetGlobalVector("_BwmHuntLook", new Vector4(Math.Max(0.001f, ContactShade), Math.Max(0.001f, FloorGlance), 0f, 0f));
-                    // (grown the old way, the shell is not pushed out on the screen as well)
-                    Shader.SetGlobalVector("_BwmHuntOutline", new Vector4(OutlineGrown ? 0.001f : Math.Max(0.001f, OutlineWidth), 0f, 0f, 0f));
                 }
                 State = Describe(clock);
             }
@@ -293,14 +289,14 @@ namespace WinterWalk
             {
                 case 1: return "hiding (" + Math.Max(0.0, HideSeconds - (clock - r.t0)).ToString("0") + " s left), seeker " + r.seeker + ", " + (r.players.Count - 1) + " hiders, " + r.disguise.Count + " disguised";
                 case 2: return "seeking: seeker " + r.seeker + ", " + r.found.Count + " of " + (r.players.Count - 1) + " found, " + Math.Max(0.0, r.deadline - clock).ToString("0") + " s left"
-                    + (r.outlined.Count > 0 ? ", " + r.outlined.Count + " outlined" : "") + "; " + Settings(r);
+                    + (r.pings.Count > 0 ? ", " + r.pings.Count + " have pinged" : "") + "; " + Settings(r);
                 case 3: return "over: " + (r.winner == 1 ? "the seeker" : "the hiders") + " won; " + Settings(r);
                 default: return "idle (the warehouse is loaded); " + Settings(r);
             }
         }
 
         static string MissName(int mode) => mode == 0 ? "costs nothing" : "takes " + MissSeconds.ToString("0") + " s off the clock";
-        static string Settings(Round r) => "seek " + (r.seekSeconds / 60) + " min, a wrong guess " + MissName(r.missMode) + ", outline " + (r.outline ? "on" : "off");
+        static string Settings(Round r) => "seek " + (r.seekSeconds / 60) + " min, a wrong guess " + MissName(r.missMode) + ", pings " + (r.ping ? "on" : "off");
 
         // ---- the host ----
         void HostTick(double clock)
@@ -318,12 +314,12 @@ namespace WinterWalk
             }
             if (r.phase == 1 && clock - r.t0 >= HideSeconds)
             {
-                r.phase = 2; r.t0 = clock; r.deadline = clock + r.seekSeconds; r.outlined.Clear(); anchors.Clear();
+                r.phase = 2; r.t0 = clock; r.deadline = clock + r.seekSeconds; r.pings.Clear(); rests.Clear();
                 Event("the seeker is let out: " + (r.players.Count - 1) + " hiders, " + r.seekSeconds + " s; " + Settings(r));
             }
             if (r.phase == 2 && clock >= r.deadline) End(clock, 2, "the time ran out");
             if (r.phase == 3 && clock - r.t0 >= OverSeconds) { round = r = Next(r); }
-            Outlines(round, clock);
+            Pings(round, clock);
             if (r.phase == 1 || r.phase == 2)
             {
                 // who has left the warehouse or the walk
@@ -354,7 +350,7 @@ namespace WinterWalk
         {
             Round r = round;
             r.phase = 3; r.t0 = clock; r.winner = winner;
-            r.disguise.Clear(); r.dummyAt.Clear(); r.outlined.Clear(); anchors.Clear();
+            r.disguise.Clear(); r.dummyAt.Clear(); r.pings.Clear(); rests.Clear();
             Event((winner == 1 ? "the seeker wins" : "the hiders win") + ": " + why);
         }
 
@@ -397,7 +393,7 @@ namespace WinterWalk
                     if (pc == null || !Inside(pc.transform.position)) return;
                     if (what == "seek") { int k = Array.IndexOf(SeekChoices, r.seekSeconds); r.seekSeconds = SeekChoices[(k + 1) % SeekChoices.Length]; }
                     else if (what == "miss") r.missMode = (r.missMode + 1) % 2;
-                    else if (what == "outline") r.outline = !r.outline;
+                    else if (what == "ping") r.ping = !r.ping;
                     else return;
                     Event("player " + id + " set the rules: " + Settings(r));
                     return;
@@ -437,43 +433,71 @@ namespace WinterWalk
             }
         }
 
-        // A hider who stays within OutlineMove of one place for OutlineAfter while seeking is outlined until they move that far
-        readonly Dictionary<uint, (Vector3 at, double since)> anchors = new Dictionary<uint, (Vector3, double)>();
-        float nextAnchor;
-        void Outlines(Round r, double clock)
+        // A hider who has kept within PingMove of one place pings every PingEvery while seeking; moving further starts them afresh
+        sealed class Rest { public Vector3 at; public double since; public int pinged; }
+        readonly Dictionary<uint, Rest> rests = new Dictionary<uint, Rest>();
+        float nextRest; double lastPing = -1e9;
+        void Pings(Round r, double clock)
         {
-            if (r.phase != 2 || !r.outline) { if (r.outlined.Count > 0) r.outlined.Clear(); anchors.Clear(); return; }
-            if (Time.unscaledTime < nextAnchor) return;
-            nextAnchor = Time.unscaledTime + 0.25f;
+            if (r.phase != 2 || !r.ping) { r.pings.Clear(); rests.Clear(); lastPing = -1e9; return; }
+            if (Time.unscaledTime < nextRest) return;
+            nextRest = Time.unscaledTime + 0.25f;
             foreach (uint id in r.players)
             {
-                if (id == r.seeker || r.found.Contains(id)) { anchors.Remove(id); r.outlined.Remove(id); continue; }
-                Vector3 at;
-                if (r.dummyAt.TryGetValue(id, out Vector3 d)) at = DummyWorld(d);
-                else { PlayerCharacter pc = PlayerById(id); if (pc == null) continue; at = pc.transform.position; }
-                if (!anchors.TryGetValue(id, out var a)) { anchors[id] = (at, clock); continue; }
-                if ((at - a.at).magnitude > OutlineMove)
-                {
-                    anchors[id] = (at, clock);
-                    if (r.outlined.Remove(id)) Event((id >= DummyBase ? "a dummy" : "hider " + id) + " moved on: no longer outlined");
-                    continue;
-                }
-                if (clock - a.since >= OutlineAfter && !r.outlined.Contains(id))
-                {
-                    r.outlined.Add(id);
-                    Event((id >= DummyBase ? "a dummy" : "hider " + id) + " stayed within " + OutlineMove.ToString("0") + " m for " + OutlineAfter.ToString("0") + " s: outlined");
-                }
+                if (id == r.seeker || r.found.Contains(id)) { rests.Remove(id); r.pings.Remove(id); continue; }
+                if (!Where(id, out Vector3 at)) continue;
+                if (!rests.TryGetValue(id, out Rest rest) || (at - rest.at).magnitude > PingMove) { rests[id] = new Rest { at = at, since = clock }; continue; }
+                // (one that must wait for another's keeps its own minute)
+                if (clock - rest.since < PingEvery * (rest.pinged + 1) || clock - lastPing < PingGap) continue;
+                rest.pinged++; lastPing = clock; r.pings[id] = clock;
+                Event((id >= DummyBase ? "a dummy" : "hider " + id) + " has kept within " + PingMove.ToString("0") + " m for " + (clock - rest.since).ToString("0") + " s: ping " + rest.pinged);
             }
+        }
+
+        // where a hider is: a test dummy's foot, or a player's middle
+        bool Where(uint id, out Vector3 at)
+        {
+            at = Vector3.zero;
+            if (round.dummyAt.TryGetValue(id, out Vector3 d)) { at = DummyWorld(d); return true; }
+            PlayerCharacter pc = PlayerById(id);
+            if (pc == null) return false;
+            at = pc.transform.position;
+            return true;
+        }
+
+        // Every PC: a ping not heard yet sounds from where its hider is, for whoever is in the warehouse. The round's text comes
+        // again with every change in it and to whoever joins, so each is known by its time, and an old one is let pass.
+        readonly Dictionary<uint, double> heard = new Dictionary<uint, double>();
+        void Hear(double clock, bool inside)
+        {
+            if (TestPing) { TestPing = false; Ping(DummyWorld(new Vector3(TestDummyX, TestDummyY + 0.5f, TestDummyZ))); }
+            foreach (var kv in round.pings)
+            {
+                if (heard.TryGetValue(kv.Key, out double last) && last == kv.Value) continue;
+                heard[kv.Key] = kv.Value;
+                if (inside && Math.Abs(clock - kv.Value) < 5.0 && Where(kv.Key, out Vector3 at)) Ping(at);
+            }
+        }
+
+        void Ping(Vector3 at)
+        {
+            if (pingSource == null) return;
+            AudioSource s0 = pingSource.GetComponent<AudioSource>();
+            float gain = s0 != null ? Mathf.Clamp01(s0.volume) : 1f;      // (the SDK keeps the game's sliders in it)
+            GameObject copy = Instantiate(pingSource.gameObject).Cast<GameObject>();
+            copy.name = "Hunt Ping"; copy.transform.SetParent(null, false); copy.transform.position = at; copy.SetActive(true);
+            AudioSource a = copy.GetComponent<AudioSource>();
+            a.volume = Mathf.Clamp01(PingLevel * gain);
+            a.Play();
+            PingsHeard++;
+            Destroy(copy, a.clip.length + 0.3f);
         }
 
         bool Near(uint seeker, uint hider)
         {
             PlayerCharacter s = PlayerById(seeker);
             if (s == null) return false;
-            Vector3 at;
-            if (round.dummyAt.TryGetValue(hider, out Vector3 d)) at = DummyWorld(d);
-            else { PlayerCharacter h = PlayerById(hider); if (h == null) return false; at = h.transform.position; }
-            return (s.transform.position - at).magnitude <= GuessReach + 2f;
+            return Where(hider, out Vector3 at) && (s.transform.position - at).magnitude <= GuessReach + 2f;
         }
 
         Vector3 DummyWorld(Vector3 local) => indoors.TransformPoint(new Vector3(local.x / indoors.localScale.x, -0.5f + local.y / indoors.localScale.y, local.z / indoors.localScale.z));
@@ -573,7 +597,7 @@ namespace WinterWalk
         {
             // an empty's box: its scale is the size, about its middle (tested in its own frame: a unit cube; the scale must go
             // into the ray's direction too: with InverseTransformDirection a look at the seek-time switches from a step aside
-            // pressed the outline's, 0.95 m to its side, 2026-12-12)
+            // pressed the third one's, 0.95 m to its side, 2026-12-12)
             dist = (eye - box.position).magnitude;
             if (dist > reach + 1.5f) return false;
             return Slab(box.InverseTransformPoint(eye), box.InverseTransformVector(dir), new Bounds(Vector3.zero, Vector3.one), 1e4f, out _);
@@ -623,7 +647,6 @@ namespace WinterWalk
             public GameObject copy; public int kind; public PlayerCharacter pc;
             public List<Renderer> hidden = new List<Renderer>();
             public Vector3 lastPos; public float stillSince, yaw;
-            public GameObject outline; public Bounds bounds; public bool grown;
         }
         readonly Dictionary<uint, Dressed> dressed = new Dictionary<uint, Dressed>();
         internal static readonly HashSet<IntPtr> InDisguise = new HashSet<IntPtr>();      // the players dressed as things: their worn gear is not drawn either (GearFit)
@@ -690,9 +713,6 @@ namespace WinterWalk
                 float bob = still ? 0f : 0.04f * Math.Abs((float)Math.Sin(now * 9f));
                 d.copy.transform.SetPositionAndRotation(foot + Vector3.up * bob, Quaternion.Euler(0f, d.yaw, 0f));
             }
-            Camera view = Camera.main;
-            Vector3 eye = view != null ? view.transform.position : Vector3.zero;
-            foreach (var kv in dressed) Outline(kv.Value, round.outlined.Contains(kv.Key), eye);
         }
 
         void Undress(uint id)
@@ -727,7 +747,7 @@ namespace WinterWalk
                         if (seg != null && seg.activeSelf != on) seg.SetActive(on);
                     }
             }
-            string settings = r.seekSeconds + "|" + r.missMode + "|" + r.outline;
+            string settings = r.seekSeconds + "|" + r.missMode + "|" + r.ping;
             if (settings != shownSettings)
             {
                 shownSettings = settings;
@@ -737,50 +757,10 @@ namespace WinterWalk
                     if (kv.Value == null) continue;
                     string[] w = kv.Key.Split(' ');
                     int k = int.Parse(w[1], CultureInfo.InvariantCulture);
-                    bool on = w[0] == "Seek" ? k <= seek : w[0] == "Miss" ? k == r.missMode : r.outline;
+                    bool on = w[0] == "Seek" ? k <= seek : w[0] == "Miss" ? k == r.missMode : r.ping;
                     if (kv.Value.activeSelf != on) kv.Value.SetActive(on);
                 }
             }
-        }
-
-        // The outline round an outlined hider's disguise: a copy of its mesh in the pack's outline material (BWM/HuntOutline: a
-        // faint rim glow that shows through walls), which pushes it out on the screen by OutlineWidth pixels along each corner's
-        // smoothed normal (2026-12-21: an edge of even width; a pack built before then has no such normals and is pushed along
-        // its own). With OutlineGrown the copy is grown about the middle of its box instead, sized by its distance, as it was
-        void Outline(Dressed d, bool want, Vector3 eye)
-        {
-            if (!want || outlineMaterial == null || d.copy == null)
-            {
-                if (d.outline != null) { Destroy(d.outline); d.outline = null; }
-                return;
-            }
-            MeshFilter mf = d.copy.GetComponent<MeshFilter>();
-            if (mf == null || mf.sharedMesh == null) return;
-            if (d.outline == null)
-            {
-                d.outline = new GameObject("Outline");
-                d.outline.transform.SetParent(d.copy.transform, false);
-                d.outline.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
-                var mr = d.outline.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = outlineMaterial;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-                d.bounds = mf.sharedMesh.bounds;
-                d.grown = false;
-            }
-            if (!OutlineGrown && outlineEven)
-            {
-                if (d.grown) { d.outline.transform.localScale = Vector3.one; d.outline.transform.localPosition = Vector3.zero; d.grown = false; }
-                return;
-            }
-            d.grown = true;
-            Bounds b = d.bounds;
-            float size = Math.Max(0.2f, Math.Max(b.size.x, Math.Max(b.size.y, b.size.z)));
-            float dist = (d.copy.transform.position - eye).magnitude;
-            float scale = 1f + 2f * Math.Max(0.03f, 0.004f * dist) / size;
-            Vector3 c = b.center;
-            d.outline.transform.localScale = new Vector3(scale, scale, scale);
-            d.outline.transform.localPosition = c * (1f - scale);      // (grown about the middle of its box)
         }
 
         void Lamps()

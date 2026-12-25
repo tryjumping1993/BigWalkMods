@@ -25,7 +25,10 @@
 //  - At night the lamps were the only light there is, and lit only the flakes within some 10 m of the eye: a lantern across
 //    a clearing had no snow in its light. Each of the eight lamps IsleLamps lights now has a ball of flakes of its own
 //    ("Snow Halo": no simulation, placed by formula in BWM/SnowFall), as thick as the simulated snow, faded in where that
-//    fades out; none for a lamp under a roof (LampRoofed).
+//    fades out; none for a lamp under a roof (LampRoofed). OFF since 2026-12-24 (HaloOff; the user: "a strange blizzard
+//    like effect with the snow around lamposts now ... even in broad daylight or when there's no blizzard"): lit twice as
+//    brightly as the ground's snow, each flake standing for six from 25 m, and on from 17 to 7.5 h with the lamps, it was a
+//    ball of white sparks round every lantern in the light of dusk and dawn, while a flake or two fell elsewhere.
 //  - Under any roof the whole snowfall was switched off, also what one would see outside (the covered bridge, a porch, a
 //    coach, a cabin's door). With the roof grid (SnowRoof.cs) every flake lands on what is under it, so the snow goes on
 //    outside and none is under a roof; it is off only where a ray from above cannot tell (MineDriver.Enclosed). The far
@@ -82,7 +85,7 @@ namespace WinterWalk
         public static float FarGain = 30f;        // how many flakes each far one stands for (its opacity against its true size)
         public static float FarShare = 1f;        // 0..1 of the far flakes the weather would show
         // the lamps' balls of snow
-        public static bool HaloOff;
+        public static bool HaloOff = true;       // (see the head of the file)
         public static float HaloRadius = 3f, HaloShow = 1f;
         public static float HaloGain = 6f;        // how many flakes each of a ball's stands for from 25 m on (a flake that far off is a fifth of a pixel)
         // a storm's haze

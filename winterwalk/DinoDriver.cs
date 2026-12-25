@@ -249,7 +249,7 @@ namespace WinterWalk
                 // them untouchable; seated riders on the trains and lifts outrun the dinosaurs anyway)
                 if (pc.playerNetworking != null && pc.playerNetworking.isGhost) { SafeWhy = "ghost"; return true; }
                 if (JetpackDriver.Worn && pc.transform.position.y - GroundBelow(pc.transform.position) > 2.5f) { SafeWhy = "jetpack"; return true; }
-                if (SkiDriver.Speed > 6f) { SafeWhy = "skiing"; return true; }
+                if (SkiDriver.Riding) { SafeWhy = "skiing"; return true; }
                 SafeWhy = "";
             }
             catch (Exception) { }

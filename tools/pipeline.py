@@ -93,6 +93,7 @@ def snapshot():
     defs = definitions()
     # Any definition referenced from another builder must invalidate its consumers.
     refs = '\n'.join(f.read_text(encoding='utf-8-sig') for f in (A/'Editor').rglob('*.cs'))
+    refs = re.sub(r'(?m)^\s*//.*$', '', refs)      # (a comment that names another definition is not a use of it: one on Summit Shot's place made every pack stale)
     local = {f for f in defs.values() if f.stem != 'WinterIslePuzzle' and not re.search(r'\b'+f.stem+r'\s*\.', refs)}
     own_art = {ROOT/'tools'/a for r in RESTAURANTS.values() for a in r['art']}
     own_tex = [A/'Textures'/r['textures'] for r in RESTAURANTS.values()]

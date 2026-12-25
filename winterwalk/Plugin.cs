@@ -125,6 +125,7 @@ namespace WinterWalk
             ClassInjector.RegisterTypeInIl2Cpp<DiscGolf>();
             ClassInjector.RegisterTypeInIl2Cpp<OtherGear>();
             ClassInjector.RegisterTypeInIl2Cpp<Radios>();
+            ClassInjector.RegisterTypeInIl2Cpp<Megaphones>();
             ClassInjector.RegisterTypeInIl2Cpp<SeatReach>();
             ClassInjector.RegisterTypeInIl2Cpp<LiftDismount>();
             ClassInjector.RegisterTypeInIl2Cpp<FightClub>();
@@ -183,6 +184,7 @@ namespace WinterWalk
             go.AddComponent<GearLate>();      // ... and fitted to every wearer's body, last in the frame
             go.AddComponent<WornGear>();      // (worn gear as its wearer sees it)
             go.AddComponent<Radios>();        // the fixed radios in the vehicles and by the towers, on the walkie-talkies' channel
+            go.AddComponent<Megaphones>();    // each megaphone its own channel and mixer, so that others hear it
             go.AddComponent<SeatReach>();     // a seated player's own seat's click box off, so they can reach what is in front
             go.AddComponent<LiftDismount>();  // off a lift chair onto the station's deck beside it (the game stands a rider up on the chair)
             go.AddComponent<BoardReader>();   // a puzzle's name plate shows its rules to whoever looks at it and presses use

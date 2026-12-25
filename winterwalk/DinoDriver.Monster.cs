@@ -679,6 +679,7 @@ namespace WinterWalk
         // ---- every PC: placing it, its fire, what it burns, whom it catches ----
         void CaughtByMonster(PlayerCharacter pc, string how)
         {
+            if (SkiDriver.Riding) return;      // (nothing knocks a rider off their skis: SkiDriver.Riding)
             caughtUntil = Time.unscaledTime + 10f;
             dropAt = Time.unscaledTime;
             teleportAt = Time.unscaledTime + 0.6f;
