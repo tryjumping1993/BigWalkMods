@@ -6,6 +6,8 @@ player on the "BWM Test" save with the dev profile; anything with two players wa
 
 ## 2026-12-25: the evening's requests (pings, railings, gondola, skis, discs, Summit Shot, megaphones, hookshot, lamp snow)
 
+Released and installed on this PC as 2026.12.25-0bff464 (both restaurants): 60 pack and plugin files byte for byte the tested ones,
+`CpuAffinity` kept, the menu 10.4 s after a Steam start.
 CLAUDE.md: "The changes of 2026-12-24". Every pack built again (three lanes, the island last), 45 of 45 current. Checked alone, on the first PC:
 - Gondola (`tools\record\gondolatest.py`): with the fix off, the test player stood up, walked and jumped and was carried off up the line; with it, set on
   the deck at the bottom and walking; stood up 250 m short of the top at 19 m/s, 0.6 to 1 m from the cabin's middle all the way, out on the top deck by jump.
